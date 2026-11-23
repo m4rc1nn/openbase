@@ -184,6 +184,31 @@ importers:
         specifier: 17.12.0
         version: 17.12.0
 
+  packages/integrations-core:
+    dependencies:
+      '@openbase/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@repo/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 26.4.1
+        version: 26.4.1
+      eslint:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@7.2.0)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@26.4.1)(supports-color@7.2.0)(tsx@4.23.15)
+
   packages/typescript-config: {}
 
   packages/ui:

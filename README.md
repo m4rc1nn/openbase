@@ -28,6 +28,7 @@ openbase/
 ├── packages/
 │   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
 │   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, and migrations
+│   ├── integrations-core/       # Adapter interfaces, CredentialVault (AES-256-GCM), RateLimiter, Webhooks
 │   ├── ui/                      # Shared design system components
 │   ├── eslint-config/           # Shared ESLint configuration
 │   └── typescript-config/       # Base TypeScript compiler configurations
@@ -110,6 +111,17 @@ pnpm --filter @openbase/database db:migrate    # Apply migrations to database
 pnpm --filter @openbase/database db:push       # Push schema changes directly (dev mode)
 pnpm --filter @openbase/database db:studio     # Launch Drizzle Studio web GUI
 ```
+
+### `@openbase/integrations-core`
+
+Unified connector SDK and security foundation:
+
+- `MarketplaceAdapter`, `CourierAdapter`, `InvoiceAdapter` - Standardized connector interface contracts
+- `CredentialVault` - AES-256-GCM envelope encryption with unique 12-byte IVs and authentication tags
+- `RateLimiter` - Token-bucket rate limiter for external platform quota compliance
+- `InMemoryRefreshLock` - Concurrency lock preventing OAuth2 token refresh stampedes
+- `verifyWebhookSignature` - Timing-safe HMAC-SHA256 signature verification for inbound webhooks
+- `IntegrationRegistry` - Pluggable registry supporting dynamic connector registration and lookup
 
 ---
 
