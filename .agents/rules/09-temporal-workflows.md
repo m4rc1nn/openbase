@@ -1,0 +1,117 @@
+# 09 - Temporal Workflows and Resilient Orchestration
+
+## 1. Architectural Philosophy
+
+Temporal is the single source of truth for asynchronous process execution, distributed transactions, and long-running state machines in OpenBase.
+
+All long-running, scheduled, or retryable business operations (order synchronization, package shipping, stock level push, invoice generation) MUST be executed through Temporal workflows and activities.
+
+---
+
+## 2. Determinism and Workflow Sandbox Standards
+
+Temporal workflows run inside a deterministic execution sandbox. A workflow function must yield identical sequences of commands whenever replayed against its historical event log.
+
+### Absolute Rules for Workflow Code (`src/workflows/`):
+
+1. **No Direct External I/O:**
+   - Workflows must NEVER access the filesystem (`fs`), network (`fetch`, `http`), database, or environment variables (`process.env`).
+   - Workflows must NEVER directly instantiate or invoke integration adapters (`AllegroMarketplaceAdapter`, `InPostCourierAdapter`).
+   - All side effects and external communications MUST be delegated to Activities.
+
+2. **No Non-Deterministic Operations Outside Temporal APIs:**
+   - Use Temporal's `workflow.sleep()` instead of `setTimeout()` or `setInterval()`.
+   - Use Temporal's deterministic time (`workflow.now()`) or pass timestamps from Activities.
+   - Do not invoke `crypto.randomUUID()` or `Math.random()` inside workflows to generate external identifiers. Generate IDs in Activities or derive stable deterministic IDs from workflow arguments.
+
+3. **Strict Type-Only Activity Imports:**
+   - Workflow files must import Activity definitions strictly using `import type`:
+     ```typescript
+     import type * as activities from "../activities/index.js";
+     ```
+   - Workflow proxies are created using `workflow.proxyActivities<typeof activities>(options)`.
+
+---
+
+## 3. Credential Protection (Zero Secrets in Workflow History)
+
+Temporal persists all Workflow inputs, outputs, signals, and event histories in its database and displays them in the Temporal Web UI.
+
+1. **Never Pass Decrypted Credentials to Workflows:**
+   - Workflow inputs must ONLY receive entity identifiers (e.g. `{ integrationId: string }`).
+   - Workflows must never accept API tokens, passwords, or master encryption keys.
+2. **Activity-Level Decryption:**
+   - The Activity is responsible for reading the encrypted credentials record from PostgreSQL, decrypting it in-memory via `CredentialVault`, invoking the adapter, and returning normalized, sanitized data.
+
+---
+
+## 4. Saga Pattern & Courier Compensation Pipeline
+
+Fulfillment requires coordinating external couriers and marketplaces. When downstream operations fail, compensating actions must restore consistency:
+
+```
+try:
+    shipment = createCourierShipmentActivity(...)
+    persistShipmentDetailsActivity(...)
+    updateMarketplaceFulfillmentActivity(...)
+catch error:
+    if shipment was created:
+        try:
+            cancelCourierShipmentActivity(shipment)
+        catch compensationError:
+            recordCompensationFailureActivity(...) // Log for operator reconciliation
+    throw error
+```
+
+### Core Rules for Compensation:
+
+1. **Courier Idempotency:**
+   - Derive a stable idempotency key for shipment creation (e.g. `shipment:${orderId}:${packageIndex}`) to prevent duplicate waybills if an activity times out before returning the response.
+2. **Idempotent Cancellation:**
+   - `cancelCourierShipmentActivity` must treat HTTP 404 / "already cancelled" as success.
+3. **Explicit Compensation Failure Escalation:**
+   - Compensation failure must never be swallowed. If cancellation fails, call an activity to record the incident in PostgreSQL for manual intervention and automated reconciliation.
+
+---
+
+## 5. Workflow-Level Pagination & Checkpoint Isolation
+
+For high-volume synchronization, workflows must control the pagination loop page-by-page:
+
+```typescript
+let cursor: string | undefined = undefined;
+do {
+  const page = await fetchMarketplaceOrdersActivity({
+    integrationId,
+    sinceIso,
+    cursor,
+  });
+  await persistOrdersActivity({ orders: page.orders });
+  cursor = page.nextCursor;
+} while (cursor);
+```
+
+- Each page creates a durable Temporal event checkpoint.
+- If a worker restarts on page 5, execution resumes from page 5 without re-fetching pages 1 to 4.
+- Datasets returned from individual activities must be bounded to keep history sizes small.
+
+---
+
+## 6. Inventory Synchronization & Monotonic Versioning
+
+To prevent race conditions where an older inventory snapshot overwrites a newer one:
+
+1. **Monotonic Checks:** Stock updates must verify `version` or `updatedAt` before applying updates to marketplace listings.
+2. **Activity Heartbeats:** Long-running inventory batch updates must configure `heartbeatTimeout` and call `Context.current().heartbeat()` periodically so Temporal detects hung workers.
+
+---
+
+## 7. Worker Lifecycle & Temporal Schedules
+
+1. **Temporal Schedules:**
+   - Recurring marketplace syncs must be registered via the Temporal Schedules API (`client.schedule.create(...)`), NOT implemented as infinite polling loops inside workers.
+2. **Workflow ID Conventions:**
+   - `sync-orders:${integrationId}` with `WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY`.
+   - `fulfill-order:${orderId}`.
+3. **Graceful Shutdown:**
+   - Workers must listen for `SIGTERM` and `SIGINT` to complete in-flight activities or cancel cleanly before process exit.

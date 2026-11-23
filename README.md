@@ -24,6 +24,7 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 openbase/
 ├── apps/
 │   ├── web/                     # Next.js 16 operator console and WMS interface
+│   ├── temporal-worker/         # Temporal worker executing deterministic workflows & activities
 │   └── docs/                    # Technical and API documentation portal
 ├── packages/
 │   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
@@ -146,6 +147,16 @@ InPost ShipX courier connector with domain-driven modular architecture:
 - Discovers Paczkomaty APM automated parcel lockers with coordinates and addresses
 - Issues standard and locker shipments with automatic package dimension binning (A/B/C)
 - Downloads PDF/ZPL shipping waybills and tracks delivery status milestones
+
+### `@openbase/temporal-worker`
+
+Temporal background orchestration engine and activity worker:
+
+- Deterministic workflow execution sandbox (`syncOrdersWorkflow`, `fulfillOrderWorkflow`, `syncInventoryWorkflow`)
+- Zero credentials in workflow history: activity-level decryption via `CredentialVault`
+- Saga pattern courier compensation pipeline with explicit compensation failure escalation
+- Workflow-level page-by-page synchronization with durable checkpointing
+- Multi-stage production container build with graceful shutdown on SIGTERM/SIGINT
 
 ---
 

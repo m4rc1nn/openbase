@@ -90,9 +90,8 @@ Agents MUST read and adhere to the rules defined in `.agents/rules/`:
 6. [06-frontend-architecture.md](file:///.agents/rules/06-frontend-architecture.md): Next.js 16 + React 19 operator console, TanStack Table v8 virtualization, TanStack Query optimistic updates.
 7. [07-microservice-architecture.md](file:///.agents/rules/07-microservice-architecture.md): Fastify microservices, TypeBox validation, RFC 7807 problem details, health probes, graceful shutdown.
 8. [08-integration-connectors.md](file:///.agents/rules/08-integration-connectors.md): Marketplace, courier, and invoice connectors with OAuth2 refresh locking, rate limiting, and HMAC webhook ingestion.
-9. [09-temporal-workflows.md](file:///.agents/rules/09-temporal-workflows.md): Deterministic workflows, idempotent activities, saga compensation, activity heartbeating.
-10. [10-wms-hardware-scanner.md](file:///.agents/rules/10-wms-hardware-scanner.md): Barcode scanner keystroke buffer, Web Audio API acoustic feedback synthesizers, packing verification.
-11. [11-testing-strategy.md](file:///.agents/rules/11-testing-strategy.md): Vitest unit/integration testing, Fastify inject tests, Temporal TestWorkflowEnvironment, fixture-based connector testing.
+9. [09-temporal-workflows.md](file:///.agents/rules/09-temporal-workflows.md): Deterministic workflows, credential protection, saga compensation, activity heartbeating.
+10. [10-testing-strategy.md](file:///.agents/rules/10-testing-strategy.md): Vitest unit/integration testing, Fastify inject tests, Temporal TestWorkflowEnvironment, fixture-based connector testing.
 
 ---
 

@@ -1,4 +1,4 @@
-# 11 - Testing Strategy and Quality Gates
+# 10 - Testing Strategy and Quality Gates
 
 ## 1. Testing Philosophy
 
