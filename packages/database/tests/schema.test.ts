@@ -10,6 +10,12 @@ import {
   accountsRelations,
   ordersRelations,
   createDb,
+  INTEGRATION_TYPES,
+  INTEGRATION_STATUSES,
+  ORDER_STATUSES,
+  PAYMENT_STATUSES,
+  WEBHOOK_STATUSES,
+  AUDIT_ACTOR_TYPES,
 } from "../src/index.js";
 
 describe("OpenBase Database Schema and ORM Config", () => {
@@ -76,5 +82,15 @@ describe("OpenBase Database Schema and ORM Config", () => {
 
   it("initializes createDb client function", () => {
     expect(typeof createDb).toBe("function");
+  });
+
+  it("exports UPPER_SNAKE_CASE constant arrays representing database enums", () => {
+    expect(INTEGRATION_TYPES).toEqual(["MARKETPLACE", "COURIER", "INVOICE"]);
+    expect(INTEGRATION_STATUSES).toEqual(["ACTIVE", "INACTIVE", "ERROR"]);
+    expect(ORDER_STATUSES).toContain("NEW");
+    expect(ORDER_STATUSES).toContain("DISPATCHED");
+    expect(PAYMENT_STATUSES).toContain("PAID");
+    expect(WEBHOOK_STATUSES).toContain("PENDING");
+    expect(AUDIT_ACTOR_TYPES).toContain("USER");
   });
 });

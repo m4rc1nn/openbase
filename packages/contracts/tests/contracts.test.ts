@@ -9,6 +9,14 @@ import {
   InboundWebhookEventSchema,
   ProblemDetailsSchema,
   PaginationQuerySchema,
+  OrderStatus,
+  PaymentStatus,
+  LabelFormat,
+  WebhookEventStatus,
+  IntegrationType,
+  IntegrationStatus,
+  CoreIntegrationProvider,
+  IntegrationSchema,
 } from "../src/index.js";
 
 describe("OpenBase Contracts & DTOs Validation", () => {
@@ -58,8 +66,8 @@ describe("OpenBase Contracts & DTOs Validation", () => {
         accountId: "018d4d7a-1234-7000-8000-000000000001",
         integrationId: "018d4d7a-1234-7000-8000-000000000002",
         externalOrderId: "ALLEGRO-100234",
-        status: "NEW" as const,
-        paymentStatus: "PAID" as const,
+        status: OrderStatus.NEW,
+        paymentStatus: PaymentStatus.PAID,
         customerName: "Jan Kowalski",
         customerEmail: "jan@example.com",
         deliveryAddress: validAddress,
@@ -86,8 +94,8 @@ describe("OpenBase Contracts & DTOs Validation", () => {
         accountId: "018d4d7a-1234-7000-8000-000000000001",
         integrationId: "018d4d7a-1234-7000-8000-000000000002",
         externalOrderId: "ALLEGRO-100234",
-        status: "NEW" as const,
-        paymentStatus: "PAID" as const,
+        status: OrderStatus.NEW,
+        paymentStatus: PaymentStatus.PAID,
         customerName: "Jan Kowalski",
         customerEmail: "jan@example.com",
         deliveryAddress: validAddress,
@@ -114,14 +122,14 @@ describe("OpenBase Contracts & DTOs Validation", () => {
     it("validates batch order status updates", () => {
       const validBatch = {
         orderIds: ["018d4d7a-1234-7000-8000-000000000001"],
-        status: "PACKED" as const,
+        status: OrderStatus.PACKED,
       };
 
       expect(Value.Check(BatchUpdateOrderStatusSchema, validBatch)).toBe(true);
 
       const emptyBatch = {
         orderIds: [],
-        status: "PACKED" as const,
+        status: OrderStatus.PACKED,
       };
 
       expect(Value.Check(BatchUpdateOrderStatusSchema, emptyBatch)).toBe(false);
@@ -165,7 +173,7 @@ describe("OpenBase Contracts & DTOs Validation", () => {
       const result = {
         shipmentId: "INPOST-SHIP-99123",
         trackingNumber: "628000123456789012345678",
-        labelFormat: "PDF" as const,
+        labelFormat: LabelFormat.PDF,
         labelBufferBase64: "JVBERi0xLjQKJ...",
       };
 
@@ -209,6 +217,60 @@ describe("OpenBase Contracts & DTOs Validation", () => {
       expect(query.limit).toBe(50);
       expect(query.sortOrder).toBe("desc");
       expect(query.sortBy).toBe("createdAt");
+    });
+  });
+
+  describe("Integration Enums & Contracts", () => {
+    it("exposes TypeScript enums with UPPER_CASE members across the domain", () => {
+      expect(OrderStatus.NEW).toBe("NEW");
+      expect(OrderStatus.DISPATCHED).toBe("DISPATCHED");
+      expect(PaymentStatus.PAID).toBe("PAID");
+      expect(PaymentStatus.PARTIALLY_REFUNDED).toBe("PARTIALLY_REFUNDED");
+      expect(LabelFormat.PDF).toBe("PDF");
+      expect(WebhookEventStatus.PROCESSED).toBe("PROCESSED");
+
+      expect(IntegrationType.MARKETPLACE).toBe("MARKETPLACE");
+      expect(IntegrationType.COURIER).toBe("COURIER");
+      expect(IntegrationType.INVOICE).toBe("INVOICE");
+
+      expect(IntegrationStatus.ACTIVE).toBe("ACTIVE");
+      expect(IntegrationStatus.INACTIVE).toBe("INACTIVE");
+      expect(IntegrationStatus.ERROR).toBe("ERROR");
+
+      expect(CoreIntegrationProvider.ALLEGRO).toBe("ALLEGRO");
+      expect(CoreIntegrationProvider.INPOST).toBe("INPOST");
+    });
+
+    it("validates an integration configured with built-in core provider", () => {
+      const allegroIntegration = {
+        id: "018d4d7a-1234-7000-8000-000000000010",
+        accountId: "018d4d7a-1234-7000-8000-000000000001",
+        name: "Główne konto Allegro",
+        type: IntegrationType.MARKETPLACE,
+        provider: CoreIntegrationProvider.ALLEGRO,
+        status: IntegrationStatus.ACTIVE,
+        config: { sandbox: false },
+        createdAt: "2026-11-23T20:00:00.000Z",
+        updatedAt: "2026-11-23T20:00:00.000Z",
+      };
+
+      expect(Value.Check(IntegrationSchema, allegroIntegration)).toBe(true);
+    });
+
+    it("validates an extensible integration configured with a custom pluggable provider slug", () => {
+      const customIntegration = {
+        id: "018d4d7a-1234-7000-8000-000000000011",
+        accountId: "018d4d7a-1234-7000-8000-000000000001",
+        name: "Własny kurier lokalny",
+        type: IntegrationType.COURIER,
+        provider: "custom_courier_plugin", // Open pluggable slug
+        status: IntegrationStatus.ACTIVE,
+        config: {},
+        createdAt: "2026-11-23T20:00:00.000Z",
+        updatedAt: "2026-11-23T20:00:00.000Z",
+      };
+
+      expect(Value.Check(IntegrationSchema, customIntegration)).toBe(true);
     });
   });
 });

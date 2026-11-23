@@ -8,6 +8,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts.js";
 
+export const AUDIT_ACTOR_TYPES = [
+  "USER",
+  "SYSTEM",
+  "WORKFLOW",
+  "WEBHOOK",
+] as const;
+
 export const auditLogs = pgTable(
   "audit_logs",
   {
@@ -16,9 +23,9 @@ export const auditLogs = pgTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
     actorId: text("actor_id").notNull(),
-    actorType: text("actor_type").notNull(), // "USER", "SYSTEM", "WORKFLOW", "WEBHOOK"
-    action: text("action").notNull(), // e.g. "ORDER_STATUS_CHANGED", "LABEL_GENERATED"
-    resource: text("resource").notNull(), // e.g. "orders", "integrations"
+    actorType: text("actor_type", { enum: AUDIT_ACTOR_TYPES }).notNull(),
+    action: text("action").notNull(),
+    resource: text("resource").notNull(),
     resourceId: text("resource_id").notNull(),
     changes: jsonb("changes").default({}).notNull(),
     ipAddress: text("ip_address"),

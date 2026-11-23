@@ -23,16 +23,16 @@ export const CreateShipmentPayloadSchema = Type.Object({
   ]),
   packages: Type.Array(ShipmentPackageSchema, { minItems: 1 }),
   insuranceAmount: Type.Optional(Type.Number({ minimum: 0 })),
-  codAmount: Type.Optional(Type.Number({ minimum: 0 })), // Cash on Delivery (pobranie)
+  codAmount: Type.Optional(Type.Number({ minimum: 0 })),
 });
 export type CreateShipmentPayload = Static<typeof CreateShipmentPayloadSchema>;
 
-export const LabelFormatSchema = Type.Union([
-  Type.Literal("PDF"),
-  Type.Literal("ZPL"),
-  Type.Literal("EPL"),
-]);
-export type LabelFormat = Static<typeof LabelFormatSchema>;
+export enum LabelFormat {
+  PDF = "PDF",
+  ZPL = "ZPL",
+  EPL = "EPL",
+}
+export const LabelFormatSchema = Type.Enum(LabelFormat);
 
 export const ShipmentResultSchema = Type.Object({
   shipmentId: Type.String(),
@@ -49,7 +49,7 @@ export const PickupPointSchema = Type.Object({
   address: AddressSchema,
   latitude: Type.Number(),
   longitude: Type.Number(),
-  type: Type.String(), // e.g. "LOCKER", "POP" (Point of Parcel)
+  type: Type.String(),
   description: Type.Optional(Type.String()),
 });
 export type PickupPoint = Static<typeof PickupPointSchema>;

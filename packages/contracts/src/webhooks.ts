@@ -1,15 +1,15 @@
 import { Type, Static } from "@sinclair/typebox";
 
-export const WebhookEventStatusSchema = Type.Union([
-  Type.Literal("PENDING"),
-  Type.Literal("PROCESSED"),
-  Type.Literal("FAILED"),
-  Type.Literal("IGNORED"),
-]);
-export type WebhookEventStatus = Static<typeof WebhookEventStatusSchema>;
+export enum WebhookEventStatus {
+  PENDING = "PENDING",
+  PROCESSED = "PROCESSED",
+  FAILED = "FAILED",
+  IGNORED = "IGNORED",
+}
+export const WebhookEventStatusSchema = Type.Enum(WebhookEventStatus);
 
 export const InboundWebhookEventSchema = Type.Object({
-  source: Type.String({ minLength: 1 }), // e.g. "ALLEGRO", "INPOST"
+  source: Type.String({ minLength: 1 }),
   externalEventId: Type.String({ minLength: 1 }),
   eventType: Type.String({ minLength: 1 }),
   payload: Type.Record(Type.String(), Type.Unknown()),

@@ -9,7 +9,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
-export const webhookStatusEnum = [
+export const WEBHOOK_STATUSES = [
   "PENDING",
   "PROCESSED",
   "FAILED",
@@ -20,11 +20,11 @@ export const webhookEvents = pgTable(
   "webhook_events",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    source: text("source").notNull(), // e.g. "ALLEGRO", "INPOST"
+    source: text("source").notNull(),
     externalEventId: text("external_event_id").notNull(),
     eventType: text("event_type").notNull(),
     payload: jsonb("payload").notNull(),
-    status: text("status", { enum: webhookStatusEnum })
+    status: text("status", { enum: WEBHOOK_STATUSES })
       .default("PENDING")
       .notNull(),
     attempts: integer("attempts").default(0).notNull(),

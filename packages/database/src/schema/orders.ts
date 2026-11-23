@@ -11,7 +11,7 @@ import {
 import { accounts } from "./accounts.js";
 import { integrations } from "./integrations.js";
 
-export const orderStatusEnum = [
+export const ORDER_STATUSES = [
   "NEW",
   "PAID",
   "PACKED",
@@ -20,7 +20,7 @@ export const orderStatusEnum = [
   "RETURNED",
 ] as const;
 
-export const paymentStatusEnum = [
+export const PAYMENT_STATUSES = [
   "UNPAID",
   "PAID",
   "REFUNDED",
@@ -38,8 +38,8 @@ export const orders = pgTable(
       .notNull()
       .references(() => integrations.id, { onDelete: "restrict" }),
     externalOrderId: text("external_order_id").notNull(),
-    status: text("status", { enum: orderStatusEnum }).default("NEW").notNull(),
-    paymentStatus: text("payment_status", { enum: paymentStatusEnum })
+    status: text("status", { enum: ORDER_STATUSES }).default("NEW").notNull(),
+    paymentStatus: text("payment_status", { enum: PAYMENT_STATUSES })
       .default("UNPAID")
       .notNull(),
     customerName: text("customer_name").notNull(),

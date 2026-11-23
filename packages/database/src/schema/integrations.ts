@@ -8,22 +8,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts.js";
 
-export const integrationTypeEnum = [
-  "MARKETPLACE",
-  "COURIER",
-  "INVOICE",
-] as const;
-export const integrationProviderEnum = [
-  "ALLEGRO",
-  "AMAZON",
-  "EBAY",
-  "SHOPIFY",
-  "INPOST",
-  "DPD",
-  "DHL",
-  "FAKTUROWNIA",
-] as const;
-export const integrationStatusEnum = ["ACTIVE", "INACTIVE", "ERROR"] as const;
+export const INTEGRATION_TYPES = ["MARKETPLACE", "COURIER", "INVOICE"] as const;
+export const INTEGRATION_STATUSES = ["ACTIVE", "INACTIVE", "ERROR"] as const;
 
 export const integrations = pgTable(
   "integrations",
@@ -33,9 +19,10 @@ export const integrations = pgTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    type: text("type", { enum: integrationTypeEnum }).notNull(),
-    provider: text("provider", { enum: integrationProviderEnum }).notNull(),
-    status: text("status", { enum: integrationStatusEnum })
+    type: text("type", { enum: INTEGRATION_TYPES }).notNull(),
+    // Open provider identifier (e.g. "ALLEGRO", "INPOST", or any custom plugin slug)
+    provider: text("provider").notNull(),
+    status: text("status", { enum: INTEGRATION_STATUSES })
       .default("ACTIVE")
       .notNull(),
     // AES-256-GCM envelope encryption metadata

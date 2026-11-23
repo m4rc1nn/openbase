@@ -15,23 +15,23 @@ export const AddressSchema = Type.Object({
 });
 export type Address = Static<typeof AddressSchema>;
 
-export const OrderStatusSchema = Type.Union([
-  Type.Literal("NEW"),
-  Type.Literal("PAID"),
-  Type.Literal("PACKED"),
-  Type.Literal("DISPATCHED"),
-  Type.Literal("CANCELLED"),
-  Type.Literal("RETURNED"),
-]);
-export type OrderStatus = Static<typeof OrderStatusSchema>;
+export enum OrderStatus {
+  NEW = "NEW",
+  PAID = "PAID",
+  PACKED = "PACKED",
+  DISPATCHED = "DISPATCHED",
+  CANCELLED = "CANCELLED",
+  RETURNED = "RETURNED",
+}
+export const OrderStatusSchema = Type.Enum(OrderStatus);
 
-export const PaymentStatusSchema = Type.Union([
-  Type.Literal("UNPAID"),
-  Type.Literal("PAID"),
-  Type.Literal("REFUNDED"),
-  Type.Literal("PARTIALLY_REFUNDED"),
-]);
-export type PaymentStatus = Static<typeof PaymentStatusSchema>;
+export enum PaymentStatus {
+  UNPAID = "UNPAID",
+  PAID = "PAID",
+  REFUNDED = "REFUNDED",
+  PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED",
+}
+export const PaymentStatusSchema = Type.Enum(PaymentStatus);
 
 export const OrderItemSchema = Type.Object({
   id: Type.String({ format: "uuid" }),
