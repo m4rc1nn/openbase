@@ -16,6 +16,8 @@ export type ShipmentPackage = Static<typeof ShipmentPackageSchema>;
 
 export const CreateShipmentPayloadSchema = Type.Object({
   orderId: Type.String({ format: "uuid" }),
+  idempotencyKey: Type.Optional(Type.String()),
+  reference: Type.Optional(Type.String()),
   sender: AddressSchema,
   receiver: Type.Intersect([
     AddressSchema,

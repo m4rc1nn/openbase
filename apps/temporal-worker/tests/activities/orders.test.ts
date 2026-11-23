@@ -1,0 +1,237 @@
+import { describe, it, expect, vi } from "vitest";
+import {
+  fetchMarketplaceOrders,
+  persistOrders,
+} from "../../src/activities/orders.js";
+import type { ActivityContext } from "../../src/activities/context.js";
+import { CredentialVault } from "@openbase/integrations-core";
+import {
+  OrderStatus,
+  PaymentStatus,
+  type CreateOrderRequest,
+} from "@openbase/contracts";
+
+describe("orders activities", () => {
+  const secretKey =
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const vault = new CredentialVault(secretKey);
+
+  it("throws when database is not available", async () => {
+    const context: ActivityContext = {
+      db: undefined,
+      vault,
+    };
+
+    await expect(
+      fetchMarketplaceOrders(context, {
+        integrationId: "test-integration-id",
+      }),
+    ).rejects.toThrow("Database client is not available");
+  });
+
+  it("throws when integration is not found in database", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const context: ActivityContext = {
+      db: mockDb,
+      vault,
+      registry: {
+        getMarketplace: vi.fn(),
+      } as unknown as ActivityContext["registry"],
+    };
+
+    await expect(
+      fetchMarketplaceOrders(context, {
+        integrationId: "non-existent-id",
+      }),
+    ).rejects.toThrow("was not found");
+  });
+
+  it("throws when integration is inactive", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([
+            {
+              id: "integration-inactive",
+              status: "INACTIVE",
+              provider: "ALLEGRO",
+            },
+          ]),
+        }),
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const context: ActivityContext = {
+      db: mockDb,
+      vault,
+      registry: {
+        getMarketplace: vi.fn(),
+      } as unknown as ActivityContext["registry"],
+    };
+
+    await expect(
+      fetchMarketplaceOrders(context, {
+        integrationId: "integration-inactive",
+      }),
+    ).rejects.toThrow("is not active");
+  });
+
+  it("decrypts credentials and delegates to registered marketplace adapter", async () => {
+    const encrypted = vault.encrypt({
+      accessToken: "allegro-secret-token",
+    });
+
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([
+            {
+              id: "integration-123",
+              accountId: "account-456",
+              status: "ACTIVE",
+              provider: "ALLEGRO",
+              encryptedCredentials: encrypted,
+            },
+          ]),
+        }),
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const mockFetchOrders = vi.fn().mockResolvedValue({
+      orders: [
+        {
+          accountId: "account-456",
+          integrationId: "integration-123",
+          externalOrderId: "allegro-order-1",
+          status: OrderStatus.PAID,
+          paymentStatus: PaymentStatus.PAID,
+          customerName: "Jan Kowalski",
+          customerEmail: "jan@example.com",
+          deliveryAddress: {
+            name: "Jan Kowalski",
+            street: "Prosta",
+            buildingNumber: "1",
+            postalCode: "00-001",
+            city: "Warszawa",
+            countryCode: "PL",
+          },
+          totalGross: 99.99,
+          currency: "PLN",
+          items: [],
+        },
+      ],
+      nextCursor: "100",
+    });
+
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue({
+        id: "ALLEGRO",
+        fetchOrders: mockFetchOrders,
+      }),
+    } as unknown as ActivityContext["registry"];
+
+    const context: ActivityContext = {
+      db: mockDb,
+      vault,
+      registry: mockRegistry,
+    };
+
+    const result = await fetchMarketplaceOrders(context, {
+      integrationId: "integration-123",
+      sinceIso: "2026-01-01T00:00:00.000Z",
+    });
+
+    expect(result.orders).toHaveLength(1);
+    expect(result.orders[0]?.externalOrderId).toBe("allegro-order-1");
+    expect(result.nextCursor).toBe("100");
+    expect(mockFetchOrders).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accessToken: "allegro-secret-token",
+        accountId: "account-456",
+        integrationId: "integration-123",
+      }),
+      new Date("2026-01-01T00:00:00.000Z"),
+      undefined,
+    );
+  });
+
+  it("handles persistOrders with empty orders safely", async () => {
+    const mockDb = {} as unknown as ActivityContext["db"];
+    const context: ActivityContext = { db: mockDb };
+
+    const result = await persistOrders(context, {
+      integrationId: "integration-123",
+      orders: [],
+    });
+
+    expect(result.persistedCount).toBe(0);
+    expect(result.insertedIds).toHaveLength(0);
+  });
+
+  it("persists orders and order items in a transaction", async () => {
+    const mockTx = {
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoUpdate: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([{ id: "order-uuid-1" }]),
+          }),
+        }),
+      }),
+      delete: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+    };
+
+    const mockDb = {
+      transaction: vi.fn().mockImplementation(async (callback) => {
+        return callback(mockTx);
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const context: ActivityContext = { db: mockDb };
+
+    const sampleOrder: CreateOrderRequest = {
+      accountId: "acc-1",
+      integrationId: "int-1",
+      externalOrderId: "ext-1",
+      status: OrderStatus.PAID,
+      paymentStatus: PaymentStatus.PAID,
+      customerName: "Jan Kowalski",
+      customerEmail: "jan@example.com",
+      deliveryAddress: {
+        name: "Jan Kowalski",
+        street: "Prosta",
+        buildingNumber: "1",
+        postalCode: "00-001",
+        city: "Warszawa",
+        countryCode: "PL",
+      },
+      totalGross: 50.0,
+      currency: "PLN",
+      items: [
+        {
+          sku: "SKU-1",
+          name: "Item 1",
+          quantity: 2,
+          unitPriceGross: 25.0,
+        },
+      ],
+    };
+
+    const result = await persistOrders(context, {
+      integrationId: "int-1",
+      orders: [sampleOrder],
+    });
+
+    expect(result.persistedCount).toBe(1);
+    expect(result.insertedIds).toEqual(["order-uuid-1"]);
+    expect(mockDb?.transaction).toHaveBeenCalled();
+  });
+});

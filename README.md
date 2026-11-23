@@ -156,6 +156,8 @@ Temporal background orchestration engine and activity worker:
 - Zero credentials in workflow history: activity-level decryption via `CredentialVault`
 - Saga pattern courier compensation pipeline with explicit compensation failure escalation
 - Workflow-level page-by-page synchronization with durable checkpointing
+- Recurring marketplace syncs managed via Temporal Schedules API with ScheduleOverlapPolicy.SKIP
+- Monotonic version guard and periodic activity heartbeats for inventory batch synchronization
 - Multi-stage production container build with graceful shutdown on SIGTERM/SIGINT
 
 ---
