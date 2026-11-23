@@ -6,7 +6,7 @@ import {
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
-import { accounts } from "./accounts.js";
+import { accounts } from "./accounts";
 
 export const INTEGRATION_TYPES = ["MARKETPLACE", "COURIER", "INVOICE"] as const;
 export const INTEGRATION_STATUSES = ["ACTIVE", "INACTIVE", "ERROR"] as const;
@@ -20,13 +20,11 @@ export const integrations = pgTable(
       .references(() => accounts.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     type: text("type", { enum: INTEGRATION_TYPES }).notNull(),
-    // Open provider identifier (e.g. "ALLEGRO", "INPOST", or any custom plugin slug)
     provider: text("provider").notNull(),
     status: text("status", { enum: INTEGRATION_STATUSES })
       .default("ACTIVE")
       .notNull(),
-    // AES-256-GCM envelope encryption metadata
-    encryptedCredentials: jsonb("encrypted_credentials").notNull(), // { ciphertext, iv, tag }
+    encryptedCredentials: jsonb("encrypted_credentials").notNull(),
     config: jsonb("config").default({}).notNull(),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

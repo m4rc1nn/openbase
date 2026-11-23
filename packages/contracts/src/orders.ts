@@ -11,7 +11,7 @@ export const AddressSchema = Type.Object({
   countryCode: Type.String({ minLength: 2, maxLength: 2, default: "PL" }),
   phoneNumber: Type.Optional(Type.String()),
   email: Type.Optional(Type.String({ format: "email" })),
-  nip: Type.Optional(Type.String()), // Polish VAT ID
+  nip: Type.Optional(Type.String()),
 });
 export type Address = Static<typeof AddressSchema>;
 

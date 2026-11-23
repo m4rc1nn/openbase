@@ -1,14 +1,18 @@
 import { relations } from "drizzle-orm";
-import { accounts } from "./accounts.js";
-import { integrations } from "./integrations.js";
-import { orders } from "./orders.js";
-import { orderItems } from "./order-items.js";
-import { auditLogs } from "./audit-logs.js";
+import { accounts } from "./accounts";
+import { integrations } from "./integrations";
+import { orders } from "./orders";
+import { orderItems } from "./order-items";
+import { auditLogs } from "./audit-logs";
+import { outboxEvents } from "./outbox-events";
+import { orderStatusHistory } from "./order-status-history";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
   integrations: many(integrations),
   orders: many(orders),
   auditLogs: many(auditLogs),
+  outboxEvents: many(outboxEvents),
+  orderStatusHistory: many(orderStatusHistory),
 }));
 
 export const integrationsRelations = relations(
@@ -32,6 +36,7 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [integrations.id],
   }),
   items: many(orderItems),
+  statusHistory: many(orderStatusHistory),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
@@ -47,3 +52,24 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
     references: [accounts.id],
   }),
 }));
+
+export const outboxEventsRelations = relations(outboxEvents, ({ one }) => ({
+  account: one(accounts, {
+    fields: [outboxEvents.accountId],
+    references: [accounts.id],
+  }),
+}));
+
+export const orderStatusHistoryRelations = relations(
+  orderStatusHistory,
+  ({ one }) => ({
+    order: one(orders, {
+      fields: [orderStatusHistory.orderId],
+      references: [orders.id],
+    }),
+    account: one(accounts, {
+      fields: [orderStatusHistory.accountId],
+      references: [accounts.id],
+    }),
+  }),
+);

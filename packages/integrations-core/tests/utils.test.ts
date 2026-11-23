@@ -5,7 +5,7 @@ import {
   ClientPool,
   isRecord,
   isNonEmptyString,
-} from "../src/index.js";
+} from "../src/index";
 
 describe("Typebox Schema Validator", () => {
   const UserSchema = Type.Object({

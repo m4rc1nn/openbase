@@ -16,7 +16,6 @@ export function verifyWebhookSignature(
     .update(payload)
     .digest("hex");
 
-  // Normalize header: strip common prefixes like "sha256=" if present
   const normalizedHeader = signatureHeader.startsWith("sha256=")
     ? signatureHeader.slice(7)
     : signatureHeader;

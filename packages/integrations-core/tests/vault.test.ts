@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { randomBytes } from "node:crypto";
-import { CredentialVault } from "../src/security/vault.js";
+import { CredentialVault } from "../src/security/vault";
 
 describe("CredentialVault (AES-256-GCM Envelope Encryption)", () => {
   const validHexKey = randomBytes(32).toString("hex");
@@ -16,8 +16,8 @@ describe("CredentialVault (AES-256-GCM Envelope Encryption)", () => {
 
     const encrypted = vault.encrypt(secretPayload);
     expect(encrypted.ciphertext).toBeDefined();
-    expect(encrypted.iv).toHaveLength(24); // 12 bytes = 24 hex chars
-    expect(encrypted.tag).toHaveLength(32); // 16 bytes = 32 hex chars
+    expect(encrypted.iv).toHaveLength(24);
+    expect(encrypted.tag).toHaveLength(32);
 
     const decrypted = vault.decrypt(encrypted);
     expect(decrypted).toEqual(secretPayload);
@@ -44,7 +44,6 @@ describe("CredentialVault (AES-256-GCM Envelope Encryption)", () => {
     const vault = new CredentialVault(validHexKey);
     const encrypted = vault.encrypt({ token: "original" });
 
-    // Tamper with first character of ciphertext
     const tamperedCiphertext =
       (encrypted.ciphertext[0] === "a" ? "b" : "a") +
       encrypted.ciphertext.slice(1);

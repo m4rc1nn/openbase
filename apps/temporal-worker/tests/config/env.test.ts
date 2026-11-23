@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loadEnv } from "../../src/config/env.js";
+import { loadEnv } from "../../src/config/env";
 
 describe("Temporal Worker Environment Configuration", () => {
   it("loads default environment values when optional vars are missing", () => {

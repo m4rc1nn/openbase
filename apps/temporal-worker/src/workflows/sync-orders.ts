@@ -1,5 +1,5 @@
 import { proxyActivities } from "@temporalio/workflow";
-import type * as activities from "../activities/index.js";
+import type * as activities from "../activities/index";
 
 export interface SyncOrdersInput {
   integrationId: string;

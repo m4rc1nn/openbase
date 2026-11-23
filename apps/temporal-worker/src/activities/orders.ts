@@ -4,7 +4,7 @@ import type {
   EncryptedCredentialsDto,
 } from "@openbase/contracts";
 import { eq, integrations, orders, orderItems } from "@openbase/database";
-import { getActivityContext, type ActivityContext } from "./context.js";
+import { getActivityContext, type ActivityContext } from "./context";
 
 export interface FetchMarketplaceOrdersActivityInput {
   integrationId: string;

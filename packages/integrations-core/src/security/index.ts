@@ -1,2 +1,2 @@
-export * from "./vault.js";
-export * from "./webhooks.js";
+export * from "./vault";
+export * from "./webhooks";

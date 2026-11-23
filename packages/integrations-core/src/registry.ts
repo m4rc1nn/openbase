@@ -1,7 +1,7 @@
 import { IntegrationType } from "@openbase/contracts";
-import type { MarketplaceAdapter } from "./adapters/marketplace.js";
-import type { CourierAdapter } from "./adapters/courier.js";
-import type { InvoiceAdapter } from "./adapters/invoice.js";
+import type { MarketplaceAdapter } from "./adapters/marketplace";
+import type { CourierAdapter } from "./adapters/courier";
+import type { InvoiceAdapter } from "./adapters/invoice";
 
 export class IntegrationRegistry {
   private marketplaces = new Map<string, MarketplaceAdapter>();

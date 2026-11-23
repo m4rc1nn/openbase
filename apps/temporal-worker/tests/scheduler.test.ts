@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   registerOrderSyncSchedule,
   deleteOrderSyncSchedule,
-} from "../src/scheduler.js";
+} from "../src/scheduler";
 import { ScheduleOverlapPolicy, type Client } from "@temporalio/client";
 
 describe("scheduler", () => {

@@ -1,8 +1,8 @@
-import { InPostBaseClient } from "./base-client.js";
+import { InPostBaseClient } from "./base-client";
 import {
   inPostTrackingValidator,
   type InPostTrackingResponse,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export class InPostTrackingClient {
   constructor(private readonly baseClient: InPostBaseClient) {}

@@ -1,8 +1,8 @@
-import { InPostBaseClient } from "./base-client.js";
+import { InPostBaseClient } from "./base-client";
 import {
   inPostPointsValidator,
   type InPostPointsResponse,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export interface SearchPointsParams {
   query?: string;

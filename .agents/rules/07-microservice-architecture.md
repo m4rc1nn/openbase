@@ -171,7 +171,7 @@ const errorPlugin: FastifyPluginAsync = async (fastify) => {
 
     if (error.validation) {
       const problem: ProblemDetails = {
-        type: "https://openbase.org/errors/validation",
+        type: "urn:problem-type:validation",
         title: "Validation Failed",
         status: 400,
         detail: "One or more request parameters failed validation",
@@ -186,7 +186,7 @@ const errorPlugin: FastifyPluginAsync = async (fastify) => {
 
     if (error instanceof DomainError) {
       const problem: ProblemDetails = {
-        type: `https://openbase.org/errors/${error.code.toLowerCase()}`,
+        type: `urn:problem-type:${error.code.toLowerCase()}`,
         title: error.title,
         status: error.statusCode,
         detail: error.detail,
@@ -199,7 +199,7 @@ const errorPlugin: FastifyPluginAsync = async (fastify) => {
     }
 
     const fallback: ProblemDetails = {
-      type: "https://openbase.org/errors/internal",
+      type: "urn:problem-type:internal",
       title: "Internal Server Error",
       status: 500,
       detail:

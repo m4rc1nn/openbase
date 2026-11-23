@@ -1,7 +1,7 @@
 import { ApplicationFailure, Context } from "@temporalio/activity";
 import type { EncryptedCredentialsDto } from "@openbase/contracts";
 import { eq, integrations } from "@openbase/database";
-import { getActivityContext, type ActivityContext } from "./context.js";
+import { getActivityContext, type ActivityContext } from "./context";
 
 export interface InventoryStockItem {
   sku: string;
@@ -70,12 +70,9 @@ export async function pushInventoryStock(
   let skippedCount = 0;
 
   for (let i = 0; i < input.items.length; i += 1) {
-    // Send heartbeat for long-running batches
     try {
       Context.current().heartbeat(i);
-    } catch {
-      // Ignore heartbeat errors outside active Temporal activity context (e.g. unit tests)
-    }
+    } catch {}
 
     const item = input.items[i];
     if (!item) {
@@ -83,7 +80,6 @@ export async function pushInventoryStock(
     }
     const previousVersion = knownVersions[item.sku] ?? -1;
 
-    // Monotonic guard: reject out-of-order stale stock updates
     if (item.version <= previousVersion) {
       skippedCount += 1;
       continue;

@@ -1,12 +1,9 @@
 import type { CreateOrderRequest, Address } from "@openbase/contracts";
-import type {
-  AllegroCheckoutForm,
-  AllegroCredentials,
-} from "../schemas/index.js";
+import type { AllegroCheckoutForm, AllegroCredentials } from "../schemas/index";
 import {
   mapAllegroToOrderStatus,
   mapAllegroPaymentStatus,
-} from "./status-mapper.js";
+} from "./status-mapper";
 
 export function mapCheckoutFormToOrder(
   credentials: AllegroCredentials,

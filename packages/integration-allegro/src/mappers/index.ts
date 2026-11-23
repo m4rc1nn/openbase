@@ -1,2 +1,2 @@
-export * from "./status-mapper.js";
-export * from "./order-mapper.js";
+export * from "./status-mapper";
+export * from "./order-mapper";

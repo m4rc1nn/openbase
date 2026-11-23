@@ -2,7 +2,7 @@ import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 import type {
   AllegroCheckoutForm,
   AllegroFulfillmentStatus,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export function mapOrderStatusToAllegro(
   status: OrderStatus,

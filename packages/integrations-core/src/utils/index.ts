@@ -1,3 +1,3 @@
-export * from "./type-guards.js";
-export * from "./schema-validator.js";
-export * from "./client-pool.js";
+export * from "./type-guards";
+export * from "./schema-validator";
+export * from "./client-pool";

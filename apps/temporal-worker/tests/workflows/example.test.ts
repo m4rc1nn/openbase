@@ -2,8 +2,8 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { fileURLToPath } from "node:url";
-import { exampleEchoWorkflow } from "../../src/workflows/example.js";
-import * as activities from "../../src/activities/index.js";
+import { exampleEchoWorkflow } from "../../src/workflows/example";
+import * as activities from "../../src/activities/index";
 
 describe("exampleEchoWorkflow", () => {
   let testEnv: TestWorkflowEnvironment;

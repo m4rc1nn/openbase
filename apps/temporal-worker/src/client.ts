@@ -1,5 +1,5 @@
 import { Connection, Client } from "@temporalio/client";
-import { loadEnv } from "./config/env.js";
+import { loadEnv } from "./config/env";
 
 export async function createTemporalClient(): Promise<Client> {
   const env = loadEnv();

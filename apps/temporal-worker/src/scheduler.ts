@@ -4,7 +4,7 @@ import {
   type ScheduleOptions,
   type ScheduleHandle,
 } from "@temporalio/client";
-import type { SyncOrdersInput } from "./workflows/sync-orders.js";
+import type { SyncOrdersInput } from "./workflows/sync-orders";
 
 export interface RegisterOrderSyncScheduleOptions {
   client: Client;

@@ -8,7 +8,7 @@ import {
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
-import { orders } from "./orders.js";
+import { orders } from "./orders";
 
 export const orderItems = pgTable(
   "order_items",

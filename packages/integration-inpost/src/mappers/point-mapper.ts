@@ -1,5 +1,5 @@
 import type { PickupPoint } from "@openbase/contracts";
-import type { InPostPoint } from "../schemas/index.js";
+import type { InPostPoint } from "../schemas/index";
 
 export function mapInPostPointToPickupPoint(pt: InPostPoint): PickupPoint {
   return {

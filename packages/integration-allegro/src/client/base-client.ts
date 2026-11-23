@@ -22,7 +22,6 @@ export class AllegroBaseClient {
       this.rateLimiter = config.rateLimiter;
       this.ownsRateLimiter = false;
     } else {
-      // Allegro API rate limit: 9000 req/min = 150 req/sec
       this.rateLimiter = new RateLimiter(150, 1000);
       this.ownsRateLimiter = true;
     }

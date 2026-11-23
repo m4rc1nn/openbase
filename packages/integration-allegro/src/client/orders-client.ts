@@ -1,8 +1,8 @@
-import { AllegroBaseClient } from "./base-client.js";
+import { AllegroBaseClient } from "./base-client";
 import {
   allegroCheckoutFormsValidator,
   type AllegroCheckoutFormsResponse,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export interface GetCheckoutFormsParams {
   boughtAtFrom?: string;

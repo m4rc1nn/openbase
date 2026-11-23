@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { pushInventoryStock } from "../../src/activities/inventory.js";
-import type { ActivityContext } from "../../src/activities/context.js";
+import { pushInventoryStock } from "../../src/activities/inventory";
+import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/integrations-core";
 
 describe("inventory activities", () => {
@@ -52,9 +52,9 @@ describe("inventory activities", () => {
     const result = await pushInventoryStock(context, {
       integrationId: "integration-1",
       items: [
-        { sku: "SKU-ALREADY-V5", stock: 10, version: 4 }, // Stale! (version 4 <= 5)
-        { sku: "SKU-ALREADY-V5", stock: 12, version: 5 }, // Stale! (version 5 <= 5)
-        { sku: "SKU-NEW", stock: 20, version: 1 }, // Valid! (version 1 > -1)
+        { sku: "SKU-ALREADY-V5", stock: 10, version: 4 },
+        { sku: "SKU-ALREADY-V5", stock: 12, version: 5 },
+        { sku: "SKU-NEW", stock: 20, version: 1 },
       ],
     });
 

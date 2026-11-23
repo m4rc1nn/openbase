@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 import { isRecord } from "@openbase/integrations-core";
-import { AllegroMarketplaceAdapter } from "../src/adapter.js";
+import { AllegroMarketplaceAdapter } from "../src/adapter";
 import checkoutFormsFixture from "./fixtures/checkout-forms.json" with { type: "json" };
 
 describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
@@ -64,17 +64,14 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     expect(order.currency).toBe("PLN");
     expect(order.pickupPointId).toBe("WAW01M");
 
-    // Delivery address
     expect(order.deliveryAddress.city).toBe("Warszawa");
     expect(order.deliveryAddress.postalCode).toBe("00-850");
     expect(order.deliveryAddress.countryCode).toBe("PL");
 
-    // Invoice address with NIP
     expect(order.invoiceAddress).toBeDefined();
     expect(order.invoiceAddress?.company).toBe("Kowalski Tech Sp. z o.o.");
     expect(order.invoiceAddress?.nip).toBe("5252525252");
 
-    // Items
     expect(order.items).toHaveLength(1);
     const firstItem = order.items[0];
     expect(firstItem).toBeDefined();

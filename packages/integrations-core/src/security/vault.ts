@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { EncryptedCredentialsDto } from "@openbase/contracts";
-import { isRecord } from "../utils/type-guards.js";
+import { isRecord } from "../utils/type-guards";
 
 export class CredentialVault {
   private readonly algorithm = "aes-256-gcm";

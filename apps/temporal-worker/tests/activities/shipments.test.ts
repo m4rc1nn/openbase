@@ -4,8 +4,8 @@ import {
   persistShipmentDetails,
   cancelCourierShipment,
   recordCompensationFailure,
-} from "../../src/activities/shipments.js";
-import type { ActivityContext } from "../../src/activities/context.js";
+} from "../../src/activities/shipments";
+import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/integrations-core";
 import { LabelFormat } from "@openbase/contracts";
 
@@ -74,7 +74,6 @@ describe("shipments activities", () => {
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockImplementation(() => {
-            // first call is order, second is courier integration
             return Promise.resolve([
               {
                 id: "order-uuid-999",
@@ -168,7 +167,6 @@ describe("shipments activities", () => {
       registry: mockRegistry,
     };
 
-    // Should not throw because 404 is idempotently treated as success
     await expect(
       cancelCourierShipment(context, {
         orderId: "order-1",

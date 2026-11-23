@@ -8,8 +8,8 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { accounts } from "./accounts.js";
-import { integrations } from "./integrations.js";
+import { accounts } from "./accounts";
+import { integrations } from "./integrations";
 
 export const ORDER_STATUSES = [
   "NEW",

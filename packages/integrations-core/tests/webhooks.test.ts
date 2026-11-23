@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHmac } from "node:crypto";
-import { verifyWebhookSignature } from "../src/security/webhooks.js";
+import { verifyWebhookSignature } from "../src/security/webhooks";
 
 describe("verifyWebhookSignature (HMAC-SHA256)", () => {
   const secret = "inpost_webhook_shared_secret_778899";

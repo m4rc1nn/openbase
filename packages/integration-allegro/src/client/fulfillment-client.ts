@@ -1,8 +1,8 @@
-import { AllegroBaseClient } from "./base-client.js";
+import { AllegroBaseClient } from "./base-client";
 import {
   allegroFulfillmentUpdateValidator,
   type AllegroFulfillmentStatus,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export class AllegroFulfillmentClient {
   constructor(private readonly baseClient: AllegroBaseClient) {}

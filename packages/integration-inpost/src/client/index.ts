@@ -1,12 +1,12 @@
-import { InPostBaseClient, type InPostClientConfig } from "./base-client.js";
-import { InPostPointsClient } from "./points-client.js";
-import { InPostShipmentsClient } from "./shipments-client.js";
-import { InPostTrackingClient } from "./tracking-client.js";
+import { InPostBaseClient, type InPostClientConfig } from "./base-client";
+import { InPostPointsClient } from "./points-client";
+import { InPostShipmentsClient } from "./shipments-client";
+import { InPostTrackingClient } from "./tracking-client";
 
-export * from "./base-client.js";
-export * from "./points-client.js";
-export * from "./shipments-client.js";
-export * from "./tracking-client.js";
+export * from "./base-client";
+export * from "./points-client";
+export * from "./shipments-client";
+export * from "./tracking-client";
 
 export class InPostClient {
   readonly base: InPostBaseClient;

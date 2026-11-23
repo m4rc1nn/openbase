@@ -2,7 +2,7 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { fileURLToPath } from "node:url";
-import { syncInventoryWorkflow } from "../../src/workflows/sync-inventory.js";
+import { syncInventoryWorkflow } from "../../src/workflows/sync-inventory";
 
 describe("syncInventoryWorkflow", () => {
   let testEnv: TestWorkflowEnvironment;
@@ -43,7 +43,7 @@ describe("syncInventoryWorkflow", () => {
         args: [
           {
             integrationId: "int-inventory-1",
-            batchSize: 2, // Force small batch size to test chunking
+            batchSize: 2,
             items: [
               { sku: "SKU-1", stock: 10, version: 1 },
               { sku: "SKU-2", stock: 20, version: 1 },

@@ -16,7 +16,6 @@ export class RateLimiter {
 
     this.currentTokens = maxRequestsPerInterval;
     this.timer = setInterval(() => this.refill(), this.intervalMs);
-    // Unref timer so it does not prevent Node.js from exiting cleanly
     if (this.timer.unref) {
       this.timer.unref();
     }
@@ -57,7 +56,6 @@ export class RateLimiter {
       clearInterval(this.timer);
       this.timer = null;
     }
-    // Flush pending queue on destroy
     while (this.queue.length > 0) {
       const resolveNext = this.queue.shift();
       if (resolveNext) {

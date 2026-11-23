@@ -17,7 +17,7 @@ import {
   IntegrationStatus,
   CoreIntegrationProvider,
   IntegrationSchema,
-} from "../src/index.js";
+} from "../src/index";
 
 describe("OpenBase Contracts & DTOs Validation", () => {
   describe("AddressSchema", () => {
@@ -195,7 +195,7 @@ describe("OpenBase Contracts & DTOs Validation", () => {
 
     it("validates RFC 7807 ProblemDetailsSchema", () => {
       const problem = {
-        type: "https://openbase.org/errors/validation",
+        type: "urn:problem-type:validation",
         title: "Validation Error",
         status: 400,
         detail: "Field customerEmail is invalid",
@@ -263,7 +263,7 @@ describe("OpenBase Contracts & DTOs Validation", () => {
         accountId: "018d4d7a-1234-7000-8000-000000000001",
         name: "Własny kurier lokalny",
         type: IntegrationType.COURIER,
-        provider: "custom_courier_plugin", // Open pluggable slug
+        provider: "custom_courier_plugin",
         status: IntegrationStatus.ACTIVE,
         config: {},
         createdAt: "2026-11-23T20:00:00.000Z",

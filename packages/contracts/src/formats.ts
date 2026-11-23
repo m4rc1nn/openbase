@@ -22,5 +22,4 @@ export function registerStandardFormats(): void {
   }
 }
 
-// Auto-register formats upon import
 registerStandardFormats();

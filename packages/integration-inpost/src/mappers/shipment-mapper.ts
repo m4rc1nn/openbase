@@ -1,5 +1,5 @@
 import type { CreateShipmentPayload } from "@openbase/contracts";
-import type { InPostShipmentRequest, InPostParcel } from "../schemas/index.js";
+import type { InPostShipmentRequest, InPostParcel } from "../schemas/index";
 
 export function mapParcel(
   pkg: CreateShipmentPayload["packages"][number],

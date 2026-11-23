@@ -1,7 +1,7 @@
 import { Worker, NativeConnection } from "@temporalio/worker";
 import { fileURLToPath } from "node:url";
-import { loadEnv } from "./config/env.js";
-import * as activities from "./activities/index.js";
+import { loadEnv } from "./config/env";
+import * as activities from "./activities/index";
 
 export async function createWorker(): Promise<Worker> {
   const env = loadEnv();

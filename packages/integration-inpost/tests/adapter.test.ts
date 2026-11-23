@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { LabelFormat } from "@openbase/contracts";
 import { isRecord } from "@openbase/integrations-core";
-import { InPostCourierAdapter } from "../src/adapter.js";
+import { InPostCourierAdapter } from "../src/adapter";
 import pointsFixture from "./fixtures/points.json" with { type: "json" };
 import shipmentFixture from "./fixtures/shipment.json" with { type: "json" };
 import trackingFixture from "./fixtures/tracking.json" with { type: "json" };
@@ -98,7 +98,7 @@ describe("InPostCourierAdapter (Fixture Replay)", () => {
         postalCode: "01-001",
         city: "Warszawa",
         countryCode: "PL",
-        email: "magazyn@openbase.org",
+        email: "magazyn@example.com",
         phoneNumber: "+48111222333",
       },
       receiver: {

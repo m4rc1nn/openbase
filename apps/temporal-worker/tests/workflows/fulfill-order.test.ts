@@ -2,7 +2,7 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { fileURLToPath } from "node:url";
-import { fulfillOrderWorkflow } from "../../src/workflows/fulfill-order.js";
+import { fulfillOrderWorkflow } from "../../src/workflows/fulfill-order";
 import { LabelFormat } from "@openbase/contracts";
 
 describe("fulfillOrderWorkflow", () => {
@@ -121,7 +121,6 @@ describe("fulfillOrderWorkflow", () => {
         }),
       ).rejects.toThrow();
 
-      // Compensation was triggered!
       expect(mockCancelShipment).toHaveBeenCalledWith(
         expect.objectContaining({
           orderId: "order-123",
@@ -179,7 +178,6 @@ describe("fulfillOrderWorkflow", () => {
         }),
       ).rejects.toThrow();
 
-      // Compensation failure was explicitly recorded!
       expect(mockRecordCompensation).toHaveBeenCalledWith(
         expect.objectContaining({
           orderId: "order-456",

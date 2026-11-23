@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { RateLimiter } from "../src/resilience/rate-limiter.js";
+import { RateLimiter } from "../src/resilience/rate-limiter";
 
 describe("RateLimiter (Token Bucket Throttling)", () => {
   beforeEach(() => {
@@ -11,7 +11,7 @@ describe("RateLimiter (Token Bucket Throttling)", () => {
   });
 
   it("allows requests immediately when quota is available", async () => {
-    const limiter = new RateLimiter(5, 1000); // 5 requests per second
+    const limiter = new RateLimiter(5, 1000);
 
     expect(limiter.getAvailableTokens()).toBe(5);
 
@@ -25,7 +25,7 @@ describe("RateLimiter (Token Bucket Throttling)", () => {
   });
 
   it("queues requests when quota is exhausted and resolves them on interval refill", async () => {
-    const limiter = new RateLimiter(2, 500); // 2 requests per 500ms
+    const limiter = new RateLimiter(2, 500);
 
     await limiter.acquire();
     await limiter.acquire();
@@ -39,7 +39,6 @@ describe("RateLimiter (Token Bucket Throttling)", () => {
     expect(limiter.getQueueLength()).toBe(1);
     expect(thirdResolved).toBe(false);
 
-    // Fast forward 500ms
     vi.advanceTimersByTime(500);
     await thirdAcquire;
 

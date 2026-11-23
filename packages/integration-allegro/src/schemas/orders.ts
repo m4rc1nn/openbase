@@ -7,7 +7,7 @@ import {
   AllegroAddressSchema,
   AllegroBuyerSchema,
   AllegroPriceSchema,
-} from "./common.js";
+} from "./common";
 
 export const AllegroOfferSchema = Type.Object({
   id: Type.String(),

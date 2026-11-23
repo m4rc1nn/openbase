@@ -1,8 +1,8 @@
-import { AllegroBaseClient } from "./base-client.js";
+import { AllegroBaseClient } from "./base-client";
 import {
   allegroOfferQuantityCommandValidator,
   type AllegroOfferQuantityCommand,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export class AllegroInventoryClient {
   constructor(private readonly baseClient: AllegroBaseClient) {}

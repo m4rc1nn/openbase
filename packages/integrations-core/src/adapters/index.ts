@@ -1,3 +1,3 @@
-export * from "./marketplace.js";
-export * from "./courier.js";
-export * from "./invoice.js";
+export * from "./marketplace";
+export * from "./courier";
+export * from "./invoice";

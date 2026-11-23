@@ -2,7 +2,7 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { fileURLToPath } from "node:url";
-import { syncOrdersWorkflow } from "../../src/workflows/sync-orders.js";
+import { syncOrdersWorkflow } from "../../src/workflows/sync-orders";
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 
 describe("syncOrdersWorkflow", () => {
@@ -73,7 +73,7 @@ describe("syncOrdersWorkflow", () => {
             items: [],
           },
         ],
-        nextCursor: undefined, // End of pagination
+        nextCursor: undefined,
       });
 
     const mockPersistOrders = vi

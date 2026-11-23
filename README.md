@@ -104,6 +104,8 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `orders` - Order records with external platform mapping and status indexes
 - `order_items` - Order line items with currency, pricing, and VAT rates
 - `webhook_events` - Inbound webhooks with unique compound deduplication indexes `(source, external_event_id)`
+- `outbox_events` - Transactional outbox events with lease locking (`locked_by`, `locked_until`), retry counters, and deduplication keys
+- `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
 
 Database CLI commands:
@@ -159,6 +161,17 @@ Temporal background orchestration engine and activity worker:
 - Recurring marketplace syncs managed via Temporal Schedules API with ScheduleOverlapPolicy.SKIP
 - Monotonic version guard and periodic activity heartbeats for inventory batch synchronization
 - Multi-stage production container build with graceful shutdown on SIGTERM/SIGINT
+
+### `@openbase/api`
+
+Fastify backend REST API gateway microservice:
+
+- 100% TypeBox schema validation with `@fastify/type-provider-typebox`
+- RFC 9457 Problem Details error handler with structured parameter validation and correlation IDs
+- Autonomous `/health/live` probe decoupled from external dependencies to prevent cascade restart storms
+- Multi-dependency `/health/ready` probe with independent database and Temporal cluster reporting
+- Graceful shutdown lifecycle management via `close-with-grace`
+- Multi-stage production container build with non-root security context
 
 ---
 

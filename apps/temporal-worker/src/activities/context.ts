@@ -7,7 +7,7 @@ import {
 } from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "@openbase/integration-allegro";
 import { InPostCourierAdapter } from "@openbase/integration-inpost";
-import { loadEnv } from "../config/env.js";
+import { loadEnv } from "../config/env";
 
 export interface ActivityContext {
   db?: DbClient;
@@ -43,7 +43,6 @@ export function getActivityContext(): ActivityContext {
 
   const registry = defaultRegistry;
 
-  // Ensure default built-in adapters are registered
   if (!registry.getMarketplace("ALLEGRO")) {
     registry.registerMarketplace(new AllegroMarketplaceAdapter());
   }

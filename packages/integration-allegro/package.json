@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsup src/index.ts --format esm --clean && tsc --emitDeclarationOnly",
     "dev": "tsc -b -w",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",

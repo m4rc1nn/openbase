@@ -3,7 +3,7 @@ import {
   createSchemaValidator,
   type SchemaValidator,
 } from "@openbase/integrations-core";
-import { InPostGeoLocationSchema, InPostPointAddressSchema } from "./common.js";
+import { InPostGeoLocationSchema, InPostPointAddressSchema } from "./common";
 
 export const InPostPointSchema = Type.Object({
   name: Type.String(),

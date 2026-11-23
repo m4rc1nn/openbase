@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { IntegrationType, LabelFormat } from "@openbase/contracts";
-import { IntegrationRegistry } from "../src/registry.js";
-import type { MarketplaceAdapter } from "../src/adapters/marketplace.js";
-import type { CourierAdapter } from "../src/adapters/courier.js";
-import type { InvoiceAdapter } from "../src/adapters/invoice.js";
+import { IntegrationRegistry } from "../src/registry";
+import type { MarketplaceAdapter } from "../src/adapters/marketplace";
+import type { CourierAdapter } from "../src/adapters/courier";
+import type { InvoiceAdapter } from "../src/adapters/invoice";
 
 describe("IntegrationRegistry", () => {
   let registry: IntegrationRegistry;
@@ -59,7 +59,7 @@ describe("IntegrationRegistry", () => {
     registry.registerInvoice(mockInvoice);
 
     expect(registry.getMarketplace("ALLEGRO")).toBe(mockMarketplace);
-    expect(registry.getMarketplace("allegro")).toBe(mockMarketplace); // Case insensitive
+    expect(registry.getMarketplace("allegro")).toBe(mockMarketplace);
     expect(registry.getCourier("INPOST")).toBe(mockCourier);
     expect(registry.getInvoice("FAKTUROWNIA")).toBe(mockInvoice);
   });

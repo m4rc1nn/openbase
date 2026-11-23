@@ -5,15 +5,15 @@ import {
   type FetchOrdersResult,
   type InventoryItemStock,
 } from "@openbase/integrations-core";
-import { AllegroClient } from "./client/index.js";
+import { AllegroClient } from "./client/index";
 import {
   allegroCredentialsValidator,
   type AllegroCredentials,
-} from "./schemas/index.js";
+} from "./schemas/index";
 import {
   mapCheckoutFormToOrder,
   mapOrderStatusToAllegro,
-} from "./mappers/index.js";
+} from "./mappers/index";
 
 export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
   readonly id = "ALLEGRO";

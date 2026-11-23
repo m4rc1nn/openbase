@@ -1,3 +1,3 @@
-export * from "./point-mapper.js";
-export * from "./shipment-mapper.js";
-export * from "./tracking-mapper.js";
+export * from "./point-mapper";
+export * from "./shipment-mapper";
+export * from "./tracking-mapper";

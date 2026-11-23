@@ -1,9 +1,9 @@
 import { proxyActivities } from "@temporalio/workflow";
-import type * as activities from "../activities/index.js";
+import type * as activities from "../activities/index";
 import type {
   CourierDimensions,
   CourierShipmentResult,
-} from "../activities/shipments.js";
+} from "../activities/shipments";
 
 export interface FulfillOrderInput {
   orderId: string;
@@ -49,13 +49,11 @@ export async function fulfillOrderWorkflow(
   input: FulfillOrderInput,
 ): Promise<FulfillOrderResult> {
   const packageIndex = input.packageIndex ?? 0;
-  // Stable idempotency key derived deterministically from orderId and packageIndex
   const idempotencyKey = `shipment:${input.orderId}:${packageIndex}`;
 
   let createdShipment: CourierShipmentResult | null = null;
 
   try {
-    // Step 1: Create shipment with stable courier idempotency key
     createdShipment = await createCourierShipmentActivity({
       orderId: input.orderId,
       packageIndex,
@@ -64,13 +62,11 @@ export async function fulfillOrderWorkflow(
       courierProvider: input.courierProvider,
     });
 
-    // Step 2: Persist shipment details and update status to PACKED
     await persistShipmentDetailsActivity({
       orderId: input.orderId,
       shipment: createdShipment,
     });
 
-    // Step 3: Update marketplace fulfillment status to DISPATCHED
     await updateMarketplaceFulfillmentActivity({
       orderId: input.orderId,
       trackingNumber: createdShipment.trackingNumber,
@@ -86,7 +82,6 @@ export async function fulfillOrderWorkflow(
       completedAt: new Date().toISOString(),
     };
   } catch (error) {
-    // Saga compensation pipeline
     if (createdShipment) {
       try {
         await cancelCourierShipmentActivity({
@@ -97,7 +92,6 @@ export async function fulfillOrderWorkflow(
           courierProvider: input.courierProvider,
         });
       } catch (compensationError) {
-        // Explicitly record compensation failure for operator reconciliation
         await recordCompensationFailureActivity({
           orderId: input.orderId,
           shipmentId: createdShipment.shipmentId,

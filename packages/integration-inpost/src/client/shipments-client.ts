@@ -1,10 +1,10 @@
-import { InPostBaseClient } from "./base-client.js";
+import { InPostBaseClient } from "./base-client";
 import {
   inPostShipmentRequestValidator,
   inPostShipmentResponseValidator,
   type InPostShipmentRequest,
   type InPostShipmentResponse,
-} from "../schemas/index.js";
+} from "../schemas/index";
 
 export class InPostShipmentsClient {
   constructor(private readonly baseClient: InPostBaseClient) {}

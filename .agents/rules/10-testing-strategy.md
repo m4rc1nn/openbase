@@ -40,7 +40,7 @@ describe("POST /v1/orders", () => {
 
     expect(response.statusCode).toBe(400);
     const body = JSON.parse(response.body);
-    expect(body.type).toBe("https://openbase.org/errors/validation");
+    expect(body.type).toBe("urn:problem-type:validation");
     await app.close();
   });
 });

@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import {
   fetchMarketplaceOrders,
   persistOrders,
-} from "../../src/activities/orders.js";
-import type { ActivityContext } from "../../src/activities/context.js";
+} from "../../src/activities/orders";
+import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/integrations-core";
 import {
   OrderStatus,

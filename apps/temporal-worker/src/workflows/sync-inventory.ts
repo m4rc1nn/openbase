@@ -1,6 +1,6 @@
 import { proxyActivities } from "@temporalio/workflow";
-import type * as activities from "../activities/index.js";
-import type { InventoryStockItem } from "../activities/inventory.js";
+import type * as activities from "../activities/index";
+import type { InventoryStockItem } from "../activities/inventory";
 
 export interface SyncInventoryInput {
   integrationId: string;

@@ -1,12 +1,12 @@
-import { AllegroBaseClient, type AllegroClientConfig } from "./base-client.js";
-import { AllegroOrdersClient } from "./orders-client.js";
-import { AllegroInventoryClient } from "./inventory-client.js";
-import { AllegroFulfillmentClient } from "./fulfillment-client.js";
+import { AllegroBaseClient, type AllegroClientConfig } from "./base-client";
+import { AllegroOrdersClient } from "./orders-client";
+import { AllegroInventoryClient } from "./inventory-client";
+import { AllegroFulfillmentClient } from "./fulfillment-client";
 
-export * from "./base-client.js";
-export * from "./orders-client.js";
-export * from "./inventory-client.js";
-export * from "./fulfillment-client.js";
+export * from "./base-client";
+export * from "./orders-client";
+export * from "./inventory-client";
+export * from "./fulfillment-client";
 
 export class AllegroClient {
   readonly base: AllegroBaseClient;

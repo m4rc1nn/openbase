@@ -25,7 +25,6 @@ export class InPostBaseClient {
       this.rateLimiter = config.rateLimiter;
       this.ownsRateLimiter = false;
     } else {
-      // InPost ShipX API limit: 10 requests per second
       this.rateLimiter = new RateLimiter(10, 1000);
       this.ownsRateLimiter = true;
     }

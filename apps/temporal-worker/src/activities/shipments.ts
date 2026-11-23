@@ -7,7 +7,7 @@ import {
   type EncryptedCredentialsDto,
 } from "@openbase/contracts";
 import { eq, orders, integrations, auditLogs } from "@openbase/database";
-import { getActivityContext, type ActivityContext } from "./context.js";
+import { getActivityContext, type ActivityContext } from "./context";
 
 export interface CourierDimensions {
   lengthMm: number;
@@ -99,7 +99,6 @@ export async function createCourierShipment(
   const existingShipments =
     (existingMetadata.shipments as Record<string, CourierShipmentResult>) || {};
 
-  // Idempotency / reconciliation: return shipment if already generated for this key
   const existing = existingShipments[input.idempotencyKey];
   if (existing) {
     return existing;
@@ -164,7 +163,6 @@ export async function createCourierShipment(
     labelBufferBase64: created.labelBufferBase64,
   };
 
-  // Immediately persist shipment to order metadata to prevent duplicate creations on retry
   const updatedShipments = {
     ...existingShipments,
     [input.idempotencyKey]: result,
@@ -314,7 +312,6 @@ export async function cancelCourierShipment(
     .where(eq(integrations.provider, provider));
 
   if (!courierIntegration) {
-    // If integration does not exist, consider cancellation safe/noop
     return;
   }
 
@@ -330,13 +327,11 @@ export async function cancelCourierShipment(
     await adapter.cancelShipment(decrypted, input.shipmentId);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // Idempotent cancellation: 404 or already cancelled is treated as success
     if (
       message.includes("404") ||
       message.toLowerCase().includes("not found") ||
       message.toLowerCase().includes("already cancelled")
     ) {
-      // Idempotently ignored
     } else {
       throw error;
     }

@@ -1,5 +1,5 @@
 import { Type, Static } from "@sinclair/typebox";
-import { AddressSchema } from "./orders.js";
+import { AddressSchema } from "./orders";
 
 export const ParcelDimensionsSchema = Type.Object({
   lengthCm: Type.Number({ minimum: 1 }),

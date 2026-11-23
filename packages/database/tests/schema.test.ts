@@ -6,6 +6,8 @@ import {
   orders,
   orderItems,
   webhookEvents,
+  outboxEvents,
+  orderStatusHistory,
   auditLogs,
   accountsRelations,
   ordersRelations,
@@ -15,8 +17,9 @@ import {
   ORDER_STATUSES,
   PAYMENT_STATUSES,
   WEBHOOK_STATUSES,
+  OUTBOX_STATUSES,
   AUDIT_ACTOR_TYPES,
-} from "../src/index.js";
+} from "../src/index";
 
 describe("OpenBase Database Schema and ORM Config", () => {
   it("exports correctly structured accounts table", () => {
@@ -64,6 +67,39 @@ describe("OpenBase Database Schema and ORM Config", () => {
     expect(webhookCols.externalEventId).toBeDefined();
     expect(webhookCols.eventType).toBeDefined();
     expect(webhookCols.status).toBeDefined();
+  });
+
+  it("exports outboxEvents table with locking, retry, and lease fields", () => {
+    const outboxCols = getTableColumns(outboxEvents);
+    expect(outboxCols.id).toBeDefined();
+    expect(outboxCols.accountId).toBeDefined();
+    expect(outboxCols.eventType).toBeDefined();
+    expect(outboxCols.aggregateType).toBeDefined();
+    expect(outboxCols.aggregateId).toBeDefined();
+    expect(outboxCols.payload).toBeDefined();
+    expect(outboxCols.status).toBeDefined();
+    expect(outboxCols.retryCount).toBeDefined();
+    expect(outboxCols.maxAttempts).toBeDefined();
+    expect(outboxCols.deduplicationKey).toBeDefined();
+    expect(outboxCols.lockedBy).toBeDefined();
+    expect(outboxCols.lockedUntil).toBeDefined();
+    expect(outboxCols.nextAttemptAt).toBeDefined();
+    expect(outboxCols.lastError).toBeDefined();
+    expect(outboxCols.createdAt).toBeDefined();
+    expect(outboxCols.updatedAt).toBeDefined();
+    expect(outboxCols.processedAt).toBeDefined();
+  });
+
+  it("exports orderStatusHistory table for transition auditing", () => {
+    const historyCols = getTableColumns(orderStatusHistory);
+    expect(historyCols.id).toBeDefined();
+    expect(historyCols.orderId).toBeDefined();
+    expect(historyCols.accountId).toBeDefined();
+    expect(historyCols.previousStatus).toBeDefined();
+    expect(historyCols.newStatus).toBeDefined();
+    expect(historyCols.actorId).toBeDefined();
+    expect(historyCols.actorType).toBeDefined();
+    expect(historyCols.createdAt).toBeDefined();
   });
 
   it("exports auditLogs table with actor and resource tracking", () => {

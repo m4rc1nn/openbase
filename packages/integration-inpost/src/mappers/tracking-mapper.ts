@@ -1,5 +1,5 @@
 import type { TrackingStatus } from "@openbase/contracts";
-import type { InPostTrackingResponse } from "../schemas/index.js";
+import type { InPostTrackingResponse } from "../schemas/index";
 
 export function mapInPostTrackingToStatus(
   response: InPostTrackingResponse,

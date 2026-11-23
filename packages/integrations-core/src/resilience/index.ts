@@ -1,2 +1,2 @@
-export * from "./rate-limiter.js";
-export * from "./refresh-lock.js";
+export * from "./rate-limiter";
+export * from "./refresh-lock";

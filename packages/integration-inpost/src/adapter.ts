@@ -10,16 +10,16 @@ import {
   type CourierAdapter,
   type SearchPickupPointsParams,
 } from "@openbase/integrations-core";
-import { InPostClient } from "./client/index.js";
+import { InPostClient } from "./client/index";
 import {
   inPostCredentialsValidator,
   type InPostCredentials,
-} from "./schemas/index.js";
+} from "./schemas/index";
 import {
   mapInPostPointToPickupPoint,
   mapCreateShipmentToInPostRequest,
   mapInPostTrackingToStatus,
-} from "./mappers/index.js";
+} from "./mappers/index";
 
 export class InPostCourierAdapter implements CourierAdapter {
   readonly id = "INPOST";
