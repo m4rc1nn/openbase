@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { EncryptedCredentialsDto } from "@openbase/contracts";
+import { isRecord } from "../utils/type-guards.js";
 
 export class CredentialVault {
   private readonly algorithm = "aes-256-gcm";
@@ -7,7 +8,6 @@ export class CredentialVault {
 
   constructor(secretKey: string | Buffer) {
     if (typeof secretKey === "string") {
-      // If 64 hex characters (32 bytes), parse as hex; otherwise parse as utf8
       if (/^[0-9a-fA-F]{64}$/.test(secretKey)) {
         this.key = Buffer.from(secretKey, "hex");
       } else {
@@ -45,7 +45,7 @@ export class CredentialVault {
     };
   }
 
-  decrypt<T = Record<string, unknown>>(encrypted: EncryptedCredentialsDto): T {
+  decrypt(encrypted: EncryptedCredentialsDto): Record<string, unknown> {
     const iv = Buffer.from(encrypted.iv, "hex");
     const tag = Buffer.from(encrypted.tag, "hex");
 
@@ -55,6 +55,11 @@ export class CredentialVault {
     let decrypted = decipher.update(encrypted.ciphertext, "hex", "utf8");
     decrypted += decipher.final("utf8");
 
-    return JSON.parse(decrypted) as T;
+    const parsed: unknown = JSON.parse(decrypted);
+    if (!isRecord(parsed)) {
+      throw new Error("Decrypted credential payload must be a JSON object.");
+    }
+
+    return parsed;
   }
 }

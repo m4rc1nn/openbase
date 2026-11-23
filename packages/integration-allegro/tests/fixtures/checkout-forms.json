@@ -1,0 +1,94 @@
+{
+  "checkoutForms": [
+    {
+      "id": "allegro-order-101",
+      "status": "READY_FOR_PROCESSING",
+      "buyer": {
+        "id": "buyer-9988",
+        "email": "jan.kowalski@example.com",
+        "login": "jankowalski_pl",
+        "firstName": "Jan",
+        "lastName": "Kowalski",
+        "phoneNumber": "+48500600700"
+      },
+      "payment": {
+        "id": "pay-554433",
+        "type": "ONLINE",
+        "provider": "PAYU",
+        "finishedAt": "2026-11-23T20:15:00.000Z",
+        "paidAmount": {
+          "amount": "179.99",
+          "currency": "PLN"
+        }
+      },
+      "delivery": {
+        "address": {
+          "firstName": "Jan",
+          "lastName": "Kowalski",
+          "street": "Prosta 10/4",
+          "city": "Warszawa",
+          "zipCode": "00-850",
+          "countryCode": "PL",
+          "phoneNumber": "+48500600700"
+        },
+        "method": {
+          "id": "allegro_inpost_paczkomaty",
+          "name": "Allegro Paczkomaty InPost"
+        },
+        "pickupPoint": {
+          "id": "WAW01M",
+          "name": "Paczkomat WAW01M",
+          "description": "Przy stacji paliw",
+          "address": {
+            "street": "Prosta 10",
+            "zipCode": "00-850",
+            "city": "Warszawa"
+          }
+        },
+        "cost": {
+          "amount": "0.00",
+          "currency": "PLN"
+        }
+      },
+      "invoice": {
+        "required": true,
+        "address": {
+          "street": "Prosta 10",
+          "city": "Warszawa",
+          "zipCode": "00-850",
+          "countryCode": "PL",
+          "company": {
+            "name": "Kowalski Tech Sp. z o.o.",
+            "taxId": "5252525252"
+          }
+        }
+      },
+      "lineItems": [
+        {
+          "id": "item-uuid-1",
+          "offer": {
+            "id": "offer-889977",
+            "name": "Ergonomiczna mysz pionowa",
+            "external": {
+              "id": "SKU-MOUSE-01"
+            }
+          },
+          "quantity": 1,
+          "price": {
+            "amount": "179.99",
+            "currency": "PLN"
+          }
+        }
+      ],
+      "summary": {
+        "totalToPay": {
+          "amount": "179.99",
+          "currency": "PLN"
+        }
+      },
+      "updatedAt": "2026-11-23T20:15:05.000Z"
+    }
+  ],
+  "count": 1,
+  "totalCount": 1
+}

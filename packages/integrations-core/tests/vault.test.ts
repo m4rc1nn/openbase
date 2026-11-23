@@ -19,7 +19,7 @@ describe("CredentialVault (AES-256-GCM Envelope Encryption)", () => {
     expect(encrypted.iv).toHaveLength(24); // 12 bytes = 24 hex chars
     expect(encrypted.tag).toHaveLength(32); // 16 bytes = 32 hex chars
 
-    const decrypted = vault.decrypt<typeof secretPayload>(encrypted);
+    const decrypted = vault.decrypt(encrypted);
     expect(decrypted).toEqual(secretPayload);
   });
 

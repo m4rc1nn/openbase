@@ -18,7 +18,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@openbase/contracts": "workspace:*"
+    "@openbase/contracts": "workspace:*",
+    "@sinclair/typebox": "^0.34.16"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",

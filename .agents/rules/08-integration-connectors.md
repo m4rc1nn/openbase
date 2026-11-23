@@ -202,4 +202,40 @@ export interface CourierAdapter {
     trackingNumber: string,
   ): Promise<TrackingStatus>;
 }
+
+---
+
+## 6. Modular Connector Architecture & Boundary Validation Standards
+
+To ensure long-term scalability and prevent monolithic single-file decay as integrations expand, every connector package MUST follow this domain-modular layout:
+
+```
+
+packages/integration-<provider>/src/
+├── schemas/ # TypeBox schemas and inferred static types (no raw types)
+│ ├── index.ts # Unified barrel export
+│ ├── credentials.ts # ProviderCredentialsSchema & validator
+│ └── <domain>.ts # Domain-specific payload schemas (e.g. orders, inventory, tracking)
+├── client/ # Modular HTTP clients isolating API domains
+│ ├── base-client.ts # Base HTTP transport, auth injection, and RateLimiter
+│ ├── <domain>-client.ts # Domain client using compiled TypeBox validators
+│ └── index.ts # Composite client or client exports
+├── mappers/ # Pure transformation functions between provider & OpenBase DTOs
+│ ├── index.ts
+│ └── <entity>-mapper.ts # Pure conversion functions
+├── adapter.ts # Thin adapter implementing MarketplaceAdapter / CourierAdapter
+└── index.ts # Public package exports
+
+```
+
+### Core Connector Rules:
+
+1. **TypeBox Boundary Validation (No Leaky Type Guards):**
+   - External API payloads are untrusted boundaries. Never write ad-hoc boolean type predicates with partial checks.
+   - Always declare schemas with `Type.Object(...)` from `@sinclair/typebox` and validate using `createSchemaValidator(schema).parse(raw)`.
+   - Derive static types using `type T = Static<typeof TSchema>`.
+
+2. **Persistent Rate Limiter Lifecycle (`ClientPool`):**
+   - Connectors must not recreate and destroy clients on every method invocation, as doing so destroys `RateLimiter` token bucket memory.
+   - Adapters must manage client instances using `ClientPool` from `@openbase/integrations-core` keyed by credentials, ensuring persistent rate limiting across requests and clean resource teardown.
 ```

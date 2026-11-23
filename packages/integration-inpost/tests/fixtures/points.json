@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "name": "WAW01M",
+      "type": ["parcel_locker"],
+      "status": "Operating",
+      "location": {
+        "latitude": 52.2319,
+        "longitude": 20.9854
+      },
+      "address_details": {
+        "street": "Prosta",
+        "building_number": "10",
+        "city": "Warszawa",
+        "post_code": "00-850",
+        "country_code": "PL"
+      },
+      "description": "Przy stacji metra Rondo Daszyńskiego"
+    }
+  ],
+  "count": 1,
+  "page": 1,
+  "total_pages": 1
+}
