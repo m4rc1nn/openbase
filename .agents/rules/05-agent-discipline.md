@@ -1,0 +1,62 @@
+# 05 - Agent Operating Discipline and Governance
+
+## 1. Cardinal Rule: Plan and Confirm Before Building
+
+Do not implement unsolicited features, business logic, or architectural modifications without prior explicit user confirmation.
+
+Operating Protocol:
+
+1. Explore and Inspect First: Read existing interfaces, rules, schemas, and configurations before proposing changes.
+2. Propose Plan: Outline the architectural approach, affected files, dependencies, and risks.
+3. Wait for User Approval: Proceed only after confirmation.
+4. Execute Incrementally: Deliver working, verified increments.
+
+---
+
+## 2. Prohibition of Emojis
+
+Do not use emojis under any circumstances:
+
+- No emojis in source code.
+- No emojis in code comments.
+- No emojis in commit messages or pull request titles/descriptions.
+- No emojis in documentation or rule files.
+- No emojis in agent responses and user communication.
+
+All documentation and communication must be professional, clean, and plain-text standard.
+
+---
+
+## 3. Mandatory Rule Maintenance (Always Keep Rules Up-to-Date)
+
+The rules in `.agents/rules/` are the authoritative source of truth for OpenBase.
+Whenever any of the following occur:
+
+- A new architectural decision or pattern is introduced,
+- A database schema principle, dependency, or configuration changes,
+- A new integration or service pattern is established,
+- The user clarifies or amends a project standard,
+
+The agent is required to immediately update the corresponding document in `.agents/rules/` to ensure documentation never drifts from reality.
+
+---
+
+## 4. Skills Standard: skills.sh Only
+
+The `.agents/skills/` directory is reserved strictly for third-party, community-maintained skills installed via the `skills.sh` registry (`npx skills add`).
+
+- Do not create custom or proprietary skills inside `.agents/skills/`.
+- All repository-specific domain logic, microservice patterns, and technical playbooks must live inside `.agents/rules/`.
+
+---
+
+## 5. Verification Gates Before Task Completion
+
+No task is considered complete until verified with:
+
+- `pnpm run test` (All unit and integration tests pass)
+- `pnpm run test` (All unit and integration tests pass)
+- `pnpm run check-types` (Zero TypeScript errors)
+- `pnpm run lint` (Zero ESLint warnings/errors)
+- `pnpm run format` (Prettier clean)
+- No code stubs, placeholder comments, or unverified shortcuts.
