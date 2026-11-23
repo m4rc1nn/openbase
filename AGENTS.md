@@ -44,9 +44,9 @@ Do NOT use emojis anywhere:
 - No emojis in documentation or rule files.
 - No emojis in user responses.
 
-### 3. Mandatory Rule Maintenance
+### 3. Mandatory Rule and Documentation Maintenance
 
-Whenever architecture, database schemas, connectors, or stack configurations change, the agent MUST immediately update the corresponding rule files in `.agents/rules/` to ensure documentation remains 100% synchronized with reality.
+Whenever architecture, database schemas, connectors, stack configurations, or services change, the agent MUST immediately update the corresponding rule files in `.agents/rules/` and keep the root `README.md` synchronized to ensure documentation remains 100% synchronized with reality.
 
 ### 4. Git Discipline and Safety
 

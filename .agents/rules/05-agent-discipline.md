@@ -27,17 +27,17 @@ All documentation and communication must be professional, clean, and plain-text 
 
 ---
 
-## 3. Mandatory Rule Maintenance (Always Keep Rules Up-to-Date)
+## 3. Mandatory Rule and Documentation Maintenance (Always Keep Rules and README Up-to-Date)
 
-The rules in `.agents/rules/` are the authoritative source of truth for OpenBase.
+The rules in `.agents/rules/` and the root `README.md` are the authoritative sources of truth for OpenBase.
 Whenever any of the following occur:
 
-- A new architectural decision or pattern is introduced,
+- A new architectural decision, service, or pattern is introduced,
 - A database schema principle, dependency, or configuration changes,
 - A new integration or service pattern is established,
 - The user clarifies or amends a project standard,
 
-The agent is required to immediately update the corresponding document in `.agents/rules/` to ensure documentation never drifts from reality.
+The agent is required to immediately update the corresponding document in `.agents/rules/` and keep the root `README.md` synchronized so that documentation never drifts from reality.
 
 ---
 
