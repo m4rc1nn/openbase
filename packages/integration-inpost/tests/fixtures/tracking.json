@@ -1,0 +1,25 @@
+{
+  "tracking_number": "628000123456789012345678",
+  "service": "inpost_locker_standard",
+  "status": "delivered",
+  "tracking_details": [
+    {
+      "status": "collected_from_sender",
+      "origin_status": "collected",
+      "datetime": "2026-11-23T10:00:00.000Z",
+      "description": "Przesyłka odebrana od nadawcy"
+    },
+    {
+      "status": "out_for_delivery",
+      "origin_status": "in_delivery",
+      "datetime": "2026-11-23T14:00:00.000Z",
+      "description": "W doręczeniu przez kuriera"
+    },
+    {
+      "status": "delivered",
+      "origin_status": "delivered",
+      "datetime": "2026-11-23T16:30:00.000Z",
+      "description": "Przesyłka odebrana przez odbiorcę w Paczkomacie"
+    }
+  ]
+}

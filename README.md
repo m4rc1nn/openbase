@@ -28,6 +28,9 @@ openbase/
 ├── packages/
 │   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
 │   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, and migrations
+│   ├── integrations-core/       # Adapter interfaces, CredentialVault (AES-256-GCM), RateLimiter, Webhooks
+│   ├── integration-allegro/     # Allegro marketplace connector (orders, inventory, fulfillment)
+│   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
 │   ├── ui/                      # Shared design system components
 │   ├── eslint-config/           # Shared ESLint configuration
 │   └── typescript-config/       # Base TypeScript compiler configurations
@@ -110,6 +113,39 @@ pnpm --filter @openbase/database db:migrate    # Apply migrations to database
 pnpm --filter @openbase/database db:push       # Push schema changes directly (dev mode)
 pnpm --filter @openbase/database db:studio     # Launch Drizzle Studio web GUI
 ```
+
+### `@openbase/integrations-core`
+
+Unified connector SDK and security foundation:
+
+- `MarketplaceAdapter`, `CourierAdapter`, `InvoiceAdapter` - Standardized connector interface contracts
+- `CredentialVault` - AES-256-GCM envelope encryption with unique 12-byte IVs and authentication tags
+- `RateLimiter` - Token-bucket rate limiter for external platform quota compliance
+- `InMemoryRefreshLock` - Concurrency lock preventing OAuth2 token refresh stampedes
+- `verifyWebhookSignature` - Timing-safe HMAC-SHA256 signature verification for inbound webhooks
+- `IntegrationRegistry` - Pluggable registry supporting dynamic connector registration and lookup
+- `createSchemaValidator` - Compiled TypeBox runtime validator (`check`, `assert`, `parse`) for external boundaries
+- `ClientPool` - Keyed client lifecycle manager preserving rate limiter state across calls
+
+### `@openbase/integration-allegro`
+
+Allegro marketplace connector with domain-driven modular architecture:
+
+- Implements `MarketplaceAdapter` using `ClientPool` and modular domain clients (`orders`, `inventory`, `fulfillment`)
+- 100% TypeBox schema validation for checkout forms, buyers, line items, and offer modification commands
+- Syncs orders via Allegro REST checkout forms API into standard OpenBase order DTOs
+- Updates order fulfillment states (`READY_FOR_SHIPMENT`, `SENT`, `CANCELLED`)
+- Propagates stock inventory quantity adjustments via offer change commands
+
+### `@openbase/integration-inpost`
+
+InPost ShipX courier connector with domain-driven modular architecture:
+
+- Implements `CourierAdapter` using `ClientPool` and modular domain clients (`points`, `shipments`, `tracking`)
+- 100% TypeBox schema validation for APM points, ShipX shipment requests/responses, and tracking events
+- Discovers Paczkomaty APM automated parcel lockers with coordinates and addresses
+- Issues standard and locker shipments with automatic package dimension binning (A/B/C)
+- Downloads PDF/ZPL shipping waybills and tracks delivery status milestones
 
 ---
 
