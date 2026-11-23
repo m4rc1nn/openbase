@@ -1,0 +1,80 @@
+import { describe, it, expect } from "vitest";
+import { getTableColumns } from "drizzle-orm";
+import {
+  accounts,
+  integrations,
+  orders,
+  orderItems,
+  webhookEvents,
+  auditLogs,
+  accountsRelations,
+  ordersRelations,
+  createDb,
+} from "../src/index.js";
+
+describe("OpenBase Database Schema and ORM Config", () => {
+  it("exports correctly structured accounts table", () => {
+    const columns = getTableColumns(accounts);
+    expect(columns.id).toBeDefined();
+    expect(columns.name).toBeDefined();
+    expect(columns.slug).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+    expect(columns.deletedAt).toBeDefined();
+  });
+
+  it("exports correctly structured integrations table with encryptedCredentials column", () => {
+    const columns = getTableColumns(integrations);
+    expect(columns.id).toBeDefined();
+    expect(columns.accountId).toBeDefined();
+    expect(columns.provider).toBeDefined();
+    expect(columns.type).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.encryptedCredentials).toBeDefined();
+  });
+
+  it("exports orders and orderItems tables with required financial and foreign key columns", () => {
+    const orderCols = getTableColumns(orders);
+    expect(orderCols.id).toBeDefined();
+    expect(orderCols.accountId).toBeDefined();
+    expect(orderCols.integrationId).toBeDefined();
+    expect(orderCols.externalOrderId).toBeDefined();
+    expect(orderCols.status).toBeDefined();
+    expect(orderCols.totalGross).toBeDefined();
+    expect(orderCols.deliveryAddress).toBeDefined();
+
+    const itemCols = getTableColumns(orderItems);
+    expect(itemCols.id).toBeDefined();
+    expect(itemCols.orderId).toBeDefined();
+    expect(itemCols.sku).toBeDefined();
+    expect(itemCols.quantity).toBeDefined();
+    expect(itemCols.unitPriceGross).toBeDefined();
+  });
+
+  it("exports webhookEvents table with deduplication metadata", () => {
+    const webhookCols = getTableColumns(webhookEvents);
+    expect(webhookCols.id).toBeDefined();
+    expect(webhookCols.source).toBeDefined();
+    expect(webhookCols.externalEventId).toBeDefined();
+    expect(webhookCols.eventType).toBeDefined();
+    expect(webhookCols.status).toBeDefined();
+  });
+
+  it("exports auditLogs table with actor and resource tracking", () => {
+    const auditCols = getTableColumns(auditLogs);
+    expect(auditCols.id).toBeDefined();
+    expect(auditCols.accountId).toBeDefined();
+    expect(auditCols.actorId).toBeDefined();
+    expect(auditCols.action).toBeDefined();
+    expect(auditCols.resource).toBeDefined();
+  });
+
+  it("exports Drizzle relations definitions", () => {
+    expect(accountsRelations).toBeDefined();
+    expect(ordersRelations).toBeDefined();
+  });
+
+  it("initializes createDb client function", () => {
+    expect(typeof createDb).toBe("function");
+  });
+});

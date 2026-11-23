@@ -1,159 +1,132 @@
-# Turborepo starter
+# OpenBase
 
-This Turborepo starter is maintained by the Turborepo core team.
+OpenBase is a self-hosted, open-source multi-channel e-commerce integration platform and order management system (BaseLinker alternative).
 
-## Using this example
+It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD, DHL), and accounting services (Fakturownia) with an operator console and warehouse management workflow.
 
-Run the following command:
+---
 
-```sh
-npx create-turbo@latest
+## Technical Architecture
+
+- Monorepo: Turborepo + pnpm workspace
+- Language: 100% TypeScript (strict ESM NodeNext module resolution)
+- Database: PostgreSQL 17 + Drizzle ORM (UUIDv7 identifiers, relations, and migration tooling)
+- Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
+- Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
+- Frontend: Next.js 16 + React 19 + Tailwind CSS + TanStack Table v8 / Query v5
+- Backend Services: Fastify microservices with TypeBox JSON schema validation
+
+---
+
+## Repository Structure
+
+```
+openbase/
+├── apps/
+│   ├── web/                     # Next.js 16 operator console and WMS interface
+│   └── docs/                    # Technical and API documentation portal
+├── packages/
+│   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
+│   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, and migrations
+│   ├── ui/                      # Shared design system components
+│   ├── eslint-config/           # Shared ESLint configuration
+│   └── typescript-config/       # Base TypeScript compiler configurations
+├── docker-compose.yml           # Local multi-service infrastructure (PostgreSQL, Redis, Temporal, MinIO)
+├── .agents/                     # Machine-readable architecture rules and ecosystem skills
+└── AGENTS.md                    # Core operating instructions and verification rules
 ```
 
-## What's inside?
+---
 
-This Turborepo includes the following packages/apps:
+## Local Infrastructure Setup
 
-### Apps and Packages
+### Prerequisites
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+- Node.js >= 22 (Engine target >= 24)
+- pnpm >= 11
+- Docker and Docker Compose
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
+### 1. Start Local Infrastructure
 
-### Utilities
+Start PostgreSQL, Redis, Temporal Server, and MinIO in the background:
 
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo build
+```bash
+docker compose up -d
 ```
 
-Without global `turbo`, use your package manager:
+Service endpoints:
 
-```sh
-cd my-turborepo
-npx turbo build
-pnpm exec turbo build
-pnpm exec turbo build
+- PostgreSQL: `localhost:5432` (db: `openbase`, user: `openbase`, password: `openbase_dev_password`)
+- Redis: `localhost:6379`
+- Temporal UI: `http://localhost:8233`
+- MinIO S3 API: `http://localhost:9000`
+- MinIO Web Console: `http://localhost:9001` (user: `minioadmin`, password: `minioadmin_dev_password`)
+
+To stop infrastructure:
+
+```bash
+docker compose down
 ```
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+### 2. Environment Configuration
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+Copy the sample environment file:
 
-```sh
-turbo build --filter=docs
+```bash
+cp .env.example .env
 ```
 
-Without global `turbo`:
+---
 
-```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
+## Core Packages
+
+### `@openbase/contracts`
+
+TypeBox schema declarations for runtime validation and static TypeScript types:
+
+- `AddressSchema` - Validated postal, building, and street address structures
+- `OrderSchema`, `CreateOrderRequestSchema`, `BatchUpdateOrderStatusSchema` - Order entity contracts
+- `CreateShipmentPayloadSchema`, `ShipmentResultSchema`, `TrackingStatusSchema` - Courier adapter contracts
+- `InboundWebhookEventSchema` - Idempotent webhook delivery payload contract
+- `ProblemDetailsSchema` - RFC 7807 structured HTTP error contract
+- `PaginationQuerySchema` - Standard pagination and sorting query parameters
+
+### `@openbase/database`
+
+PostgreSQL schemas and relational client built on Drizzle ORM:
+
+- `accounts` - Tenant organizations and account boundaries
+- `integrations` - Marketplace, courier, and invoice connections with AES-256-GCM encrypted credentials
+- `orders` - Order records with external platform mapping and status indexes
+- `order_items` - Order line items with currency, pricing, and VAT rates
+- `webhook_events` - Inbound webhooks with unique compound deduplication indexes `(source, external_event_id)`
+- `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
+
+Database CLI commands:
+
+```bash
+pnpm --filter @openbase/database db:generate   # Generate SQL migrations from schema
+pnpm --filter @openbase/database db:migrate    # Apply migrations to database
+pnpm --filter @openbase/database db:push       # Push schema changes directly (dev mode)
+pnpm --filter @openbase/database db:studio     # Launch Drizzle Studio web GUI
 ```
 
-### Develop
+---
 
-To develop all apps and packages, run the following command:
+## Development and Verification Gates
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+All code in this repository must pass all four quality gates:
 
-```sh
-cd my-turborepo
-turbo dev
+```bash
+pnpm run check-types   # TypeScript compilation check across all packages
+pnpm run build         # Monorepo build via Turborepo
+pnpm run test          # Vitest unit and integration test suites
+pnpm run lint          # ESLint validation with zero warnings
+pnpm run format        # Prettier formatting check
 ```
 
-Without global `turbo`, use your package manager:
+---
 
-```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
-```
+## License
 
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+AGPL-3.0 - Open Source Multi-Channel E-Commerce Integration Platform.
