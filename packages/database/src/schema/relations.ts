@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import { accounts } from "./accounts";
+import { apiKeys } from "./api-keys";
 import { integrations } from "./integrations";
 import { orders } from "./orders";
 import { orderItems } from "./order-items";
@@ -8,11 +9,19 @@ import { outboxEvents } from "./outbox-events";
 import { orderStatusHistory } from "./order-status-history";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
+  apiKeys: many(apiKeys),
   integrations: many(integrations),
   orders: many(orders),
   auditLogs: many(auditLogs),
   outboxEvents: many(outboxEvents),
   orderStatusHistory: many(orderStatusHistory),
+}));
+
+export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
+  account: one(accounts, {
+    fields: [apiKeys.accountId],
+    references: [accounts.id],
+  }),
 }));
 
 export const integrationsRelations = relations(

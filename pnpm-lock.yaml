@@ -47,6 +47,9 @@ importers:
       '@fastify/type-provider-typebox':
         specifier: ^5.1.0
         version: 5.2.0(@sinclair/typebox@0.34.52)(fastify@5.12.8)
+      '@openbase/authorization':
+        specifier: workspace:*
+        version: link:../../packages/authorization
       '@openbase/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -56,6 +59,9 @@ importers:
       '@openbase/integrations-core':
         specifier: workspace:*
         version: link:../../packages/integrations-core
+      '@openbase/security':
+        specifier: workspace:*
+        version: link:../../packages/security
       '@sinclair/typebox':
         specifier: ^0.34.16
         version: 0.34.52
@@ -80,6 +86,9 @@ importers:
       fastify-raw-body:
         specifier: ^5.0.0
         version: 5.0.0
+      jose:
+        specifier: ^6.2.18
+        version: 6.2.18
     devDependencies:
       '@repo/eslint-config':
         specifier: workspace:*
@@ -136,6 +145,46 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+
+  apps/outbox-dispatcher:
+    dependencies:
+      '@openbase/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@sinclair/typebox':
+        specifier: ^0.34.16
+        version: 0.34.52
+      '@temporalio/client':
+        specifier: ^1.11.8
+        version: 1.26.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/common':
+        specifier: ^1.11.8
+        version: 1.26.0(long@5.3.2)(protobufjs@8.8.1)
+      dotenv:
+        specifier: ^16.4.7
+        version: 16.6.1
+      drizzle-orm:
+        specifier: ^0.45.1
+        version: 0.45.4(postgres@3.4.9)
+    devDependencies:
+      '@repo/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@types/node':
+        specifier: 26.4.1
+        version: 26.4.1
+      eslint:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@8.1.1)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@26.4.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
 
   apps/temporal-worker:
     dependencies:
@@ -237,6 +286,27 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+
+  packages/authorization:
+    devDependencies:
+      '@repo/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 26.4.1
+        version: 26.4.1
+      eslint:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@8.1.1)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@26.4.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/contracts:
     dependencies:
@@ -400,6 +470,27 @@ importers:
       '@sinclair/typebox':
         specifier: ^0.34.16
         version: 0.34.52
+    devDependencies:
+      '@repo/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 26.4.1
+        version: 26.4.1
+      eslint:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@8.1.1)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@26.4.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/security:
     devDependencies:
       '@repo/eslint-config':
         specifier: workspace:*
@@ -2825,6 +2916,9 @@ packages:
   jest-worker@27.5.1:
     resolution: {integrity: sha512-7vuh85V5cdDofPyxn58nrPjBktZo0u9x1g8WtjQol+jZDaE+fhN+cIvTj11GndBnMnyfrUOG1sZQxCdjKh+DKg==}
     engines: {node: '>= 10.13.0'}
+
+  jose@6.2.18:
+    resolution: {integrity: sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg==}
 
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
@@ -5749,6 +5843,8 @@ snapshots:
       '@types/node': 26.4.1
       merge-stream: 2.0.0
       supports-color: 8.1.1
+
+  jose@6.2.18: {}
 
   joycon@3.1.1: {}
 

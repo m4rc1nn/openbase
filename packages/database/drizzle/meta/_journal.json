@@ -15,6 +15,13 @@
       "when": 1795472735822,
       "tag": "0001_amusing_norrin_radd",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795643143757,
+      "tag": "0002_remarkable_natasha_romanoff",
+      "breakpoints": true
     }
   ]
 }

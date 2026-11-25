@@ -24,12 +24,13 @@ export const errorHandlerPlugin = fp(
               name = err.instancePath.startsWith("/")
                 ? err.instancePath.slice(1).replace(/\//g, ".")
                 : err.instancePath;
-            } else if (err.params && typeof err.params === "object") {
-              const missing = (err.params as { missingProperty?: string })
-                .missingProperty;
-              if (missing) {
-                name = missing;
-              }
+            } else if (
+              err.params &&
+              typeof err.params === "object" &&
+              "missingProperty" in err.params &&
+              typeof err.params.missingProperty === "string"
+            ) {
+              name = err.params.missingProperty;
             }
 
             return {

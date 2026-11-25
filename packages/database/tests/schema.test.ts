@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getTableColumns } from "drizzle-orm";
 import {
   accounts,
+  apiKeys,
   integrations,
   orders,
   orderItems,
@@ -30,6 +31,22 @@ describe("OpenBase Database Schema and ORM Config", () => {
     expect(columns.createdAt).toBeDefined();
     expect(columns.updatedAt).toBeDefined();
     expect(columns.deletedAt).toBeDefined();
+  });
+
+  it("exports apiKeys table with hash, prefix, role, scopes, and lifecycle fields", () => {
+    const columns = getTableColumns(apiKeys);
+    expect(columns.id).toBeDefined();
+    expect(columns.accountId).toBeDefined();
+    expect(columns.name).toBeDefined();
+    expect(columns.keyPrefix).toBeDefined();
+    expect(columns.keyHash).toBeDefined();
+    expect(columns.role).toBeDefined();
+    expect(columns.scopes).toBeDefined();
+    expect(columns.createdBy).toBeDefined();
+    expect(columns.expiresAt).toBeDefined();
+    expect(columns.revokedAt).toBeDefined();
+    expect(columns.lastUsedAt).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
   });
 
   it("exports correctly structured integrations table with encryptedCredentials column", () => {

@@ -31,6 +31,11 @@ export const EnvSchema = Type.Object({
   TEMPORAL_ADDRESS: Type.String({ default: "localhost:7233" }),
   TEMPORAL_NAMESPACE: Type.String({ default: "default" }),
   CORS_ORIGIN: Type.String({ default: "*" }),
+  JWT_ISSUER: Type.Optional(Type.String()),
+  JWT_AUDIENCE: Type.Optional(Type.String()),
+  JWT_JWKS_URI: Type.Optional(Type.String()),
+  JWT_PUBLIC_KEY: Type.Optional(Type.String()),
+  JWT_ALGORITHMS: Type.String({ default: "RS256,EdDSA" }),
 });
 
 export type Env = Static<typeof EnvSchema>;
@@ -51,5 +56,5 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
     );
   }
 
-  return defaulted as Env;
+  return defaulted;
 }

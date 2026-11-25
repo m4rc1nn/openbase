@@ -9,7 +9,7 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 ## Technical Architecture
 
 - Monorepo: Turborepo + pnpm workspace
-- Language: 100% TypeScript (strict ESM NodeNext module resolution)
+- Language: 100% TypeScript (ESNext + bundler resolution with tsup)
 - Database: PostgreSQL 17 + Drizzle ORM (UUIDv7 identifiers, relations, and migration tooling)
 - Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
 - Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
@@ -23,12 +23,16 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 ```
 openbase/
 ├── apps/
-│   ├── web/                     # Next.js 16 operator console and WMS interface
+│   ├── api/                     # Fastify REST API gateway, auth, and webhook ingestion
+│   ├── outbox-dispatcher/       # Standalone PostgreSQL transactional outbox -> Temporal dispatcher
 │   ├── temporal-worker/         # Temporal worker executing deterministic workflows & activities
+│   ├── web/                     # Next.js 16 operator console and WMS interface
 │   └── docs/                    # Technical and API documentation portal
 ├── packages/
+│   ├── authorization/           # Roles, permission scopes, and normalized AuthContext helpers
 │   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
 │   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, and migrations
+│   ├── security/                # Cryptographic API key generation, SHA-256 hashing, and verification
 │   ├── integrations-core/       # Adapter interfaces, CredentialVault (AES-256-GCM), RateLimiter, Webhooks
 │   ├── integration-allegro/     # Allegro marketplace connector (orders, inventory, fulfillment)
 │   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
@@ -100,6 +104,7 @@ TypeBox schema declarations for runtime validation and static TypeScript types:
 PostgreSQL schemas and relational client built on Drizzle ORM:
 
 - `accounts` - Tenant organizations and account boundaries
+- `api_keys` - SHA-256 hashed machine-to-machine API keys with prefix, role, scopes, expiration, and revocation
 - `integrations` - Marketplace, courier, and invoice connections with AES-256-GCM encrypted credentials
 - `orders` - Order records with external platform mapping and status indexes
 - `order_items` - Order line items with currency, pricing, and VAT rates
@@ -167,11 +172,30 @@ Temporal background orchestration engine and activity worker:
 Fastify backend REST API gateway microservice:
 
 - 100% TypeBox schema validation with `@fastify/type-provider-typebox`
+- Dual authentication: stateless asymmetric JWT verification (`RS256` / `EdDSA` via JWKS or public key) and SHA-256 hashed API keys normalized into `request.auth`
+- Explicit scope-based RBAC authorization (`fastify.requireScopes`)
+- Raw request body preservation (`fastify-raw-body`) for webhook HMAC verification
 - RFC 9457 Problem Details error handler with structured parameter validation and correlation IDs
 - Autonomous `/health/live` probe decoupled from external dependencies to prevent cascade restart storms
 - Multi-dependency `/health/ready` probe with independent database and Temporal cluster reporting
 - Graceful shutdown lifecycle management via `close-with-grace`
 - Multi-stage production container build with non-root security context
+
+### `@openbase/outbox-dispatcher`
+
+Standalone transactional outbox dispatcher process:
+
+- Claims pending and expired-lease events from `outbox_events` using PostgreSQL `FOR UPDATE SKIP LOCKED`
+- Commits DB claims immediately before dispatching to Temporal (never holds DB transactions open across RPCs)
+- Bounded concurrency, dispatch timeouts, lease recovery, and jittered exponential backoff retries
+- Idempotent Temporal workflow dispatching with deterministic workflow IDs and already-started reconciliation
+
+### `@openbase/security` & `@openbase/authorization`
+
+Shared security and authorization primitives:
+
+- Cryptographically random API key generation (>= 256-bit entropy) with SHA-256 hashing and timing-safe verification
+- Organizational roles (`admin`, `manager`, `warehouse_picker`), explicit permission scopes, and normalized `AuthContext`
 
 ---
 
