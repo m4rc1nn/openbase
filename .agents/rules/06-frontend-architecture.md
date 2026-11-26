@@ -62,3 +62,17 @@ It must satisfy three distinct user personas:
    - Synthesizes confirmation and error tones via Web Audio API gated by `useUiStore((s) => s.soundEnabled)` (`sound-feedback.ts`), failing gracefully when `AudioContext` is unavailable or restricted.
 3. **Thermal Label Print Automation:**
    - Seamless printing/downloading for local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) streamed exclusively through the same-origin BFF endpoint `/api/proxy/v1/shipments/:orderId/label`.
+
+---
+
+## 4. Integrations & API Keys Administration (Stage 3b)
+
+1. **Integrations Management (`/integrations`):**
+   - Connector overview table (`integrations-list.tsx`) handling loading, empty, permission-denied (`403`), and generic error states.
+   - Guided provider dialogs (`integration-form-dialog.tsx`) for `ALLEGRO`, `INPOST`, and custom JSON providers; edit mode separates general configuration/status updates from explicit credential rotation so leaving credentials blank/unrotated preserves encrypted vault secrets at rest.
+   - Confirmation dialog (`deactivate-integration-dialog.tsx`) calling `DELETE /api/proxy/v1/integrations/:id` and invalidating both `queryKeys.integrations.all()` and `queryKeys.orders.all()`.
+2. **API Keys Management (`/api-keys`):**
+   - Key table (`api-keys-table.tsx`) displaying prefix, role, scopes, timestamps, and computed lifecycle status (`active`, `revoked`, `expired`) without exposing plaintext secrets.
+   - Explicit distinction (`classifyApiKeysError`) between machine-identity `403` (`actorType !== "user"`, e.g. `OPENBASE_DEV_API_KEY`), permission-related `403` (`requireScopes`), and unrelated API/network failures.
+   - Role presets and scope validation reusing `ROLES` and `PERMISSIONS` from `@openbase/authorization`, with backend validation remaining authoritative.
+   - Ephemeral one-time `plaintextKey` reveal (`create-api-key-dialog.tsx`) never persisted to browser storage or Query cache, cleared on close, with accessible `aria-live="polite"` clipboard feedback and destructive revoke confirmation (`revoke-api-key-dialog.tsx`).

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { EmptyState } from "@/components/openbase/empty-state";
+import { ApiKeysManager } from "@/features/api-keys/api-keys-manager";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -11,22 +10,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ApiKeysPage() {
-  const t = await getTranslations("placeholders.apiKeys");
+  const t = await getTranslations("apiKeys");
 
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          {t("title")}
+          {t("pageTitle")}
         </h1>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        <p className="text-sm text-muted-foreground">{t("pageSubtitle")}</p>
       </div>
 
-      <EmptyState
-        icon={<KeyRound className="size-5" />}
-        title={t("emptyTitle")}
-        description={t("emptyDescription")}
-      />
+      <ApiKeysManager />
     </div>
   );
 }

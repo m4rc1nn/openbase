@@ -324,5 +324,189 @@
       "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
       "idempotencyNote": "Klucz idempotencji: {key}"
     }
+  },
+  "integrations": {
+    "pageTitle": "Integracje",
+    "pageSubtitle": "Konfiguruj konektory marketplace, kurierów i fakturowania z szyfrowaniem poświadczeń AES-256-GCM.",
+    "actions": {
+      "addIntegration": "Dodaj integrację",
+      "refresh": "Odśwież",
+      "edit": "Edytuj",
+      "editAria": "Edytuj {name}",
+      "deactivate": "Dezaktywuj",
+      "deactivateAria": "Dezaktywuj {name}"
+    },
+    "types": {
+      "MARKETPLACE": "Marketplace",
+      "COURIER": "Kurier",
+      "INVOICE": "Fakturowanie"
+    },
+    "status": {
+      "ACTIVE": "Aktywna",
+      "INACTIVE": "Nieaktywna",
+      "ERROR": "Błąd"
+    },
+    "list": {
+      "heading": "Skonfigurowane integracje",
+      "countLabel": "Połączonych integracji: {count}",
+      "loadingLabel": "Ładowanie skonfigurowanych integracji",
+      "neverSynced": "Nigdy",
+      "emptyTitle": "Brak skonfigurowanych integracji",
+      "emptyDescription": "Połącz marketplace (np. Allegro) lub kuriera (np. InPost), aby rozpocząć synchronizację zamówień i przesyłek.",
+      "errorTitle": "Nie udało się pobrać integracji",
+      "permissionDeniedTitle": "Brak uprawnień do przeglądania integracji",
+      "permissionDeniedDescription": "Twoje obecne poświadczenia nie posiadają uprawnienia integrations:read wymaganego do wyświetlenia konektorów.",
+      "columns": {
+        "name": "Nazwa",
+        "type": "Typ",
+        "provider": "Dostawca",
+        "status": "Status",
+        "lastSync": "Ostatnia synchronizacja",
+        "createdAt": "Utworzono",
+        "actions": "Akcje"
+      }
+    },
+    "form": {
+      "createTitle": "Dodaj integrację",
+      "editTitle": "Edytuj integrację: {name}",
+      "createDescription": "Poświadczenia są szyfrowane po stronie serwera przed zapisem i nigdy nie są zwracane w postaci jawnej.",
+      "editDescription": "Zaktualizuj ustawienia i status albo zaznacz rotację poświadczeń, aby zastąpić zapisane sekrety.",
+      "nameLabel": "Nazwa integracji",
+      "namePlaceholder": "np. Główny sklep Allegro",
+      "providerLabel": "Dostawca",
+      "providers": {
+        "ALLEGRO": "Allegro (Marketplace)",
+        "INPOST": "InPost (Kurier)",
+        "CUSTOM": "Niestandardowy dostawca"
+      },
+      "typeLabel": "Typ integracji",
+      "customProviderLabel": "Identyfikator niestandardowego dostawcy",
+      "customProviderPlaceholder": "np. BASELINKER_BRIDGE",
+      "statusLabel": "Status",
+      "sandboxLabel": "Użyj środowiska testowego (sandbox)",
+      "customConfigLabel": "Konfiguracja JSON (opcjonalnie)",
+      "credentialsTitle": "Poświadczenia dostawcy",
+      "credentialRotationTitle": "Rotacja poświadczeń",
+      "credentialCreateNotice": "Poświadczenia są szyfrowane algorytmem AES-256-GCM i nigdy nie są odsyłane przez API.",
+      "credentialEditNotice": "Zapisane poświadczenia są zaszyfrowane i niewidoczne w interfejsie. Pozostaw rotację wyłączoną, aby je zachować.",
+      "rotateCredentialsCheckbox": "Zmień (rotuj) zaszyfrowane poświadczenia",
+      "allegro": {
+        "clientId": "Client ID",
+        "clientSecret": "Client secret"
+      },
+      "inpost": {
+        "organizationId": "ID organizacji",
+        "apiToken": "Token API"
+      },
+      "webhookSecretLabel": "Sekret webhooka (opcjonalnie)",
+      "webhookSecretPlaceholder": "Pozostaw puste, jeśli webhooki nie są podpisane",
+      "customCredentialsLabel": "Poświadczenia JSON",
+      "submitErrorTitle": "Nie udało się zapisać integracji",
+      "saving": "Zapisywanie...",
+      "saveChanges": "Zapisz zmiany",
+      "createSubmit": "Utwórz integrację"
+    },
+    "validation": {
+      "required": "To pole jest wymagane.",
+      "providerRequired": "Wprowadź identyfikator niestandardowego dostawcy.",
+      "invalidJson": "Wprowadź poprawną składnię JSON.",
+      "jsonNotObject": "Wartość JSON musi być obiektem klucz-wartość.",
+      "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole."
+    },
+    "deactivateDialog": {
+      "title": "Dezaktywować integrację?",
+      "description": "Integracja \"{name}\" zostanie oznaczona jako Nieaktywna, a jej harmonogramy zostaną wyłączone.",
+      "scheduledNote": "Zaplanowane przepływy synchronizacji Temporal dla tej integracji zostaną zatrzymane.",
+      "inflightNote": "Bieżące przepływy synchronizacji w trakcie realizacji zostaną ukończone bezpiecznie.",
+      "errorTitle": "Nie udało się dezaktywować integracji",
+      "submitting": "Dezaktywowanie...",
+      "confirm": "Dezaktywuj integrację"
+    }
+  },
+  "apiKeys": {
+    "pageTitle": "Klucze API",
+    "pageSubtitle": "Wydawaj klucze API z uprawnieniami opartymi na rolach i unieważniaj skompromitowane poświadczenia.",
+    "actions": {
+      "createKey": "Utwórz klucz API",
+      "refresh": "Odśwież",
+      "revoke": "Unieważnij",
+      "revokeAria": "Unieważnij {name}"
+    },
+    "roles": {
+      "admin": "Administrator",
+      "manager": "Menedżer",
+      "warehouse_picker": "Magazynier"
+    },
+    "status": {
+      "active": "Aktywny",
+      "revoked": "Unieważniony",
+      "expired": "Wygasły"
+    },
+    "authNotice": {
+      "title": "Wymagana sesja użytkownika do zarządzania kluczami API",
+      "description": "Endpointy kluczy API wymagają interaktywnej sesji JWT użytkownika i odrzucają klucze maszynowe kodem 403 Forbidden.",
+      "explanation": "Jeśli OpenBase Web działa z OPENBASE_DEV_API_KEY, listowanie, wydawanie i unieważnianie kluczy API jest celowo blokowane przez serwer."
+    },
+    "table": {
+      "heading": "Wydane klucze API",
+      "countLabel": "Klucze API na tym koncie: {count}",
+      "loadingLabel": "Ładowanie kluczy API",
+      "permissionDeniedTitle": "Brak uprawnień do zarządzania kluczami API",
+      "permissionDeniedDescription": "Twoje konto użytkownika nie posiada wymaganego uprawnienia api_keys:read lub api_keys:write.",
+      "errorTitle": "Nie udało się pobrać kluczy API",
+      "emptyTitle": "Brak wydanych kluczy API",
+      "emptyDescription": "Utwórz klucz API o ograniczonych uprawnieniach dla skryptów automatyzacji lub integracji.",
+      "neverUsed": "Nigdy nie użyty",
+      "neverExpires": "Bezterminowy",
+      "columns": {
+        "name": "Nazwa",
+        "prefix": "Prefiks klucza",
+        "role": "Rola",
+        "scopes": "Zakresy uprawnień",
+        "lastUsed": "Ostatnie użycie",
+        "expires": "Wygasa",
+        "status": "Status",
+        "actions": "Akcje"
+      }
+    },
+    "form": {
+      "dialogTitle": "Utwórz klucz API",
+      "dialogDescription": "Wybierz preset roli, dostosuj zakresy uprawnień i opcjonalnie ustaw datę wygaśnięcia.",
+      "nameLabel": "Nazwa klucza",
+      "namePlaceholder": "np. Stanowisko pakowania #2",
+      "roleLabel": "Rola",
+      "expiresAtLabel": "Data wygaśnięcia (opcjonalnie)",
+      "scopesLabel": "Przyznane zakresy",
+      "applyPreset": "Zastosuj preset roli",
+      "scopesHint": "Dostosuj poszczególne uprawnienia. Walidacja po stronie backendu pozostaje nadrzędna.",
+      "submitErrorTitle": "Nie udało się utworzyć klucza API",
+      "submitting": "Tworzenie klucza...",
+      "submitButton": "Utwórz klucz API"
+    },
+    "validation": {
+      "nameRequired": "Wprowadź nazwę dla tego klucza API.",
+      "scopesRequired": "Wybierz co najmniej jeden zakres uprawnień.",
+      "disallowedScopesForRole": "Rola \"{role}\" nie dopuszcza zakresów: {scopes}.",
+      "invalidExpiration": "Wprowadź poprawną datę i godzinę wygaśnięcia.",
+      "pastExpiration": "Data wygaśnięcia musi być w przyszłości."
+    },
+    "reveal": {
+      "title": "Zapisz nowy klucz API",
+      "description": "Skopiuj klucz jawny teraz i przechowuj go bezpiecznie.",
+      "oneTimeWarning": "Ten sekretny klucz jest wyświetlany tylko raz i nie będzie można go odzyskać po zamknięciu okna.",
+      "keyLabel": "Tajny klucz dla \"{name}\"",
+      "copyButton": "Kopiuj",
+      "copyAria": "Kopiuj tajny klucz API do schowka",
+      "copied": "Skopiowano",
+      "copyFailed": "Błąd kopiowania",
+      "doneButton": "Gotowe"
+    },
+    "revokeDialog": {
+      "title": "Unieważnić klucz API?",
+      "description": "Klucz \"{name}\" ({prefix}) natychmiast straci dostęp do API. Tej operacji nie można cofnąć.",
+      "errorTitle": "Nie udało się unieważnić klucza API",
+      "submitting": "Unieważnianie...",
+      "confirm": "Unieważnij klucz API"
+    }
   }
 }
