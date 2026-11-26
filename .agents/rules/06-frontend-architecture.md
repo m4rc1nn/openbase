@@ -51,13 +51,14 @@ It must satisfy three distinct user personas:
 
 ---
 
-## 3. WMS & Barcode Scanner Integration Standards
+## 3. WMS & Packing Station Standards
 
-1. **Global Keyboard Interceptor:**
-   - Barcode scanners act as rapid virtual keyboard inputs terminating with an `Enter` key.
-   - The UI must intercept rapid sequential keystrokes (typically <50ms between characters) to detect barcode scans even when the cursor is not focused on an input element.
+1. **Packing Station (`/packing`, Stage 3a):**
+   - Packable order queue (`PAID` and `PACKED`) with manual order lookup by internal UUID (`getOrderDetail`) or external order ID (`listOrders`).
+   - Manual line-item verification with non-negative integer and over-packing guards (`0 <= packed <= required`); `PAID -> PACKED` transitions are blocked until all line items are verified.
+   - Package validation reuses `validateDispatchShipmentPackage` (`DispatchShipmentPackageSchema`) from `@openbase/contracts`.
+   - Shipment dispatch generates a logical `Idempotency-Key` (`crypto.randomUUID()`), reuses it across retries on transient failures, polls `/api/proxy/v1/shipments/dispatches/:dispatchId` until `PROCESSED` or `FAILED`, and exposes `/api/proxy/v1/shipments/:orderId/label` only when a label is available.
 2. **Acoustic Feedback:**
-   - Success sound: Short high-pitch chime on valid SKU/EAN scan.
-   - Error sound: Distinct low-pitch buzzer on wrong item, duplicate scan, or order mismatch.
+   - Synthesizes confirmation and error tones via Web Audio API gated by `useUiStore((s) => s.soundEnabled)` (`sound-feedback.ts`), failing gracefully when `AudioContext` is unavailable or restricted.
 3. **Thermal Label Print Automation:**
-   - Seamless printing to local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) via browser print dialog, PDF auto-open, or local print bridge, streamed via `/api/proxy/v1/shipments/:orderId/label`.
+   - Seamless printing/downloading for local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) streamed exclusively through the same-origin BFF endpoint `/api/proxy/v1/shipments/:orderId/label`.

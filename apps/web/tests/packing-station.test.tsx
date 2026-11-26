@@ -1,0 +1,231 @@
+import {
+  OrderStatus,
+  PaymentStatus,
+  type OrderDetailResponse,
+  type OrderSummary,
+} from "@openbase/contracts";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PackingStation } from "@/features/packing/packing-station";
+import { useUiStore } from "@/stores/ui-store";
+import { createTestWrapper } from "./test-utils";
+
+const PAID_ORDER_ID = "01900000-0000-7000-8000-000000000001";
+const PACKED_ORDER_ID = "01900000-0000-7000-8000-000000000002";
+
+function makeSummary(
+  id: string,
+  externalOrderId: string,
+  status: OrderStatus,
+): OrderSummary {
+  return {
+    id,
+    accountId: "01900000-0000-7000-8000-000000000010",
+    integrationId: "01900000-0000-7000-8000-000000000020",
+    externalOrderId,
+    status,
+    paymentStatus: PaymentStatus.PAID,
+    customerName: "Anna Nowak",
+    customerEmail: "anna@example.test",
+    customerPhone: null,
+    deliveryAddress: {
+      name: "Anna Nowak",
+      street: "Zlota",
+      buildingNumber: "44",
+      postalCode: "00-110",
+      city: "Warszawa",
+      countryCode: "PL",
+    },
+    invoiceAddress: null,
+    pickupPointId: null,
+    totalGross: "199.00",
+    currency: "PLN",
+    metadata: {},
+    externalCreatedAt: null,
+    createdAt: "2026-11-26T12:00:00.000Z",
+    updatedAt: "2026-11-26T12:00:00.000Z",
+  };
+}
+
+function makeDetailResponse(
+  id: string,
+  externalOrderId: string,
+  status: OrderStatus,
+): OrderDetailResponse {
+  return {
+    order: makeSummary(id, externalOrderId, status),
+    items: [
+      {
+        id: `item-${id}`,
+        orderId: id,
+        sku: "SKU-1",
+        ean: "5901234567890",
+        name: "Wireless Mouse",
+        quantity: 1,
+        unitPriceGross: "199.00",
+        vatRate: "23",
+        metadata: {},
+        createdAt: "2026-11-26T12:00:00.000Z",
+      },
+    ],
+    statusHistory: [],
+    shipment: null,
+  };
+}
+
+describe("PackingStation integration", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useUiStore.getState().resetUiPreferences();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("loads queue, supports lookup by UUID and external order ID, transitions PAID -> PACKED, and toggles sound", async () => {
+    let paidOrderStatus = OrderStatus.PAID;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.includes("/v1/integrations")) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (
+        url.includes(`/v1/orders/${PAID_ORDER_ID}/status`) &&
+        method === "PATCH"
+      ) {
+        paidOrderStatus = OrderStatus.PACKED;
+        return new Response(
+          JSON.stringify(
+            makeSummary(PAID_ORDER_ID, "ALG-1001", OrderStatus.PACKED),
+          ),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (url.endsWith(`/v1/orders/${PAID_ORDER_ID}`)) {
+        return new Response(
+          JSON.stringify(
+            makeDetailResponse(PAID_ORDER_ID, "ALG-1001", paidOrderStatus),
+          ),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (url.endsWith(`/v1/orders/${PACKED_ORDER_ID}`)) {
+        return new Response(
+          JSON.stringify(
+            makeDetailResponse(PACKED_ORDER_ID, "ALG-1002", OrderStatus.PACKED),
+          ),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (url.includes("/v1/orders/01900000-0000-7000-8000-999999999999")) {
+        return new Response(
+          JSON.stringify({
+            type: "urn:problem-type:not-found",
+            title: "Not Found",
+            status: 404,
+            detail: "Order not found.",
+          }),
+          {
+            status: 404,
+            headers: { "content-type": "application/problem+json" },
+          },
+        );
+      }
+
+      if (url.includes("/v1/orders")) {
+        const parsed = new URL(url, "http://localhost:3000");
+        const statusParam = parsed.searchParams.get("status");
+        const searchParam = parsed.searchParams.get("search");
+
+        let rows: OrderSummary[] = [];
+        if (statusParam === "PAID" && paidOrderStatus === OrderStatus.PAID) {
+          rows = [makeSummary(PAID_ORDER_ID, "ALG-1001", OrderStatus.PAID)];
+        } else if (statusParam === "PACKED") {
+          rows = [makeSummary(PACKED_ORDER_ID, "ALG-1002", OrderStatus.PACKED)];
+          if (paidOrderStatus === OrderStatus.PACKED) {
+            rows.push(
+              makeSummary(PAID_ORDER_ID, "ALG-1001", OrderStatus.PACKED),
+            );
+          }
+        }
+
+        if (searchParam) {
+          rows = rows.filter((row) =>
+            row.externalOrderId
+              .toLowerCase()
+              .includes(searchParam.toLowerCase()),
+          );
+        }
+
+        return new Response(
+          JSON.stringify({
+            data: rows,
+            pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(<PackingStation />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    // Queue displays both PAID and PACKED orders
+    expect(await screen.findByText("ALG-1001")).toBeDefined();
+    expect(screen.getByText("ALG-1002")).toBeDefined();
+
+    // Toggle sound preference via Zustand
+    const soundBtn = screen.getByRole("button", {
+      name: /toggle sound feedback/i,
+    });
+    fireEvent.click(soundBtn);
+    expect(useUiStore.getState().soundEnabled).toBe(false);
+
+    // Lookup unknown UUID shows not-found notice
+    const lookupInput = screen.getByLabelText(/order lookup/i);
+    fireEvent.change(lookupInput, {
+      target: { value: "01900000-0000-7000-8000-999999999999" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^find$/i }));
+    expect(await screen.findByText(/order not found/i)).toBeDefined();
+
+    // Lookup by external order ID selects ALG-1001
+    fireEvent.change(lookupInput, { target: { value: "ALG-1001" } });
+    fireEvent.click(screen.getByRole("button", { name: /^find$/i }));
+
+    expect(await screen.findByText("Wireless Mouse")).toBeDefined();
+
+    // Pack the 1 unit and transition PAID -> PACKED
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /increase packed quantity for wireless mouse/i,
+      }),
+    );
+
+    const markPackedBtn = screen.getByRole("button", {
+      name: /mark order as packed/i,
+    }) as HTMLButtonElement;
+    expect(markPackedBtn.disabled).toBe(false);
+    fireEvent.click(markPackedBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/order is packed and ready for courier shipment/i),
+      ).toBeDefined();
+    });
+  });
+});

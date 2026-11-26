@@ -1,0 +1,313 @@
+import {
+  IntegrationStatus,
+  IntegrationType,
+  OrderStatus,
+  PaymentStatus,
+  type Integration,
+  type OrderDetailResponse,
+} from "@openbase/contracts";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ShipmentDispatchPanel } from "@/features/packing/shipment-dispatch-panel";
+import { createTestWrapper } from "./test-utils";
+
+const ORDER_ID = "01900000-0000-7000-8000-000000000001";
+const COURIER_ID = "01900000-0000-7000-8000-000000000099";
+const DISPATCH_ID = "01900000-0000-7000-8000-000000000777";
+
+function makeDetail(
+  status: OrderStatus = OrderStatus.PACKED,
+): OrderDetailResponse {
+  return {
+    order: {
+      id: ORDER_ID,
+      accountId: "01900000-0000-7000-8000-000000000010",
+      integrationId: "01900000-0000-7000-8000-000000000020",
+      externalOrderId: "ALG-SHIP-1",
+      status,
+      paymentStatus: PaymentStatus.PAID,
+      customerName: "Piotr Zielinski",
+      customerEmail: "piotr@example.test",
+      customerPhone: "+48602345678",
+      deliveryAddress: {
+        name: "Piotr Zielinski",
+        street: "Karmelicka",
+        buildingNumber: "12",
+        postalCode: "30-001",
+        city: "Krakow",
+        countryCode: "PL",
+      },
+      invoiceAddress: null,
+      pickupPointId: "KRK08A",
+      totalGross: "159.80",
+      currency: "PLN",
+      metadata: {},
+      externalCreatedAt: null,
+      createdAt: "2026-11-26T12:00:00.000Z",
+      updatedAt: "2026-11-26T12:00:00.000Z",
+    },
+    items: [],
+    statusHistory: [],
+    shipment: null,
+  };
+}
+
+const SAMPLE_INTEGRATIONS: readonly Integration[] = [
+  {
+    id: "01900000-0000-7000-8000-000000000020",
+    accountId: "01900000-0000-7000-8000-000000000010",
+    name: "Allegro Store",
+    type: IntegrationType.MARKETPLACE,
+    provider: "ALLEGRO",
+    status: IntegrationStatus.ACTIVE,
+    config: {},
+    lastSyncAt: null,
+    createdAt: "2026-11-26T12:00:00.000Z",
+    updatedAt: "2026-11-26T12:00:00.000Z",
+  },
+  {
+    id: "01900000-0000-7000-8000-000000000088",
+    accountId: "01900000-0000-7000-8000-000000000010",
+    name: "InPost Disabled",
+    type: IntegrationType.COURIER,
+    provider: "INPOST",
+    status: IntegrationStatus.INACTIVE,
+    config: {},
+    lastSyncAt: null,
+    createdAt: "2026-11-26T12:00:00.000Z",
+    updatedAt: "2026-11-26T12:00:00.000Z",
+  },
+  {
+    id: COURIER_ID,
+    accountId: "01900000-0000-7000-8000-000000000010",
+    name: "InPost ShipX",
+    type: IntegrationType.COURIER,
+    provider: "INPOST",
+    status: IntegrationStatus.ACTIVE,
+    config: {},
+    lastSyncAt: null,
+    createdAt: "2026-11-26T12:00:00.000Z",
+    updatedAt: "2026-11-26T12:00:00.000Z",
+  },
+];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("ShipmentDispatchPanel", () => {
+  it("filters active courier integrations and validates package constraints before dispatching", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(
+      <ShipmentDispatchPanel
+        detail={makeDetail(OrderStatus.PACKED)}
+        isPackingComplete={true}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
+    expect(screen.queryByText(/inpost disabled/i)).toBeNull();
+    expect(screen.queryByText(/allegro store/i)).toBeNull();
+
+    const weightInput = screen.getByLabelText(/package weight/i);
+    fireEvent.change(weightInput, { target: { value: "0.01" } });
+    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+
+    expect(
+      await screen.findByText(/weight must be between 0\.05 and 1000 kg/i),
+    ).toBeDefined();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses Idempotency-Key when retrying network failures, polls until PROCESSED, and exposes tracking & label link", async () => {
+    const postIdempotencyKeys: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/integrations")) {
+        return new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (url.endsWith("/v1/shipments") && method === "POST") {
+        const key = new Headers(init?.headers).get("idempotency-key") ?? "";
+        postIdempotencyKeys.push(key);
+        if (postIdempotencyKeys.length === 1) {
+          throw new TypeError("Temporary network drop");
+        }
+        return new Response(
+          JSON.stringify({
+            dispatchId: DISPATCH_ID,
+            orderId: ORDER_ID,
+            courierIntegrationId: COURIER_ID,
+            idempotencyKey: key,
+            status: "PENDING",
+          }),
+          {
+            status: 202,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
+
+      if (url.includes(`/v1/shipments/dispatches/${DISPATCH_ID}`)) {
+        return new Response(
+          JSON.stringify({
+            dispatchId: DISPATCH_ID,
+            orderId: ORDER_ID,
+            status: "PROCESSED",
+            retryCount: 0,
+            lastError: null,
+            processedAt: "2026-11-26T12:05:00.000Z",
+            createdAt: "2026-11-26T12:04:55.000Z",
+            shipment: {
+              id: "01900000-0000-7000-8000-000000000555",
+              externalShipmentId: "SHP-EXT-1",
+              carrier: "INPOST",
+              trackingNumber: "INP-TRACK-999",
+              trackingUrl: "https://inpost.pl/sledzenie?number=INP-TRACK-999",
+              status: "CREATED",
+              labelFormat: "PDF",
+              labelSizeBytes: 18432,
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(
+      <ShipmentDispatchPanel
+        detail={makeDetail(OrderStatus.PACKED)}
+        isPackingComplete={true}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    await screen.findByText("InPost ShipX (INPOST)");
+
+    // First submit fails at network layer
+    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+    const retryBtn = await screen.findByRole("button", {
+      name: /retry failed request/i,
+    });
+
+    // Retry reuses the exact same Idempotency-Key
+    fireEvent.click(retryBtn);
+
+    expect(
+      await screen.findByText(/tracking number: INP-TRACK-999/i),
+    ).toBeDefined();
+    expect(postIdempotencyKeys).toHaveLength(2);
+    expect(postIdempotencyKeys[0]).toBe(postIdempotencyKeys[1]);
+
+    const labelLink = screen.getByRole("link", {
+      name: /download \/ print label/i,
+    });
+    expect(labelLink.getAttribute("href")).toBe(
+      `/api/proxy/v1/shipments/${ORDER_ID}/label`,
+    );
+  });
+
+  it("handles FAILED dispatches and generates a new Idempotency-Key when starting a fresh attempt", async () => {
+    const postKeys: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/integrations")) {
+        return new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (url.endsWith("/v1/shipments") && method === "POST") {
+        const key = new Headers(init?.headers).get("idempotency-key") ?? "";
+        postKeys.push(key);
+        return new Response(
+          JSON.stringify({
+            dispatchId: DISPATCH_ID,
+            orderId: ORDER_ID,
+            courierIntegrationId: COURIER_ID,
+            idempotencyKey: key,
+            status: "PENDING",
+          }),
+          {
+            status: 202,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
+
+      if (url.includes(`/v1/shipments/dispatches/${DISPATCH_ID}`)) {
+        return new Response(
+          JSON.stringify({
+            dispatchId: DISPATCH_ID,
+            orderId: ORDER_ID,
+            status: "FAILED",
+            retryCount: 3,
+            lastError: "Courier API rejected postal code",
+            processedAt: null,
+            createdAt: "2026-11-26T12:04:55.000Z",
+            shipment: null,
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(
+      <ShipmentDispatchPanel
+        detail={makeDetail(OrderStatus.PACKED)}
+        isPackingComplete={true}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    await screen.findByText("InPost ShipX (INPOST)");
+    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+
+    expect(
+      await screen.findByText(/courier api rejected postal code/i),
+    ).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /start new dispatch attempt/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /dispatch shipment/i }),
+      ).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+    await waitFor(() => {
+      expect(postKeys).toHaveLength(2);
+    });
+    expect(postKeys[0]).not.toBe(postKeys[1]);
+  });
+});

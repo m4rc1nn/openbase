@@ -1,0 +1,371 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { OrderStatus, type OrderSummary } from "@openbase/contracts";
+import { AlertCircle, Package, RefreshCw, Search, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  StatusBadge,
+  mapOrderStatusTone,
+} from "@/components/openbase/status-badge";
+import { formatMoney, formatTimestamp } from "@/features/orders/formatters";
+import { getOrderDetail, listOrders } from "@/lib/api";
+import { isApiProblemError } from "@/lib/api/errors";
+import { cn } from "@/lib/utils";
+import { isUuidString, mergePackableOrders } from "./packing-state";
+import { usePackableOrdersQuery } from "./use-packing-queries";
+
+export interface PackingQueueProps {
+  readonly selectedOrderId: string | null;
+  readonly onSelectOrder: (orderId: string) => void;
+}
+
+export function PackingQueue({
+  selectedOrderId,
+  onSelectOrder,
+}: PackingQueueProps) {
+  const tPacking = useTranslations("packing");
+  const tOrders = useTranslations("orders");
+  const tCommon = useTranslations("common");
+  const locale = useLocale();
+
+  const [lookupInput, setLookupInput] = useState("");
+  const [activeSearchTerm, setActiveSearchTerm] = useState<string | undefined>(
+    undefined,
+  );
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [lookupNotFoundQuery, setLookupNotFoundQuery] = useState<string | null>(
+    null,
+  );
+  const [lookupNoticeOrder, setLookupNoticeOrder] =
+    useState<OrderSummary | null>(null);
+  const [lookupError, setLookupError] = useState<Error | null>(null);
+
+  const queueQuery = usePackableOrdersQuery(activeSearchTerm);
+
+  const handleLookupSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = lookupInput.trim();
+
+    setLookupNotFoundQuery(null);
+    setLookupNoticeOrder(null);
+    setLookupError(null);
+
+    if (query.length === 0) {
+      setActiveSearchTerm(undefined);
+      return;
+    }
+
+    setIsLookingUp(true);
+    try {
+      if (isUuidString(query)) {
+        try {
+          const detail = await getOrderDetail(query);
+          onSelectOrder(detail.order.id);
+          if (
+            detail.order.status !== OrderStatus.PAID &&
+            detail.order.status !== OrderStatus.PACKED
+          ) {
+            setLookupNoticeOrder(detail.order);
+          }
+          return;
+        } catch (err) {
+          if (isApiProblemError(err) && err.status === 404) {
+            setLookupNotFoundQuery(query);
+            return;
+          }
+          setLookupError(
+            err instanceof Error ? err : new Error("Order lookup failed."),
+          );
+          return;
+        }
+      }
+
+      const [paidRes, packedRes] = await Promise.all([
+        listOrders({ status: OrderStatus.PAID, search: query, limit: 20 }),
+        listOrders({ status: OrderStatus.PACKED, search: query, limit: 20 }),
+      ]);
+      const matches = mergePackableOrders(paidRes.data, packedRes.data);
+
+      setActiveSearchTerm(query);
+
+      if (matches.length === 0) {
+        // Also check any status so we can show an accurate non-packable notice if it exists.
+        const anyStatusRes = await listOrders({ search: query, limit: 5 });
+        const exactAny = anyStatusRes.data.find(
+          (item) => item.externalOrderId.toLowerCase() === query.toLowerCase(),
+        );
+        if (exactAny) {
+          onSelectOrder(exactAny.id);
+          setLookupNoticeOrder(exactAny);
+        } else {
+          setLookupNotFoundQuery(query);
+        }
+        return;
+      }
+
+      const exactMatch = matches.find(
+        (item) => item.externalOrderId.toLowerCase() === query.toLowerCase(),
+      );
+      if (exactMatch) {
+        onSelectOrder(exactMatch.id);
+      } else if (matches.length === 1 && matches[0]) {
+        onSelectOrder(matches[0].id);
+      }
+    } catch (err) {
+      setLookupError(
+        err instanceof Error ? err : new Error("Order lookup failed."),
+      );
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
+  const handleClearLookup = () => {
+    setLookupInput("");
+    setActiveSearchTerm(undefined);
+    setLookupNotFoundQuery(null);
+    setLookupNoticeOrder(null);
+    setLookupError(null);
+  };
+
+  return (
+    <Card className="h-fit">
+      <CardHeader className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-base">
+            {tPacking("queue.heading")}
+          </CardTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              void queueQuery.refetch();
+            }}
+            disabled={queueQuery.isFetching}
+            aria-label={tPacking("queue.refresh")}
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={
+                queueQuery.isFetching ? "size-3.5 animate-spin" : "size-3.5"
+              }
+            />
+          </Button>
+        </div>
+        <CardDescription>{tPacking("queue.subtitle")}</CardDescription>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <search>
+          <form onSubmit={handleLookupSubmit} className="space-y-2">
+            <label
+              htmlFor="packing-order-lookup"
+              className="block text-xs font-medium text-foreground"
+            >
+              {tPacking("queue.lookupLabel")}
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  id="packing-order-lookup"
+                  name="orderLookup"
+                  type="search"
+                  value={lookupInput}
+                  onChange={(event) => setLookupInput(event.target.value)}
+                  placeholder={tPacking("queue.lookupPlaceholder")}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="search"
+                  className="pl-8"
+                />
+              </div>
+              <Button type="submit" size="sm" disabled={isLookingUp}>
+                {tPacking("queue.lookupButton")}
+              </Button>
+            </div>
+            {(activeSearchTerm ||
+              lookupNotFoundQuery ||
+              lookupNoticeOrder ||
+              lookupError) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={handleClearLookup}
+              >
+                <X aria-hidden="true" className="size-3" />
+                <span>{tPacking("queue.lookupReset")}</span>
+              </Button>
+            )}
+          </form>
+        </search>
+
+        {isLookingUp ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {tPacking("queue.searching")}
+          </p>
+        ) : null}
+
+        {lookupNotFoundQuery ? (
+          <div
+            role="status"
+            className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
+          >
+            <p className="font-medium">{tPacking("queue.notFoundTitle")}</p>
+            <p className="mt-0.5">
+              {tPacking("queue.notFoundDescription", {
+                query: lookupNotFoundQuery,
+              })}
+            </p>
+          </div>
+        ) : null}
+
+        {lookupNoticeOrder ? (
+          <div
+            role="status"
+            className="rounded-lg border border-blue-500/40 bg-blue-500/10 p-3 text-xs text-blue-800 dark:text-blue-300"
+          >
+            {tPacking("queue.notPackableNotice", {
+              externalOrderId: lookupNoticeOrder.externalOrderId,
+              status: tOrders(`status.${lookupNoticeOrder.status}`),
+            })}
+          </div>
+        ) : null}
+
+        {lookupError ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            {isApiProblemError(lookupError)
+              ? (lookupError.detail ?? lookupError.title)
+              : lookupError.message}
+          </div>
+        ) : null}
+
+        {queueQuery.isPending ? (
+          <div aria-busy="true" className="space-y-2">
+            <span className="sr-only">{tPacking("queue.loading")}</span>
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-16 w-full rounded-lg" />
+          </div>
+        ) : queueQuery.error ? (
+          <div
+            role="alert"
+            className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div>
+                <p className="font-medium">{tPacking("queue.errorTitle")}</p>
+                <p className="mt-0.5">
+                  {isApiProblemError(queueQuery.error)
+                    ? (queueQuery.error.detail ?? queueQuery.error.title)
+                    : queueQuery.error.message}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                void queueQuery.refetch();
+              }}
+            >
+              {tCommon("retry")}
+            </Button>
+          </div>
+        ) : queueQuery.orders.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-8 text-center">
+            <Package
+              aria-hidden="true"
+              className="size-6 text-muted-foreground"
+            />
+            <p className="text-sm font-medium text-foreground">
+              {tPacking("queue.emptyTitle")}
+            </p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              {tPacking("queue.emptyDescription")}
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2" aria-label={tPacking("queue.heading")}>
+            {queueQuery.orders.map((order) => {
+              const isSelected = order.id === selectedOrderId;
+              return (
+                <li key={order.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupNoticeOrder(null);
+                      setLookupNotFoundQuery(null);
+                      onSelectOrder(order.id);
+                    }}
+                    aria-pressed={isSelected}
+                    className={cn(
+                      "w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      isSelected
+                        ? "border-primary bg-accent/60"
+                        : "bg-card hover:bg-muted/50",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-sm font-medium text-foreground">
+                        {order.externalOrderId}
+                      </span>
+                      <StatusBadge
+                        label={tOrders(`status.${order.status}`)}
+                        tone={mapOrderStatusTone(order.status)}
+                      />
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span className="truncate">{order.customerName}</span>
+                      <span className="shrink-0 font-medium tabular-nums text-foreground">
+                        {formatMoney(order.totalGross, order.currency, locale)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                      <span>
+                        {formatTimestamp(
+                          order.externalCreatedAt ?? order.createdAt,
+                          locale,
+                        )}
+                      </span>
+                      {isSelected ? (
+                        <span className="font-medium text-primary">
+                          {tPacking("queue.selectedBadge")}
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

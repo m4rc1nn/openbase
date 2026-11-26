@@ -210,6 +210,7 @@ Next.js 16 App Router operator console and WMS interface:
 - Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
 - Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
 - Orders Inbox (`/orders`) with URL-driven filters/search, TanStack Table v8, `useInfiniteQuery` cursor pagination ("Load more"), cross-page row selection, atomic batch status transitions, and slide-over Order Detail Sheet (`?orderId=`) with status history and label availability checks
+- Packing Station (`/packing`) with packable order queue (`PAID` / `PACKED`), manual UUID/external ID lookup, line-item quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
 
 ---
 

@@ -1,14 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  Activity,
-  Database,
-  RefreshCw,
-  Server,
-  Workflow,
-} from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { Activity, Database, RefreshCw, Server, Workflow } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {

@@ -1,4 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import { LabelFormatSchema, TrackingStatusSchema } from "./couriers";
 
 export const DispatchShipmentPackageSchema = Type.Object(
@@ -122,3 +123,55 @@ export const ShipmentDispatchStatusResponseSchema = Type.Object(
 export type ShipmentDispatchStatusResponse = Static<
   typeof ShipmentDispatchStatusResponseSchema
 >;
+
+export type DispatchPackageField =
+  "weight" | "width" | "height" | "length" | "root";
+
+export interface DispatchPackageValidationIssue {
+  readonly field: DispatchPackageField;
+  readonly message: string;
+}
+
+export type DispatchPackageValidationResult =
+  | { readonly valid: true; readonly value: DispatchShipmentPackage }
+  | {
+      readonly valid: false;
+      readonly errors: readonly DispatchPackageValidationIssue[];
+    };
+
+function toDispatchPackageField(path: string): DispatchPackageField {
+  switch (path) {
+    case "/weight":
+      return "weight";
+    case "/width":
+      return "width";
+    case "/height":
+      return "height";
+    case "/length":
+      return "length";
+    default:
+      return "root";
+  }
+}
+
+export function validateDispatchShipmentPackage(
+  candidate: DispatchShipmentPackage,
+): DispatchPackageValidationResult {
+  if (Value.Check(DispatchShipmentPackageSchema, candidate)) {
+    return { valid: true, value: candidate };
+  }
+
+  const rawErrors = [...Value.Errors(DispatchShipmentPackageSchema, candidate)];
+  const seen = new Set<DispatchPackageField>();
+  const errors: DispatchPackageValidationIssue[] = [];
+
+  for (const err of rawErrors) {
+    const field = toDispatchPackageField(err.path);
+    if (!seen.has(field)) {
+      seen.add(field);
+      errors.push({ field, message: err.message });
+    }
+  }
+
+  return { valid: false, errors };
+}
