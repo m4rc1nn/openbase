@@ -355,6 +355,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             accountId: auth.accountId,
             previousStatus: currentStatus,
             newStatus: input.status,
+            origin: "OPENBASE",
             correlationId: correlationId ?? null,
           },
         });
@@ -460,6 +461,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               accountId: auth.accountId,
               previousStatus: row.status,
               newStatus: input.status,
+              origin: "OPENBASE",
               correlationId: correlationId ?? null,
             },
           })),

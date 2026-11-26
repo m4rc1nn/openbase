@@ -15,6 +15,11 @@ export const EnvSchema = Type.Object({
   TEMPORAL_TASK_QUEUE: Type.String({ default: "openbase-main-queue" }),
   DATABASE_URL: Type.Optional(Type.String()),
   OPENBASE_SECRET_KEY: Type.Optional(Type.String({ minLength: 64 })),
+  S3_ENDPOINT: Type.Optional(Type.String()),
+  S3_REGION: Type.String({ default: "us-east-1" }),
+  S3_BUCKET: Type.String({ default: "openbase-storage" }),
+  S3_ACCESS_KEY: Type.Optional(Type.String()),
+  S3_SECRET_KEY: Type.Optional(Type.String()),
   LOG_LEVEL: Type.Union(
     [
       Type.Literal("trace"),
@@ -29,18 +34,19 @@ export const EnvSchema = Type.Object({
 
 export type Env = Static<typeof EnvSchema>;
 
-export function loadEnv(): Env {
-  const env = {
+export function loadEnv(overrides: Record<string, unknown> = {}): Env {
+  const raw = {
     ...process.env,
+    ...overrides,
   };
 
-  const cast = Value.Cast(EnvSchema, env);
-  if (!Value.Check(EnvSchema, cast)) {
-    const errors = [...Value.Errors(EnvSchema, cast)];
+  const defaulted = Value.Default(EnvSchema, raw);
+  if (!Value.Check(EnvSchema, defaulted)) {
+    const errors = [...Value.Errors(EnvSchema, defaulted)];
     throw new Error(
       `Invalid environment configuration: ${JSON.stringify(errors, null, 2)}`,
     );
   }
 
-  return cast;
+  return defaulted;
 }

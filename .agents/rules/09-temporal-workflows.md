@@ -37,11 +37,11 @@ Temporal workflows run inside a deterministic execution sandbox. A workflow func
 
 Temporal persists all Workflow inputs, outputs, signals, and event histories in its database and displays them in the Temporal Web UI.
 
-1. **Never Pass Decrypted Credentials to Workflows:**
-   - Workflow inputs must ONLY receive entity identifiers (e.g. `{ integrationId: string }`).
-   - Workflows must never accept API tokens, passwords, or master encryption keys.
-2. **Activity-Level Decryption:**
-   - The Activity is responsible for reading the encrypted credentials record from PostgreSQL, decrypting it in-memory via `CredentialVault`, invoking the adapter, and returning normalized, sanitized data.
+1. **Never Pass Decrypted Credentials or Binaries to Workflows:**
+   - Workflow inputs and results must ONLY carry entity identifiers and object-storage keys (`{ integrationId }`, `{ webhookEventId }`, `labelObjectKey`).
+   - Workflows and activities must never pass raw PDF/ZPL binaries or raw webhook payloads through Temporal history.
+2. **Activity-Level Decryption & Storage Offloading:**
+   - The Activity is responsible for reading encrypted credentials from PostgreSQL, decrypting them in-memory via `CredentialVault`, uploading binary waybills to `@openbase/storage`, and returning sanitized metadata.
 
 ---
 

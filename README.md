@@ -36,6 +36,7 @@ openbase/
 │   ├── integrations-core/       # Adapter interfaces, LRU ClientPool, RateLimiter, RefreshLock, Registry
 │   ├── integration-allegro/     # Allegro marketplace connector (orders, inventory, fulfillment)
 │   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
+│   ├── storage/                 # S3/MinIO object storage client, streaming downloads, and in-memory test fake
 │   ├── ui/                      # Shared design system components
 │   ├── eslint-config/           # Shared ESLint configuration
 │   └── typescript-config/       # Base TypeScript compiler configurations
@@ -59,7 +60,8 @@ openbase/
 Start PostgreSQL, Redis, Temporal Server, and MinIO in the background:
 
 ```bash
-docker compose up -d
+docker compose up -d                      # Infrastructure only (PostgreSQL, Redis, Temporal, MinIO)
+docker compose --profile full up -d --build  # Infrastructure + API, outbox-dispatcher, temporal-worker
 ```
 
 Service endpoints:

@@ -1,6 +1,12 @@
+import type { Client } from "@temporalio/client";
 import type { DbClient } from "@openbase/database";
 import { createDb } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
+import {
+  InMemoryObjectStorage,
+  S3ObjectStorage,
+  type ObjectStorage,
+} from "@openbase/storage";
 import {
   type IntegrationRegistry,
   defaultRegistry,
@@ -8,11 +14,14 @@ import {
 import { AllegroMarketplaceAdapter } from "@openbase/integration-allegro";
 import { InPostCourierAdapter } from "@openbase/integration-inpost";
 import { loadEnv } from "../config/env";
+import { createTemporalClient } from "../client";
 
 export interface ActivityContext {
   db?: DbClient;
   vault?: CredentialVault;
-  registry?: IntegrationRegistry;
+  registry: IntegrationRegistry;
+  storage: ObjectStorage;
+  getTemporalClient?: () => Promise<Client>;
 }
 
 let activeContext: ActivityContext | null = null;
@@ -48,6 +57,17 @@ export function getActivityContext(): ActivityContext {
     vault = new CredentialVault(env.OPENBASE_SECRET_KEY);
   }
 
+  const storage: ObjectStorage =
+    env.S3_ENDPOINT && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
+      ? new S3ObjectStorage({
+          endpoint: env.S3_ENDPOINT,
+          region: env.S3_REGION,
+          bucket: env.S3_BUCKET,
+          accessKeyId: env.S3_ACCESS_KEY,
+          secretAccessKey: env.S3_SECRET_KEY,
+        })
+      : new InMemoryObjectStorage();
+
   const registry = defaultRegistry;
 
   if (!registry.getMarketplace("ALLEGRO")) {
@@ -61,6 +81,8 @@ export function getActivityContext(): ActivityContext {
     db,
     vault,
     registry,
+    storage,
+    getTemporalClient: () => createTemporalClient(),
   };
 
   return activeContext;

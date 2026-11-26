@@ -25,6 +25,7 @@
     "@openbase/integration-inpost": "workspace:*",
     "@openbase/integrations-core": "workspace:*",
     "@openbase/security": "workspace:*",
+    "@openbase/storage": "workspace:*",
     "@sinclair/typebox": "^0.34.16",
     "@temporalio/activity": "^1.11.8",
     "@temporalio/client": "^1.11.8",

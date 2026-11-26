@@ -6,3 +6,4 @@ export * from "./couriers";
 export * from "./shipments";
 export * from "./webhooks";
 export * from "./integrations";
+export * from "./outbox";

@@ -196,12 +196,6 @@ export function createDrizzleWebhooksService(
           deduplicationKey: `webhook:${normalizedProvider}:${integration.id}:${externalEventId}`,
           payload: {
             webhookEventId: inserted.id,
-            integrationId: integration.id,
-            accountId: integration.accountId,
-            provider: normalizedProvider,
-            externalEventId,
-            eventType,
-            payload: input.payload,
           },
         });
 

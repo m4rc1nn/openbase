@@ -4,6 +4,7 @@ import { apiKeys } from "./api-keys";
 import { integrations } from "./integrations";
 import { orders } from "./orders";
 import { orderItems } from "./order-items";
+import { shipments } from "./shipments";
 import { auditLogs } from "./audit-logs";
 import { outboxEvents } from "./outbox-events";
 import { orderStatusHistory } from "./order-status-history";
@@ -45,7 +46,23 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [integrations.id],
   }),
   items: many(orderItems),
+  shipments: many(shipments),
   statusHistory: many(orderStatusHistory),
+}));
+
+export const shipmentsRelations = relations(shipments, ({ one }) => ({
+  account: one(accounts, {
+    fields: [shipments.accountId],
+    references: [accounts.id],
+  }),
+  order: one(orders, {
+    fields: [shipments.orderId],
+    references: [orders.id],
+  }),
+  integration: one(integrations, {
+    fields: [shipments.integrationId],
+    references: [integrations.id],
+  }),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
