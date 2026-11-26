@@ -1,0 +1,86 @@
+import { IntegrationStatus, OrderStatus } from "@openbase/contracts";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+
+export type StatusTone = "success" | "warning" | "danger" | "info" | "neutral";
+
+const TONE_CLASSES: Record<StatusTone, string> = {
+  success:
+    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  warning:
+    "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  danger: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+  info: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  neutral: "border-border bg-muted text-muted-foreground",
+};
+
+const DOT_CLASSES: Record<StatusTone, string> = {
+  success: "bg-emerald-600 dark:bg-emerald-400",
+  warning: "bg-amber-600 dark:bg-amber-400",
+  danger: "bg-red-600 dark:bg-red-400",
+  info: "bg-blue-600 dark:bg-blue-400",
+  neutral: "bg-muted-foreground",
+};
+
+export function mapOrderStatusTone(status: OrderStatus): StatusTone {
+  switch (status) {
+    case OrderStatus.NEW:
+      return "info";
+    case OrderStatus.PAID:
+      return "info";
+    case OrderStatus.PACKED:
+      return "warning";
+    case OrderStatus.DISPATCHED:
+      return "success";
+    case OrderStatus.CANCELLED:
+      return "danger";
+    case OrderStatus.RETURNED:
+      return "neutral";
+  }
+}
+
+export function mapIntegrationStatusTone(
+  status: IntegrationStatus,
+): StatusTone {
+  switch (status) {
+    case IntegrationStatus.ACTIVE:
+      return "success";
+    case IntegrationStatus.INACTIVE:
+      return "neutral";
+    case IntegrationStatus.ERROR:
+      return "danger";
+  }
+}
+
+export interface StatusBadgeProps {
+  readonly label: string;
+  readonly tone?: StatusTone;
+  readonly showDot?: boolean;
+  readonly className?: string;
+}
+
+export function StatusBadge({
+  label,
+  tone = "neutral",
+  showDot = true,
+  className,
+}: StatusBadgeProps) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1.5 font-medium tabular-nums",
+        TONE_CLASSES[tone],
+        className,
+      )}
+    >
+      {showDot ? (
+        <span
+          aria-hidden="true"
+          className={cn("size-1.5 rounded-full", DOT_CLASSES[tone])}
+        />
+      ) : null}
+      <span>{label}</span>
+    </Badge>
+  );
+}

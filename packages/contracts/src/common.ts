@@ -54,27 +54,3 @@ export const DateRangeQuerySchema = Type.Object(
   { additionalProperties: false },
 );
 export type DateRangeQuery = Static<typeof DateRangeQuerySchema>;
-
-export const ProblemDetailsSchema = Type.Object(
-  {
-    type: Type.String({ format: "uri" }),
-    title: Type.String(),
-    status: Type.Integer(),
-    detail: Type.Optional(Type.String()),
-    instance: Type.Optional(Type.String()),
-    correlationId: Type.Optional(Type.String()),
-    invalidParams: Type.Optional(
-      Type.Array(
-        Type.Object(
-          {
-            name: Type.String(),
-            reason: Type.String(),
-          },
-          { additionalProperties: false },
-        ),
-      ),
-    ),
-  },
-  { additionalProperties: false },
-);
-export type ProblemDetails = Static<typeof ProblemDetailsSchema>;

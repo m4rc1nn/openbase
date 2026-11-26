@@ -1,0 +1,348 @@
+import { randomUUID } from "node:crypto";
+import {
+  PROBLEM_TYPES,
+  createProblemDetails,
+  resolveProblemType,
+} from "@openbase/contracts";
+import { getBffConfig, type BffConfig } from "./config";
+
+interface AllowedRouteRule {
+  readonly pattern: RegExp;
+  readonly methods: readonly string[];
+  readonly upstreamPrefix: "/health" | "/api";
+}
+
+const SEGMENT_PATTERN = /^[a-zA-Z0-9._-]+$/;
+
+const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
+  {
+    pattern: /^health\/live$/,
+    methods: ["GET"],
+    upstreamPrefix: "/health",
+  },
+  {
+    pattern: /^health\/ready$/,
+    methods: ["GET"],
+    upstreamPrefix: "/health",
+  },
+  {
+    pattern: /^v1\/orders$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/orders\/batch-status$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/orders\/[^/]+$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/orders\/[^/]+\/status$/,
+    methods: ["PATCH"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/[^/]+$/,
+    methods: ["GET", "PATCH", "DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/dispatches\/[^/]+$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/[^/]+\/label$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/[^/]+\/tracking$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/api-keys$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/api-keys\/[^/]+$/,
+    methods: ["DELETE"],
+    upstreamPrefix: "/api",
+  },
+];
+
+const FORWARDED_REQUEST_HEADERS = [
+  "accept",
+  "content-type",
+  "idempotency-key",
+  "authorization",
+  "x-api-key",
+] as const;
+
+const FORWARDED_RESPONSE_HEADERS = [
+  "content-type",
+  "content-disposition",
+  "content-length",
+  "x-content-type-options",
+  "cache-control",
+  "etag",
+  "retry-after",
+] as const;
+
+export interface ProxyHandlerOptions {
+  readonly config?: BffConfig;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly fetchImpl?: typeof fetch;
+}
+
+function createProblemResponse(params: {
+  status: number;
+  type?: string;
+  title: string;
+  detail: string;
+  correlationId: string;
+  extraHeaders?: Record<string, string>;
+}): Response {
+  const headers = new Headers({
+    "content-type": "application/problem+json; charset=utf-8",
+    "x-request-id": params.correlationId,
+    "cache-control": "no-store",
+  });
+
+  if (params.extraHeaders) {
+    for (const [key, value] of Object.entries(params.extraHeaders)) {
+      headers.set(key, value);
+    }
+  }
+
+  const problem = createProblemDetails({
+    status: params.status,
+    type: params.type,
+    title: params.title,
+    detail: params.detail,
+    correlationId: params.correlationId,
+  });
+
+  return new Response(JSON.stringify(problem), {
+    status: params.status,
+    headers,
+  });
+}
+
+function resolveCorrelationId(request: Request): string {
+  const incoming = request.headers.get("x-request-id")?.trim();
+  if (incoming && incoming.length > 0 && incoming.length <= 128) {
+    return incoming;
+  }
+  return randomUUID();
+}
+
+function hasUnsafeSegment(segments: readonly string[]): boolean {
+  if (segments.length === 0) {
+    return true;
+  }
+
+  for (const segment of segments) {
+    if (
+      segment.length === 0 ||
+      segment === "." ||
+      segment === ".." ||
+      segment.includes("..") ||
+      segment.includes("/") ||
+      segment.includes("\\") ||
+      !SEGMENT_PATTERN.test(segment)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function buildUpstreamPath(
+  normalizedPath: string,
+  rule: AllowedRouteRule,
+): string {
+  if (rule.upstreamPrefix === "/health") {
+    return `/${normalizedPath}`;
+  }
+  return `/api/${normalizedPath}`;
+}
+
+function isTimeoutError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("name" in error)) {
+    return false;
+  }
+  const name = error.name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+export async function handleProxyRequest(
+  request: Request,
+  pathSegments: readonly string[],
+  options: ProxyHandlerOptions = {},
+): Promise<Response> {
+  const correlationId = resolveCorrelationId(request);
+
+  if (hasUnsafeSegment(pathSegments)) {
+    return createProblemResponse({
+      status: 400,
+      type: resolveProblemType("invalid-proxy-path"),
+      title: "Invalid proxy path",
+      detail: "The requested proxy path contains invalid or unsafe segments.",
+      correlationId,
+    });
+  }
+
+  const normalizedPath = pathSegments.join("/");
+  const matchedRule = ALLOWED_ROUTE_RULES.find((rule) =>
+    rule.pattern.test(normalizedPath),
+  );
+
+  if (!matchedRule) {
+    return createProblemResponse({
+      status: 403,
+      type: resolveProblemType("proxy-path-not-allowed"),
+      title: "Proxy path not allowed",
+      detail: `The path "${normalizedPath}" is not permitted by the OpenBase BFF proxy.`,
+      correlationId,
+    });
+  }
+
+  const method = request.method.toUpperCase();
+  if (!matchedRule.methods.includes(method)) {
+    return createProblemResponse({
+      status: 405,
+      type: PROBLEM_TYPES.METHOD_NOT_ALLOWED,
+      title: "Method not allowed",
+      detail: `HTTP method ${method} is not allowed for "${normalizedPath}".`,
+      correlationId,
+      extraHeaders: {
+        allow: matchedRule.methods.join(", "),
+      },
+    });
+  }
+
+  let config: BffConfig;
+  try {
+    config = options.config ?? getBffConfig(options.env);
+  } catch (error) {
+    return createProblemResponse({
+      status: 500,
+      type: resolveProblemType("bff-misconfigured"),
+      title: "BFF proxy configuration error",
+      detail:
+        error instanceof Error
+          ? error.message
+          : "Unable to resolve OpenBase API upstream configuration.",
+      correlationId,
+    });
+  }
+
+  const incomingUrl = new URL(request.url);
+  const upstreamPath = buildUpstreamPath(normalizedPath, matchedRule);
+  const upstreamUrl = new URL(
+    `${config.apiBaseUrl}${upstreamPath}${incomingUrl.search}`,
+  );
+
+  const upstreamHeaders = new Headers();
+  for (const headerName of FORWARDED_REQUEST_HEADERS) {
+    const headerValue = request.headers.get(headerName);
+    if (headerValue !== null) {
+      upstreamHeaders.set(headerName, headerValue);
+    }
+  }
+  upstreamHeaders.set("x-request-id", correlationId);
+
+  const hasIncomingAuth =
+    upstreamHeaders.has("authorization") || upstreamHeaders.has("x-api-key");
+
+  if (!hasIncomingAuth && config.isDevelopment && config.devApiKey) {
+    upstreamHeaders.set("x-api-key", config.devApiKey);
+  }
+
+  let bodyBuffer: ArrayBuffer | undefined;
+  if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
+    const rawBody = await request.arrayBuffer();
+    if (rawBody.byteLength > 0) {
+      bodyBuffer = rawBody;
+    }
+  }
+
+  const timeoutSignal = AbortSignal.timeout(config.timeoutMs);
+  const combinedSignal =
+    typeof AbortSignal.any === "function"
+      ? AbortSignal.any([request.signal, timeoutSignal])
+      : timeoutSignal;
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  let upstreamResponse: Response;
+
+  try {
+    upstreamResponse = await fetchImpl(upstreamUrl.toString(), {
+      method,
+      headers: upstreamHeaders,
+      body: bodyBuffer,
+      redirect: "manual",
+      cache: "no-store",
+      signal: combinedSignal,
+    });
+  } catch (error) {
+    if (isTimeoutError(error)) {
+      return createProblemResponse({
+        status: 504,
+        type: PROBLEM_TYPES.GATEWAY_TIMEOUT,
+        title: "Upstream API timeout",
+        detail: "The OpenBase API did not respond before the timeout elapsed.",
+        correlationId,
+      });
+    }
+
+    return createProblemResponse({
+      status: 502,
+      type: PROBLEM_TYPES.BAD_GATEWAY,
+      title: "Upstream API unavailable",
+      detail: "Unable to reach the OpenBase API server.",
+      correlationId,
+    });
+  }
+
+  const responseHeaders = new Headers();
+  for (const headerName of FORWARDED_RESPONSE_HEADERS) {
+    const headerValue = upstreamResponse.headers.get(headerName);
+    if (headerValue !== null) {
+      responseHeaders.set(headerName, headerValue);
+    }
+  }
+
+  const upstreamRequestId = upstreamResponse.headers.get("x-request-id");
+  responseHeaders.set("x-request-id", upstreamRequestId ?? correlationId);
+
+  if (upstreamResponse.status === 204) {
+    return new Response(null, {
+      status: 204,
+      headers: responseHeaders,
+    });
+  }
+
+  return new Response(upstreamResponse.body, {
+    status: upstreamResponse.status,
+    headers: responseHeaders,
+  });
+}

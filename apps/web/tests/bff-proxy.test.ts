@@ -1,0 +1,300 @@
+import { describe, expect, it, vi } from "vitest";
+import { getBffConfig } from "@/lib/bff/config";
+import { handleProxyRequest } from "@/lib/bff/proxy";
+
+describe("BFF proxy configuration", () => {
+  it("defaults OPENBASE_API_URL in development and exposes devApiKey only in development", () => {
+    const devConfig = getBffConfig({
+      NODE_ENV: "development",
+      OPENBASE_DEV_API_KEY: "ob_live_dev_secret",
+    });
+
+    expect(devConfig.apiBaseUrl).toBe("http://localhost:4001");
+    expect(devConfig.isDevelopment).toBe(true);
+    expect(devConfig.devApiKey).toBe("ob_live_dev_secret");
+  });
+
+  it("never exposes devApiKey in production even when OPENBASE_DEV_API_KEY is set", () => {
+    const prodConfig = getBffConfig({
+      NODE_ENV: "production",
+      OPENBASE_API_URL: "http://api:4001/",
+      OPENBASE_DEV_API_KEY: "ob_live_should_not_be_used",
+    });
+
+    expect(prodConfig.apiBaseUrl).toBe("http://api:4001");
+    expect(prodConfig.isDevelopment).toBe(false);
+    expect(prodConfig.devApiKey).toBeUndefined();
+  });
+
+  it("throws when OPENBASE_API_URL is missing outside development", () => {
+    expect(() =>
+      getBffConfig({
+        NODE_ENV: "production",
+      }),
+    ).toThrow(/OPENBASE_API_URL/);
+  });
+});
+
+describe("BFF proxy handler", () => {
+  it("rejects path traversal and unsafe segments with 400 problem+json", async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const request = new Request("http://localhost:3000/api/proxy/v1/orders");
+
+    const response = await handleProxyRequest(request, ["v1", "..", "secret"], {
+      env: { NODE_ENV: "development" },
+      fetchImpl: fetchSpy,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-allowlisted paths with 403 problem+json", async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/webhooks/allegro/123",
+      { method: "POST" },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "webhooks", "allegro", "123"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: fetchSpy,
+      },
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+    const body = (await response.json()) as { type: string };
+    expect(body.type).toBe("urn:problem-type:proxy-path-not-allowed");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects disallowed HTTP methods on allowlisted paths with 405 and Allow header", async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const request = new Request("http://localhost:3000/api/proxy/v1/orders", {
+      method: "DELETE",
+    });
+
+    const response = await handleProxyRequest(request, ["v1", "orders"], {
+      env: { NODE_ENV: "development" },
+      fetchImpl: fetchSpy,
+    });
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET");
+    expect(response.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("maps health and v1 paths accurately and injects dev API key only in development", async () => {
+    const capturedCalls: Array<{ url: string; headers: Headers }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      capturedCalls.push({
+        url: String(input),
+        headers: new Headers(init?.headers),
+      });
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "x-request-id": "upstream-corr-123",
+        },
+      });
+    };
+
+    const devReq = new Request(
+      "http://localhost:3000/api/proxy/v1/orders?limit=25&status=NEW",
+      {
+        method: "GET",
+        headers: { "x-request-id": "client-req-1" },
+      },
+    );
+
+    const devRes = await handleProxyRequest(devReq, ["v1", "orders"], {
+      env: {
+        NODE_ENV: "development",
+        OPENBASE_API_URL: "http://api.internal:4001",
+        OPENBASE_DEV_API_KEY: "dev-key-123",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    expect(devRes.status).toBe(200);
+    expect(devRes.headers.get("x-request-id")).toBe("upstream-corr-123");
+    expect(capturedCalls[0]?.url).toBe(
+      "http://api.internal:4001/api/v1/orders?limit=25&status=NEW",
+    );
+    expect(capturedCalls[0]?.headers.get("x-api-key")).toBe("dev-key-123");
+    expect(capturedCalls[0]?.headers.get("x-request-id")).toBe("client-req-1");
+
+    const prodReq = new Request(
+      "http://localhost:3000/api/proxy/health/ready",
+      {
+        method: "GET",
+      },
+    );
+
+    const prodRes = await handleProxyRequest(prodReq, ["health", "ready"], {
+      env: {
+        NODE_ENV: "production",
+        OPENBASE_API_URL: "http://api.internal:4001",
+        OPENBASE_DEV_API_KEY: "dev-key-must-never-leak",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    expect(prodRes.status).toBe(200);
+    expect(capturedCalls[1]?.url).toBe("http://api.internal:4001/health/ready");
+    expect(capturedCalls[1]?.headers.get("x-api-key")).toBeNull();
+  });
+
+  it("preserves explicit caller authorization and idempotency-key headers", async () => {
+    let forwardedHeaders: Headers | undefined;
+    const mockFetch: typeof fetch = async (_input, init) => {
+      forwardedHeaders = new Headers(init?.headers);
+      return new Response(JSON.stringify({ status: "PENDING" }), {
+        status: 202,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/shipments",
+      {
+        method: "POST",
+        headers: {
+          authorization: "Bearer custom-jwt-token",
+          "content-type": "application/json",
+          "idempotency-key": "idem-key-001",
+        },
+        body: JSON.stringify({ orderId: "order-1" }),
+      },
+    );
+
+    const response = await handleProxyRequest(request, ["v1", "shipments"], {
+      env: {
+        NODE_ENV: "development",
+        OPENBASE_DEV_API_KEY: "dev-key-123",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    expect(response.status).toBe(202);
+    expect(forwardedHeaders?.get("authorization")).toBe(
+      "Bearer custom-jwt-token",
+    );
+    expect(forwardedHeaders?.get("x-api-key")).toBeNull();
+    expect(forwardedHeaders?.get("idempotency-key")).toBe("idem-key-001");
+  });
+
+  it("streams binary waybill label responses and preserves download headers", async () => {
+    const chunk1 = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF
+    const chunk2 = new Uint8Array([0x2d, 0x31, 0x2e, 0x37]); // -1.7
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(chunk1);
+        controller.enqueue(chunk2);
+        controller.close();
+      },
+    });
+
+    const mockFetch: typeof fetch = async () =>
+      new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "application/pdf",
+          "content-disposition": 'attachment; filename="label-ord-1.pdf"',
+          "content-length": "8",
+          "x-content-type-options": "nosniff",
+        },
+      });
+
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/shipments/ord-1/label",
+      { method: "GET" },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "shipments", "ord-1", "label"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="label-ord-1.pdf"',
+    );
+    expect(response.headers.get("content-length")).toBe("8");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(new TextDecoder().decode(bytes)).toBe("%PDF-1.7");
+  });
+
+  it("returns 204 responses without a body", async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(null, { status: 204 });
+
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/api-keys/key-1",
+      { method: "DELETE" },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "api-keys", "key-1"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+  });
+
+  it("maps upstream network errors to 502 and timeouts to 504 problem+json", async () => {
+    const networkFetch: typeof fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+
+    const timeoutFetch: typeof fetch = async () => {
+      throw new DOMException("Timed out", "TimeoutError");
+    };
+
+    const req = new Request("http://localhost:3000/api/proxy/health/live");
+
+    const res502 = await handleProxyRequest(req, ["health", "live"], {
+      env: { NODE_ENV: "development" },
+      fetchImpl: networkFetch,
+    });
+    expect(res502.status).toBe(502);
+    expect(res502.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+
+    const res504 = await handleProxyRequest(req, ["health", "live"], {
+      env: { NODE_ENV: "development" },
+      fetchImpl: timeoutFetch,
+    });
+    expect(res504.status).toBe(504);
+    expect(res504.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+  });
+});
