@@ -2,7 +2,7 @@
 
 ## 1. Application Role & Characteristics
 
-The frontend (`apps/web`) is an **intensive e-commerce operations dashboard and warehouse workstation (WMS)**. It is built using **Next.js 16 (App Router), React 19, Tailwind CSS, and TypeScript**.
+The frontend (`apps/web`) is an **intensive e-commerce operations dashboard and warehouse workstation (WMS)**. It is built using **Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui, and strict TypeScript**.
 
 It must satisfy three distinct user personas:
 
@@ -12,28 +12,40 @@ It must satisfy three distinct user personas:
 
 ---
 
-## 2. Core UI & State Architecture
+## 2. Core UI, Transport & State Architecture
 
-### UI Component System:
+### Server-Side BFF Proxy (`/api/proxy/[...path]`):
 
-- **Tailwind CSS + shadcn/ui (Radix UI primitives):** Accessible, composable, themeable (dark and light mode).
-- **Icons:** `lucide-react`.
+- Browser code MUST communicate with Fastify exclusively through the Next.js BFF proxy (`/api/proxy/*`), never directly via `NEXT_PUBLIC_API_URL`.
+- Upstream destination is configured strictly server-side via `OPENBASE_API_URL`.
+- The proxy enforces an explicit allowlist of API paths and HTTP methods, rejects unsafe or traversal segments, forwards correlation IDs (`x-request-id`) and `idempotency-key`, preserves status codes and content types, and streams binary responses (such as PDF/ZPL waybill downloads) without buffering.
+- Local development authentication uses `OPENBASE_DEV_API_KEY` injected by the BFF proxy strictly when `NODE_ENV === "development"` and never exposed to browser JavaScript or enabled in production.
+- The BFF is strictly a transport and authentication boundary; no business logic belongs in proxy handlers.
+
+### UI Component System & Theming:
+
+- **Tailwind CSS v4 + shadcn/ui (`components/ui/`):** Semantic CSS-variable design tokens (`app/globals.css`), incremental component installation via `shadcn`, and React 19 native composition (`render` props, no `forwardRef`).
+- **OpenBase Domain Components (`src/components/openbase/`):** Domain-specific wrappers (`StatusBadge`, `EmptyState`, `HealthIndicator`, `ThemeToggle`, `OperationsOverview`) built on top of `shadcn/ui` primitives.
+- **Theme Handling (`next-themes`):** Managed exclusively via `next-themes` with `attribute="class"`, `defaultTheme="system"`, `enableSystem`, `enableColorScheme`, `<meta name="color-scheme" content="light dark">`, and `:root { color-scheme: light dark; }`. Do not duplicate theme state in Zustand.
+- **Icons:** `lucide-react` with `aria-hidden="true"` on decorative icons.
+- **React Server Components:** Default to RSC for layouts and pages; keep `"use client"` strictly at interactive leaves.
+
+### Typed API Client & Data Fetching (TanStack Query v5):
+
+- **Shared Contracts:** All request/response DTOs are imported directly from browser-safe `@openbase/contracts` and `@openbase/authorization`.
+- **Error Normalization:** `ApiProblemError` normalizes RFC 9457 `application/problem+json` (including `invalidParams` and `correlationId`), unexpected JSON, non-JSON error bodies, network failures, timeouts, and `204 No Content`.
+- **Query Keys:** Centralized key factory in `src/lib/query-keys.ts` for consistent cache invalidation.
+- **Optimistic UI:** User actions (e.g., status transitions) update the UI optimistically and roll back cleanly on API error.
 
 ### Data Grid & Table Engine (TanStack Table v8):
 
-- **Virtualization:** All large tables (Orders, Products, Logs) MUST use `@tanstack/react-virtual` to support rendering 500+ items without DOM bloat.
-- **Persistent State:** Filter, column order, and column visibility preferences must persist in local storage.
-- **Batch Selection:** Global checkbox state supporting "Select all on page", "Select all matching filter (X total)", and sticky action bars.
+- **Virtualization:** Large tables (Orders, Products, Logs) use `@tanstack/react-virtual` when dataset size justifies it to prevent DOM bloat.
+- **Persistent State:** Filter, column order, and column visibility preferences persist in versioned `localStorage`.
+- **Batch Selection:** Checkbox selection state with sticky action bars for bulk status transitions.
 
-### Data Fetching & Caching (TanStack Query v5):
+### Local Client State (Zustand):
 
-- **Server Cache:** Fetching API data via TanStack Query.
-- **Optimistic UI:** User actions (e.g., clicking "Mark as Paid", "Change Status to Packed") must update the UI immediately with optimistic cache updates, rolling back gracefully on API error.
-- **Realtime Sync:** Fastify SSE (Server-Sent Events) or WebSockets feed updates into Query Client cache invalidation (`queryClient.invalidateQueries(...)`).
-
-### Local State (Zustand):
-
-- Lightweight stores for UI state: active warehouse picker session, audio sound effects toggle, selected row IDs, and USB barcode buffer.
+- Lightweight persisted store (`src/stores/ui-store.ts`, key `openbase:ui:v1`) strictly for client UI preferences (sidebar collapsed state, sound feedback toggle) and future workstation session state (active picker session, selected row IDs, USB barcode buffer).
 
 ---
 
@@ -46,4 +58,4 @@ It must satisfy three distinct user personas:
    - Success sound: Short high-pitch chime on valid SKU/EAN scan.
    - Error sound: Distinct low-pitch buzzer on wrong item, duplicate scan, or order mismatch.
 3. **Thermal Label Print Automation:**
-   - Seamless printing to local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) via browser print dialog, PDF auto-open, or local print bridge.
+   - Seamless printing to local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) via browser print dialog, PDF auto-open, or local print bridge, streamed via `/api/proxy/v1/shipments/:orderId/label`.

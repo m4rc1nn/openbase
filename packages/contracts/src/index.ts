@@ -1,5 +1,7 @@
 export * from "./formats";
 export * from "./common";
+export * from "./problem-details";
+export * from "./health";
 export * from "./api-keys";
 export * from "./orders";
 export * from "./couriers";

@@ -13,7 +13,7 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 - Database: PostgreSQL 17 + Drizzle ORM (monotonic RFC 9562 UUIDv7 primary keys, typed JSONB, relations, and migration tooling)
 - Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
 - Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
-- Frontend: Next.js 16 + React 19 + Tailwind CSS + TanStack Table v8 / Query v5
+- Frontend: Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + Zustand + `next-themes`
 - Backend Services: Fastify microservices with TypeBox JSON schema validation
 
 ---
@@ -200,6 +200,15 @@ Shared security and authorization primitives:
 - `verifyWebhookSignature` - Timing-safe HMAC-SHA256 signature verification for inbound webhooks
 - Cryptographically random API key generation (>= 256-bit entropy) with SHA-256 hashing and timing-safe verification
 - Organizational roles (`admin`, `manager`, `warehouse_picker`), explicit `Permission` scopes, runtime guards (`isRole`, `isPermission`, `parsePermissions`), and strictly typed `AuthContext`
+
+### `apps/web` (Operator Console)
+
+Next.js 16 App Router operator console and WMS interface:
+
+- Server-side BFF proxy (`/api/proxy/[...path]`) forwarding strictly allowlisted API paths and HTTP methods to `OPENBASE_API_URL` (never `NEXT_PUBLIC_API_URL`), with streaming support for waybill downloads and development-only `OPENBASE_DEV_API_KEY` injection
+- Typed API client built on `@openbase/contracts` with structured RFC 9457 `ApiProblemError` normalization and centralized TanStack Query v5 key factory
+- Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
+- Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
 
 ---
 

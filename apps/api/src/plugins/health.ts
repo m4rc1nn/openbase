@@ -1,5 +1,10 @@
 import fp from "fastify-plugin";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type {
+  HealthCheckDetail,
+  HealthLiveResponse,
+  HealthReadyResponse,
+} from "@openbase/contracts";
 import { sql } from "@openbase/database";
 import type { DbClient } from "@openbase/database";
 
@@ -12,7 +17,10 @@ export const healthPlugin = fp<HealthPluginOptions>(
   async function (fastify: FastifyInstance, options: HealthPluginOptions) {
     fastify.get(
       "/health/live",
-      async (_request: FastifyRequest, _reply: FastifyReply) => {
+      async (
+        _request: FastifyRequest,
+        _reply: FastifyReply,
+      ): Promise<HealthLiveResponse> => {
         return {
           status: "ok",
           timestamp: new Date().toISOString(),
@@ -25,16 +33,8 @@ export const healthPlugin = fp<HealthPluginOptions>(
       async (_request: FastifyRequest, reply: FastifyReply) => {
         const timestamp = new Date().toISOString();
         const checks: {
-          database: {
-            status: "ok" | "error" | "unconfigured";
-            latencyMs?: number;
-            error?: string;
-          };
-          temporal: {
-            status: "ok" | "error" | "unconfigured";
-            latencyMs?: number;
-            error?: string;
-          };
+          database: HealthCheckDetail;
+          temporal: HealthCheckDetail;
         } = {
           database: { status: "unconfigured" },
           temporal: { status: "unconfigured" },
@@ -79,21 +79,23 @@ export const healthPlugin = fp<HealthPluginOptions>(
         }
 
         if (!isDatabaseHealthy) {
-          return reply.code(503).send({
+          const unavailable: HealthReadyResponse = {
             status: "unavailable",
             checks,
             timestamp,
-          });
+          };
+          return reply.code(503).send(unavailable);
         }
 
         const overallStatus =
           checks.temporal.status === "error" ? "degraded" : "ready";
 
-        return reply.code(200).send({
+        const ready: HealthReadyResponse = {
           status: overallStatus,
           checks,
           timestamp,
-        });
+        };
+        return reply.code(200).send(ready);
       },
     );
   },

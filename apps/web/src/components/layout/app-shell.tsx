@@ -1,0 +1,170 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Boxes,
+  KeyRound,
+  LayoutDashboard,
+  PackageCheck,
+  Plug,
+  ShoppingCart,
+} from "lucide-react";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { HealthIndicator } from "@/components/openbase/health-indicator";
+import { ThemeToggle } from "@/components/openbase/theme-toggle";
+import { useUiStore } from "@/stores/ui-store";
+import {
+  PRIMARY_NAV_ITEMS,
+  resolveActiveNavItem,
+  type NavIconName,
+} from "./navigation";
+
+function renderNavIcon(icon: NavIconName): ReactNode {
+  switch (icon) {
+    case "overview":
+      return <LayoutDashboard aria-hidden="true" className="size-4" />;
+    case "orders":
+      return <ShoppingCart aria-hidden="true" className="size-4" />;
+    case "packing":
+      return <PackageCheck aria-hidden="true" className="size-4" />;
+    case "integrations":
+      return <Plug aria-hidden="true" className="size-4" />;
+    case "api-keys":
+      return <KeyRound aria-hidden="true" className="size-4" />;
+  }
+}
+
+export interface AppShellProps {
+  readonly children: ReactNode;
+}
+
+export function AppShell({ children }: AppShellProps) {
+  const pathname = usePathname() ?? "/";
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
+
+  const activeItem = resolveActiveNavItem(pathname);
+
+  return (
+    <SidebarProvider
+      open={!sidebarCollapsed}
+      onOpenChange={(open) => {
+        setSidebarCollapsed(!open);
+      }}
+    >
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
+      <Sidebar collapsible="icon">
+        <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 rounded-md px-1 py-0.5 text-sidebar-foreground transition-colors hover:text-sidebar-accent-foreground"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
+            >
+              <Boxes className="size-4" />
+            </span>
+            <span className="flex flex-col leading-none group-data-[collapsible=icon]:hidden">
+              <span className="text-sm font-semibold tracking-tight">
+                OpenBase
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Operator Console
+              </span>
+            </span>
+          </Link>
+        </SidebarHeader>
+
+        <SidebarContent>
+          <nav aria-label="Primary">
+            <SidebarGroup>
+              <SidebarGroupLabel>Operations</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {PRIMARY_NAV_ITEMS.map((item) => {
+                    const isActive =
+                      item.href === "/"
+                        ? pathname === "/"
+                        : pathname === item.href ||
+                          pathname.startsWith(`${item.href}/`);
+
+                    return (
+                      <SidebarMenuItem key={item.href}>
+                        <SidebarMenuButton
+                          isActive={isActive}
+                          tooltip={item.label}
+                          render={
+                            <Link
+                              href={item.href}
+                              aria-current={isActive ? "page" : undefined}
+                            />
+                          }
+                        >
+                          {renderNavIcon(item.icon)}
+                          <span>{item.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </nav>
+        </SidebarContent>
+
+        <SidebarFooter className="border-t border-sidebar-border px-3 py-2.5 group-data-[collapsible=icon]:hidden">
+          <p className="text-xs text-muted-foreground">
+            Self-Hosted OMS &amp; WMS
+          </p>
+        </SidebarFooter>
+
+        <SidebarRail />
+      </Sidebar>
+
+      <div className="relative flex min-h-svh min-w-0 flex-1 flex-col bg-background">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          <div className="flex min-w-0 items-center gap-2">
+            <SidebarTrigger className="min-h-8 min-w-8" />
+            <Separator orientation="vertical" className="h-5" />
+            <span className="truncate text-sm font-medium text-foreground">
+              {activeItem.label}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <HealthIndicator />
+            <ThemeToggle />
+          </div>
+        </header>
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 p-4 outline-none md:p-6"
+        >
+          {children}
+        </main>
+      </div>
+    </SidebarProvider>
+  );
+}
