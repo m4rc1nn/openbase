@@ -319,6 +319,9 @@ importers:
 
   packages/contracts:
     dependencies:
+      '@openbase/authorization':
+        specifier: workspace:*
+        version: link:../authorization
       '@sinclair/typebox':
         specifier: ^0.34.16
         version: 0.34.52

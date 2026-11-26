@@ -108,7 +108,7 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `integrations` - Marketplace, courier, and invoice connections with AES-256-GCM encrypted credentials
 - `orders` - Order records with external platform mapping and status indexes
 - `order_items` - Order line items with currency, pricing, and VAT rates
-- `webhook_events` - Inbound webhooks with unique compound deduplication indexes `(source, external_event_id)`
+- `webhook_events` - Inbound webhooks with unique compound deduplication indexes `(source, integration_id, external_event_id)`
 - `outbox_events` - Transactional outbox events with lease locking (`locked_by`, `locked_until`), retry counters, and deduplication keys
 - `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes

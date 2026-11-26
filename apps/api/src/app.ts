@@ -10,12 +10,16 @@ import { errorHandlerPlugin } from "./plugins/errors";
 import { healthPlugin } from "./plugins/health";
 import { rawBodyPlugin } from "./plugins/raw-body";
 import { authPlugin, type AuthPluginOptions } from "./plugins/auth";
+import { swaggerPlugin } from "./plugins/swagger";
+import { createAppServices, type AppServices } from "./services/index";
+import { v1Routes } from "./routes/v1/index";
 
 export interface BuildAppOptions {
   env?: Env;
   db?: DbClient;
   checkTemporal?: () => Promise<boolean>;
   auth?: Omit<AuthPluginOptions, "env" | "getDb">;
+  services?: AppServices;
 }
 
 function parseCorsOrigin(corsOrigin: string): boolean | string[] {
@@ -36,6 +40,12 @@ export async function buildApp(
 
   const app = Fastify({
     requestIdHeader: "x-request-id",
+    ajv: {
+      customOptions: {
+        removeAdditional: false,
+        allErrors: true,
+      },
+    },
     logger:
       env.NODE_ENV === "test"
         ? false
@@ -62,6 +72,7 @@ export async function buildApp(
     max: env.RATE_LIMIT_MAX,
     timeWindow: env.RATE_LIMIT_WINDOW_MS,
   });
+  await app.register(swaggerPlugin, { env });
   await app.register(rawBodyPlugin);
   await app.register(errorHandlerPlugin);
   await app.register(authPlugin, {
@@ -72,6 +83,12 @@ export async function buildApp(
   await app.register(healthPlugin, {
     getDb: () => options.db,
     checkTemporal: options.checkTemporal,
+  });
+
+  const services = createAppServices(options.db, env, options.services);
+  await app.register(v1Routes, {
+    prefix: "/api/v1",
+    services,
   });
 
   return app;

@@ -88,11 +88,143 @@ export type CreateOrderRequest = Static<typeof CreateOrderRequestSchema>;
 
 export const BatchUpdateOrderStatusSchema = Type.Object(
   {
-    orderIds: Type.Array(Type.String({ format: "uuid" }), { minItems: 1 }),
+    orderIds: Type.Array(Type.String({ format: "uuid" }), {
+      minItems: 1,
+      maxItems: 100,
+      uniqueItems: true,
+    }),
     status: OrderStatusSchema,
+    reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
   },
   { additionalProperties: false },
 );
 export type BatchUpdateOrderStatus = Static<
   typeof BatchUpdateOrderStatusSchema
+>;
+
+export const UpdateOrderStatusRequestSchema = Type.Object(
+  {
+    status: OrderStatusSchema,
+    reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
+  },
+  { additionalProperties: false },
+);
+export type UpdateOrderStatusRequest = Static<
+  typeof UpdateOrderStatusRequestSchema
+>;
+
+export const OrderListQuerySchema = Type.Object(
+  {
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+    limit: Type.Optional(
+      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+    ),
+    status: Type.Optional(OrderStatusSchema),
+    paymentStatus: Type.Optional(PaymentStatusSchema),
+    integrationId: Type.Optional(Type.String({ format: "uuid" })),
+    search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+  },
+  { additionalProperties: false },
+);
+export type OrderListQuery = Static<typeof OrderListQuerySchema>;
+
+export const OrderStatusHistoryEntrySchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    orderId: Type.String({ format: "uuid" }),
+    accountId: Type.String({ format: "uuid" }),
+    previousStatus: OrderStatusSchema,
+    newStatus: OrderStatusSchema,
+    actorId: Type.String(),
+    actorType: Type.String(),
+    reason: Type.Union([Type.String(), Type.Null()]),
+    correlationId: Type.Union([Type.String(), Type.Null()]),
+    createdAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
+export type OrderStatusHistoryEntry = Static<
+  typeof OrderStatusHistoryEntrySchema
+>;
+
+export const OrderSummarySchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    accountId: Type.String({ format: "uuid" }),
+    integrationId: Type.String({ format: "uuid" }),
+    externalOrderId: Type.String(),
+    status: OrderStatusSchema,
+    paymentStatus: PaymentStatusSchema,
+    customerName: Type.String(),
+    customerEmail: Type.String(),
+    customerPhone: Type.Union([Type.String(), Type.Null()]),
+    deliveryAddress: AddressSchema,
+    invoiceAddress: Type.Union([AddressSchema, Type.Null()]),
+    pickupPointId: Type.Union([Type.String(), Type.Null()]),
+    totalGross: Type.String(),
+    currency: Type.String(),
+    metadata: Type.Record(Type.String(), Type.Unknown()),
+    externalCreatedAt: Type.Union([
+      Type.String({ format: "date-time" }),
+      Type.Null(),
+    ]),
+    createdAt: Type.String({ format: "date-time" }),
+    updatedAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
+export type OrderSummary = Static<typeof OrderSummarySchema>;
+
+export const OrderLineItemResponseSchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    orderId: Type.String({ format: "uuid" }),
+    sku: Type.String(),
+    ean: Type.Union([Type.String(), Type.Null()]),
+    name: Type.String(),
+    quantity: Type.Integer(),
+    unitPriceGross: Type.String(),
+    vatRate: Type.String(),
+    metadata: Type.Record(Type.String(), Type.Unknown()),
+    createdAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
+export type OrderLineItemResponse = Static<typeof OrderLineItemResponseSchema>;
+
+export const OrderDetailResponseSchema = Type.Object(
+  {
+    order: OrderSummarySchema,
+    items: Type.Array(OrderLineItemResponseSchema),
+    statusHistory: Type.Array(OrderStatusHistoryEntrySchema),
+  },
+  { additionalProperties: false },
+);
+export type OrderDetailResponse = Static<typeof OrderDetailResponseSchema>;
+
+export const ListOrdersResponseSchema = Type.Object(
+  {
+    data: Type.Array(OrderSummarySchema),
+    pageInfo: Type.Object(
+      {
+        nextCursor: Type.Union([Type.String(), Type.Null()]),
+        hasMore: Type.Boolean(),
+        limit: Type.Integer(),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);
+export type ListOrdersResponse = Static<typeof ListOrdersResponseSchema>;
+
+export const BatchUpdateOrderStatusResponseSchema = Type.Object(
+  {
+    updatedCount: Type.Integer(),
+    orders: Type.Array(OrderSummarySchema),
+  },
+  { additionalProperties: false },
+);
+export type BatchUpdateOrderStatusResponse = Static<
+  typeof BatchUpdateOrderStatusResponseSchema
 >;

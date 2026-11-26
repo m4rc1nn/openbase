@@ -25,12 +25,13 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 - **External Order Identifiers:** Fast lookups by marketplace reference:
   - `UNIQUE INDEX ON orders (integration_id, external_order_id)`
 - **Order Status & Workflow State:**
+  - `INDEX ON orders (account_id, created_at DESC, id DESC)` (keyset cursor pagination)
   - `INDEX ON orders (status, created_at DESC)`
 - **Inventory Barcode & SKU:**
   - `UNIQUE INDEX ON product_variants (sku)`
   - `INDEX ON product_variants (ean)`
 - **Webhook Deduplication:**
-  - `UNIQUE INDEX ON webhook_events (source, external_event_id)`
+  - `UNIQUE INDEX ON webhook_events (source, integration_id, external_event_id)`
 
 ---
 

@@ -71,6 +71,11 @@ export const orders = pgTable(
       table.externalOrderId,
     ),
     index("orders_account_status_idx").on(table.accountId, table.status),
+    index("orders_account_created_id_idx").on(
+      table.accountId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
     index("orders_created_at_idx").on(table.createdAt),
     index("orders_customer_email_idx").on(table.customerEmail),
   ],

@@ -47,10 +47,53 @@ export const IntegrationSchema = Type.Object(
     provider: IntegrationProviderSchema,
     status: IntegrationStatusSchema,
     config: Type.Record(Type.String(), Type.Unknown()),
-    lastSyncAt: Type.Optional(Type.String({ format: "date-time" })),
+    lastSyncAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
   },
   { additionalProperties: false },
 );
 export type Integration = Static<typeof IntegrationSchema>;
+
+export const CreateIntegrationRequestSchema = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: 120 }),
+    type: IntegrationTypeSchema,
+    provider: Type.String({ minLength: 1, maxLength: 64 }),
+    credentials: Type.Record(Type.String(), Type.Unknown(), {
+      minProperties: 1,
+    }),
+    config: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  },
+  { additionalProperties: false },
+);
+export type CreateIntegrationRequest = Static<
+  typeof CreateIntegrationRequestSchema
+>;
+
+export const UpdateIntegrationRequestSchema = Type.Object(
+  {
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    status: Type.Optional(IntegrationStatusSchema),
+    credentials: Type.Optional(
+      Type.Record(Type.String(), Type.Unknown(), { minProperties: 1 }),
+    ),
+    config: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  },
+  { additionalProperties: false },
+);
+export type UpdateIntegrationRequest = Static<
+  typeof UpdateIntegrationRequestSchema
+>;
+
+export const ListIntegrationsResponseSchema = Type.Object(
+  {
+    data: Type.Array(IntegrationSchema),
+  },
+  { additionalProperties: false },
+);
+export type ListIntegrationsResponse = Static<
+  typeof ListIntegrationsResponseSchema
+>;

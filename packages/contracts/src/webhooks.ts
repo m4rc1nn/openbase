@@ -19,3 +19,22 @@ export const InboundWebhookEventSchema = Type.Object(
   { additionalProperties: false },
 );
 export type InboundWebhookEvent = Static<typeof InboundWebhookEventSchema>;
+
+export const WebhookParamsSchema = Type.Object(
+  {
+    provider: Type.String({ minLength: 1, maxLength: 64 }),
+    integrationId: Type.String({ format: "uuid" }),
+  },
+  { additionalProperties: false },
+);
+export type WebhookParams = Static<typeof WebhookParamsSchema>;
+
+export const WebhookAckResponseSchema = Type.Object(
+  {
+    accepted: Type.Literal(true),
+    deduplicated: Type.Boolean(),
+    eventId: Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type WebhookAckResponse = Static<typeof WebhookAckResponseSchema>;

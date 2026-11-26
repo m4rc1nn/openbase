@@ -50,38 +50,38 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
     ...process.env,
     ...(process.env.OUTBOX_POLL_INTERVAL_MS !== undefined
       ? {
-          OUTBOX_POLL_INTERVAL_MS: parseOptionalInt(
-            process.env.OUTBOX_POLL_INTERVAL_MS,
-          ),
-        }
+        OUTBOX_POLL_INTERVAL_MS: parseOptionalInt(
+          process.env.OUTBOX_POLL_INTERVAL_MS,
+        ),
+      }
       : {}),
     ...(process.env.OUTBOX_LEASE_DURATION_MS !== undefined
       ? {
-          OUTBOX_LEASE_DURATION_MS: parseOptionalInt(
-            process.env.OUTBOX_LEASE_DURATION_MS,
-          ),
-        }
+        OUTBOX_LEASE_DURATION_MS: parseOptionalInt(
+          process.env.OUTBOX_LEASE_DURATION_MS,
+        ),
+      }
       : {}),
     ...(process.env.OUTBOX_DISPATCH_TIMEOUT_MS !== undefined
       ? {
-          OUTBOX_DISPATCH_TIMEOUT_MS: parseOptionalInt(
-            process.env.OUTBOX_DISPATCH_TIMEOUT_MS,
-          ),
-        }
+        OUTBOX_DISPATCH_TIMEOUT_MS: parseOptionalInt(
+          process.env.OUTBOX_DISPATCH_TIMEOUT_MS,
+        ),
+      }
       : {}),
     ...(process.env.OUTBOX_BACKOFF_BASE_MS !== undefined
       ? {
-          OUTBOX_BACKOFF_BASE_MS: parseOptionalInt(
-            process.env.OUTBOX_BACKOFF_BASE_MS,
-          ),
-        }
+        OUTBOX_BACKOFF_BASE_MS: parseOptionalInt(
+          process.env.OUTBOX_BACKOFF_BASE_MS,
+        ),
+      }
       : {}),
     ...(process.env.OUTBOX_BACKOFF_MAX_MS !== undefined
       ? {
-          OUTBOX_BACKOFF_MAX_MS: parseOptionalInt(
-            process.env.OUTBOX_BACKOFF_MAX_MS,
-          ),
-        }
+        OUTBOX_BACKOFF_MAX_MS: parseOptionalInt(
+          process.env.OUTBOX_BACKOFF_MAX_MS,
+        ),
+      }
       : {}),
     ...(process.env.OUTBOX_BATCH_SIZE !== undefined
       ? { OUTBOX_BATCH_SIZE: parseOptionalInt(process.env.OUTBOX_BATCH_SIZE) }

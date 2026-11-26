@@ -10,6 +10,7 @@
     "HOST",
     "LOG_LEVEL",
     "CORS_ORIGIN",
+    "ENABLE_SWAGGER",
     "RATE_LIMIT_*",
     "JWT_*",
     "TEMPORAL_*",
