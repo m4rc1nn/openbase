@@ -28,6 +28,7 @@ export const EnvSchema = Type.Object({
   TEMPORAL_ADDRESS: Type.String({ default: "localhost:7233" }),
   TEMPORAL_NAMESPACE: Type.String({ default: "default" }),
   CORS_ORIGIN: Type.String({ default: "*" }),
+  ENABLE_SWAGGER: Type.Boolean({ default: false }),
   RATE_LIMIT_MAX: Type.Integer({ default: 100, minimum: 1 }),
   RATE_LIMIT_WINDOW_MS: Type.Integer({ default: 60000, minimum: 1000 }),
   JWT_ISSUER: Type.Optional(Type.String({ minLength: 1 })),
@@ -46,10 +47,27 @@ function parseOptionalInt(value: string | undefined): number | undefined {
   return Number.parseInt(value, 10);
 }
 
+function parseOptionalBool(value: string | undefined): boolean | undefined {
+  if (value === undefined || value.trim().length === 0) {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "true" || normalized === "1") {
+    return true;
+  }
+  if (normalized === "false" || normalized === "0") {
+    return false;
+  }
+  return undefined;
+}
+
 export function loadEnv(overrides: Record<string, unknown> = {}): Env {
   const raw: Record<string, unknown> = {
     ...process.env,
     PORT: process.env.PORT ? parseOptionalInt(process.env.PORT) : 4001,
+    ...(process.env.ENABLE_SWAGGER !== undefined
+      ? { ENABLE_SWAGGER: parseOptionalBool(process.env.ENABLE_SWAGGER) }
+      : {}),
     ...(process.env.RATE_LIMIT_MAX !== undefined
       ? { RATE_LIMIT_MAX: parseOptionalInt(process.env.RATE_LIMIT_MAX) }
       : {}),

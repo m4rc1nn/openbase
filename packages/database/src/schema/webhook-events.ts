@@ -8,6 +8,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import { integrations } from "./integrations";
 import { generateUuidV7 } from "../uuid";
 
 export const WEBHOOK_STATUSES = [
@@ -22,6 +23,9 @@ export const webhookEvents = pgTable(
   {
     id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
     source: text("source").notNull(),
+    integrationId: uuid("integration_id")
+      .notNull()
+      .references(() => integrations.id, { onDelete: "cascade" }),
     externalEventId: text("external_event_id").notNull(),
     eventType: text("event_type").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
@@ -36,10 +40,12 @@ export const webhookEvents = pgTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("webhook_events_source_event_uidx").on(
+    uniqueIndex("webhook_events_source_integration_event_uidx").on(
       table.source,
+      table.integrationId,
       table.externalEventId,
     ),
+    index("webhook_events_integration_idx").on(table.integrationId),
     index("webhook_events_status_idx").on(table.status),
     index("webhook_events_created_at_idx").on(table.createdAt),
   ],

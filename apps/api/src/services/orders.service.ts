@@ -1,0 +1,477 @@
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  or,
+  type SQL,
+} from "drizzle-orm";
+import {
+  auditLogs,
+  orderItems,
+  orders,
+  orderStatusHistory,
+  outboxEvents,
+  type DbClient,
+} from "@openbase/database";
+import type { AuthContext } from "@openbase/authorization";
+import {
+  OrderStatus,
+  PaymentStatus,
+  type BatchUpdateOrderStatus,
+  type BatchUpdateOrderStatusResponse,
+  type ListOrdersResponse,
+  type OrderDetailResponse,
+  type OrderListQuery,
+  type OrderSummary,
+  type UpdateOrderStatusRequest,
+} from "@openbase/contracts";
+import { BadRequestError, NotFoundError } from "../lib/errors/domain-errors";
+import { assertValidOrderTransition } from "../lib/orders/status-machine";
+
+export interface OrdersService {
+  listOrders(
+    auth: AuthContext,
+    query: OrderListQuery,
+  ): Promise<ListOrdersResponse>;
+  getOrderDetail(auth: AuthContext, id: string): Promise<OrderDetailResponse>;
+  updateOrderStatus(
+    auth: AuthContext,
+    id: string,
+    input: UpdateOrderStatusRequest,
+    correlationId?: string,
+  ): Promise<OrderSummary>;
+  batchUpdateOrderStatus(
+    auth: AuthContext,
+    input: BatchUpdateOrderStatus,
+    correlationId?: string,
+  ): Promise<BatchUpdateOrderStatusResponse>;
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
+  NEW: OrderStatus.NEW,
+  PAID: OrderStatus.PAID,
+  PACKED: OrderStatus.PACKED,
+  DISPATCHED: OrderStatus.DISPATCHED,
+  CANCELLED: OrderStatus.CANCELLED,
+  RETURNED: OrderStatus.RETURNED,
+};
+
+const PAYMENT_STATUS_MAP: Readonly<Record<string, PaymentStatus>> = {
+  UNPAID: PaymentStatus.UNPAID,
+  PAID: PaymentStatus.PAID,
+  REFUNDED: PaymentStatus.REFUNDED,
+  PARTIALLY_REFUNDED: PaymentStatus.PARTIALLY_REFUNDED,
+};
+
+interface DecodedCursor {
+  createdAt: Date;
+  id: string;
+}
+
+export function encodeOrdersCursor(createdAt: Date, id: string): string {
+  return Buffer.from(
+    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
+    "utf8",
+  ).toString("base64url");
+}
+
+export function decodeOrdersCursor(cursor: string): DecodedCursor {
+  try {
+    const raw = Buffer.from(cursor, "base64url").toString("utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      !("createdAt" in parsed) ||
+      !("id" in parsed) ||
+      typeof parsed.createdAt !== "string" ||
+      typeof parsed.id !== "string" ||
+      !UUID_REGEX.test(parsed.id)
+    ) {
+      throw new BadRequestError("Invalid pagination cursor format.");
+    }
+
+    const createdAt = new Date(parsed.createdAt);
+    if (Number.isNaN(createdAt.getTime())) {
+      throw new BadRequestError("Invalid pagination cursor timestamp.");
+    }
+
+    return { createdAt, id: parsed.id };
+  } catch (err) {
+    if (err instanceof BadRequestError) {
+      throw err;
+    }
+    throw new BadRequestError("Invalid pagination cursor.");
+  }
+}
+
+function toOrderSummary(row: typeof orders.$inferSelect): OrderSummary {
+  return {
+    id: row.id,
+    accountId: row.accountId,
+    integrationId: row.integrationId,
+    externalOrderId: row.externalOrderId,
+    status: ORDER_STATUS_MAP[row.status] ?? OrderStatus.NEW,
+    paymentStatus:
+      PAYMENT_STATUS_MAP[row.paymentStatus] ?? PaymentStatus.UNPAID,
+    customerName: row.customerName,
+    customerEmail: row.customerEmail,
+    customerPhone: row.customerPhone,
+    deliveryAddress: row.deliveryAddress,
+    invoiceAddress: row.invoiceAddress,
+    pickupPointId: row.pickupPointId,
+    totalGross: row.totalGross,
+    currency: row.currency,
+    metadata: row.metadata,
+    externalCreatedAt: row.externalCreatedAt
+      ? row.externalCreatedAt.toISOString()
+      : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function createDrizzleOrdersService(db: DbClient): OrdersService {
+  return {
+    async listOrders(
+      auth: AuthContext,
+      query: OrderListQuery,
+    ): Promise<ListOrdersResponse> {
+      const limit = query.limit ?? 50;
+      const conditions: SQL[] = [
+        eq(orders.accountId, auth.accountId),
+        isNull(orders.deletedAt),
+      ];
+
+      if (query.status) {
+        conditions.push(eq(orders.status, query.status));
+      }
+      if (query.paymentStatus) {
+        conditions.push(eq(orders.paymentStatus, query.paymentStatus));
+      }
+      if (query.integrationId) {
+        conditions.push(eq(orders.integrationId, query.integrationId));
+      }
+      if (query.search) {
+        const pattern = `%${query.search}%`;
+        const searchCondition = or(
+          ilike(orders.externalOrderId, pattern),
+          ilike(orders.customerName, pattern),
+          ilike(orders.customerEmail, pattern),
+        );
+        if (searchCondition) {
+          conditions.push(searchCondition);
+        }
+      }
+      if (query.cursor) {
+        const decoded = decodeOrdersCursor(query.cursor);
+        const cursorCondition = or(
+          lt(orders.createdAt, decoded.createdAt),
+          and(
+            eq(orders.createdAt, decoded.createdAt),
+            lt(orders.id, decoded.id),
+          ),
+        );
+        if (cursorCondition) {
+          conditions.push(cursorCondition);
+        }
+      }
+
+      const rows = await db
+        .select()
+        .from(orders)
+        .where(and(...conditions))
+        .orderBy(desc(orders.createdAt), desc(orders.id))
+        .limit(limit + 1);
+
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const lastRow = pageRows[pageRows.length - 1];
+      const nextCursor =
+        hasMore && lastRow
+          ? encodeOrdersCursor(lastRow.createdAt, lastRow.id)
+          : null;
+
+      return {
+        data: pageRows.map(toOrderSummary),
+        pageInfo: {
+          nextCursor,
+          hasMore,
+          limit,
+        },
+      };
+    },
+
+    async getOrderDetail(
+      auth: AuthContext,
+      id: string,
+    ): Promise<OrderDetailResponse> {
+      const [order] = await db
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.id, id),
+            eq(orders.accountId, auth.accountId),
+            isNull(orders.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!order) {
+        throw new NotFoundError(`Order '${id}' was not found.`);
+      }
+
+      const [items, history] = await Promise.all([
+        db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
+        db
+          .select()
+          .from(orderStatusHistory)
+          .where(
+            and(
+              eq(orderStatusHistory.orderId, order.id),
+              eq(orderStatusHistory.accountId, auth.accountId),
+            ),
+          )
+          .orderBy(asc(orderStatusHistory.createdAt)),
+      ]);
+
+      return {
+        order: toOrderSummary(order),
+        items: items.map((item) => ({
+          id: item.id,
+          orderId: item.orderId,
+          sku: item.sku,
+          ean: item.ean,
+          name: item.name,
+          quantity: item.quantity,
+          unitPriceGross: item.unitPriceGross,
+          vatRate: item.vatRate,
+          metadata: item.metadata,
+          createdAt: item.createdAt.toISOString(),
+        })),
+        statusHistory: history.map((entry) => ({
+          id: entry.id,
+          orderId: entry.orderId,
+          accountId: entry.accountId,
+          previousStatus:
+            ORDER_STATUS_MAP[entry.previousStatus] ?? OrderStatus.NEW,
+          newStatus: ORDER_STATUS_MAP[entry.newStatus] ?? OrderStatus.NEW,
+          actorId: entry.actorId,
+          actorType: entry.actorType,
+          reason: entry.reason,
+          correlationId: entry.correlationId,
+          createdAt: entry.createdAt.toISOString(),
+        })),
+      };
+    },
+
+    async updateOrderStatus(
+      auth: AuthContext,
+      id: string,
+      input: UpdateOrderStatusRequest,
+      correlationId?: string,
+    ): Promise<OrderSummary> {
+      const updated = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(orders)
+          .where(
+            and(
+              eq(orders.id, id),
+              eq(orders.accountId, auth.accountId),
+              isNull(orders.deletedAt),
+            ),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!existing) {
+          throw new NotFoundError(`Order '${id}' was not found.`);
+        }
+
+        const currentStatus =
+          ORDER_STATUS_MAP[existing.status] ?? OrderStatus.NEW;
+        assertValidOrderTransition(currentStatus, input.status);
+
+        const now = new Date();
+        const [row] = await tx
+          .update(orders)
+          .set({
+            status: input.status,
+            updatedAt: now,
+          })
+          .where(and(eq(orders.id, id), eq(orders.accountId, auth.accountId)))
+          .returning();
+
+        if (!row) {
+          throw new NotFoundError(`Order '${id}' was not found.`);
+        }
+
+        const actorType = auth.actorType === "user" ? "USER" : "API_KEY";
+
+        await tx.insert(orderStatusHistory).values({
+          orderId: id,
+          accountId: auth.accountId,
+          previousStatus: currentStatus,
+          newStatus: input.status,
+          actorId: auth.actorId,
+          actorType,
+          reason: input.reason ?? null,
+          correlationId: correlationId ?? null,
+        });
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "ORDER_STATUS_UPDATED",
+          resource: "order",
+          resourceId: id,
+          changes: {
+            previousStatus: currentStatus,
+            newStatus: input.status,
+            reason: input.reason ?? null,
+          },
+        });
+
+        await tx.insert(outboxEvents).values({
+          accountId: auth.accountId,
+          eventType: "orderStatusChanged",
+          aggregateType: "order",
+          aggregateId: id,
+          deduplicationKey: `order-status:${id}:${currentStatus}:${input.status}:${now.getTime()}`,
+          payload: {
+            orderId: id,
+            accountId: auth.accountId,
+            previousStatus: currentStatus,
+            newStatus: input.status,
+            correlationId: correlationId ?? null,
+          },
+        });
+
+        return row;
+      });
+
+      return toOrderSummary(updated);
+    },
+
+    async batchUpdateOrderStatus(
+      auth: AuthContext,
+      input: BatchUpdateOrderStatus,
+      correlationId?: string,
+    ): Promise<BatchUpdateOrderStatusResponse> {
+      const sortedIds = [...input.orderIds].sort();
+
+      const updatedRows = await db.transaction(async (tx) => {
+        const existingRows = await tx
+          .select()
+          .from(orders)
+          .where(
+            and(
+              inArray(orders.id, sortedIds),
+              eq(orders.accountId, auth.accountId),
+              isNull(orders.deletedAt),
+            ),
+          )
+          .orderBy(asc(orders.id))
+          .for("update");
+
+        if (existingRows.length !== sortedIds.length) {
+          const foundIds = new Set(existingRows.map((r) => r.id));
+          const missingIds = sortedIds.filter((id) => !foundIds.has(id));
+          throw new NotFoundError(
+            `Order(s) not found: ${missingIds.join(", ")}.`,
+          );
+        }
+
+        for (const row of existingRows) {
+          const currentStatus = ORDER_STATUS_MAP[row.status] ?? OrderStatus.NEW;
+          assertValidOrderTransition(currentStatus, input.status);
+        }
+
+        const now = new Date();
+        const historyActorType = auth.actorType === "user" ? "USER" : "API_KEY";
+        const auditActorType: "USER" | "SYSTEM" =
+          auth.actorType === "user" ? "USER" : "SYSTEM";
+
+        const updated = await tx
+          .update(orders)
+          .set({
+            status: input.status,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              inArray(orders.id, sortedIds),
+              eq(orders.accountId, auth.accountId),
+            ),
+          )
+          .returning();
+
+        await tx.insert(orderStatusHistory).values(
+          existingRows.map((row) => ({
+            orderId: row.id,
+            accountId: auth.accountId,
+            previousStatus: row.status,
+            newStatus: input.status,
+            actorId: auth.actorId,
+            actorType: historyActorType,
+            reason: input.reason ?? null,
+            correlationId: correlationId ?? null,
+          })),
+        );
+
+        await tx.insert(auditLogs).values(
+          existingRows.map((row) => ({
+            accountId: auth.accountId,
+            actorId: auth.actorId,
+            actorType: auditActorType,
+            action: "ORDER_STATUS_UPDATED",
+            resource: "order",
+            resourceId: row.id,
+            changes: {
+              previousStatus: row.status,
+              newStatus: input.status,
+              reason: input.reason ?? null,
+              batch: true,
+            },
+          })),
+        );
+
+        await tx.insert(outboxEvents).values(
+          existingRows.map((row) => ({
+            accountId: auth.accountId,
+            eventType: "orderStatusChanged",
+            aggregateType: "order",
+            aggregateId: row.id,
+            deduplicationKey: `order-status:${row.id}:${row.status}:${input.status}:${now.getTime()}`,
+            payload: {
+              orderId: row.id,
+              accountId: auth.accountId,
+              previousStatus: row.status,
+              newStatus: input.status,
+              correlationId: correlationId ?? null,
+            },
+          })),
+        );
+
+        return updated;
+      });
+
+      return {
+        updatedCount: updatedRows.length,
+        orders: updatedRows.map(toOrderSummary),
+      };
+    },
+  };
+}

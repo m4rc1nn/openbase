@@ -81,6 +81,7 @@ describe("OpenBase Database Schema and ORM Config", () => {
     const webhookCols = getTableColumns(webhookEvents);
     expect(webhookCols.id).toBeDefined();
     expect(webhookCols.source).toBeDefined();
+    expect(webhookCols.integrationId).toBeDefined();
     expect(webhookCols.externalEventId).toBeDefined();
     expect(webhookCols.eventType).toBeDefined();
     expect(webhookCols.status).toBeDefined();

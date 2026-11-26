@@ -1,5 +1,34 @@
 import { Type, type Static } from "@sinclair/typebox";
 
+export const UuidParamSchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+  },
+  { additionalProperties: false },
+);
+export type UuidParam = Static<typeof UuidParamSchema>;
+
+export const CursorPaginationQuerySchema = Type.Object(
+  {
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+    limit: Type.Optional(
+      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type CursorPaginationQuery = Static<typeof CursorPaginationQuerySchema>;
+
+export const CursorPageInfoSchema = Type.Object(
+  {
+    nextCursor: Type.Union([Type.String(), Type.Null()]),
+    hasMore: Type.Boolean(),
+    limit: Type.Integer(),
+  },
+  { additionalProperties: false },
+);
+export type CursorPageInfo = Static<typeof CursorPageInfoSchema>;
+
 export const PaginationQuerySchema = Type.Object(
   {
     page: Type.Optional(Type.Integer({ minimum: 1, default: 1 })),

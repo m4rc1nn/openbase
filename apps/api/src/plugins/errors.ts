@@ -10,6 +10,7 @@ import {
   PROBLEM_TYPES,
   type InvalidParam,
 } from "../lib/errors/problem-details";
+import { DomainError } from "../lib/errors/domain-errors";
 
 export const errorHandlerPlugin = fp(
   async function (fastify: FastifyInstance) {
@@ -50,6 +51,22 @@ export const errorHandlerPlugin = fp(
           });
 
           return reply.code(400).type("application/problem+json").send(problem);
+        }
+
+        if (error instanceof DomainError) {
+          const problem = createProblemDetails({
+            status: error.statusCode,
+            type: error.type,
+            title: error.title,
+            detail: error.message,
+            instance: request.raw.url,
+            correlationId,
+          });
+
+          return reply
+            .code(error.statusCode)
+            .type("application/problem+json")
+            .send(problem);
         }
 
         const statusCode = error.statusCode ?? 500;
