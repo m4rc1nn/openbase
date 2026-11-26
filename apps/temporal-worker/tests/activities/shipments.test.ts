@@ -1,12 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   createCourierShipment,
-  persistShipmentDetails,
   cancelCourierShipment,
   recordCompensationFailure,
 } from "../../src/activities/shipments";
 import type { ActivityContext } from "../../src/activities/context";
-import { CredentialVault } from "@openbase/integrations-core";
+import { CredentialVault } from "@openbase/security";
 import { LabelFormat } from "@openbase/contracts";
 
 describe("shipments activities", () => {
@@ -77,6 +76,7 @@ describe("shipments activities", () => {
             return Promise.resolve([
               {
                 id: "order-uuid-999",
+                accountId: "acc-1",
                 deliveryAddress: {
                   name: "Jan",
                   street: "Mila",
@@ -86,6 +86,7 @@ describe("shipments activities", () => {
                   countryCode: "PL",
                 },
                 metadata: {},
+                config: {},
                 encryptedCredentials: vault.encrypt({ token: "inpost-token" }),
               },
             ]);
@@ -139,6 +140,8 @@ describe("shipments activities", () => {
           where: vi.fn().mockResolvedValue([
             {
               id: "courier-int-1",
+              accountId: "acc-1",
+              metadata: {},
               encryptedCredentials: vault.encrypt({ token: "tok" }),
             },
           ]),

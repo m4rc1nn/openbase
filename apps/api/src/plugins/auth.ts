@@ -9,7 +9,14 @@ import {
 import { eq } from "drizzle-orm";
 import { apiKeys, type DbClient } from "@openbase/database";
 import { hashApiKey } from "@openbase/security";
-import { hasAllScopes, type AuthContext } from "@openbase/authorization";
+import {
+  hasAllScopes,
+  isRole,
+  parsePermissions,
+  type AuthContext,
+  type Permission,
+  type Role,
+} from "@openbase/authorization";
 import {
   createProblemDetails,
   PROBLEM_TYPES,
@@ -20,8 +27,8 @@ export interface ApiKeyRecord {
   id: string;
   accountId: string;
   keyPrefix: string;
-  role: string;
-  scopes: string[];
+  role: Role;
+  scopes: readonly Permission[];
   expiresAt: Date | null;
   revokedAt: Date | null;
   lastUsedAt: Date | null;
@@ -45,7 +52,7 @@ declare module "fastify" {
       reply: FastifyReply,
     ) => Promise<void>;
     requireScopes: (
-      scopes: readonly string[],
+      scopes: readonly Permission[],
     ) => (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
@@ -116,18 +123,21 @@ function parseJwtClaims(payload: JWTPayload): AuthContext | undefined {
   const sub = payload.sub;
   const accountId = payload.accountId;
   const role = payload.role;
-  const scopes = payload.scopes;
+  const rawScopes = payload.scopes;
 
   if (
     typeof sub !== "string" ||
     sub.length === 0 ||
     typeof accountId !== "string" ||
     accountId.length === 0 ||
-    typeof role !== "string" ||
-    role.length === 0 ||
-    !Array.isArray(scopes) ||
-    !scopes.every((s) => typeof s === "string")
+    !isRole(role) ||
+    !Array.isArray(rawScopes)
   ) {
+    return undefined;
+  }
+
+  const scopes = parsePermissions(rawScopes);
+  if (!scopes) {
     return undefined;
   }
 
@@ -143,6 +153,8 @@ function parseJwtClaims(payload: JWTPayload): AuthContext | undefined {
 export const authPlugin = fp(
   async function (fastify: FastifyInstance, options: AuthPluginOptions) {
     const { env, getDb } = options;
+
+    fastify.decorateRequest("auth", undefined);
 
     const algorithms = env.JWT_ALGORITHMS.split(",")
       .map((a) => a.trim())
@@ -185,7 +197,20 @@ export const authPlugin = fp(
         .from(apiKeys)
         .where(eq(apiKeys.keyHash, keyHash))
         .limit(1);
-      return record;
+
+      if (!record || !isRole(record.role)) {
+        return undefined;
+      }
+      const validatedScopes = parsePermissions(record.scopes);
+      if (!validatedScopes) {
+        return undefined;
+      }
+
+      return {
+        ...record,
+        role: record.role,
+        scopes: validatedScopes,
+      };
     };
 
     const touchLastUsed = (record: ApiKeyRecord) => {
@@ -210,7 +235,10 @@ export const authPlugin = fp(
           })();
 
       void updatePromise.catch((err: unknown) => {
-        requestLogFallback(fastify, err, record.keyPrefix);
+        fastify.log.warn(
+          { err, keyPrefix: record.keyPrefix },
+          "Failed to update api_keys.last_used_at",
+        );
       });
     };
 
@@ -261,13 +289,26 @@ export const authPlugin = fp(
           try {
             const verifyOptions = {
               algorithms,
-              ...(env.JWT_ISSUER ? { issuer: env.JWT_ISSUER } : {}),
-              ...(env.JWT_AUDIENCE ? { audience: env.JWT_AUDIENCE } : {}),
+              issuer: env.JWT_ISSUER,
+              audience: env.JWT_AUDIENCE,
             };
 
-            const { payload } = jwks
-              ? await jwtVerify(bearerToken, jwks, verifyOptions)
-              : await jwtVerify(bearerToken, publicKey!, verifyOptions);
+            let payload: JWTPayload;
+            if (jwks) {
+              ({ payload } = await jwtVerify(bearerToken, jwks, verifyOptions));
+            } else if (publicKey) {
+              ({ payload } = await jwtVerify(
+                bearerToken,
+                publicKey,
+                verifyOptions,
+              ));
+            } else {
+              return sendUnauthorized(
+                request,
+                reply,
+                "JWT verification is not configured.",
+              );
+            }
 
             const authContext = parseJwtClaims(payload);
             if (!authContext) {
@@ -299,7 +340,7 @@ export const authPlugin = fp(
 
     fastify.decorate(
       "requireScopes",
-      function (requiredScopes: readonly string[]) {
+      function (requiredScopes: readonly Permission[]) {
         return async function (request: FastifyRequest, reply: FastifyReply) {
           if (!request.auth) {
             return sendUnauthorized(
@@ -324,14 +365,3 @@ export const authPlugin = fp(
     name: "auth-plugin",
   },
 );
-
-function requestLogFallback(
-  fastify: FastifyInstance,
-  err: unknown,
-  keyPrefix: string,
-) {
-  fastify.log.warn(
-    { err, keyPrefix },
-    "Failed to update api_keys.last_used_at",
-  );
-}

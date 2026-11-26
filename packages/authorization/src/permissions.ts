@@ -1,3 +1,5 @@
+import type { Role } from "./roles";
+
 export const PERMISSIONS = [
   "orders:read",
   "orders:write",
@@ -13,28 +15,50 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 
+const PERMISSION_SET: ReadonlySet<unknown> = new Set(PERMISSIONS);
+
+export function isPermission(value: unknown): value is Permission {
+  return PERMISSION_SET.has(value);
+}
+
+export function parsePermissions(
+  values: readonly unknown[],
+): Permission[] | undefined {
+  const parsed: Permission[] = [];
+  for (const value of values) {
+    if (!isPermission(value)) {
+      return undefined;
+    }
+    parsed.push(value);
+  }
+  return parsed;
+}
+
 export interface AuthContext {
   actorId: string;
   accountId: string;
   actorType: "user" | "api_key";
-  role: string;
-  scopes: string[];
+  role: Role;
+  scopes: readonly Permission[];
 }
 
-export function hasScope(auth: AuthContext, requiredScope: string): boolean {
+export function hasScope(
+  auth: AuthContext,
+  requiredScope: Permission,
+): boolean {
   return auth.scopes.includes(requiredScope);
 }
 
 export function hasAllScopes(
   auth: AuthContext,
-  requiredScopes: readonly string[],
+  requiredScopes: readonly Permission[],
 ): boolean {
   return requiredScopes.every((scope) => auth.scopes.includes(scope));
 }
 
 export function hasAnyScope(
   auth: AuthContext,
-  requiredScopes: readonly string[],
+  requiredScopes: readonly Permission[],
 ): boolean {
   return requiredScopes.some((scope) => auth.scopes.includes(scope));
 }

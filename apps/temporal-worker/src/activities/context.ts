@@ -1,8 +1,8 @@
 import type { DbClient } from "@openbase/database";
 import { createDb } from "@openbase/database";
+import { CredentialVault } from "@openbase/security";
 import {
-  CredentialVault,
-  IntegrationRegistry,
+  type IntegrationRegistry,
   defaultRegistry,
 } from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "@openbase/integration-allegro";
@@ -22,6 +22,13 @@ export function setActivityContext(context: ActivityContext): void {
 }
 
 export function resetActivityContext(): void {
+  activeContext = null;
+}
+
+export async function closeActivityContext(): Promise<void> {
+  if (activeContext?.db) {
+    await activeContext.db.close();
+  }
   activeContext = null;
 }
 

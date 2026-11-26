@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Client as TemporalClient } from "@temporalio/client";
 import { outboxEvents, type DbClient } from "@openbase/database";
 
@@ -20,14 +20,20 @@ export interface OutboxStore {
     batchSize: number,
     leaseDurationMs: number,
   ): Promise<ClaimedOutboxEvent[]>;
-  markProcessed(id: string): Promise<void>;
+  markProcessed(id: string, workerId: string): Promise<void>;
   scheduleRetry(
     id: string,
+    workerId: string,
     retryCount: number,
     nextAttemptAt: Date,
     lastError: string,
   ): Promise<void>;
-  markFailed(id: string, retryCount: number, lastError: string): Promise<void>;
+  markFailed(
+    id: string,
+    workerId: string,
+    retryCount: number,
+    lastError: string,
+  ): Promise<void>;
 }
 
 export interface OutboxDispatcherConfig {
@@ -74,7 +80,7 @@ function isJsonRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function toClaimedOutboxEvent(
+export function toClaimedOutboxEvent(
   row: Record<string, unknown>,
 ): ClaimedOutboxEvent | undefined {
   if (
@@ -146,13 +152,30 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
           const event = toClaimedOutboxEvent(row);
           if (event) {
             events.push(event);
+          } else if (typeof row.id === "string") {
+            await tx
+              .update(outboxEvents)
+              .set({
+                status: "FAILED",
+                lastError:
+                  "Malformed outbox event row: failed structural validation during claim.",
+                lockedBy: null,
+                lockedUntil: null,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(outboxEvents.id, row.id),
+                  eq(outboxEvents.lockedBy, workerId),
+                ),
+              );
           }
         }
         return events;
       });
     },
 
-    async markProcessed(id: string): Promise<void> {
+    async markProcessed(id: string, workerId: string): Promise<void> {
       await db
         .update(outboxEvents)
         .set({
@@ -162,11 +185,14 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
           lockedUntil: null,
           updatedAt: new Date(),
         })
-        .where(eq(outboxEvents.id, id));
+        .where(
+          and(eq(outboxEvents.id, id), eq(outboxEvents.lockedBy, workerId)),
+        );
     },
 
     async scheduleRetry(
       id: string,
+      workerId: string,
       retryCount: number,
       nextAttemptAt: Date,
       lastError: string,
@@ -182,11 +208,14 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
           lockedUntil: null,
           updatedAt: new Date(),
         })
-        .where(eq(outboxEvents.id, id));
+        .where(
+          and(eq(outboxEvents.id, id), eq(outboxEvents.lockedBy, workerId)),
+        );
     },
 
     async markFailed(
       id: string,
+      workerId: string,
       retryCount: number,
       lastError: string,
     ): Promise<void> {
@@ -200,7 +229,9 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
           lockedUntil: null,
           updatedAt: new Date(),
         })
-        .where(eq(outboxEvents.id, id));
+        .where(
+          and(eq(outboxEvents.id, id), eq(outboxEvents.lockedBy, workerId)),
+        );
     },
   };
 }
@@ -209,7 +240,14 @@ export function createTemporalDispatchHandler(
   temporalClient: TemporalClient,
   defaultTaskQueue: string,
 ): DispatchEventHandler {
-  return async (event: ClaimedOutboxEvent): Promise<void> => {
+  return async (
+    event: ClaimedOutboxEvent,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    if (signal.aborted) {
+      throw new Error("Outbox dispatch aborted before Temporal start.");
+    }
+
     const workflowId =
       event.deduplicationKey ??
       `outbox:${event.eventType}:${event.aggregateType}:${event.aggregateId}`;
@@ -229,10 +267,33 @@ export function createTemporalDispatchHandler(
       : [event.payload];
 
     try {
-      await temporalClient.workflow.start(workflowType, {
+      const startPromise = temporalClient.workflow.start(workflowType, {
         workflowId,
         taskQueue,
         args,
+      });
+
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => {
+          reject(new Error("Outbox dispatch aborted during Temporal start."));
+        };
+
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+
+        signal.addEventListener("abort", onAbort, { once: true });
+        startPromise.then(
+          () => {
+            signal.removeEventListener("abort", onAbort);
+            resolve();
+          },
+          (err: unknown) => {
+            signal.removeEventListener("abort", onAbort);
+            reject(err);
+          },
+        );
       });
     } catch (err: unknown) {
       if (isAlreadyStartedError(err)) {
@@ -320,14 +381,19 @@ export class OutboxDispatcher {
         (signal) => this.dispatchEvent(event, signal),
         this.config.dispatchTimeoutMs,
       );
-      await this.store.markProcessed(event.id);
+      await this.store.markProcessed(event.id, this.config.workerId);
     } catch (err: unknown) {
       const errorMessage =
         err instanceof Error ? err.message : "Unknown dispatch error";
       const nextRetryCount = event.retryCount + 1;
 
       if (nextRetryCount >= event.maxAttempts) {
-        await this.store.markFailed(event.id, nextRetryCount, errorMessage);
+        await this.store.markFailed(
+          event.id,
+          this.config.workerId,
+          nextRetryCount,
+          errorMessage,
+        );
         return;
       }
 
@@ -341,6 +407,7 @@ export class OutboxDispatcher {
 
       await this.store.scheduleRetry(
         event.id,
+        this.config.workerId,
         nextRetryCount,
         nextAttemptAt,
         errorMessage,

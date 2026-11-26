@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
@@ -17,17 +17,16 @@ RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
 RUN pnpm run build --filter=@openbase/api...
+RUN pnpm --filter=@openbase/api --prod deploy --legacy /app/deployed
 
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 openbase
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 openbase
 
+COPY --from=installer --chown=openbase:nodejs /app/deployed ./
 COPY --from=installer --chown=openbase:nodejs /app/apps/api/dist ./dist
-COPY --from=installer --chown=openbase:nodejs /app/node_modules ./node_modules
-COPY --from=installer --chown=openbase:nodejs /app/apps/api/package.json ./package.json
 
 USER openbase
 EXPOSE 4001

@@ -9,11 +9,12 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { orders } from "./orders";
+import { generateUuidV7 } from "../uuid";
 
 export const orderItems = pgTable(
   "order_items",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
@@ -28,7 +29,10 @@ export const orderItems = pgTable(
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 })
       .default("23.00")
       .notNull(),
-    metadata: jsonb("metadata").default({}).notNull(),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

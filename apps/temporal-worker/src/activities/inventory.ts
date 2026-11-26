@@ -1,6 +1,6 @@
 import { ApplicationFailure, Context } from "@temporalio/activity";
-import type { EncryptedCredentialsDto } from "@openbase/contracts";
 import { eq, integrations } from "@openbase/database";
+import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "./context";
 
 export interface InventoryStockItem {
@@ -17,6 +17,22 @@ export interface PushInventoryStockActivityInput {
 export interface PushInventoryStockActivityOutput {
   pushedCount: number;
   skippedCount: number;
+}
+
+function extractInventoryVersions(
+  config: Record<string, unknown>,
+): Record<string, number> {
+  const versions: Record<string, number> = {};
+  const raw = config.inventoryVersions;
+  if (!isRecord(raw)) {
+    return versions;
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "number") {
+      versions[key] = value;
+    }
+  }
+  return versions;
 }
 
 export async function pushInventoryStock(
@@ -51,9 +67,10 @@ export async function pushInventoryStock(
     );
   }
 
-  const decrypted = vault.decrypt(
-    integration.encryptedCredentials as EncryptedCredentialsDto,
-  );
+  const decrypted = vault.decrypt(integration.encryptedCredentials);
+  decrypted.accountId = integration.accountId;
+  decrypted.integrationId = integration.id;
+
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
     throw ApplicationFailure.nonRetryable(
@@ -62,9 +79,8 @@ export async function pushInventoryStock(
     );
   }
 
-  const config = (integration.config as Record<string, unknown>) || {};
-  const knownVersions =
-    (config.inventoryVersions as Record<string, number>) || {};
+  const config = isRecord(integration.config) ? integration.config : {};
+  const knownVersions = extractInventoryVersions(config);
 
   const validItems: Array<{ sku: string; stock: number }> = [];
   let skippedCount = 0;
@@ -72,7 +88,9 @@ export async function pushInventoryStock(
   for (let i = 0; i < input.items.length; i += 1) {
     try {
       Context.current().heartbeat(i);
-    } catch {}
+    } catch {
+      // Heartbeat throws when invoked directly in unit tests outside Temporal runtime.
+    }
 
     const item = input.items[i];
     if (!item) {

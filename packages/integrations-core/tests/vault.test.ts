@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { randomBytes } from "node:crypto";
-import { CredentialVault } from "../src/security/vault";
+import { CredentialVault } from "../src/index";
 
 describe("CredentialVault (AES-256-GCM Envelope Encryption)", () => {
   const validHexKey = randomBytes(32).toString("hex");

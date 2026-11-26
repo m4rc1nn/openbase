@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
@@ -17,17 +17,16 @@ RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
 RUN pnpm run build --filter=@openbase/temporal-worker...
+RUN pnpm --filter=@openbase/temporal-worker --prod deploy --legacy /app/deployed
 
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 temporal
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 temporal
 
+COPY --from=installer --chown=temporal:nodejs /app/deployed ./
 COPY --from=installer --chown=temporal:nodejs /app/apps/temporal-worker/dist ./dist
-COPY --from=installer --chown=temporal:nodejs /app/node_modules ./node_modules
-COPY --from=installer --chown=temporal:nodejs /app/apps/temporal-worker/package.json ./package.json
 
 USER temporal
 CMD ["node", "dist/worker.js"]

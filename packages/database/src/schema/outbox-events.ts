@@ -9,6 +9,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
+import { generateUuidV7 } from "../uuid";
 
 export const OUTBOX_STATUSES = [
   "PENDING",
@@ -22,14 +23,14 @@ export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
 export const outboxEvents = pgTable(
   "outbox_events",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
     accountId: uuid("account_id").references(() => accounts.id, {
       onDelete: "cascade",
     }),
     eventType: text("event_type").notNull(),
     aggregateType: text("aggregate_type").notNull(),
     aggregateId: text("aggregate_id").notNull(),
-    payload: jsonb("payload").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     status: text("status", { enum: OUTBOX_STATUSES })
       .default("PENDING")
       .notNull(),

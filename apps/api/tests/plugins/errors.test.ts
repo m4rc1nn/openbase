@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import { Type } from "@sinclair/typebox";
 import { buildApp } from "../../src/app";
 import { loadEnv } from "../../src/config/env";
-import { PROBLEM_TYPES } from "../../src/lib/errors/problem-details";
+import {
+  createProblemDetails,
+  PROBLEM_TYPES,
+} from "../../src/lib/errors/problem-details";
 
 describe("error handling and RFC 9457 Problem Details", () => {
   const env = loadEnv({ NODE_ENV: "test" });
@@ -90,5 +93,23 @@ describe("error handling and RFC 9457 Problem Details", () => {
     expect(body.title).toBe("Internal Server Error");
     expect(body.status).toBe(500);
     expect(body.correlationId).toBeDefined();
+  });
+
+  it("maps HTTP status codes to matching RFC 9457 problem types when type is omitted", () => {
+    expect(
+      createProblemDetails({ status: 404, title: "Missing", detail: "Nope" })
+        .type,
+    ).toBe(PROBLEM_TYPES.NOT_FOUND);
+    expect(
+      createProblemDetails({ status: 409, title: "Conflict", detail: "Dup" })
+        .type,
+    ).toBe(PROBLEM_TYPES.CONFLICT);
+    expect(
+      createProblemDetails({
+        status: 429,
+        title: "Too Many Requests",
+        detail: "Slow down",
+      }).type,
+    ).toBe(PROBLEM_TYPES.TOO_MANY_REQUESTS);
   });
 });

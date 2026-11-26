@@ -1,9 +1,6 @@
 import { hostname } from "node:os";
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import dotenv from "dotenv";
-
-dotenv.config();
 
 export const EnvSchema = Type.Object({
   NODE_ENV: Type.Union(
@@ -28,7 +25,7 @@ export const EnvSchema = Type.Object({
   DATABASE_URL: Type.Optional(Type.String()),
   TEMPORAL_ADDRESS: Type.String({ default: "localhost:7233" }),
   TEMPORAL_NAMESPACE: Type.String({ default: "default" }),
-  TEMPORAL_TASK_QUEUE: Type.String({ default: "openbase-default" }),
+  TEMPORAL_TASK_QUEUE: Type.String({ default: "openbase-main-queue" }),
   OUTBOX_POLL_INTERVAL_MS: Type.Integer({ default: 1000, minimum: 100 }),
   OUTBOX_LEASE_DURATION_MS: Type.Integer({ default: 60000, minimum: 5000 }),
   OUTBOX_DISPATCH_TIMEOUT_MS: Type.Integer({ default: 30000, minimum: 1000 }),
@@ -101,6 +98,20 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
     const errors = [...Value.Errors(EnvSchema, defaulted)];
     throw new Error(
       `Invalid environment configuration: ${JSON.stringify(errors, null, 2)}`,
+    );
+  }
+
+  if (
+    defaulted.OUTBOX_DISPATCH_TIMEOUT_MS >= defaulted.OUTBOX_LEASE_DURATION_MS
+  ) {
+    throw new Error(
+      "Invalid environment configuration: OUTBOX_DISPATCH_TIMEOUT_MS must be strictly less than OUTBOX_LEASE_DURATION_MS.",
+    );
+  }
+
+  if (defaulted.OUTBOX_BACKOFF_BASE_MS > defaulted.OUTBOX_BACKOFF_MAX_MS) {
+    throw new Error(
+      "Invalid environment configuration: OUTBOX_BACKOFF_BASE_MS must be less than or equal to OUTBOX_BACKOFF_MAX_MS.",
     );
   }
 

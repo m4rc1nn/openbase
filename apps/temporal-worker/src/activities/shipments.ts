@@ -1,12 +1,20 @@
 import { ApplicationFailure } from "@temporalio/activity";
 import {
+  AddressSchema,
   LabelFormat,
   OrderStatus,
   type Address,
   type CreateShipmentPayload,
-  type EncryptedCredentialsDto,
 } from "@openbase/contracts";
-import { eq, orders, integrations, auditLogs } from "@openbase/database";
+import {
+  and,
+  eq,
+  orders,
+  integrations,
+  auditLogs,
+  orderStatusHistory,
+} from "@openbase/database";
+import { createSchemaValidator, isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "./context";
 
 export interface CourierDimensions {
@@ -58,17 +66,64 @@ export interface RecordCompensationFailureActivityInput {
   occurredAt: string;
 }
 
-const DEFAULT_SENDER_ADDRESS: Address = {
+const addressValidator = createSchemaValidator(AddressSchema);
+
+const LABEL_FORMATS: ReadonlySet<unknown> = new Set(Object.values(LabelFormat));
+
+function isLabelFormat(value: unknown): value is LabelFormat {
+  return LABEL_FORMATS.has(value);
+}
+
+function isCourierShipmentResult(
+  value: unknown,
+): value is CourierShipmentResult {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.shipmentId === "string" &&
+    typeof value.trackingNumber === "string" &&
+    typeof value.trackingUrl === "string" &&
+    typeof value.carrier === "string" &&
+    isLabelFormat(value.labelFormat) &&
+    typeof value.labelBufferBase64 === "string"
+  );
+}
+
+function extractExistingShipments(
+  metadata: Record<string, unknown>,
+): Record<string, CourierShipmentResult> {
+  const shipments: Record<string, CourierShipmentResult> = {};
+  const raw = metadata.shipments;
+  if (!isRecord(raw)) {
+    return shipments;
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (isCourierShipmentResult(value)) {
+      shipments[key] = value;
+    }
+  }
+  return shipments;
+}
+
+const FALLBACK_SENDER_ADDRESS: Address = {
   name: "OpenBase Warehouse",
-  company: "OpenBase Sp. z o.o.",
+  company: "OpenBase Warehouse",
   street: "Magazynowa",
   buildingNumber: "10",
   postalCode: "00-001",
   city: "Warszawa",
   countryCode: "PL",
   phoneNumber: "+48123456789",
-  email: "magazyn@openbase.local",
+  email: "warehouse@openbase.local",
 };
+
+function resolveSenderAddress(config: Record<string, unknown>): Address {
+  if (addressValidator.check(config.senderAddress)) {
+    return config.senderAddress;
+  }
+  return FALLBACK_SENDER_ADDRESS;
+}
 
 export async function createCourierShipment(
   context: ActivityContext,
@@ -95,9 +150,8 @@ export async function createCourierShipment(
     );
   }
 
-  const existingMetadata = (order.metadata as Record<string, unknown>) || {};
-  const existingShipments =
-    (existingMetadata.shipments as Record<string, CourierShipmentResult>) || {};
+  const existingMetadata = isRecord(order.metadata) ? order.metadata : {};
+  const existingShipments = extractExistingShipments(existingMetadata);
 
   const existing = existingShipments[input.idempotencyKey];
   if (existing) {
@@ -108,18 +162,25 @@ export async function createCourierShipment(
   const [courierIntegration] = await db
     .select()
     .from(integrations)
-    .where(eq(integrations.provider, provider));
+    .where(
+      and(
+        eq(integrations.accountId, order.accountId),
+        eq(integrations.provider, provider),
+        eq(integrations.status, "ACTIVE"),
+      ),
+    );
 
   if (!courierIntegration) {
     throw ApplicationFailure.nonRetryable(
-      `Active courier integration for provider '${provider}' was not found.`,
+      `Active courier integration for provider '${provider}' was not found for account '${order.accountId}'.`,
       "CourierNotFoundError",
     );
   }
 
-  const decrypted = vault.decrypt(
-    courierIntegration.encryptedCredentials as EncryptedCredentialsDto,
-  );
+  const decrypted = vault.decrypt(courierIntegration.encryptedCredentials);
+  decrypted.accountId = courierIntegration.accountId;
+  decrypted.integrationId = courierIntegration.id;
+
   const adapter = registry.getCourier(provider);
   if (!adapter) {
     throw ApplicationFailure.nonRetryable(
@@ -128,14 +189,18 @@ export async function createCourierShipment(
     );
   }
 
-  const deliveryAddress = order.deliveryAddress as Address;
+  const courierConfig = isRecord(courierIntegration.config)
+    ? courierIntegration.config
+    : {};
+  const senderAddress = resolveSenderAddress(courierConfig);
+
   const payload: CreateShipmentPayload = {
     orderId: order.id,
     idempotencyKey: input.idempotencyKey,
     reference: input.idempotencyKey,
-    sender: DEFAULT_SENDER_ADDRESS,
+    sender: senderAddress,
     receiver: {
-      ...deliveryAddress,
+      ...order.deliveryAddress,
       pickupPointId: order.pickupPointId || undefined,
     },
     packages: [
@@ -155,9 +220,7 @@ export async function createCourierShipment(
   const result: CourierShipmentResult = {
     shipmentId: created.shipmentId,
     trackingNumber: created.trackingNumber,
-    trackingUrl:
-      created.trackingUrl ||
-      `https://inpost.pl/sledzenie-przesylek?number=${created.trackingNumber}`,
+    trackingUrl: created.trackingUrl ?? "",
     carrier: provider,
     labelFormat: created.labelFormat,
     labelBufferBase64: created.labelBufferBase64,
@@ -217,6 +280,16 @@ export async function persistShipmentDetails(
       })
       .where(eq(orders.id, order.id));
 
+    await tx.insert(orderStatusHistory).values({
+      orderId: order.id,
+      accountId: order.accountId,
+      previousStatus: order.status,
+      newStatus: "PACKED",
+      actorId: "temporal-worker",
+      actorType: "WORKFLOW",
+      reason: `Shipment ${input.shipment.shipmentId} created via ${input.shipment.carrier}`,
+    });
+
     await tx.insert(auditLogs).values({
       accountId: order.accountId,
       actorId: "temporal-worker",
@@ -224,7 +297,12 @@ export async function persistShipmentDetails(
       action: "SHIPMENT_CREATED",
       resource: "order",
       resourceId: order.id,
-      changes: { shipment: input.shipment },
+      changes: {
+        shipmentId: input.shipment.shipmentId,
+        trackingNumber: input.shipment.trackingNumber,
+        carrier: input.shipment.carrier,
+        labelFormat: input.shipment.labelFormat,
+      },
     });
   });
 }
@@ -257,7 +335,12 @@ export async function updateMarketplaceFulfillment(
   const [integration] = await db
     .select()
     .from(integrations)
-    .where(eq(integrations.id, order.integrationId));
+    .where(
+      and(
+        eq(integrations.id, order.integrationId),
+        eq(integrations.accountId, order.accountId),
+      ),
+    );
 
   if (!integration) {
     throw ApplicationFailure.nonRetryable(
@@ -266,9 +349,10 @@ export async function updateMarketplaceFulfillment(
     );
   }
 
-  const decrypted = vault.decrypt(
-    integration.encryptedCredentials as EncryptedCredentialsDto,
-  );
+  const decrypted = vault.decrypt(integration.encryptedCredentials);
+  decrypted.accountId = integration.accountId;
+  decrypted.integrationId = integration.id;
+
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
     throw ApplicationFailure.nonRetryable(
@@ -283,13 +367,25 @@ export async function updateMarketplaceFulfillment(
     OrderStatus.DISPATCHED,
   );
 
-  await db
-    .update(orders)
-    .set({
-      status: "DISPATCHED",
-      updatedAt: new Date(),
-    })
-    .where(eq(orders.id, order.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(orders)
+      .set({
+        status: "DISPATCHED",
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id));
+
+    await tx.insert(orderStatusHistory).values({
+      orderId: order.id,
+      accountId: order.accountId,
+      previousStatus: order.status,
+      newStatus: "DISPATCHED",
+      actorId: "temporal-worker",
+      actorType: "WORKFLOW",
+      reason: `Marketplace notified with tracking ${input.trackingNumber}`,
+    });
+  });
 }
 
 export async function cancelCourierShipment(
@@ -305,19 +401,35 @@ export async function cancelCourierShipment(
     );
   }
 
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, input.orderId));
+
+  if (!order) {
+    return;
+  }
+
   const provider = (input.courierProvider || "INPOST").toUpperCase();
   const [courierIntegration] = await db
     .select()
     .from(integrations)
-    .where(eq(integrations.provider, provider));
+    .where(
+      and(
+        eq(integrations.accountId, order.accountId),
+        eq(integrations.provider, provider),
+        eq(integrations.status, "ACTIVE"),
+      ),
+    );
 
   if (!courierIntegration) {
     return;
   }
 
-  const decrypted = vault.decrypt(
-    courierIntegration.encryptedCredentials as EncryptedCredentialsDto,
-  );
+  const decrypted = vault.decrypt(courierIntegration.encryptedCredentials);
+  decrypted.accountId = courierIntegration.accountId;
+  decrypted.integrationId = courierIntegration.id;
+
   const adapter = registry.getCourier(provider);
   if (!adapter) {
     return;
@@ -327,35 +439,28 @@ export async function cancelCourierShipment(
     await adapter.cancelShipment(decrypted, input.shipmentId);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (
+    const isAlreadyCancelled =
       message.includes("404") ||
       message.toLowerCase().includes("not found") ||
-      message.toLowerCase().includes("already cancelled")
-    ) {
-    } else {
+      message.toLowerCase().includes("already cancelled");
+
+    if (!isAlreadyCancelled) {
       throw error;
     }
   }
 
-  const [order] = await db
-    .select()
-    .from(orders)
-    .where(eq(orders.id, input.orderId));
-
-  if (order) {
-    const metadata = (order.metadata as Record<string, unknown>) || {};
-    await db
-      .update(orders)
-      .set({
-        metadata: {
-          ...metadata,
-          cancelledShipmentId: input.shipmentId,
-          shipmentCancelledAt: new Date().toISOString(),
-        },
-        updatedAt: new Date(),
-      })
-      .where(eq(orders.id, order.id));
-  }
+  const metadata = isRecord(order.metadata) ? order.metadata : {};
+  await db
+    .update(orders)
+    .set({
+      metadata: {
+        ...metadata,
+        cancelledShipmentId: input.shipmentId,
+        shipmentCancelledAt: new Date().toISOString(),
+      },
+      updatedAt: new Date(),
+    })
+    .where(eq(orders.id, order.id));
 }
 
 export async function recordCompensationFailure(
@@ -380,7 +485,7 @@ export async function recordCompensationFailure(
     return;
   }
 
-  const metadata = (order.metadata as Record<string, unknown>) || {};
+  const metadata = isRecord(order.metadata) ? order.metadata : {};
 
   await db.transaction(async (tx) => {
     await tx

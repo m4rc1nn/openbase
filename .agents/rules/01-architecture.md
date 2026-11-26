@@ -3,15 +3,16 @@
 ## 1. High-Level Architecture Overview
 
 OpenBase is a high-performance, self-hosted, open-source multi-channel e-commerce integration platform (BaseLinker alternative).
-The system follows a modular microservices and event-driven architecture organized within a TypeScript Turborepo.
+The system follows a modular, event-driven architecture organized within a TypeScript Turborepo.
 
 ### Core Architecture Principles:
 
-- **TypeScript First:** 100% TypeScript throughout all packages, services, and frontend applications. No loose JavaScript or untyped modules.
-- **Fastify Microservices:** Dedicated, lightweight HTTP/REST and Webhook ingestion microservices built on Fastify. Fastify was selected for minimal overhead, schema-driven validation (`TypeBox` / JSON Schema), and built-in Pino logging.
-- **Temporal Workflow Orchestration:** All long-running, asynchronous, rate-limited, and retryable operations (order synchronization, courier label creation, stock level propagation, invoice generation) MUST be implemented as Temporal Workflows and Activities. No raw ad-hoc background cron loops in web services.
-- **PostgreSQL & Drizzle ORM:** PostgreSQL is the single source of truth. Drizzle ORM is used for type-safe database queries, schema definitions, and SQL-first migrations.
-- **Docker Compose First:** The entire system—including PostgreSQL, Temporal Server, Redis, MinIO (S3-compatible blob storage), Fastify services, and the Next.js web application—must start with a single command: `docker compose up -d`.
+- **TypeScript First:** 100% strict TypeScript throughout all packages, services, and frontend applications. Enforced via `typescript-eslint` strict rules (no `any`, no non-null assertions, no `as` type assertions in `src/`).
+- **Fastify API & Webhook Gateway (`apps/api`):** Lightweight HTTP/REST and webhook ingestion server built on Fastify, `@fastify/type-provider-typebox` (`TypeBox` JSON Schema with `additionalProperties: false`), Helmet, CORS, rate limiting, and Pino structured logging with header redaction.
+- **Standalone Outbox Dispatcher (`apps/outbox-dispatcher`):** Lightweight process polling PostgreSQL `outbox_events` with `FOR UPDATE SKIP LOCKED`, worker lease fencing, bounded concurrency, and jittered exponential backoff to dispatch idempotent workflows to Temporal. Never holds database transactions open across Temporal RPCs.
+- **Temporal Workflow Orchestration (`apps/temporal-worker`):** All long-running, asynchronous, rate-limited, and retryable operations (order synchronization, courier label creation, stock level propagation, invoice generation) MUST be implemented as Temporal Workflows and Activities. No raw ad-hoc background cron loops in HTTP services.
+- **PostgreSQL & Drizzle ORM:** PostgreSQL is the single source of truth. Drizzle ORM is used for type-safe database queries, RFC 9562 UUIDv7 primary keys, typed JSONB columns, schema definitions, and SQL-first migrations.
+- **Docker Compose First:** Core infrastructure (PostgreSQL 17, Redis 7, Temporal Server, MinIO S3-compatible blob storage) starts with `docker compose up -d`, and every backend app ships a multi-stage `node:24-alpine` Dockerfile using `turbo prune` and `pnpm deploy --prod`.
 
 ---
 
@@ -20,54 +21,49 @@ The system follows a modular microservices and event-driven architecture organiz
 ```
 openbase/
 ├── apps/
+│   ├── api/                    # Fastify REST API gateway, dual JWT/API-key auth, webhook intake
+│   ├── outbox-dispatcher/      # Standalone PostgreSQL transactional outbox -> Temporal dispatcher
+│   ├── temporal-worker/        # Dedicated Temporal worker executing workflows & activities
 │   ├── web/                    # Next.js 16 + React 19 Operator Console & WMS UI
-│   ├── api-gateway/            # Fastify edge gateway (auth, routing, public API)
-│   ├── order-service/          # Fastify service managing orders, statuses, items
-│   ├── inventory-service/      # Fastify service for multi-warehouse stock & catalog
-│   ├── integration-service/    # Fastify service for webhook intake & connector dispatch
-│   └── temporal-worker/        # Dedicated Temporal worker executing workflows & activities
+│   └── docs/                   # Technical and API documentation portal
 ├── packages/
-│   ├── database/               # Drizzle schemas, DB client, migrations
-│   ├── contracts/              # TypeBox API schemas, DTOs, and event payloads
-│   ├── integrations/           # Unified connector SDK and marketplace/courier packages
-│   │   ├── core/               # Shared connector interfaces, rate limiters, token vaults
-│   │   ├── allegro/            # Allegro marketplace connector
-│   │   ├── inpost/             # InPost courier connector (ShipX / Paczkomaty)
-│   │   ├── dpd/                # DPD courier connector
-│   │   ├── dhl/                # DHL courier connector
-│   │   └── fakturownia/        # Fakturownia invoicing connector
-│   ├── ui/                     # Shared UI components (Tailwind + Radix/shadcn)
-│   ├── eslint-config/          # Shared ESLint configuration
-│   └── typescript-config/      # Shared tsconfig definitions
-├── docker/                     # Dockerfiles and compose setups
-└── .agents/                    # Agent rules, playbooks, and skills
+│   ├── authorization/          # Roles, explicit permission scopes, typed AuthContext helpers
+│   ├── contracts/              # Strict TypeBox API schemas, DTOs, and event payloads
+│   ├── database/               # Drizzle schemas, RFC 9562 UUIDv7 generator, DB client, migrations
+│   ├── security/               # CredentialVault (AES-256-GCM), API key hashing, HMAC webhooks
+│   ├── integrations-core/      # Connector interfaces, LRU ClientPool, RateLimiter, Registry
+│   ├── integration-allegro/    # Allegro marketplace connector
+│   ├── integration-inpost/     # InPost courier connector (ShipX / Paczkomaty)
+│   ├── ui/                     # Shared UI components (Tailwind + React 19)
+│   ├── eslint-config/          # Shared strict typescript-eslint configuration
+│   └── typescript-config/      # Shared tsconfig definitions (ESNext + bundler)
+├── docker-compose.yml          # Local multi-service infrastructure
+└── .agents/                    # Agent rules and community skills from skills.sh
 ```
 
 ---
 
 ## 3. Communication Patterns
 
-### Synchronous (Interservice / Gateway):
+### Synchronous (REST API):
 
-- Fastify routes validate all incoming request bodies, params, and queries using `TypeBox` schemas defined in `@openbase/contracts`.
-- Services communicate internally via typed HTTP clients or gRPC where performance mandates.
+- Fastify routes validate all incoming request bodies, params, and queries using strict `TypeBox` schemas (`additionalProperties: false`) defined in `@openbase/contracts`.
+- Authentication normalizes stateless external-IdP JWTs (`RS256`/`EdDSA`) and SHA-256 hashed API keys into a single `request.auth` (`AuthContext`). Tenant ownership is always derived exclusively from `request.auth.accountId`.
 
-### Asynchronous (Workflows & Events):
+### Asynchronous (Outbox + Temporal Workflows):
 
-- Webhooks from external platforms (e.g. Allegro notification, InPost tracking status update) hit the `integration-service`.
-- The webhook receiver immediately responds with `200 OK` (to prevent external retry storms) after pushing an event or starting a workflow execution in Temporal.
-- Workflows must use deterministic execution rules (no non-deterministic date calls or random number generation in workflow code; push side effects to Activities).
+- State mutations and verified inbound webhooks atomically write domain changes and an `outbox_events` record within the same PostgreSQL transaction.
+- `apps/outbox-dispatcher` claims pending events with `FOR UPDATE SKIP LOCKED`, commits the lease immediately, and starts deterministic Temporal workflows with idempotent workflow IDs.
+- Workflows must use deterministic execution rules (no non-deterministic clock/random side effects outside Temporal APIs; push all I/O and credential decryption to Activities).
 
 ---
 
 ## 4. Single-Command Self-Hosting (Docker Compose)
 
-Every service and worker MUST have a production-ready, multi-stage Dockerfile located in `apps/<service>/Dockerfile` or `docker/`.
-The root `docker-compose.yml` provides:
+Every backend service and worker MUST have a production-ready, multi-stage `node:24-alpine` Dockerfile located in `apps/<service>/Dockerfile` using `turbo prune` and `pnpm deploy --prod`.
+The root `docker-compose.yml` provides local infrastructure:
 
 1. `postgres`: PostgreSQL 17 database.
-2. `temporal`: Temporal server container + UI (`localhost:8233`).
-3. `minio`: S3-compatible storage for shipping waybills (PDF/ZPL) and invoices.
-4. `api-gateway`: Port 4000.
-5. `temporal-worker`: Background activity executor.
-6. `web`: Port 3000 (Next.js operator console).
+2. `redis`: Redis 7 cache and distributed locks.
+3. `temporal`: Temporal server container + UI (`localhost:8233`).
+4. `minio`: S3-compatible storage (`localhost:9000` / console `localhost:9001`) for shipping waybills (PDF/ZPL) and invoices.

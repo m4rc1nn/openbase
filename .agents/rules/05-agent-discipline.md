@@ -55,8 +55,8 @@ The `.agents/skills/` directory is reserved strictly for third-party, community-
 No task is considered complete until verified with:
 
 - `pnpm run test` (All unit and integration tests pass)
-- `pnpm run test` (All unit and integration tests pass)
 - `pnpm run check-types` (Zero TypeScript errors)
-- `pnpm run lint` (Zero ESLint warnings/errors)
+- `pnpm run build` (All packages and apps build cleanly via tsup)
+- `pnpm run lint` (Zero strict `typescript-eslint` errors or warnings; no `any`, no `!` non-null assertions, no `as` type assertions in `src/`)
 - `pnpm run format` (Prettier clean)
 - No code stubs, placeholder comments, or unverified shortcuts.

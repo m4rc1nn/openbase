@@ -8,7 +8,12 @@ export function createDb(connectionString: string) {
     idle_timeout: 30,
     connect_timeout: 10,
   });
-  return drizzle(client, { schema });
+  const db = drizzle(client, { schema });
+  return Object.assign(db, {
+    close: async (timeoutSeconds = 5): Promise<void> => {
+      await client.end({ timeout: timeoutSeconds });
+    },
+  });
 }
 
 export type DbClient = ReturnType<typeof createDb>;

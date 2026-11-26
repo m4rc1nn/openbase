@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsup src/index.ts --format esm --clean",
-    "dev": "tsc -b -w",
+    "dev": "tsup src/index.ts --format esm --watch",
     "start": "node dist/index.js",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
@@ -24,7 +24,8 @@
     "@temporalio/client": "^1.11.8",
     "@temporalio/common": "^1.11.8",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.45.1"
+    "drizzle-orm": "^0.45.1",
+    "pino": "^9.6.0"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",

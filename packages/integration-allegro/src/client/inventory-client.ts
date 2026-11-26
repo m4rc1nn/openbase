@@ -1,4 +1,4 @@
-import { AllegroBaseClient } from "./base-client";
+import type { AllegroBaseClient } from "./base-client";
 import {
   allegroOfferQuantityCommandValidator,
   type AllegroOfferQuantityCommand,

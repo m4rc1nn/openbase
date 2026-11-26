@@ -1,4 +1,4 @@
-import { InPostBaseClient } from "./base-client";
+import type { InPostBaseClient } from "./base-client";
 import {
   inPostPointsValidator,
   type InPostPointsResponse,

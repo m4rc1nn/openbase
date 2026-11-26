@@ -1,4 +1,4 @@
-import { Type, Static } from "@sinclair/typebox";
+import { Type, type Static } from "@sinclair/typebox";
 
 export enum IntegrationType {
   MARKETPLACE = "MARKETPLACE",
@@ -28,23 +28,29 @@ export type IntegrationStatusDto = Static<typeof IntegrationStatusSchema>;
 export const IntegrationProviderSchema = Type.String({ minLength: 1 });
 export type IntegrationProviderDto = Static<typeof IntegrationProviderSchema>;
 
-export const EncryptedCredentialsSchema = Type.Object({
-  ciphertext: Type.String(),
-  iv: Type.String(),
-  tag: Type.String(),
-});
+export const EncryptedCredentialsSchema = Type.Object(
+  {
+    ciphertext: Type.String(),
+    iv: Type.String(),
+    tag: Type.String(),
+  },
+  { additionalProperties: false },
+);
 export type EncryptedCredentialsDto = Static<typeof EncryptedCredentialsSchema>;
 
-export const IntegrationSchema = Type.Object({
-  id: Type.String({ format: "uuid" }),
-  accountId: Type.String({ format: "uuid" }),
-  name: Type.String({ minLength: 1 }),
-  type: IntegrationTypeSchema,
-  provider: IntegrationProviderSchema,
-  status: IntegrationStatusSchema,
-  config: Type.Record(Type.String(), Type.Unknown()),
-  lastSyncAt: Type.Optional(Type.String({ format: "date-time" })),
-  createdAt: Type.String({ format: "date-time" }),
-  updatedAt: Type.String({ format: "date-time" }),
-});
+export const IntegrationSchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    accountId: Type.String({ format: "uuid" }),
+    name: Type.String({ minLength: 1 }),
+    type: IntegrationTypeSchema,
+    provider: IntegrationProviderSchema,
+    status: IntegrationStatusSchema,
+    config: Type.Record(Type.String(), Type.Unknown()),
+    lastSyncAt: Type.Optional(Type.String({ format: "date-time" })),
+    createdAt: Type.String({ format: "date-time" }),
+    updatedAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
 export type Integration = Static<typeof IntegrationSchema>;

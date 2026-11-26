@@ -1,9 +1,11 @@
+import dotenv from "dotenv";
 import closeWithGrace from "close-with-grace";
 import { createDb, type DbClient } from "@openbase/database";
 import { loadEnv } from "./config/env";
 import { buildApp } from "./app";
 
 export async function startServer(): Promise<void> {
+  dotenv.config();
   const env = loadEnv();
 
   let db: DbClient | undefined;
@@ -16,12 +18,15 @@ export async function startServer(): Promise<void> {
     db,
   });
 
-  closeWithGrace({ delay: 500 }, async ({ signal, err }) => {
+  closeWithGrace({ delay: 5000 }, async ({ signal, err }) => {
     if (err) {
       app.log.error({ err }, "Error triggering shutdown");
     }
     app.log.info({ signal }, "Gracefully closing Fastify API server...");
     await app.close();
+    if (db) {
+      await db.close();
+    }
   });
 
   try {
@@ -34,6 +39,9 @@ export async function startServer(): Promise<void> {
     );
   } catch (err) {
     app.log.fatal({ err }, "Failed to start OpenBase API server");
+    if (db) {
+      await db.close();
+    }
     process.exit(1);
   }
 }
