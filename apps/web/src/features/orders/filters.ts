@@ -1,0 +1,132 @@
+import { OrderStatus, PaymentStatus } from "@openbase/contracts";
+
+export interface OrdersUrlFilters {
+  readonly status?: OrderStatus;
+  readonly paymentStatus?: PaymentStatus;
+  readonly integrationId?: string;
+  readonly search?: string;
+}
+
+export interface OrdersUrlState {
+  readonly filters: OrdersUrlFilters;
+  readonly orderId: string | null;
+}
+
+export interface OrdersUrlPatch {
+  readonly status?: OrderStatus | null;
+  readonly paymentStatus?: PaymentStatus | null;
+  readonly integrationId?: string | null;
+  readonly search?: string | null;
+  readonly orderId?: string | null;
+}
+
+const ORDER_STATUS_LOOKUP: Readonly<Record<string, OrderStatus>> = {
+  [OrderStatus.NEW]: OrderStatus.NEW,
+  [OrderStatus.PAID]: OrderStatus.PAID,
+  [OrderStatus.PACKED]: OrderStatus.PACKED,
+  [OrderStatus.DISPATCHED]: OrderStatus.DISPATCHED,
+  [OrderStatus.CANCELLED]: OrderStatus.CANCELLED,
+  [OrderStatus.RETURNED]: OrderStatus.RETURNED,
+};
+
+const PAYMENT_STATUS_LOOKUP: Readonly<Record<string, PaymentStatus>> = {
+  [PaymentStatus.UNPAID]: PaymentStatus.UNPAID,
+  [PaymentStatus.PAID]: PaymentStatus.PAID,
+  [PaymentStatus.REFUNDED]: PaymentStatus.REFUNDED,
+  [PaymentStatus.PARTIALLY_REFUNDED]: PaymentStatus.PARTIALLY_REFUNDED,
+};
+
+export interface SearchParamsLike {
+  get(name: string): string | null;
+  toString(): string;
+}
+
+export function parseOrderStatusParam(
+  value: string | null,
+): OrderStatus | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return ORDER_STATUS_LOOKUP[value];
+}
+
+export function parsePaymentStatusParam(
+  value: string | null,
+): PaymentStatus | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return PAYMENT_STATUS_LOOKUP[value];
+}
+
+export function parseOrdersSearchParams(
+  params: SearchParamsLike,
+): OrdersUrlState {
+  const status = parseOrderStatusParam(params.get("status"));
+  const paymentStatus = parsePaymentStatusParam(params.get("paymentStatus"));
+  const rawIntegrationId = params.get("integrationId")?.trim();
+  const integrationId =
+    rawIntegrationId && rawIntegrationId.length > 0
+      ? rawIntegrationId
+      : undefined;
+  const rawSearch = params.get("search")?.trim();
+  const search = rawSearch && rawSearch.length > 0 ? rawSearch : undefined;
+  const rawOrderId = params.get("orderId")?.trim();
+  const orderId = rawOrderId && rawOrderId.length > 0 ? rawOrderId : null;
+
+  return {
+    filters: {
+      ...(status ? { status } : {}),
+      ...(paymentStatus ? { paymentStatus } : {}),
+      ...(integrationId ? { integrationId } : {}),
+      ...(search ? { search } : {}),
+    },
+    orderId,
+  };
+}
+
+export function buildOrdersUrl(
+  pathname: string,
+  currentParams: SearchParamsLike,
+  patch: OrdersUrlPatch,
+): string {
+  const next = new URLSearchParams(currentParams.toString());
+
+  const applyField = (key: string, value: string | null | undefined) => {
+    if (value === undefined) {
+      return;
+    }
+    if (value === null || value.trim().length === 0) {
+      next.delete(key);
+    } else {
+      next.set(key, value.trim());
+    }
+  };
+
+  applyField("status", patch.status);
+  applyField("paymentStatus", patch.paymentStatus);
+  applyField("integrationId", patch.integrationId);
+  applyField("search", patch.search);
+  applyField("orderId", patch.orderId);
+
+  const query = next.toString();
+  return query.length > 0 ? `${pathname}?${query}` : pathname;
+}
+
+export function hasActiveOrderFilters(filters: OrdersUrlFilters): boolean {
+  return Boolean(
+    filters.status ||
+    filters.paymentStatus ||
+    filters.integrationId ||
+    filters.search,
+  );
+}
+
+export function serializeOrderFiltersKey(filters: OrdersUrlFilters): string {
+  return JSON.stringify({
+    status: filters.status ?? null,
+    paymentStatus: filters.paymentStatus ?? null,
+    integrationId: filters.integrationId ?? null,
+    search: filters.search ?? null,
+  });
+}

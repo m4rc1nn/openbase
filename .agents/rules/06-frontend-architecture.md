@@ -27,6 +27,7 @@ It must satisfy three distinct user personas:
 - **Tailwind CSS v4 + shadcn/ui (`components/ui/`):** Semantic CSS-variable design tokens (`app/globals.css`), incremental component installation via `shadcn`, and React 19 native composition (`render` props, no `forwardRef`).
 - **OpenBase Domain Components (`src/components/openbase/`):** Domain-specific wrappers (`StatusBadge`, `EmptyState`, `HealthIndicator`, `ThemeToggle`, `OperationsOverview`) built on top of `shadcn/ui` primitives.
 - **Theme Handling (`next-themes`):** Managed exclusively via `next-themes` with `attribute="class"`, `defaultTheme="system"`, `enableSystem`, `enableColorScheme`, `<meta name="color-scheme" content="light dark">`, and `:root { color-scheme: light dark; }`. Do not duplicate theme state in Zustand.
+- **Internationalization (`next-intl`):** Cookie-driven (`NEXT_LOCALE`) with `Accept-Language` negotiation supporting `en` (default) and `pl` via type-safe catalogs (`messages/en.json`, `messages/pl.json`), ICU pluralization, dynamic `<html lang={locale}>`, and a Server Action `LocaleSwitcher` that preserves clean URLs.
 - **Icons:** `lucide-react` with `aria-hidden="true"` on decorative icons.
 - **React Server Components:** Default to RSC for layouts and pages; keep `"use client"` strictly at interactive leaves.
 
@@ -39,9 +40,10 @@ It must satisfy three distinct user personas:
 
 ### Data Grid & Table Engine (TanStack Table v8):
 
-- **Virtualization:** Large tables (Orders, Products, Logs) use `@tanstack/react-virtual` when dataset size justifies it to prevent DOM bloat.
-- **Persistent State:** Filter, column order, and column visibility preferences persist in versioned `localStorage`.
-- **Batch Selection:** Checkbox selection state with sticky action bars for bulk status transitions.
+- **Orders Inbox (`/orders`):** Fixed default columns on `shadcn/ui` semantic `<table>` with `useInfiniteQuery` cursor pagination (50 rows/page, explicit "Load more"), controlled row selection keyed by stable order IDs across loaded pages, and URL-driven filters (`status`, `paymentStatus`, `integrationId`, debounced `search`).
+- **Order Detail Sheet (`?orderId=`):** Slide-over `shadcn/ui` `Sheet` derived from URL state so operators preserve table scroll position, filters, and selection; displays line items, chronological status history, and BFF label download only when `shipment.hasLabel === true`.
+- **Shared State Machine:** Single-order and batch transitions consume `ORDER_STATUS_TRANSITIONS`, `canTransitionOrderStatus`, `getAllowedBatchOrderTransitions`, and `MAX_BATCH_ORDER_STATUS_UPDATE` from `@openbase/contracts`.
+- **Virtualization:** Introduce `@tanstack/react-virtual` only when real dataset rendering justifies it.
 
 ### Local Client State (Zustand):
 

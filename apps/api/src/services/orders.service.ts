@@ -16,6 +16,7 @@ import {
   orders,
   orderStatusHistory,
   outboxEvents,
+  shipments,
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
@@ -231,7 +232,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         throw new NotFoundError(`Order '${id}' was not found.`);
       }
 
-      const [items, history] = await Promise.all([
+      const [items, history, latestShipments] = await Promise.all([
         db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
         db
           .select()
@@ -243,7 +244,21 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             ),
           )
           .orderBy(asc(orderStatusHistory.createdAt)),
+        db
+          .select()
+          .from(shipments)
+          .where(
+            and(
+              eq(shipments.orderId, order.id),
+              eq(shipments.accountId, auth.accountId),
+              isNull(shipments.cancelledAt),
+            ),
+          )
+          .orderBy(desc(shipments.createdAt))
+          .limit(1),
       ]);
+
+      const latestShipment = latestShipments[0];
 
       return {
         order: toOrderSummary(order),
@@ -272,6 +287,17 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           correlationId: entry.correlationId,
           createdAt: entry.createdAt.toISOString(),
         })),
+        shipment: latestShipment
+          ? {
+              id: latestShipment.id,
+              carrier: latestShipment.carrier,
+              trackingNumber: latestShipment.trackingNumber,
+              trackingUrl: latestShipment.trackingUrl,
+              status: latestShipment.status,
+              labelFormat: latestShipment.labelFormat,
+              hasLabel: Boolean(latestShipment.labelObjectKey),
+            }
+          : null,
       };
     },
 

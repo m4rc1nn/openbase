@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppProviders } from "@/providers/app-providers";
@@ -21,28 +23,34 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
 };
 
-export const metadata: Metadata = {
-  title: {
-    default: "Operations Overview | OpenBase",
-    template: "%s | OpenBase",
-  },
-  description:
-    "Self-hosted multi-channel e-commerce order management and warehouse operations console.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("metadata");
+  return {
+    title: {
+      default: t("titleDefault"),
+      template: "%s | OpenBase",
+    },
+    description: t("description"),
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
+  const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} min-h-svh bg-background font-sans text-foreground antialiased`}
       >
-        <AppProviders>
-          <AppShell>{children}</AppShell>
-        </AppProviders>
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <AppProviders>
+            <AppShell>{children}</AppShell>
+          </AppProviders>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

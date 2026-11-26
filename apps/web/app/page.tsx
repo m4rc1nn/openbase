@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import {
   Card,
   CardContent,
@@ -10,19 +12,28 @@ import {
 import { PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
 import { OperationsOverview } from "@/components/openbase/operations-overview";
 
-export default function OverviewPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("metadata");
+  return {
+    title: t("overviewTitle"),
+  };
+}
+
+export default async function OverviewPage() {
+  const [tOverview, tNav, tCommon] = await Promise.all([
+    getTranslations("overview"),
+    getTranslations("nav"),
+    getTranslations("common"),
+  ]);
   const workspaceLinks = PRIMARY_NAV_ITEMS.filter((item) => item.href !== "/");
 
   return (
     <div className="space-y-8">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Operations Overview
+          {tOverview("heading")}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Monitor OpenBase core infrastructure readiness and navigate to
-          operator workspaces.
-        </p>
+        <p className="text-sm text-muted-foreground">{tOverview("subtitle")}</p>
       </div>
 
       <OperationsOverview />
@@ -32,7 +43,7 @@ export default function OverviewPage() {
           id="workspaces-heading"
           className="text-lg font-semibold tracking-tight text-foreground"
         >
-          Operator Workspaces
+          {tOverview("workspacesHeading")}
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {workspaceLinks.map((item) => (
@@ -44,17 +55,19 @@ export default function OverviewPage() {
               <Card className="h-full transition-colors group-hover:bg-muted/40">
                 <CardHeader>
                   <CardTitle className="flex items-center justify-between text-base">
-                    <span>{item.label}</span>
+                    <span>{tNav(`${item.key}.label`)}</span>
                     <ArrowRight
                       aria-hidden="true"
                       className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
                     />
                   </CardTitle>
-                  <CardDescription>{item.description}</CardDescription>
+                  <CardDescription>
+                    {tNav(`${item.key}.description`)}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <span className="text-xs font-medium text-muted-foreground">
-                    Open workspace
+                    {tCommon("openWorkspace")}
                   </span>
                 </CardContent>
               </Card>

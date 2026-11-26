@@ -192,11 +192,28 @@ export const OrderLineItemResponseSchema = Type.Object(
 );
 export type OrderLineItemResponse = Static<typeof OrderLineItemResponseSchema>;
 
+export const OrderShipmentSummarySchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    carrier: Type.String(),
+    trackingNumber: Type.String(),
+    trackingUrl: Type.Union([Type.String(), Type.Null()]),
+    status: Type.String(),
+    labelFormat: Type.Union([Type.String(), Type.Null()]),
+    hasLabel: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type OrderShipmentSummary = Static<typeof OrderShipmentSummarySchema>;
+
 export const OrderDetailResponseSchema = Type.Object(
   {
     order: OrderSummarySchema,
     items: Type.Array(OrderLineItemResponseSchema),
     statusHistory: Type.Array(OrderStatusHistoryEntrySchema),
+    shipment: Type.Optional(
+      Type.Union([OrderShipmentSummarySchema, Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );

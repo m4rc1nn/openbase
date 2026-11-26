@@ -1,0 +1,241 @@
+{
+  "metadata": {
+    "titleDefault": "Operations Overview | OpenBase",
+    "description": "Self-hosted multi-channel e-commerce order management and warehouse operations console.",
+    "overviewTitle": "Operations Overview",
+    "ordersTitle": "Orders",
+    "packingTitle": "Packing Station",
+    "integrationsTitle": "Integrations",
+    "apiKeysTitle": "API Keys"
+  },
+  "common": {
+    "skipToMainContent": "Skip to main content",
+    "primaryNavigation": "Primary",
+    "toggleSidebar": "Toggle Sidebar",
+    "consoleSubtitle": "Operator Console",
+    "footerTagline": "Self-Hosted OMS & WMS",
+    "operationsGroup": "Operations",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "close": "Close",
+    "openWorkspace": "Open workspace",
+    "correlationId": "Correlation ID: {id}"
+  },
+  "nav": {
+    "overview": {
+      "label": "Overview",
+      "description": "Live API, PostgreSQL, and Temporal readiness."
+    },
+    "orders": {
+      "label": "Orders",
+      "description": "Unified multi-channel order inbox and status transitions."
+    },
+    "packing": {
+      "label": "Packing",
+      "description": "Warehouse packing station, courier dispatch, and labels."
+    },
+    "integrations": {
+      "label": "Integrations",
+      "description": "Marketplace, courier, and invoicing connector settings."
+    },
+    "apiKeys": {
+      "label": "API Keys",
+      "description": "Scoped programmatic access keys and RBAC credentials."
+    }
+  },
+  "theme": {
+    "toggleLabel": "Toggle color theme",
+    "switchToLight": "Switch to light theme",
+    "switchToDark": "Switch to dark theme"
+  },
+  "locale": {
+    "label": "Language",
+    "switchLanguage": "Switch language",
+    "en": "English",
+    "pl": "Polski"
+  },
+  "health": {
+    "checkingApi": "Checking API",
+    "checkingApiTooltip": "Checking OpenBase API readiness...",
+    "apiUnreachable": "API Unreachable",
+    "apiUnreachableTooltip": "Cannot reach the OpenBase API via the BFF proxy.",
+    "systemReady": "System Ready",
+    "systemDegraded": "System Degraded",
+    "systemUnavailable": "System Unavailable",
+    "tooltipDetails": "PostgreSQL: {database} | Temporal: {temporal}"
+  },
+  "overview": {
+    "heading": "Operations Overview",
+    "subtitle": "Monitor OpenBase core infrastructure readiness and navigate to operator workspaces.",
+    "readinessHeading": "System Readiness",
+    "readinessDescription": "Live status polled through the server-side BFF proxy",
+    "lastChecked": "Last checked: {value}",
+    "notYetChecked": "Not yet checked",
+    "refreshStatus": "Refresh status",
+    "workspacesHeading": "Operator Workspaces",
+    "services": {
+      "api": "Fastify API",
+      "database": "PostgreSQL",
+      "temporal": "Temporal Engine"
+    },
+    "status": {
+      "ready": "Ready",
+      "degraded": "Degraded",
+      "unavailable": "Unavailable",
+      "unreachable": "Unreachable",
+      "operational": "Operational",
+      "error": "Error",
+      "unconfigured": "Unconfigured",
+      "unknown": "Unknown"
+    },
+    "apiHealthyDescription": "Core REST API and BFF proxy transport are responding.",
+    "latency": "Latency: {value}",
+    "latencyMs": "{ms} ms",
+    "latencyNotReported": "Not reported",
+    "apiNotRespondingTitle": "OpenBase API is not responding",
+    "apiNotRespondingHint": "Verify that apps/api is running and that OPENBASE_API_URL points to its internal address."
+  },
+  "placeholders": {
+    "packing": {
+      "title": "Packing Station",
+      "subtitle": "Keyboard-first barcode scanning, courier shipment dispatch, and streaming label downloads.",
+      "emptyTitle": "Packing station foundation ready",
+      "emptyDescription": "Idempotent shipment dispatch, dispatch polling, and streaming label downloads are wired through the BFF proxy. The warehouse packing station UI will be delivered in Phase 7 Stage 3."
+    },
+    "integrations": {
+      "title": "Integrations",
+      "subtitle": "Configure marketplace, courier, and invoicing connectors with encrypted credentials.",
+      "emptyTitle": "Integrations workspace foundation ready",
+      "emptyDescription": "The typed integrations client and BFF endpoints are connected. Connector onboarding and deactivation workflows will be delivered in Phase 7 Stage 3."
+    },
+    "apiKeys": {
+      "title": "API Keys",
+      "subtitle": "Issue scoped machine-to-machine API keys and revoke compromised credentials.",
+      "emptyTitle": "API keys workspace foundation ready",
+      "emptyDescription": "The typed API key management client is connected through the BFF proxy. Key issuance and revocation controls will be delivered in Phase 7 Stage 3."
+    }
+  },
+  "orders": {
+    "pageTitle": "Orders",
+    "pageSubtitle": "Multi-channel order inbox, cursor pagination, and atomic status transitions.",
+    "status": {
+      "NEW": "New",
+      "PAID": "Paid",
+      "PACKED": "Packed",
+      "DISPATCHED": "Dispatched",
+      "CANCELLED": "Cancelled",
+      "RETURNED": "Returned"
+    },
+    "paymentStatus": {
+      "UNPAID": "Unpaid",
+      "PAID": "Paid",
+      "REFUNDED": "Refunded",
+      "PARTIALLY_REFUNDED": "Partially Refunded"
+    },
+    "toolbar": {
+      "searchPlaceholder": "Search order ID, customer, email...",
+      "searchAriaLabel": "Search orders",
+      "statusAriaLabel": "Filter by order status",
+      "allStatuses": "All statuses",
+      "paymentAriaLabel": "Filter by payment status",
+      "allPayments": "All payments",
+      "integrationAriaLabel": "Filter by integration",
+      "allIntegrations": "All integrations",
+      "clearFilters": "Clear filters",
+      "timesInZone": "Times in {timeZone}",
+      "integrationsUnavailable": "Integration filter is temporarily unavailable: {reason}"
+    },
+    "table": {
+      "caption": "Multi-channel orders inbox",
+      "selectAll": "Select all loaded orders",
+      "selectOrder": "Select order {externalOrderId}",
+      "columns": {
+        "order": "Order",
+        "customer": "Customer",
+        "status": "Status",
+        "payment": "Payment",
+        "total": "Total",
+        "created": "Created",
+        "actions": "Actions"
+      },
+      "actionsForOrder": "Actions for order {externalOrderId}",
+      "viewDetails": "View details",
+      "changeStatus": "Change status",
+      "markStatus": "Mark {status}",
+      "showingLoaded": "{count, plural, one {Showing # loaded order} other {Showing # loaded orders}}",
+      "loadMore": "Load more orders",
+      "loadingMore": "Loading more...",
+      "endOfResults": "End of results"
+    },
+    "batch": {
+      "regionLabel": "Batch order actions",
+      "selectedCount": "{count, plural, one {# order selected} other {# orders selected}}",
+      "clearSelection": "Clear selection",
+      "limitExceeded": "Batch updates are limited to {limit} orders at a time.",
+      "noCommonTransition": "No common status transition available for the selected orders.",
+      "markStatus": "Mark {status}"
+    },
+    "dialog": {
+      "titleSingle": "Transition order {orderLabel} to {status}?",
+      "titleSingleUnnamed": "Transition order to {status}?",
+      "titleBatch": "{count, plural, one {Transition # order to {status}?} other {Transition # orders to {status}?}}",
+      "descDestructiveSingle": "This will mark the order as {status}. Terminal statuses cannot be reversed.",
+      "descDestructiveBatch": "This will atomically mark {count, plural, one {# selected order} other {# selected orders}} as {status}. Terminal statuses cannot be reversed.",
+      "descStandardSingle": "This will update the order status to {status} and record an audit history entry.",
+      "descStandardBatch": "This will atomically update {count, plural, one {# selected order} other {# selected orders}} to {status} and record audit history entries.",
+      "reasonLabel": "Reason",
+      "reasonRecommended": "recommended for audit trail",
+      "reasonOptional": "optional",
+      "reasonPlaceholderDestructive": "Explain why the order is being cancelled or returned...",
+      "reasonPlaceholderStandard": "Optional operator note for status history...",
+      "errorTitle": "Status update failed",
+      "updating": "Updating...",
+      "confirm": "Confirm {status}"
+    },
+    "detail": {
+      "fallbackTitle": "Order Details",
+      "fallbackDescription": "Inspect line items, shipment label availability, and audit status history.",
+      "createdSubtitle": "Created {timestamp}",
+      "statusSectionLabel": "Order status and actions",
+      "paymentBadge": "Payment: {status}",
+      "terminalNotice": "This order is in a terminal state and cannot be transitioned further.",
+      "notFoundTitle": "Order not found",
+      "loadErrorTitle": "Unable to load order details",
+      "shipmentHeading": "Shipment",
+      "trackingLabel": "Tracking: {trackingNumber}",
+      "trackAction": "Track",
+      "downloadLabel": "Download label",
+      "labelNotAvailable": "Label not available",
+      "customerHeading": "Customer & Delivery",
+      "phoneLine": "Phone: {phone}",
+      "nipLine": "NIP: {nip}",
+      "pickupPoint": "Pickup point: {id}",
+      "invoiceHeading": "Invoice Address",
+      "lineItemsHeading": "Line Items ({count})",
+      "noLineItems": "No line items recorded for this order.",
+      "itemColumn": "Item",
+      "skuColumn": "SKU",
+      "qtyColumn": "Qty",
+      "unitGrossColumn": "Unit Gross",
+      "vatColumn": "VAT",
+      "eanLine": "EAN: {ean}",
+      "historyHeading": "Status History ({count})",
+      "noHistory": "No status transitions recorded yet.",
+      "actorLine": "Actor: {actorType} ({actorId})",
+      "reasonLine": "Reason: {reason}",
+      "correlationLine": "Correlation: {correlationId}"
+    },
+    "errors": {
+      "authRequiredTitle": "Authentication required",
+      "forbiddenTitle": "Insufficient permissions to view orders",
+      "loadFailedTitle": "Unable to load orders",
+      "devKeyHint": "In local development, set OPENBASE_DEV_API_KEY in apps/web/.env.local and restart the Next.js dev server."
+    },
+    "empty": {
+      "filteredTitle": "No orders match your current filters",
+      "filteredDescription": "Try adjusting your search query or clearing one or more active filters.",
+      "initialTitle": "No orders yet",
+      "initialDescription": "Orders synced from connected marketplaces will appear here automatically."
+    }
+  }
+}

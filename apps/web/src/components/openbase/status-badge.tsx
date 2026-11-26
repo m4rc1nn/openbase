@@ -1,4 +1,8 @@
-import { IntegrationStatus, OrderStatus } from "@openbase/contracts";
+import {
+  IntegrationStatus,
+  OrderStatus,
+  PaymentStatus,
+} from "@openbase/contracts";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +39,19 @@ export function mapOrderStatusTone(status: OrderStatus): StatusTone {
     case OrderStatus.CANCELLED:
       return "danger";
     case OrderStatus.RETURNED:
+      return "neutral";
+  }
+}
+
+export function mapPaymentStatusTone(status: PaymentStatus): StatusTone {
+  switch (status) {
+    case PaymentStatus.PAID:
+      return "success";
+    case PaymentStatus.UNPAID:
+      return "warning";
+    case PaymentStatus.PARTIALLY_REFUNDED:
+      return "info";
+    case PaymentStatus.REFUNDED:
       return "neutral";
   }
 }

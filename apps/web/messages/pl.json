@@ -1,0 +1,241 @@
+{
+  "metadata": {
+    "titleDefault": "Przegląd operacji | OpenBase",
+    "description": "Własna konsola operatora do wielokanałowego zarządzania zamówieniami i magazynem.",
+    "overviewTitle": "Przegląd operacji",
+    "ordersTitle": "Zamówienia",
+    "packingTitle": "Stanowisko pakowania",
+    "integrationsTitle": "Integracje",
+    "apiKeysTitle": "Klucze API"
+  },
+  "common": {
+    "skipToMainContent": "Przejdź do głównej treści",
+    "primaryNavigation": "Główna",
+    "toggleSidebar": "Przełącz panel boczny",
+    "consoleSubtitle": "Konsola operatora",
+    "footerTagline": "Self-Hosted OMS & WMS",
+    "operationsGroup": "Operacje",
+    "retry": "Spróbuj ponownie",
+    "cancel": "Anuluj",
+    "close": "Zamknij",
+    "openWorkspace": "Otwórz moduł",
+    "correlationId": "ID korelacji: {id}"
+  },
+  "nav": {
+    "overview": {
+      "label": "Przegląd",
+      "description": "Aktualna gotowość API, PostgreSQL oraz Temporal."
+    },
+    "orders": {
+      "label": "Zamówienia",
+      "description": "Wielokanałowa lista zamówień i zmiany statusów."
+    },
+    "packing": {
+      "label": "Pakowanie",
+      "description": "Stanowisko pakowania, nadawanie przesyłek i etykiety."
+    },
+    "integrations": {
+      "label": "Integracje",
+      "description": "Konfiguracja konektorów marketplace, kurierów i faktur."
+    },
+    "apiKeys": {
+      "label": "Klucze API",
+      "description": "Klucze dostępowe o ograniczonym zakresie i uprawnienia RBAC."
+    }
+  },
+  "theme": {
+    "toggleLabel": "Przełącz motyw kolorystyczny",
+    "switchToLight": "Przełącz na jasny motyw",
+    "switchToDark": "Przełącz na ciemny motyw"
+  },
+  "locale": {
+    "label": "Język",
+    "switchLanguage": "Zmień język",
+    "en": "English",
+    "pl": "Polski"
+  },
+  "health": {
+    "checkingApi": "Sprawdzanie API",
+    "checkingApiTooltip": "Sprawdzanie gotowości OpenBase API...",
+    "apiUnreachable": "API nieosiągalne",
+    "apiUnreachableTooltip": "Brak połączenia z OpenBase API przez proxy BFF.",
+    "systemReady": "System gotowy",
+    "systemDegraded": "System zdegradowany",
+    "systemUnavailable": "System niedostępny",
+    "tooltipDetails": "PostgreSQL: {database} | Temporal: {temporal}"
+  },
+  "overview": {
+    "heading": "Przegląd operacji",
+    "subtitle": "Monitoruj gotowość infrastruktury OpenBase i przechodź do modułów operatora.",
+    "readinessHeading": "Gotowość systemu",
+    "readinessDescription": "Status na żywo odpytywany przez serwerowe proxy BFF",
+    "lastChecked": "Ostatnie sprawdzenie: {value}",
+    "notYetChecked": "Jeszcze nie sprawdzono",
+    "refreshStatus": "Odśwież status",
+    "workspacesHeading": "Moduły operatora",
+    "services": {
+      "api": "Fastify API",
+      "database": "PostgreSQL",
+      "temporal": "Silnik Temporal"
+    },
+    "status": {
+      "ready": "Gotowe",
+      "degraded": "Zdegradowane",
+      "unavailable": "Niedostępne",
+      "unreachable": "Nieosiągalne",
+      "operational": "Sprawne",
+      "error": "Błąd",
+      "unconfigured": "Nieskonfigurowane",
+      "unknown": "Nieznane"
+    },
+    "apiHealthyDescription": "Główne REST API oraz warstwa proxy BFF odpowiadają prawidłowo.",
+    "latency": "Opóźnienie: {value}",
+    "latencyMs": "{ms} ms",
+    "latencyNotReported": "Brak danych",
+    "apiNotRespondingTitle": "OpenBase API nie odpowiada",
+    "apiNotRespondingHint": "Upewnij się, że apps/api jest uruchomione oraz że OPENBASE_API_URL wskazuje jego wewnętrzny adres."
+  },
+  "placeholders": {
+    "packing": {
+      "title": "Stanowisko pakowania",
+      "subtitle": "Skanowanie kodów kreskowych z klawiatury, nadawanie przesyłek i pobieranie etykiet.",
+      "emptyTitle": "Fundament stanowiska pakowania gotowy",
+      "emptyDescription": "Idempotentne nadawanie przesyłek, sprawdzanie statusu i strumieniowe pobieranie etykiet są podpięte przez proxy BFF. Interfejs stanowiska pakowania powstanie w Fazie 7 Etapie 3."
+    },
+    "integrations": {
+      "title": "Integracje",
+      "subtitle": "Konfiguruj konektory marketplace, kurierskie i księgowe z szyfrowanymi danymi dostępowymi.",
+      "emptyTitle": "Fundament modułu integracji gotowy",
+      "emptyDescription": "Typowany klient integracji i endpointy BFF są połączone. Kreator dodawania i dezaktywacji konektorów powstanie w Fazie 7 Etapie 3."
+    },
+    "apiKeys": {
+      "title": "Klucze API",
+      "subtitle": "Wydawaj klucze API o ograniczonym zakresie i unieważniaj skompromitowane poświadczenia.",
+      "emptyTitle": "Fundament zarządzania kluczami API gotowy",
+      "emptyDescription": "Typowany klient zarządzania kluczami API jest połączony przez proxy BFF. Interfejs tworzenia i unieważniania kluczy powstanie w Fazie 7 Etapie 3."
+    }
+  },
+  "orders": {
+    "pageTitle": "Zamówienia",
+    "pageSubtitle": "Wielokanałowa lista zamówień, paginacja kursorowa i atomowe zmiany statusów.",
+    "status": {
+      "NEW": "Nowe",
+      "PAID": "Opłacone",
+      "PACKED": "Spakowane",
+      "DISPATCHED": "Wysłane",
+      "CANCELLED": "Anulowane",
+      "RETURNED": "Zwrócone"
+    },
+    "paymentStatus": {
+      "UNPAID": "Nieopłacone",
+      "PAID": "Opłacone",
+      "REFUNDED": "Zwrócone",
+      "PARTIALLY_REFUNDED": "Częściowo zwrócone"
+    },
+    "toolbar": {
+      "searchPlaceholder": "Szukaj ID zamówienia, klienta, e-maila...",
+      "searchAriaLabel": "Szukaj zamówień",
+      "statusAriaLabel": "Filtruj po statusie zamówienia",
+      "allStatuses": "Wszystkie statusy",
+      "paymentAriaLabel": "Filtruj po statusie płatności",
+      "allPayments": "Wszystkie płatności",
+      "integrationAriaLabel": "Filtruj po integracji",
+      "allIntegrations": "Wszystkie integracje",
+      "clearFilters": "Wyczyść filtry",
+      "timesInZone": "Strefa czasowa: {timeZone}",
+      "integrationsUnavailable": "Filtr integracji jest tymczasowo niedostępny: {reason}"
+    },
+    "table": {
+      "caption": "Wielokanałowa lista zamówień",
+      "selectAll": "Zaznacz wszystkie wczytane zamówienia",
+      "selectOrder": "Zaznacz zamówienie {externalOrderId}",
+      "columns": {
+        "order": "Zamówienie",
+        "customer": "Klient",
+        "status": "Status",
+        "payment": "Płatność",
+        "total": "Suma",
+        "created": "Utworzono",
+        "actions": "Akcje"
+      },
+      "actionsForOrder": "Akcje dla zamówienia {externalOrderId}",
+      "viewDetails": "Zobacz szczegóły",
+      "changeStatus": "Zmień status",
+      "markStatus": "Oznacz jako {status}",
+      "showingLoaded": "{count, plural, one {Wyświetlono # wczytane zamówienie} few {Wyświetlono # wczytane zamówienia} many {Wyświetlono # wczytanych zamówień} other {Wyświetlono # wczytanego zamówienia}}",
+      "loadMore": "Wczytaj więcej zamówień",
+      "loadingMore": "Wczytywanie...",
+      "endOfResults": "Koniec wyników"
+    },
+    "batch": {
+      "regionLabel": "Masowe akcje na zamówieniach",
+      "selectedCount": "{count, plural, one {Zaznaczono # zamówienie} few {Zaznaczono # zamówienia} many {Zaznaczono # zamówień} other {Zaznaczono # zamówienia}}",
+      "clearSelection": "Wyczyść zaznaczenie",
+      "limitExceeded": "Masowe aktualizacje są ograniczone do maksymalnie {limit} zamówień naraz.",
+      "noCommonTransition": "Brak wspólnej zmiany statusu dla zaznaczonych zamówień.",
+      "markStatus": "Oznacz jako {status}"
+    },
+    "dialog": {
+      "titleSingle": "Zmienić status zamówienia {orderLabel} na {status}?",
+      "titleSingleUnnamed": "Zmienić status zamówienia na {status}?",
+      "titleBatch": "{count, plural, one {Zmienić status # zamówienia na {status}?} few {Zmienić status # zamówień na {status}?} many {Zmienić status # zamówień na {status}?} other {Zmienić status # zamówienia na {status}?}}",
+      "descDestructiveSingle": "Zamówienie zostanie oznaczone jako {status}. Statusów końcowych nie można cofnąć.",
+      "descDestructiveBatch": "{count, plural, one {# zaznaczone zamówienie zostanie atomowo oznaczone} few {# zaznaczone zamówienia zostaną atomowo oznaczone} many {# zaznaczonych zamówień zostanie atomowo oznaczonych} other {# zaznaczonego zamówienia zostanie atomowo oznaczonych}} jako {status}. Statusów końcowych nie można cofnąć.",
+      "descStandardSingle": "Status zamówienia zostanie zmieniony na {status}, a w historii audytu zostanie zapisany wpis.",
+      "descStandardBatch": "Status {count, plural, one {# zaznaczonego zamówienia} few {# zaznaczonych zamówień} many {# zaznaczonych zamówień} other {# zaznaczonego zamówienia}} zostanie atomowo zmieniony na {status} wraz z wpisem w historii audytu.",
+      "reasonLabel": "Powód",
+      "reasonRecommended": "zalecane do historii audytu",
+      "reasonOptional": "opcjonalne",
+      "reasonPlaceholderDestructive": "Wyjaśnij, dlaczego zamówienie jest anulowane lub zwracane...",
+      "reasonPlaceholderStandard": "Opcjonalna notatka operatora do historii statusów...",
+      "errorTitle": "Aktualizacja statusu nie powiodła się",
+      "updating": "Aktualizowanie...",
+      "confirm": "Potwierdź: {status}"
+    },
+    "detail": {
+      "fallbackTitle": "Szczegóły zamówienia",
+      "fallbackDescription": "Sprawdź pozycje zamówienia, dostępność etykiety oraz historię zmian statusów.",
+      "createdSubtitle": "Utworzono {timestamp}",
+      "statusSectionLabel": "Status zamówienia i akcje",
+      "paymentBadge": "Płatność: {status}",
+      "terminalNotice": "To zamówienie ma status końcowy i nie można go już zmienić.",
+      "notFoundTitle": "Nie znaleziono zamówienia",
+      "loadErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
+      "shipmentHeading": "Przesyłka",
+      "trackingLabel": "Numer śledzenia: {trackingNumber}",
+      "trackAction": "Śledź",
+      "downloadLabel": "Pobierz etykietę",
+      "labelNotAvailable": "Etykieta niedostępna",
+      "customerHeading": "Klient i dostawa",
+      "phoneLine": "Telefon: {phone}",
+      "nipLine": "NIP: {nip}",
+      "pickupPoint": "Punkt odbioru: {id}",
+      "invoiceHeading": "Dane do faktury",
+      "lineItemsHeading": "Pozycje zamówienia ({count})",
+      "noLineItems": "Brak pozycji przypisanych do tego zamówienia.",
+      "itemColumn": "Produkt",
+      "skuColumn": "SKU",
+      "qtyColumn": "Ilość",
+      "unitGrossColumn": "Cena brutto",
+      "vatColumn": "VAT",
+      "eanLine": "EAN: {ean}",
+      "historyHeading": "Historia statusów ({count})",
+      "noHistory": "Brak zapisanych zmian statusów.",
+      "actorLine": "Wykonawca: {actorType} ({actorId})",
+      "reasonLine": "Powód: {reason}",
+      "correlationLine": "Korelacja: {correlationId}"
+    },
+    "errors": {
+      "authRequiredTitle": "Wymagane uwierzytelnienie",
+      "forbiddenTitle": "Brak uprawnień do przeglądania zamówień",
+      "loadFailedTitle": "Nie udało się pobrać zamówień",
+      "devKeyHint": "W środowisku lokalnym ustaw OPENBASE_DEV_API_KEY w apps/web/.env.local i zrestartuj serwer deweloperski Next.js."
+    },
+    "empty": {
+      "filteredTitle": "Brak zamówień pasujących do wybranych filtrów",
+      "filteredDescription": "Spróbuj zmienić zapytanie wyszukiwania lub wyczyść aktywne filtry.",
+      "initialTitle": "Brak zamówień",
+      "initialDescription": "Zamówienia zsynchronizowane z podłączonych platform sprzedaży pojawią się tutaj automatycznie."
+    }
+  }
+}

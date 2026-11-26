@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { getHealthReady, type HealthReadyResponse } from "@/lib/api/health";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -10,65 +11,8 @@ import {
 } from "@/components/ui/tooltip";
 import { StatusBadge, type StatusTone } from "./status-badge";
 
-function summarizeHealth(
-  data: HealthReadyResponse | undefined,
-  isError: boolean,
-  isPending: boolean,
-): {
-  label: string;
-  tone: StatusTone;
-  tooltip: string;
-  announce: boolean;
-} {
-  if (isPending) {
-    return {
-      label: "Checking API",
-      tone: "neutral",
-      tooltip: "Checking OpenBase API readiness...",
-      announce: false,
-    };
-  }
-
-  if (isError || !data) {
-    return {
-      label: "API Unreachable",
-      tone: "danger",
-      tooltip: "Cannot reach the OpenBase API via the BFF proxy.",
-      announce: true,
-    };
-  }
-
-  const dbSummary = `PostgreSQL: ${data.checks.database.status}`;
-  const temporalSummary = `Temporal: ${data.checks.temporal.status}`;
-  const tooltip = `${dbSummary} | ${temporalSummary}`;
-
-  if (data.status === "ready") {
-    return {
-      label: "System Ready",
-      tone: "success",
-      tooltip,
-      announce: true,
-    };
-  }
-
-  if (data.status === "degraded") {
-    return {
-      label: "System Degraded",
-      tone: "warning",
-      tooltip,
-      announce: true,
-    };
-  }
-
-  return {
-    label: "System Unavailable",
-    tone: "danger",
-    tooltip,
-    announce: true,
-  };
-}
-
 export function HealthIndicator() {
+  const t = useTranslations("health");
   const { data, isError, isPending } = useQuery({
     queryKey: queryKeys.health.ready(),
     queryFn: ({ signal }) => getHealthReady(signal),
@@ -76,7 +20,61 @@ export function HealthIndicator() {
     retry: 1,
   });
 
-  const summary = summarizeHealth(data, isError, isPending);
+  const summary = ((): {
+    label: string;
+    tone: StatusTone;
+    tooltip: string;
+    announce: boolean;
+  } => {
+    if (isPending) {
+      return {
+        label: t("checkingApi"),
+        tone: "neutral",
+        tooltip: t("checkingApiTooltip"),
+        announce: false,
+      };
+    }
+
+    if (isError || !data) {
+      return {
+        label: t("apiUnreachable"),
+        tone: "danger",
+        tooltip: t("apiUnreachableTooltip"),
+        announce: true,
+      };
+    }
+
+    const tooltip = t("tooltipDetails", {
+      database: data.checks.database.status,
+      temporal: data.checks.temporal.status,
+    });
+
+    const readyData: HealthReadyResponse = data;
+    if (readyData.status === "ready") {
+      return {
+        label: t("systemReady"),
+        tone: "success",
+        tooltip,
+        announce: true,
+      };
+    }
+
+    if (readyData.status === "degraded") {
+      return {
+        label: t("systemDegraded"),
+        tone: "warning",
+        tooltip,
+        announce: true,
+      };
+    }
+
+    return {
+      label: t("systemUnavailable"),
+      tone: "danger",
+      tooltip,
+      announce: true,
+    };
+  })();
 
   return (
     <Tooltip>
