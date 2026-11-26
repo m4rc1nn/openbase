@@ -19,6 +19,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@openbase/contracts": "workspace:*",
     "@openbase/database": "workspace:*",
     "@sinclair/typebox": "^0.34.16",
     "@temporalio/client": "^1.11.8",

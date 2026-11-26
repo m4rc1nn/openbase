@@ -1,22 +1,26 @@
 import { createHash } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import type { Readable } from "node:stream";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   integrations,
   orders,
   outboxEvents,
+  shipments,
   type DbClient,
 } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
+import { sanitizeExtension, type ObjectStorage } from "@openbase/storage";
 import {
   defaultRegistry,
-  isRecord,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
-import type {
-  DispatchShipmentRequest,
-  DispatchShipmentResponse,
-  ShipmentTrackingResponse,
+import {
+  LabelFormat,
+  type DispatchShipmentRequest,
+  type DispatchShipmentResponse,
+  type ShipmentDispatchStatusResponse,
+  type ShipmentTrackingResponse,
 } from "@openbase/contracts";
 import {
   ConflictError,
@@ -24,50 +28,60 @@ import {
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
 
+export interface ShipmentLabelStream {
+  stream: Readable;
+  contentType: string;
+  contentLength?: number;
+  filename: string;
+}
+
 export interface ShipmentsService {
   dispatchShipment(
     auth: AuthContext,
     input: DispatchShipmentRequest,
     idempotencyKey: string,
   ): Promise<DispatchShipmentResponse>;
+  getDispatchStatus(
+    auth: AuthContext,
+    dispatchId: string,
+  ): Promise<ShipmentDispatchStatusResponse>;
+  getShipmentLabel(
+    auth: AuthContext,
+    orderId: string,
+  ): Promise<ShipmentLabelStream>;
   getTrackingStatus(
     auth: AuthContext,
     orderId: string,
   ): Promise<ShipmentTrackingResponse>;
 }
 
+const LABEL_FORMATS: ReadonlySet<unknown> = new Set(Object.values(LabelFormat));
+
+function isLabelFormat(value: unknown): value is LabelFormat {
+  return LABEL_FORMATS.has(value);
+}
+
 function hashDispatchRequest(input: DispatchShipmentRequest): string {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
 
-function extractActiveShipment(metadata: Record<string, unknown>):
-  | {
-      shipmentId: string;
-      trackingNumber: string;
-      carrier: string;
-    }
-  | undefined {
-  const active = metadata.activeShipment;
-  if (!isRecord(active)) {
-    return undefined;
+function resolveContentType(labelFormat: string | null): string {
+  switch (labelFormat) {
+    case "PDF":
+      return "application/pdf";
+    case "ZPL":
+      return "application/zpl";
+    case "EPL":
+      return "application/epl";
+    default:
+      return "application/octet-stream";
   }
-  if (
-    typeof active.shipmentId !== "string" ||
-    typeof active.trackingNumber !== "string" ||
-    typeof active.carrier !== "string"
-  ) {
-    return undefined;
-  }
-  return {
-    shipmentId: active.shipmentId,
-    trackingNumber: active.trackingNumber,
-    carrier: active.carrier,
-  };
 }
 
 export function createDrizzleShipmentsService(
   db: DbClient,
   getVault: () => CredentialVault,
+  storage: ObjectStorage,
   registry: IntegrationRegistry = defaultRegistry,
 ): ShipmentsService {
   return {
@@ -206,32 +220,125 @@ export function createDrizzleShipmentsService(
       });
     },
 
-    async getTrackingStatus(
+    async getDispatchStatus(
       auth: AuthContext,
-      orderId: string,
-    ): Promise<ShipmentTrackingResponse> {
-      const [order] = await db
-        .select({
-          id: orders.id,
-          accountId: orders.accountId,
-          metadata: orders.metadata,
-        })
-        .from(orders)
+      dispatchId: string,
+    ): Promise<ShipmentDispatchStatusResponse> {
+      const [event] = await db
+        .select()
+        .from(outboxEvents)
         .where(
           and(
-            eq(orders.id, orderId),
-            eq(orders.accountId, auth.accountId),
-            isNull(orders.deletedAt),
+            eq(outboxEvents.id, dispatchId),
+            eq(outboxEvents.accountId, auth.accountId),
+            eq(outboxEvents.eventType, "fulfillOrderWorkflow"),
           ),
         )
         .limit(1);
 
-      if (!order) {
-        throw new NotFoundError(`Order '${orderId}' was not found.`);
+      if (!event) {
+        throw new NotFoundError(
+          `Shipment dispatch '${dispatchId}' was not found.`,
+        );
       }
 
-      const activeShipment = extractActiveShipment(order.metadata);
-      if (!activeShipment) {
+      const [shipmentRow] = await db
+        .select()
+        .from(shipments)
+        .where(
+          and(
+            eq(shipments.orderId, event.aggregateId),
+            eq(shipments.accountId, auth.accountId),
+          ),
+        )
+        .orderBy(desc(shipments.createdAt))
+        .limit(1);
+
+      return {
+        dispatchId: event.id,
+        orderId: event.aggregateId,
+        status: event.status,
+        retryCount: event.retryCount,
+        lastError: event.lastError,
+        processedAt: event.processedAt ? event.processedAt.toISOString() : null,
+        createdAt: event.createdAt.toISOString(),
+        shipment: shipmentRow
+          ? {
+              id: shipmentRow.id,
+              externalShipmentId: shipmentRow.externalShipmentId,
+              carrier: shipmentRow.carrier,
+              trackingNumber: shipmentRow.trackingNumber,
+              trackingUrl: shipmentRow.trackingUrl,
+              status: shipmentRow.status,
+              labelFormat: isLabelFormat(shipmentRow.labelFormat)
+                ? shipmentRow.labelFormat
+                : null,
+              labelSizeBytes: shipmentRow.labelSizeBytes,
+            }
+          : null,
+      };
+    },
+
+    async getShipmentLabel(
+      auth: AuthContext,
+      orderId: string,
+    ): Promise<ShipmentLabelStream> {
+      const [shipmentRow] = await db
+        .select()
+        .from(shipments)
+        .where(
+          and(
+            eq(shipments.orderId, orderId),
+            eq(shipments.accountId, auth.accountId),
+          ),
+        )
+        .orderBy(desc(shipments.createdAt))
+        .limit(1);
+
+      if (!shipmentRow || !shipmentRow.labelObjectKey) {
+        throw new NotFoundError(
+          `No shipping label found for order '${orderId}'.`,
+        );
+      }
+
+      const objectStream = await storage.getObjectStream(
+        shipmentRow.labelObjectKey,
+      );
+      if (!objectStream) {
+        throw new NotFoundError(
+          `Shipping label object for order '${orderId}' was not found in storage.`,
+        );
+      }
+
+      const ext = sanitizeExtension(shipmentRow.labelFormat ?? "pdf");
+      const safeOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
+
+      return {
+        stream: objectStream.stream,
+        contentType: resolveContentType(shipmentRow.labelFormat),
+        contentLength:
+          objectStream.contentLength ?? shipmentRow.labelSizeBytes ?? undefined,
+        filename: `label-${safeOrderId}.${ext}`,
+      };
+    },
+
+    async getTrackingStatus(
+      auth: AuthContext,
+      orderId: string,
+    ): Promise<ShipmentTrackingResponse> {
+      const [shipmentRow] = await db
+        .select()
+        .from(shipments)
+        .where(
+          and(
+            eq(shipments.orderId, orderId),
+            eq(shipments.accountId, auth.accountId),
+          ),
+        )
+        .orderBy(desc(shipments.createdAt))
+        .limit(1);
+
+      if (!shipmentRow) {
         throw new NotFoundError(
           `No active shipment found for order '${orderId}'.`,
         );
@@ -242,8 +349,8 @@ export function createDrizzleShipmentsService(
         .from(integrations)
         .where(
           and(
+            eq(integrations.id, shipmentRow.integrationId),
             eq(integrations.accountId, auth.accountId),
-            eq(integrations.provider, activeShipment.carrier),
             eq(integrations.status, "ACTIVE"),
           ),
         )
@@ -251,27 +358,27 @@ export function createDrizzleShipmentsService(
 
       if (!courier) {
         throw new NotFoundError(
-          `Active courier integration '${activeShipment.carrier}' was not found.`,
+          `Active courier integration '${shipmentRow.carrier}' was not found.`,
         );
       }
 
-      const adapter = registry.getCourier(activeShipment.carrier);
+      const adapter = registry.getCourier(shipmentRow.carrier);
       if (!adapter) {
         throw new UnprocessableEntityError(
-          `Courier adapter '${activeShipment.carrier}' is not registered.`,
+          `Courier adapter '${shipmentRow.carrier}' is not registered.`,
         );
       }
 
       const decrypted = getVault().decrypt(courier.encryptedCredentials);
       const tracking = await adapter.getTrackingStatus(
         decrypted,
-        activeShipment.trackingNumber,
+        shipmentRow.trackingNumber,
       );
 
       return {
-        orderId: order.id,
-        shipmentId: activeShipment.shipmentId,
-        carrier: activeShipment.carrier,
+        orderId,
+        shipmentId: shipmentRow.externalShipmentId,
+        carrier: shipmentRow.carrier,
         tracking,
       };
     },

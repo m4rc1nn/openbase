@@ -1,10 +1,13 @@
+import { Type } from "@sinclair/typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import {
+  DispatchIdParamSchema,
   DispatchShipmentHeadersSchema,
   DispatchShipmentRequestSchema,
   DispatchShipmentResponseSchema,
   OrderIdParamSchema,
   ProblemDetailsSchema,
+  ShipmentDispatchStatusResponseSchema,
   ShipmentTrackingResponseSchema,
 } from "@openbase/contracts";
 import type { ShipmentsService } from "../../services/shipments.service";
@@ -60,6 +63,79 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
         idempotencyKey,
       );
       return reply.code(202).send(dispatched);
+    },
+  );
+
+  fastify.get(
+    "/shipments/dispatches/:dispatchId",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:read"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary: "Poll asynchronous shipment dispatch status",
+        params: DispatchIdParamSchema,
+        response: {
+          200: ShipmentDispatchStatusResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().getDispatchStatus(
+        request.auth,
+        request.params.dispatchId,
+      );
+    },
+  );
+
+  fastify.get(
+    "/shipments/:orderId/label",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:read"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary: "Stream shipping waybill label binary (PDF/ZPL/EPL)",
+        params: OrderIdParamSchema,
+        response: {
+          200: Type.Unknown(),
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const label = await getService().getShipmentLabel(
+        request.auth,
+        request.params.orderId,
+      );
+
+      reply.header("Content-Type", label.contentType);
+      reply.header(
+        "Content-Disposition",
+        `attachment; filename="${label.filename}"`,
+      );
+      reply.header("X-Content-Type-Options", "nosniff");
+      if (label.contentLength !== undefined) {
+        reply.header("Content-Length", label.contentLength);
+      }
+      return reply.send(label.stream);
     },
   );
 

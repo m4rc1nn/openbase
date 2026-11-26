@@ -1,5 +1,10 @@
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
+import {
+  InMemoryObjectStorage,
+  S3ObjectStorage,
+  type ObjectStorage,
+} from "@openbase/storage";
 import type { Env } from "../config/env";
 import {
   createDrizzleApiKeysService,
@@ -50,6 +55,17 @@ export function createAppServices(
     return cachedVault;
   };
 
+  const storage: ObjectStorage =
+    env.S3_ENDPOINT && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
+      ? new S3ObjectStorage({
+          endpoint: env.S3_ENDPOINT,
+          region: env.S3_REGION,
+          bucket: env.S3_BUCKET,
+          accessKeyId: env.S3_ACCESS_KEY,
+          secretAccessKey: env.S3_SECRET_KEY,
+        })
+      : new InMemoryObjectStorage();
+
   if (!db) {
     return { ...overrides };
   }
@@ -60,7 +76,8 @@ export function createAppServices(
       overrides.integrations ?? createDrizzleIntegrationsService(db, getVault),
     orders: overrides.orders ?? createDrizzleOrdersService(db),
     shipments:
-      overrides.shipments ?? createDrizzleShipmentsService(db, getVault),
+      overrides.shipments ??
+      createDrizzleShipmentsService(db, getVault, storage),
     webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
   };
 }

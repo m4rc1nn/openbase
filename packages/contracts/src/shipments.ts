@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { TrackingStatusSchema } from "./couriers";
+import { LabelFormatSchema, TrackingStatusSchema } from "./couriers";
 
 export const DispatchShipmentPackageSchema = Type.Object(
   {
@@ -69,4 +69,56 @@ export const ShipmentTrackingResponseSchema = Type.Object(
 );
 export type ShipmentTrackingResponse = Static<
   typeof ShipmentTrackingResponseSchema
+>;
+
+export const DispatchIdParamSchema = Type.Object(
+  {
+    dispatchId: Type.String({ format: "uuid" }),
+  },
+  { additionalProperties: false },
+);
+export type DispatchIdParam = Static<typeof DispatchIdParamSchema>;
+
+export const ShipmentDispatchStatusEnum = Type.Union([
+  Type.Literal("PENDING"),
+  Type.Literal("PROCESSING"),
+  Type.Literal("PROCESSED"),
+  Type.Literal("FAILED"),
+]);
+
+export const CreatedShipmentSummarySchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    externalShipmentId: Type.String(),
+    carrier: Type.String(),
+    trackingNumber: Type.String(),
+    trackingUrl: Type.Union([Type.String(), Type.Null()]),
+    status: Type.String(),
+    labelFormat: Type.Union([LabelFormatSchema, Type.Null()]),
+    labelSizeBytes: Type.Union([Type.Integer(), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type CreatedShipmentSummary = Static<
+  typeof CreatedShipmentSummarySchema
+>;
+
+export const ShipmentDispatchStatusResponseSchema = Type.Object(
+  {
+    dispatchId: Type.String({ format: "uuid" }),
+    orderId: Type.String({ format: "uuid" }),
+    status: ShipmentDispatchStatusEnum,
+    retryCount: Type.Integer(),
+    lastError: Type.Union([Type.String(), Type.Null()]),
+    processedAt: Type.Union([
+      Type.String({ format: "date-time" }),
+      Type.Null(),
+    ]),
+    createdAt: Type.String({ format: "date-time" }),
+    shipment: Type.Union([CreatedShipmentSummarySchema, Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type ShipmentDispatchStatusResponse = Static<
+  typeof ShipmentDispatchStatusResponseSchema
 >;

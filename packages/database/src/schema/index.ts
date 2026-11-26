@@ -3,6 +3,7 @@ export * from "./api-keys";
 export * from "./integrations";
 export * from "./orders";
 export * from "./order-items";
+export * from "./shipments";
 export * from "./webhook-events";
 export * from "./outbox-events";
 export * from "./order-status-history";

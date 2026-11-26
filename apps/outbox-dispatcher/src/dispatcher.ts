@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Client as TemporalClient } from "@temporalio/client";
+import { resolveWorkflowForOutboxEvent } from "@openbase/contracts";
 import { outboxEvents, type DbClient } from "@openbase/database";
 
 export interface ClaimedOutboxEvent {
@@ -253,9 +254,16 @@ export function createTemporalDispatchHandler(
       `outbox:${event.eventType}:${event.aggregateType}:${event.aggregateId}`;
 
     const workflowType =
-      typeof event.payload.workflowType === "string"
-        ? event.payload.workflowType
-        : event.eventType;
+      resolveWorkflowForOutboxEvent(event.eventType) ??
+      (typeof event.payload.workflowType === "string"
+        ? resolveWorkflowForOutboxEvent(event.payload.workflowType)
+        : undefined);
+
+    if (!workflowType) {
+      throw new Error(
+        `Unknown outbox eventType '${event.eventType}': no registered Temporal workflow.`,
+      );
+    }
 
     const taskQueue =
       typeof event.payload.taskQueue === "string"

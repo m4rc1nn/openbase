@@ -13,8 +13,10 @@ import {
   integrations,
   auditLogs,
   orderStatusHistory,
+  shipments,
 } from "@openbase/database";
 import { createSchemaValidator, isRecord } from "@openbase/integrations-core";
+import { buildShipmentLabelObjectKey } from "@openbase/storage";
 import { getActivityContext, type ActivityContext } from "./context";
 
 export interface CourierDimensions {
@@ -33,12 +35,14 @@ export interface CreateCourierShipmentActivityInput {
 }
 
 export interface CourierShipmentResult {
+  shipmentRecordId: string;
   shipmentId: string;
   trackingNumber: string;
   trackingUrl: string;
   carrier: string;
-  labelFormat: LabelFormat;
-  labelBufferBase64: string;
+  labelObjectKey: string | null;
+  labelFormat: LabelFormat | null;
+  labelSizeBytes: number | null;
 }
 
 export interface PersistShipmentDetailsActivityInput {
@@ -74,36 +78,15 @@ function isLabelFormat(value: unknown): value is LabelFormat {
   return LABEL_FORMATS.has(value);
 }
 
-function isCourierShipmentResult(
-  value: unknown,
-): value is CourierShipmentResult {
-  if (!isRecord(value)) {
-    return false;
+function resolveLabelContentType(format: LabelFormat): string {
+  switch (format) {
+    case LabelFormat.PDF:
+      return "application/pdf";
+    case LabelFormat.ZPL:
+      return "application/zpl";
+    case LabelFormat.EPL:
+      return "application/epl";
   }
-  return (
-    typeof value.shipmentId === "string" &&
-    typeof value.trackingNumber === "string" &&
-    typeof value.trackingUrl === "string" &&
-    typeof value.carrier === "string" &&
-    isLabelFormat(value.labelFormat) &&
-    typeof value.labelBufferBase64 === "string"
-  );
-}
-
-function extractExistingShipments(
-  metadata: Record<string, unknown>,
-): Record<string, CourierShipmentResult> {
-  const shipments: Record<string, CourierShipmentResult> = {};
-  const raw = metadata.shipments;
-  if (!isRecord(raw)) {
-    return shipments;
-  }
-  for (const [key, value] of Object.entries(raw)) {
-    if (isCourierShipmentResult(value)) {
-      shipments[key] = value;
-    }
-  }
-  return shipments;
 }
 
 const FALLBACK_SENDER_ADDRESS: Address = {
@@ -129,11 +112,11 @@ export async function createCourierShipment(
   context: ActivityContext,
   input: CreateCourierShipmentActivityInput,
 ): Promise<CourierShipmentResult> {
-  const { db, vault, registry } = context;
+  const { db, vault, registry, storage } = context;
 
-  if (!db || !vault || !registry) {
+  if (!db || !vault) {
     throw ApplicationFailure.nonRetryable(
-      "Required context services (db, vault, registry) unavailable in createCourierShipment.",
+      "Required context services (db, vault) unavailable in createCourierShipment.",
       "ContextUnavailableError",
     );
   }
@@ -150,12 +133,29 @@ export async function createCourierShipment(
     );
   }
 
-  const existingMetadata = isRecord(order.metadata) ? order.metadata : {};
-  const existingShipments = extractExistingShipments(existingMetadata);
+  const [existingShipment] = await db
+    .select()
+    .from(shipments)
+    .where(
+      and(
+        eq(shipments.accountId, order.accountId),
+        eq(shipments.idempotencyKey, input.idempotencyKey),
+      ),
+    );
 
-  const existing = existingShipments[input.idempotencyKey];
-  if (existing) {
-    return existing;
+  if (existingShipment) {
+    return {
+      shipmentRecordId: existingShipment.id,
+      shipmentId: existingShipment.externalShipmentId,
+      trackingNumber: existingShipment.trackingNumber,
+      trackingUrl: existingShipment.trackingUrl ?? "",
+      carrier: existingShipment.carrier,
+      labelObjectKey: existingShipment.labelObjectKey,
+      labelFormat: isLabelFormat(existingShipment.labelFormat)
+        ? existingShipment.labelFormat
+        : null,
+      labelSizeBytes: existingShipment.labelSizeBytes,
+    };
   }
 
   const provider = (input.courierProvider || "INPOST").toUpperCase();
@@ -217,33 +217,71 @@ export async function createCourierShipment(
 
   const created = await adapter.createShipment(decrypted, payload);
 
-  const result: CourierShipmentResult = {
+  let labelObjectKey: string | null = null;
+  let labelFormat: LabelFormat | null = null;
+  let labelSizeBytes: number | null = null;
+
+  if (created.labelBufferBase64 && created.labelBufferBase64.length > 0) {
+    const labelBuffer = Buffer.from(created.labelBufferBase64, "base64");
+    const objectKey = buildShipmentLabelObjectKey({
+      accountId: order.accountId,
+      orderId: order.id,
+      shipmentId: created.shipmentId,
+      labelFormat: created.labelFormat,
+    });
+    const stored = await storage.putObject({
+      key: objectKey,
+      body: labelBuffer,
+      contentType: resolveLabelContentType(created.labelFormat),
+      metadata: {
+        accountId: order.accountId,
+        orderId: order.id,
+        shipmentId: created.shipmentId,
+      },
+    });
+    labelObjectKey = stored.key;
+    labelFormat = created.labelFormat;
+    labelSizeBytes = stored.sizeBytes;
+  }
+
+  let insertedShipmentId: string;
+  try {
+    const [inserted] = await db
+      .insert(shipments)
+      .values({
+        accountId: order.accountId,
+        orderId: order.id,
+        integrationId: courierIntegration.id,
+        idempotencyKey: input.idempotencyKey,
+        carrier: provider,
+        externalShipmentId: created.shipmentId,
+        trackingNumber: created.trackingNumber,
+        trackingUrl: created.trackingUrl ?? null,
+        status: "CREATED",
+        labelObjectKey,
+        labelFormat,
+        labelSizeBytes,
+      })
+      .returning({ id: shipments.id });
+
+    insertedShipmentId = inserted?.id ?? created.shipmentId;
+  } catch (err: unknown) {
+    if (labelObjectKey) {
+      await storage.deleteObject(labelObjectKey).catch(() => undefined);
+    }
+    throw err;
+  }
+
+  return {
+    shipmentRecordId: insertedShipmentId,
     shipmentId: created.shipmentId,
     trackingNumber: created.trackingNumber,
     trackingUrl: created.trackingUrl ?? "",
     carrier: provider,
-    labelFormat: created.labelFormat,
-    labelBufferBase64: created.labelBufferBase64,
+    labelObjectKey,
+    labelFormat,
+    labelSizeBytes,
   };
-
-  const updatedShipments = {
-    ...existingShipments,
-    [input.idempotencyKey]: result,
-  };
-
-  await db
-    .update(orders)
-    .set({
-      metadata: {
-        ...existingMetadata,
-        shipments: updatedShipments,
-        activeShipment: result,
-      },
-      updatedAt: new Date(),
-    })
-    .where(eq(orders.id, order.id));
-
-  return result;
 }
 
 export async function persistShipmentDetails(
@@ -301,6 +339,7 @@ export async function persistShipmentDetails(
         shipmentId: input.shipment.shipmentId,
         trackingNumber: input.shipment.trackingNumber,
         carrier: input.shipment.carrier,
+        labelObjectKey: input.shipment.labelObjectKey,
         labelFormat: input.shipment.labelFormat,
       },
     });
@@ -313,7 +352,7 @@ export async function updateMarketplaceFulfillment(
 ): Promise<void> {
   const { db, vault, registry } = context;
 
-  if (!db || !vault || !registry) {
+  if (!db || !vault) {
     throw ApplicationFailure.nonRetryable(
       "Context services unavailable in updateMarketplaceFulfillment.",
       "ContextUnavailableError",
@@ -394,7 +433,7 @@ export async function cancelCourierShipment(
 ): Promise<void> {
   const { db, vault, registry } = context;
 
-  if (!db || !vault || !registry) {
+  if (!db || !vault) {
     throw ApplicationFailure.nonRetryable(
       "Context services unavailable in cancelCourierShipment.",
       "ContextUnavailableError",
@@ -449,18 +488,20 @@ export async function cancelCourierShipment(
     }
   }
 
-  const metadata = isRecord(order.metadata) ? order.metadata : {};
+  const now = new Date();
   await db
-    .update(orders)
+    .update(shipments)
     .set({
-      metadata: {
-        ...metadata,
-        cancelledShipmentId: input.shipmentId,
-        shipmentCancelledAt: new Date().toISOString(),
-      },
-      updatedAt: new Date(),
+      status: "CANCELLED",
+      cancelledAt: now,
+      updatedAt: now,
     })
-    .where(eq(orders.id, order.id));
+    .where(
+      and(
+        eq(shipments.accountId, order.accountId),
+        eq(shipments.externalShipmentId, input.shipmentId),
+      ),
+    );
 }
 
 export async function recordCompensationFailure(

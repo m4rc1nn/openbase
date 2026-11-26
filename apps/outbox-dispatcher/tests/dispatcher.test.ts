@@ -249,5 +249,12 @@ describe("OutboxDispatcher", () => {
     await expect(
       handler(makeEvent(), abortedController.signal),
     ).rejects.toThrow("aborted");
+
+    await expect(
+      handler(
+        makeEvent({ eventType: "unregisteredEventType", payload: {} }),
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("Unknown outbox eventType");
   });
 });
