@@ -55,6 +55,16 @@ describe("Orders /api/v1/orders routes", () => {
         order,
         items: [],
         statusHistory: [],
+        shipment: {
+          id: "550e8400-e29b-41d4-a716-446655440099",
+          carrier: "INPOST",
+          trackingNumber: "INPOST123456",
+          trackingUrl:
+            "https://inpost.pl/sledzenie-przesylek?number=INPOST123456",
+          status: "CREATED",
+          labelFormat: "PDF",
+          hasLabel: true,
+        },
       }),
       updateOrderStatus: vi.fn(),
       batchUpdateOrderStatus: vi.fn(),

@@ -4,6 +4,7 @@ export * from "./problem-details";
 export * from "./health";
 export * from "./api-keys";
 export * from "./orders";
+export * from "./order-status-machine";
 export * from "./couriers";
 export * from "./shipments";
 export * from "./webhooks";

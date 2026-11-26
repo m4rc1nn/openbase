@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,16 +24,14 @@ function useIsMounted(): boolean {
 export function ThemeToggle() {
   const { resolvedTheme, systemTheme, setTheme } = useTheme();
   const mounted = useIsMounted();
+  const t = useTranslations("theme");
 
   const currentScheme = mounted && resolvedTheme === "dark" ? "dark" : "light";
   const nextScheme = currentScheme === "dark" ? "light" : "dark";
   const label =
-    currentScheme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+    currentScheme === "dark" ? t("switchToLight") : t("switchToDark");
 
   const handleToggle = () => {
-    // Follow modern-web-guidance dark-mode-toggle two-state model:
-    // if toggling back to the current OS preference, revert to "system"
-    // rather than pinning an explicit override.
     if (systemTheme && nextScheme === systemTheme) {
       setTheme("system");
       return;
@@ -49,7 +48,7 @@ export function ThemeToggle() {
             variant="ghost"
             size="icon"
             onClick={handleToggle}
-            aria-label={mounted ? label : "Toggle color theme"}
+            aria-label={mounted ? label : t("toggleLabel")}
             className="min-h-8 min-w-8"
           />
         }
@@ -61,7 +60,7 @@ export function ThemeToggle() {
         )}
       </TooltipTrigger>
       <TooltipContent side="bottom">
-        {mounted ? label : "Toggle color theme"}
+        {mounted ? label : t("toggleLabel")}
       </TooltipContent>
     </Tooltip>
   );

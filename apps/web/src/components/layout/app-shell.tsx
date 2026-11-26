@@ -11,6 +11,7 @@ import {
   Plug,
   ShoppingCart,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
@@ -28,6 +29,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { HealthIndicator } from "@/components/openbase/health-indicator";
+import { LocaleSwitcher } from "@/components/openbase/locale-switcher";
 import { ThemeToggle } from "@/components/openbase/theme-toggle";
 import { useUiStore } from "@/stores/ui-store";
 import {
@@ -59,6 +61,8 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
+  const tCommon = useTranslations("common");
+  const tNav = useTranslations("nav");
 
   const activeItem = resolveActiveNavItem(pathname);
 
@@ -70,7 +74,7 @@ export function AppShell({ children }: AppShellProps) {
       }}
     >
       <a href="#main-content" className="skip-link">
-        Skip to main content
+        {tCommon("skipToMainContent")}
       </a>
 
       <Sidebar collapsible="icon">
@@ -90,16 +94,18 @@ export function AppShell({ children }: AppShellProps) {
                 OpenBase
               </span>
               <span className="text-xs text-muted-foreground">
-                Operator Console
+                {tCommon("consoleSubtitle")}
               </span>
             </span>
           </Link>
         </SidebarHeader>
 
         <SidebarContent>
-          <nav aria-label="Primary">
+          <nav aria-label={tCommon("primaryNavigation")}>
             <SidebarGroup>
-              <SidebarGroupLabel>Operations</SidebarGroupLabel>
+              <SidebarGroupLabel>
+                {tCommon("operationsGroup")}
+              </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {PRIMARY_NAV_ITEMS.map((item) => {
@@ -108,12 +114,13 @@ export function AppShell({ children }: AppShellProps) {
                         ? pathname === "/"
                         : pathname === item.href ||
                           pathname.startsWith(`${item.href}/`);
+                    const label = tNav(`${item.key}.label`);
 
                     return (
                       <SidebarMenuItem key={item.href}>
                         <SidebarMenuButton
                           isActive={isActive}
-                          tooltip={item.label}
+                          tooltip={label}
                           render={
                             <Link
                               href={item.href}
@@ -122,7 +129,7 @@ export function AppShell({ children }: AppShellProps) {
                           }
                         >
                           {renderNavIcon(item.icon)}
-                          <span>{item.label}</span>
+                          <span>{label}</span>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     );
@@ -135,7 +142,7 @@ export function AppShell({ children }: AppShellProps) {
 
         <SidebarFooter className="border-t border-sidebar-border px-3 py-2.5 group-data-[collapsible=icon]:hidden">
           <p className="text-xs text-muted-foreground">
-            Self-Hosted OMS &amp; WMS
+            {tCommon("footerTagline")}
           </p>
         </SidebarFooter>
 
@@ -148,11 +155,12 @@ export function AppShell({ children }: AppShellProps) {
             <SidebarTrigger className="min-h-8 min-w-8" />
             <Separator orientation="vertical" className="h-5" />
             <span className="truncate text-sm font-medium text-foreground">
-              {activeItem.label}
+              {tNav(`${activeItem.key}.label`)}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <HealthIndicator />
+            <LocaleSwitcher />
             <ThemeToggle />
           </div>
         </header>

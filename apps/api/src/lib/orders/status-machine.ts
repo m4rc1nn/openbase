@@ -1,23 +1,16 @@
-import { OrderStatus } from "@openbase/contracts";
+import {
+  ORDER_STATUS_TRANSITIONS,
+  canTransitionOrderStatus,
+  getAllowedBatchOrderTransitions,
+  type OrderStatus,
+} from "@openbase/contracts";
 import { UnprocessableEntityError } from "../errors/domain-errors";
 
-export const ORDER_STATUS_TRANSITIONS: Readonly<
-  Record<OrderStatus, readonly OrderStatus[]>
-> = {
-  [OrderStatus.NEW]: [OrderStatus.PAID, OrderStatus.CANCELLED],
-  [OrderStatus.PAID]: [OrderStatus.PACKED, OrderStatus.CANCELLED],
-  [OrderStatus.PACKED]: [OrderStatus.DISPATCHED, OrderStatus.CANCELLED],
-  [OrderStatus.DISPATCHED]: [OrderStatus.RETURNED],
-  [OrderStatus.CANCELLED]: [],
-  [OrderStatus.RETURNED]: [],
+export {
+  ORDER_STATUS_TRANSITIONS,
+  canTransitionOrderStatus,
+  getAllowedBatchOrderTransitions,
 };
-
-export function canTransitionOrderStatus(
-  currentStatus: OrderStatus,
-  nextStatus: OrderStatus,
-): boolean {
-  return ORDER_STATUS_TRANSITIONS[currentStatus].includes(nextStatus);
-}
 
 export function assertValidOrderTransition(
   currentStatus: OrderStatus,

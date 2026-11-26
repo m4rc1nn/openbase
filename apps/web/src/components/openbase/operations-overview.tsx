@@ -1,7 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Database, RefreshCw, Server, Workflow } from "lucide-react";
+import {
+  Activity,
+  Database,
+  RefreshCw,
+  Server,
+  Workflow,
+} from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,40 +39,9 @@ function mapCheckTone(status: HealthCheckStatus): StatusTone {
   }
 }
 
-function mapCheckLabel(status: HealthCheckStatus): string {
-  switch (status) {
-    case "ok":
-      return "Operational";
-    case "error":
-      return "Error";
-    case "unconfigured":
-      return "Unconfigured";
-  }
-}
-
-function formatLatency(detail: HealthCheckDetail | undefined): string {
-  if (!detail || detail.latencyMs === undefined) {
-    return "Not reported";
-  }
-  return `${detail.latencyMs} ms`;
-}
-
-function formatTimestamp(iso: string | undefined): string {
-  if (!iso) {
-    return "Not yet checked";
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
 export function OperationsOverview() {
+  const t = useTranslations("overview");
+  const locale = useLocale();
   const { data, error, isPending, isFetching, refetch } = useQuery({
     queryKey: queryKeys.health.ready(),
     queryFn: ({ signal }) => getHealthReady(signal),
@@ -81,19 +58,52 @@ export function OperationsOverview() {
         : "danger";
 
   const apiLabel = error
-    ? "Unreachable"
+    ? t("status.unreachable")
     : data?.status === "ready"
-      ? "Ready"
+      ? t("status.ready")
       : data?.status === "degraded"
-        ? "Degraded"
-        : "Unavailable";
+        ? t("status.degraded")
+        : t("status.unavailable");
+
+  const mapCheckLabel = (status: HealthCheckStatus): string => {
+    switch (status) {
+      case "ok":
+        return t("status.operational");
+      case "error":
+        return t("status.error");
+      case "unconfigured":
+        return t("status.unconfigured");
+    }
+  };
+
+  const formatLatency = (detail: HealthCheckDetail | undefined): string => {
+    if (!detail || detail.latencyMs === undefined) {
+      return t("latencyNotReported");
+    }
+    return t("latencyMs", { ms: detail.latencyMs });
+  };
+
+  const formatLastChecked = (iso: string | undefined): string => {
+    if (!iso) {
+      return t("notYetChecked");
+    }
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) {
+      return iso;
+    }
+    return new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(date);
+  };
 
   const errorMessage = error
     ? isApiProblemError(error)
       ? (error.detail ?? error.title)
       : error instanceof Error
         ? error.message
-        : "Unable to contact OpenBase API."
+        : t("apiNotRespondingTitle")
     : undefined;
 
   return (
@@ -104,10 +114,10 @@ export function OperationsOverview() {
             id="readiness-heading"
             className="text-lg font-semibold tracking-tight text-foreground"
           >
-            System Readiness
+            {t("readinessHeading")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Live status polled through the server-side BFF proxy (
+            {t("readinessDescription")} (
             <code className="font-mono text-xs">/api/proxy/health/ready</code>).
           </p>
         </div>
@@ -116,7 +126,7 @@ export function OperationsOverview() {
             aria-live="polite"
             className="text-xs text-muted-foreground tabular-nums"
           >
-            Last checked: {formatTimestamp(data?.timestamp)}
+            {t("lastChecked", { value: formatLastChecked(data?.timestamp) })}
           </span>
           <Button
             type="button"
@@ -131,7 +141,7 @@ export function OperationsOverview() {
               aria-hidden="true"
               className={isFetching ? "size-3.5 animate-spin" : "size-3.5"}
             />
-            <span>Refresh status</span>
+            <span>{t("refreshStatus")}</span>
           </Button>
         </div>
       </div>
@@ -152,15 +162,14 @@ export function OperationsOverview() {
                   className="size-4 text-muted-foreground"
                 />
                 <CardTitle className="text-sm font-medium">
-                  Fastify API
+                  {t("services.api")}
                 </CardTitle>
               </div>
               <StatusBadge label={apiLabel} tone={apiTone} />
             </CardHeader>
             <CardContent className="space-y-1">
               <p className="text-sm text-muted-foreground">
-                {errorMessage ??
-                  "Core REST API and BFF proxy transport are responding."}
+                {errorMessage ?? t("apiHealthyDescription")}
               </p>
             </CardContent>
           </Card>
@@ -173,12 +182,14 @@ export function OperationsOverview() {
                   className="size-4 text-muted-foreground"
                 />
                 <CardTitle className="text-sm font-medium">
-                  PostgreSQL
+                  {t("services.database")}
                 </CardTitle>
               </div>
               <StatusBadge
                 label={
-                  data ? mapCheckLabel(data.checks.database.status) : "Unknown"
+                  data
+                    ? mapCheckLabel(data.checks.database.status)
+                    : t("status.unknown")
                 }
                 tone={
                   data ? mapCheckTone(data.checks.database.status) : "neutral"
@@ -187,7 +198,7 @@ export function OperationsOverview() {
             </CardHeader>
             <CardContent className="space-y-1">
               <CardDescription className="tabular-nums">
-                Latency: {formatLatency(data?.checks.database)}
+                {t("latency", { value: formatLatency(data?.checks.database) })}
               </CardDescription>
               {data?.checks.database.error ? (
                 <p className="text-xs text-destructive">
@@ -205,12 +216,14 @@ export function OperationsOverview() {
                   className="size-4 text-muted-foreground"
                 />
                 <CardTitle className="text-sm font-medium">
-                  Temporal Engine
+                  {t("services.temporal")}
                 </CardTitle>
               </div>
               <StatusBadge
                 label={
-                  data ? mapCheckLabel(data.checks.temporal.status) : "Unknown"
+                  data
+                    ? mapCheckLabel(data.checks.temporal.status)
+                    : t("status.unknown")
                 }
                 tone={
                   data ? mapCheckTone(data.checks.temporal.status) : "neutral"
@@ -219,7 +232,7 @@ export function OperationsOverview() {
             </CardHeader>
             <CardContent className="space-y-1">
               <CardDescription className="tabular-nums">
-                Latency: {formatLatency(data?.checks.temporal)}
+                {t("latency", { value: formatLatency(data?.checks.temporal) })}
               </CardDescription>
               {data?.checks.temporal.error ? (
                 <p className="text-xs text-destructive">
@@ -240,13 +253,10 @@ export function OperationsOverview() {
             />
             <div className="space-y-1 text-sm">
               <p className="font-medium text-foreground">
-                OpenBase API is not responding
+                {t("apiNotRespondingTitle")}
               </p>
               <p className="text-muted-foreground">
-                Verify that <code className="font-mono text-xs">apps/api</code>{" "}
-                is running and that{" "}
-                <code className="font-mono text-xs">OPENBASE_API_URL</code>{" "}
-                points to its internal address.
+                {t("apiNotRespondingHint")}
               </p>
             </div>
           </CardContent>

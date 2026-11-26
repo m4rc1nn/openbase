@@ -1,29 +1,40 @@
 import type { Metadata } from "next";
-import { ShoppingCart } from "lucide-react";
-import { EmptyState } from "@/components/openbase/empty-state";
+import { Suspense } from "react";
+import { getTranslations } from "next-intl/server";
+import { Skeleton } from "@/components/ui/skeleton";
+import { OrdersInbox } from "@/features/orders/orders-inbox";
 
-export const metadata: Metadata = {
-  title: "Orders",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("metadata");
+  return {
+    title: t("ordersTitle"),
+  };
+}
 
-export default function OrdersPage() {
+function OrdersInboxFallback() {
+  return (
+    <div aria-busy="true" className="space-y-3">
+      <Skeleton className="h-9 w-full rounded-lg" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
+
+export default async function OrdersPage() {
+  const t = await getTranslations("orders");
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Orders
+          {t("pageTitle")}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Multi-channel order inbox, cursor pagination, and atomic status
-          transitions.
-        </p>
+        <p className="text-sm text-muted-foreground">{t("pageSubtitle")}</p>
       </div>
 
-      <EmptyState
-        icon={<ShoppingCart className="size-5" />}
-        title="Orders workspace foundation ready"
-        description="The typed orders API client, query key factory, and BFF proxy routes are wired. The interactive Orders inbox and detail drawer will be delivered in Phase 7 Stage 2."
-      />
+      <Suspense fallback={<OrdersInboxFallback />}>
+        <OrdersInbox />
+      </Suspense>
     </div>
   );
 }

@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ThemeToggle } from "@/components/openbase/theme-toggle";
 import { AppProviders } from "@/providers/app-providers";
+import enMessages from "../messages/en.json";
 
 describe("ThemeToggle with next-themes provider", () => {
   beforeEach(() => {
@@ -11,9 +13,11 @@ describe("ThemeToggle with next-themes provider", () => {
 
   it("renders accessible toggle and switches between dark override and system default", () => {
     render(
-      <AppProviders>
-        <ThemeToggle />
-      </AppProviders>,
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <AppProviders>
+          <ThemeToggle />
+        </AppProviders>
+      </NextIntlClientProvider>,
     );
 
     const button = screen.getByRole("button", {

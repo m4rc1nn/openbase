@@ -13,7 +13,7 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 - Database: PostgreSQL 17 + Drizzle ORM (monotonic RFC 9562 UUIDv7 primary keys, typed JSONB, relations, and migration tooling)
 - Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
 - Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
-- Frontend: Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + Zustand + `next-themes`
+- Frontend: Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Table v8 / Query v5 + Zustand + `next-themes` + `next-intl` (EN/PL)
 - Backend Services: Fastify microservices with TypeBox JSON schema validation
 
 ---
@@ -209,6 +209,7 @@ Next.js 16 App Router operator console and WMS interface:
 - Typed API client built on `@openbase/contracts` with structured RFC 9457 `ApiProblemError` normalization and centralized TanStack Query v5 key factory
 - Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
 - Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
+- Orders Inbox (`/orders`) with URL-driven filters/search, TanStack Table v8, `useInfiniteQuery` cursor pagination ("Load more"), cross-page row selection, atomic batch status transitions, and slide-over Order Detail Sheet (`?orderId=`) with status history and label availability checks
 
 ---
 

@@ -1,28 +1,31 @@
 import type { Metadata } from "next";
 import { Plug } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/openbase/empty-state";
 
-export const metadata: Metadata = {
-  title: "Integrations",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("metadata");
+  return {
+    title: t("integrationsTitle"),
+  };
+}
 
-export default function IntegrationsPage() {
+export default async function IntegrationsPage() {
+  const t = await getTranslations("placeholders.integrations");
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Integrations
+          {t("title")}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Configure marketplace, courier, and invoicing connectors with
-          encrypted credentials.
-        </p>
+        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
       <EmptyState
         icon={<Plug className="size-5" />}
-        title="Integrations workspace foundation ready"
-        description="The typed integrations client and BFF endpoints are connected. Connector onboarding and deactivation workflows will be delivered in Phase 7 Stage 3."
+        title={t("emptyTitle")}
+        description={t("emptyDescription")}
       />
     </div>
   );
