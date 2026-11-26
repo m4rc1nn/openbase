@@ -1,8 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import dotenv from "dotenv";
-
-dotenv.config();
 
 export const EnvSchema = Type.Object({
   NODE_ENV: Type.Union(
@@ -31,19 +28,38 @@ export const EnvSchema = Type.Object({
   TEMPORAL_ADDRESS: Type.String({ default: "localhost:7233" }),
   TEMPORAL_NAMESPACE: Type.String({ default: "default" }),
   CORS_ORIGIN: Type.String({ default: "*" }),
-  JWT_ISSUER: Type.Optional(Type.String()),
-  JWT_AUDIENCE: Type.Optional(Type.String()),
-  JWT_JWKS_URI: Type.Optional(Type.String()),
-  JWT_PUBLIC_KEY: Type.Optional(Type.String()),
+  RATE_LIMIT_MAX: Type.Integer({ default: 100, minimum: 1 }),
+  RATE_LIMIT_WINDOW_MS: Type.Integer({ default: 60000, minimum: 1000 }),
+  JWT_ISSUER: Type.Optional(Type.String({ minLength: 1 })),
+  JWT_AUDIENCE: Type.Optional(Type.String({ minLength: 1 })),
+  JWT_JWKS_URI: Type.Optional(Type.String({ minLength: 1 })),
+  JWT_PUBLIC_KEY: Type.Optional(Type.String({ minLength: 1 })),
   JWT_ALGORITHMS: Type.String({ default: "RS256,EdDSA" }),
 });
 
 export type Env = Static<typeof EnvSchema>;
 
+function parseOptionalInt(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim().length === 0) {
+    return undefined;
+  }
+  return Number.parseInt(value, 10);
+}
+
 export function loadEnv(overrides: Record<string, unknown> = {}): Env {
-  const raw = {
+  const raw: Record<string, unknown> = {
     ...process.env,
-    PORT: process.env.PORT ? parseInt(process.env.PORT, 10) : 4001,
+    PORT: process.env.PORT ? parseOptionalInt(process.env.PORT) : 4001,
+    ...(process.env.RATE_LIMIT_MAX !== undefined
+      ? { RATE_LIMIT_MAX: parseOptionalInt(process.env.RATE_LIMIT_MAX) }
+      : {}),
+    ...(process.env.RATE_LIMIT_WINDOW_MS !== undefined
+      ? {
+          RATE_LIMIT_WINDOW_MS: parseOptionalInt(
+            process.env.RATE_LIMIT_WINDOW_MS,
+          ),
+        }
+      : {}),
     ...overrides,
   };
 
@@ -53,6 +69,15 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
     const errors = [...Value.Errors(EnvSchema, defaulted)];
     throw new Error(
       `Invalid environment configuration: ${JSON.stringify(errors, null, 2)}`,
+    );
+  }
+
+  const hasJwtKeySource = Boolean(
+    defaulted.JWT_JWKS_URI || defaulted.JWT_PUBLIC_KEY,
+  );
+  if (hasJwtKeySource && (!defaulted.JWT_ISSUER || !defaulted.JWT_AUDIENCE)) {
+    throw new Error(
+      "Invalid environment configuration: JWT_ISSUER and JWT_AUDIENCE are required when JWT_JWKS_URI or JWT_PUBLIC_KEY is configured.",
     );
   }
 

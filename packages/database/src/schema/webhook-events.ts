@@ -8,6 +8,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import { generateUuidV7 } from "../uuid";
 
 export const WEBHOOK_STATUSES = [
   "PENDING",
@@ -19,11 +20,11 @@ export const WEBHOOK_STATUSES = [
 export const webhookEvents = pgTable(
   "webhook_events",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
     source: text("source").notNull(),
     externalEventId: text("external_event_id").notNull(),
     eventType: text("event_type").notNull(),
-    payload: jsonb("payload").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     status: text("status", { enum: WEBHOOK_STATUSES })
       .default("PENDING")
       .notNull(),

@@ -10,6 +10,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import { integrations } from "./integrations";
+import type { Address } from "@openbase/contracts";
+import { generateUuidV7 } from "../uuid";
 
 export const ORDER_STATUSES = [
   "NEW",
@@ -30,7 +32,7 @@ export const PAYMENT_STATUSES = [
 export const orders = pgTable(
   "orders",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
@@ -45,12 +47,15 @@ export const orders = pgTable(
     customerName: text("customer_name").notNull(),
     customerEmail: text("customer_email").notNull(),
     customerPhone: text("customer_phone"),
-    deliveryAddress: jsonb("delivery_address").notNull(),
-    invoiceAddress: jsonb("invoice_address"),
+    deliveryAddress: jsonb("delivery_address").$type<Address>().notNull(),
+    invoiceAddress: jsonb("invoice_address").$type<Address>(),
     pickupPointId: text("pickup_point_id"),
     totalGross: numeric("total_gross", { precision: 12, scale: 2 }).notNull(),
     currency: text("currency").default("PLN").notNull(),
-    metadata: jsonb("metadata").default({}).notNull(),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
     externalCreatedAt: timestamp("external_created_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

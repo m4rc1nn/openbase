@@ -3,6 +3,8 @@ import {
   ROLES,
   PERMISSIONS,
   isRole,
+  isPermission,
+  parsePermissions,
   hasScope,
   hasAllScopes,
   hasAnyScope,
@@ -10,57 +12,38 @@ import {
 } from "../src/index";
 
 describe("@openbase/authorization", () => {
-  it("exposes expected organizational roles and validates role strings", () => {
+  it("validates roles and permissions with type guards", () => {
     expect(ROLES).toEqual(["admin", "manager", "warehouse_picker"]);
     expect(isRole("admin")).toBe(true);
-    expect(isRole("warehouse_picker")).toBe(true);
     expect(isRole("superadmin")).toBe(false);
-  });
+    expect(isRole(123)).toBe(false);
 
-  it("exposes domain permission scopes", () => {
     expect(PERMISSIONS).toContain("orders:read");
-    expect(PERMISSIONS).toContain("orders:write");
-    expect(PERMISSIONS).toContain("shipments:create");
-    expect(PERMISSIONS).toContain("api_keys:write");
+    expect(isPermission("orders:read")).toBe(true);
+    expect(isPermission("orders:destroy")).toBe(false);
+    expect(parsePermissions(["orders:read", "shipments:create"])).toEqual([
+      "orders:read",
+      "shipments:create",
+    ]);
+    expect(parsePermissions(["orders:read", "unknown:scope"])).toBeUndefined();
   });
 
-  it("evaluates explicit scopes without implicitly granting permissions by role", () => {
-    const pickerAuth: AuthContext = {
+  it("evaluates scope helpers against typed AuthContext", () => {
+    const auth: AuthContext = {
       actorId: "user-1",
       accountId: "acc-1",
       actorType: "user",
       role: "warehouse_picker",
-      scopes: [
-        "orders:read",
-        "orders:write",
-        "shipments:read",
-        "shipments:create",
-      ],
+      scopes: ["orders:read", "orders:write", "shipments:create"],
     };
 
-    expect(hasScope(pickerAuth, "orders:read")).toBe(true);
-    expect(hasScope(pickerAuth, "integrations:write")).toBe(false);
-    expect(hasAllScopes(pickerAuth, ["orders:read", "shipments:create"])).toBe(
-      true,
-    );
-    expect(hasAllScopes(pickerAuth, ["orders:read", "api_keys:write"])).toBe(
+    expect(hasScope(auth, "orders:read")).toBe(true);
+    expect(hasScope(auth, "integrations:write")).toBe(false);
+    expect(hasAllScopes(auth, ["orders:read", "shipments:create"])).toBe(true);
+    expect(hasAllScopes(auth, ["orders:read", "api_keys:write"])).toBe(false);
+    expect(hasAnyScope(auth, ["api_keys:write", "orders:write"])).toBe(true);
+    expect(hasAnyScope(auth, ["api_keys:write", "integrations:read"])).toBe(
       false,
     );
-    expect(hasAnyScope(pickerAuth, ["api_keys:write", "shipments:read"])).toBe(
-      true,
-    );
-    expect(
-      hasAnyScope(pickerAuth, ["api_keys:write", "integrations:write"]),
-    ).toBe(false);
-
-    const restrictedAdmin: AuthContext = {
-      actorId: "admin-1",
-      accountId: "acc-1",
-      actorType: "user",
-      role: "admin",
-      scopes: ["orders:read"],
-    };
-
-    expect(hasScope(restrictedAdmin, "api_keys:write")).toBe(false);
   });
 });

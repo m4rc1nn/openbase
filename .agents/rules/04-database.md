@@ -8,9 +8,10 @@ All tables, relations, indexes, and custom types are declared using **Drizzle OR
 ### Core Rules:
 
 1. **Schema as Code:** No manual SQL alterations in production or staging. All changes must be codified in Drizzle schema files and tracked via Drizzle migrations.
-2. **UUIDv7 / Sequential IDs:** Primary keys for e-commerce entities (orders, order items, packages, logs) should use timestamp-sortable identifiers (UUIDv7 or `cuid2`) to prevent B-tree fragmentation and preserve insertion order.
-3. **Explicit Timestamps:** Every table must have `created_at` (timestamptz default now) and `updated_at` (timestamptz default now with auto-update trigger or ORM hook).
-4. **Soft Deletes Where Appropriate:** High-value commercial records (orders, invoices, customer addresses) must NEVER be hard-deleted. Use `deleted_at: timestamp` nullable fields.
+2. **UUIDv7 / Sequential IDs:** Primary keys for all entities MUST use RFC 9562 monotonic UUIDv7 via `uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey()` (implemented in `packages/database/src/uuid.ts`) to prevent B-tree fragmentation and preserve chronological insertion order.
+3. **Typed JSONB Columns:** Every `jsonb` column must declare explicit TypeScript types via `.$type<...>()` so consumers never rely on `as` type assertions.
+4. **Explicit Timestamps & Pool Shutdown:** Every table must have `created_at` (timestamptz default now) and `updated_at` (timestamptz default now) where mutable. Services creating a `DbClient` via `createDb()` MUST call `await db.close()` on graceful shutdown.
+5. **Soft Deletes Where Appropriate:** High-value commercial records (orders, invoices, customer addresses) must NEVER be hard-deleted. Use `deleted_at: timestamp` nullable fields.
 
 ---
 

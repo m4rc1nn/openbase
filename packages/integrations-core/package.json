@@ -12,13 +12,14 @@
   },
   "scripts": {
     "build": "tsup src/index.ts --format esm --clean && tsc --emitDeclarationOnly",
-    "dev": "tsc -b -w",
+    "dev": "tsup src/index.ts --format esm --watch",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@openbase/contracts": "workspace:*",
+    "@openbase/security": "workspace:*",
     "@sinclair/typebox": "^0.34.16"
   },
   "devDependencies": {

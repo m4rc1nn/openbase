@@ -1,2 +1,1 @@
-export * from "./vault";
-export * from "./webhooks";
+export { CredentialVault, verifyWebhookSignature } from "@openbase/security";

@@ -33,4 +33,13 @@ describe("API env configuration", () => {
       }),
     ).toThrow("Invalid environment configuration");
   });
+
+  it("requires JWT_ISSUER and JWT_AUDIENCE when JWT verification key source is set", () => {
+    expect(() =>
+      loadEnv({
+        NODE_ENV: "test",
+        JWT_JWKS_URI: "https://auth.example.test/.well-known/jwks.json",
+      }),
+    ).toThrow("JWT_ISSUER and JWT_AUDIENCE are required");
+  });
 });

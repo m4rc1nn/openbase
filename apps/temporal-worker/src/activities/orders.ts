@@ -1,8 +1,5 @@
 import { ApplicationFailure } from "@temporalio/activity";
-import type {
-  CreateOrderRequest,
-  EncryptedCredentialsDto,
-} from "@openbase/contracts";
+import type { CreateOrderRequest } from "@openbase/contracts";
 import { eq, integrations, orders, orderItems } from "@openbase/database";
 import { getActivityContext, type ActivityContext } from "./context";
 
@@ -73,9 +70,7 @@ export async function fetchMarketplaceOrders(
     );
   }
 
-  const decrypted = vault.decrypt(
-    integration.encryptedCredentials as EncryptedCredentialsDto,
-  );
+  const decrypted = vault.decrypt(integration.encryptedCredentials);
   decrypted.accountId = integration.accountId;
   decrypted.integrationId = integration.id;
 

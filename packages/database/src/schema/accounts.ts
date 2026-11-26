@@ -1,7 +1,8 @@
 import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { generateUuidV7 } from "../uuid";
 
 export const accounts = pgTable("accounts", {
-  id: uuid("id").defaultRandom().primaryKey(),
+  id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true })

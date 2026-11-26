@@ -4,9 +4,11 @@ import {
   createTemporalDispatchHandler,
   isAlreadyStartedError,
   OutboxDispatcher,
+  toClaimedOutboxEvent,
   type ClaimedOutboxEvent,
   type OutboxStore,
 } from "../src/dispatcher";
+import { loadEnv } from "../src/config/env";
 
 function makeEvent(
   overrides: Partial<ClaimedOutboxEvent> = {},
@@ -26,6 +28,40 @@ function makeEvent(
 }
 
 describe("OutboxDispatcher", () => {
+  it("validates env constraints so dispatch timeout is strictly shorter than lease duration", () => {
+    expect(() =>
+      loadEnv({
+        NODE_ENV: "test",
+        OUTBOX_LEASE_DURATION_MS: 30000,
+        OUTBOX_DISPATCH_TIMEOUT_MS: 30000,
+      }),
+    ).toThrow("OUTBOX_DISPATCH_TIMEOUT_MS must be strictly less");
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: "test",
+        OUTBOX_BACKOFF_BASE_MS: 10000,
+        OUTBOX_BACKOFF_MAX_MS: 5000,
+      }),
+    ).toThrow("OUTBOX_BACKOFF_BASE_MS must be less than or equal");
+  });
+
+  it("validates claimed outbox rows and rejects malformed payloads", () => {
+    expect(
+      toClaimedOutboxEvent({
+        id: "evt-1",
+        accountId: null,
+        eventType: "syncOrdersWorkflow",
+        aggregateType: "integration",
+        aggregateId: "int-1",
+        payload: ["not-an-object"],
+        retryCount: 0,
+        maxAttempts: 5,
+        deduplicationKey: null,
+      }),
+    ).toBeUndefined();
+  });
+
   it("calculates jittered exponential backoff capped at maxIntervalMs", () => {
     expect(calculateBackoffDelayMs(0, 5000, 300000, () => 0)).toBe(2500);
     expect(calculateBackoffDelayMs(0, 5000, 300000, () => 0.5)).toBe(5000);
@@ -35,7 +71,7 @@ describe("OutboxDispatcher", () => {
     expect(calculateBackoffDelayMs(10, 5000, 300000, () => 0.5)).toBe(300000);
   });
 
-  it("claims events, dispatches them, and marks them PROCESSED on success", async () => {
+  it("claims events, dispatches them, and marks them PROCESSED with worker lease fencing", async () => {
     const event = makeEvent();
     const store: OutboxStore = {
       claimEvents: vi.fn().mockResolvedValue([event]),
@@ -56,7 +92,7 @@ describe("OutboxDispatcher", () => {
         dispatchTimeoutMs: 30000,
         backoffBaseMs: 5000,
         backoffMaxMs: 300000,
-        taskQueue: "openbase-default",
+        taskQueue: "openbase-main-queue",
       },
     });
 
@@ -65,12 +101,12 @@ describe("OutboxDispatcher", () => {
     expect(processedCount).toBe(1);
     expect(store.claimEvents).toHaveBeenCalledWith("worker-1", 50, 60000);
     expect(dispatchEvent).toHaveBeenCalledWith(event, expect.any(AbortSignal));
-    expect(store.markProcessed).toHaveBeenCalledWith("evt-1");
+    expect(store.markProcessed).toHaveBeenCalledWith("evt-1", "worker-1");
     expect(store.scheduleRetry).not.toHaveBeenCalled();
     expect(store.markFailed).not.toHaveBeenCalled();
   });
 
-  it("schedules retry with exponential backoff on transient dispatch failure", async () => {
+  it("schedules retry with exponential backoff and worker fencing on transient failure", async () => {
     const event = makeEvent({ retryCount: 1, maxAttempts: 5 });
     const store: OutboxStore = {
       claimEvents: vi.fn().mockResolvedValue([event]),
@@ -94,7 +130,7 @@ describe("OutboxDispatcher", () => {
         dispatchTimeoutMs: 30000,
         backoffBaseMs: 5000,
         backoffMaxMs: 300000,
-        taskQueue: "openbase-default",
+        taskQueue: "openbase-main-queue",
       },
     });
 
@@ -102,6 +138,7 @@ describe("OutboxDispatcher", () => {
 
     expect(store.scheduleRetry).toHaveBeenCalledWith(
       "evt-1",
+      "worker-1",
       2,
       expect.any(Date),
       "Temporal unavailable",
@@ -109,7 +146,7 @@ describe("OutboxDispatcher", () => {
     expect(store.markFailed).not.toHaveBeenCalled();
   });
 
-  it("marks event FAILED when maxAttempts is exhausted", async () => {
+  it("marks event FAILED with worker fencing when maxAttempts is exhausted", async () => {
     const event = makeEvent({ retryCount: 4, maxAttempts: 5 });
     const store: OutboxStore = {
       claimEvents: vi.fn().mockResolvedValue([event]),
@@ -130,13 +167,18 @@ describe("OutboxDispatcher", () => {
         dispatchTimeoutMs: 30000,
         backoffBaseMs: 5000,
         backoffMaxMs: 300000,
-        taskQueue: "openbase-default",
+        taskQueue: "openbase-main-queue",
       },
     });
 
     await dispatcher.runOnce();
 
-    expect(store.markFailed).toHaveBeenCalledWith("evt-1", 5, "Fatal error");
+    expect(store.markFailed).toHaveBeenCalledWith(
+      "evt-1",
+      "worker-1",
+      5,
+      "Fatal error",
+    );
     expect(store.scheduleRetry).not.toHaveBeenCalled();
   });
 
@@ -171,7 +213,7 @@ describe("OutboxDispatcher", () => {
         dispatchTimeoutMs: 30000,
         backoffBaseMs: 5000,
         backoffMaxMs: 300000,
-        taskQueue: "openbase-default",
+        taskQueue: "openbase-main-queue",
       },
     });
 
@@ -181,7 +223,7 @@ describe("OutboxDispatcher", () => {
     expect(store.markProcessed).toHaveBeenCalledTimes(8);
   });
 
-  it("reconciles WorkflowExecutionAlreadyStarted errors as idempotent success", async () => {
+  it("reconciles WorkflowExecutionAlreadyStarted errors as idempotent success and honors abort signal", async () => {
     const alreadyErr = new Error("Workflow execution already started");
     alreadyErr.name = "WorkflowExecutionAlreadyStartedError";
 
@@ -195,11 +237,17 @@ describe("OutboxDispatcher", () => {
 
     const handler = createTemporalDispatchHandler(
       mockTemporalClient,
-      "openbase-default",
+      "openbase-main-queue",
     );
 
     await expect(
       handler(makeEvent(), new AbortController().signal),
     ).resolves.toBeUndefined();
+
+    const abortedController = new AbortController();
+    abortedController.abort();
+    await expect(
+      handler(makeEvent(), abortedController.signal),
+    ).rejects.toThrow("aborted");
   });
 });

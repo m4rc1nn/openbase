@@ -1,6 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { EncryptedCredentialsDto } from "@openbase/contracts";
-import { isRecord } from "../utils/type-guards";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 export class CredentialVault {
   private readonly algorithm = "aes-256-gcm";

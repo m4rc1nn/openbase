@@ -1,3 +1,5 @@
+import dotenv from "dotenv";
+import pino from "pino";
 import { Client, Connection } from "@temporalio/client";
 import { createDb } from "@openbase/database";
 import { loadEnv } from "./config/env";
@@ -8,7 +10,9 @@ import {
 } from "./dispatcher";
 
 export async function startDispatcher(): Promise<void> {
+  dotenv.config();
   const env = loadEnv();
+  const logger = pino({ level: env.LOG_LEVEL, name: "outbox-dispatcher" });
 
   if (!env.DATABASE_URL) {
     throw new Error("DATABASE_URL is required to run outbox-dispatcher.");
@@ -43,39 +47,56 @@ export async function startDispatcher(): Promise<void> {
 
   let running = true;
   let timer: NodeJS.Timeout | undefined;
+  let activeTick: Promise<void> | undefined;
 
-  const shutdown = () => {
+  const shutdown = async (signal: string) => {
+    logger.info({ signal }, "Shutting down outbox dispatcher gracefully...");
     running = false;
     if (timer) {
       clearTimeout(timer);
     }
-    void connection.close();
+    if (activeTick) {
+      await activeTick;
+    }
+    await connection.close();
+    await db.close();
+    logger.info("Outbox dispatcher shut down cleanly.");
   };
 
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", () => {
+    void shutdown("SIGINT");
+  });
+  process.once("SIGTERM", () => {
+    void shutdown("SIGTERM");
+  });
 
   const tick = async () => {
     if (!running) return;
     try {
       await dispatcher.runOnce();
     } catch (err: unknown) {
-      console.error("Outbox dispatcher tick error:", err);
+      logger.error({ err }, "Outbox dispatcher tick error");
     } finally {
       if (running) {
         timer = setTimeout(() => {
-          void tick();
+          activeTick = tick();
         }, env.OUTBOX_POLL_INTERVAL_MS);
       }
     }
   };
 
-  await tick();
+  logger.info(
+    { workerId: env.WORKER_ID, taskQueue: env.TEMPORAL_TASK_QUEUE },
+    "Outbox dispatcher started",
+  );
+  activeTick = tick();
+  await activeTick;
 }
 
 if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
   startDispatcher().catch((err: unknown) => {
-    console.error("Outbox dispatcher fatal error:", err);
+    const logger = pino({ name: "outbox-dispatcher" });
+    logger.fatal({ err }, "Outbox dispatcher fatal error");
     process.exit(1);
   });
 }

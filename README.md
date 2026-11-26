@@ -9,8 +9,8 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 ## Technical Architecture
 
 - Monorepo: Turborepo + pnpm workspace
-- Language: 100% TypeScript (ESNext + bundler resolution with tsup)
-- Database: PostgreSQL 17 + Drizzle ORM (UUIDv7 identifiers, relations, and migration tooling)
+- Language: 100% strict TypeScript (ESNext + bundler resolution with tsup, enforced by `typescript-eslint`)
+- Database: PostgreSQL 17 + Drizzle ORM (monotonic RFC 9562 UUIDv7 primary keys, typed JSONB, relations, and migration tooling)
 - Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
 - Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
 - Frontend: Next.js 16 + React 19 + Tailwind CSS + TanStack Table v8 / Query v5
@@ -32,8 +32,8 @@ openbase/
 │   ├── authorization/           # Roles, permission scopes, and normalized AuthContext helpers
 │   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
 │   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, and migrations
-│   ├── security/                # Cryptographic API key generation, SHA-256 hashing, and verification
-│   ├── integrations-core/       # Adapter interfaces, CredentialVault (AES-256-GCM), RateLimiter, Webhooks
+│   ├── security/                # CredentialVault (AES-256-GCM), API key hashing, and HMAC webhook verification
+│   ├── integrations-core/       # Adapter interfaces, LRU ClientPool, RateLimiter, RefreshLock, Registry
 │   ├── integration-allegro/     # Allegro marketplace connector (orders, inventory, fulfillment)
 │   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
 │   ├── ui/                      # Shared design system components
@@ -68,7 +68,7 @@ Service endpoints:
 - Redis: `localhost:6379`
 - Temporal UI: `http://localhost:8233`
 - MinIO S3 API: `http://localhost:9000`
-- MinIO Web Console: `http://localhost:9001` (user: `minioadmin`, password: `minioadmin_dev_password`)
+- MinIO Web Console: `http://localhost:9001` (user: `openbase_minio`, password: `openbase_minio_password`)
 
 To stop infrastructure:
 
@@ -194,8 +194,10 @@ Standalone transactional outbox dispatcher process:
 
 Shared security and authorization primitives:
 
+- `CredentialVault` - AES-256-GCM envelope encryption with unique 12-byte IVs and authentication tags
+- `verifyWebhookSignature` - Timing-safe HMAC-SHA256 signature verification for inbound webhooks
 - Cryptographically random API key generation (>= 256-bit entropy) with SHA-256 hashing and timing-safe verification
-- Organizational roles (`admin`, `manager`, `warehouse_picker`), explicit permission scopes, and normalized `AuthContext`
+- Organizational roles (`admin`, `manager`, `warehouse_picker`), explicit `Permission` scopes, runtime guards (`isRole`, `isPermission`, `parsePermissions`), and strictly typed `AuthContext`
 
 ---
 

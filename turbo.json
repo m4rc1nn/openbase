@@ -1,6 +1,21 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "VITEST",
+    "DATABASE_URL",
+    "OPENBASE_SECRET_KEY",
+    "PORT",
+    "HOST",
+    "LOG_LEVEL",
+    "CORS_ORIGIN",
+    "RATE_LIMIT_*",
+    "JWT_*",
+    "TEMPORAL_*",
+    "OUTBOX_*",
+    "WORKER_ID"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

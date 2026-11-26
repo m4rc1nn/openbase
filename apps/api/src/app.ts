@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import fastifyCors from "@fastify/cors";
+import fastifyHelmet from "@fastify/helmet";
+import fastifyRateLimit from "@fastify/rate-limit";
 import fastifySensible from "@fastify/sensible";
 import type { DbClient } from "@openbase/database";
 import { loadEnv, type Env } from "./config/env";
@@ -15,21 +18,50 @@ export interface BuildAppOptions {
   auth?: Omit<AuthPluginOptions, "env" | "getDb">;
 }
 
+function parseCorsOrigin(corsOrigin: string): boolean | string[] {
+  const trimmed = corsOrigin.trim();
+  if (trimmed === "*") {
+    return true;
+  }
+  return trimmed
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+}
+
 export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const env = options.env || loadEnv();
 
   const app = Fastify({
+    requestIdHeader: "x-request-id",
     logger:
       env.NODE_ENV === "test"
         ? false
         : {
             level: env.LOG_LEVEL,
+            redact: {
+              paths: [
+                "req.headers.authorization",
+                'req.headers["x-api-key"]',
+                "req.headers.cookie",
+              ],
+              censor: "[REDACTED]",
+            },
           },
   }).withTypeProvider<TypeBoxTypeProvider>();
 
   await app.register(fastifySensible);
+  await app.register(fastifyHelmet);
+  await app.register(fastifyCors, {
+    origin: parseCorsOrigin(env.CORS_ORIGIN),
+    credentials: env.CORS_ORIGIN.trim() !== "*",
+  });
+  await app.register(fastifyRateLimit, {
+    max: env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_WINDOW_MS,
+  });
   await app.register(rawBodyPlugin);
   await app.register(errorHandlerPlugin);
   await app.register(authPlugin, {

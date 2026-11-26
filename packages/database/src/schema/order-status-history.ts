@@ -1,11 +1,12 @@
 import { pgTable, text, timestamp, uuid, index } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import { orders } from "./orders";
+import { generateUuidV7 } from "../uuid";
 
 export const orderStatusHistory = pgTable(
   "order_status_history",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),

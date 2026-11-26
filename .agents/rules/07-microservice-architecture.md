@@ -14,10 +14,11 @@ apps/<service-name>/
     ├── app.ts                   # Fastify instance builder and plugin registrations
     ├── config/                  # Environment variable schema and parsing
     │   └── env.ts
-    ├── plugins/                 # Fastify plugins (sensible, cors, swagger, auth, tracing)
-    │   ├── errors.ts            # Global RFC 7807 problem details handler
-    │   ├── health.ts            # /healthz and /readyz probes
-    │   └── telemetry.ts         # Pino logger and OpenTelemetry context propagation
+    ├── plugins/                 # Fastify plugins (sensible, helmet, cors, rate-limit, auth, raw-body)
+    │   ├── auth.ts              # Dual JWT (RS256/EdDSA) & API key auth normalized to request.auth
+    │   ├── errors.ts            # Global RFC 9457 problem details handler
+    │   ├── health.ts            # /health/live and /health/ready probes
+    │   └── raw-body.ts          # Raw request buffer preservation for webhook HMAC verification
     ├── routes/                  # Versioned API routes grouped by domain entity
     │   ├── v1/
     │   │   ├── routes.ts
@@ -134,117 +135,18 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
 
 ---
 
-## 4. RFC 7807 Problem Details Global Error Handler (`src/plugins/errors.ts`)
+## 4. RFC 9457 Problem Details Global Error Handler (`src/plugins/errors.ts`)
 
-All API error responses must adhere to the RFC 7807 Problem Details standard:
+All API error responses must adhere to the RFC 9457 Problem Details standard (`application/problem+json`) with URN problem types (`urn:problem-type:<slug>`) and request `correlationId`.
 
-```typescript
-import { FastifyPluginAsync } from "fastify";
-import fp from "fastify-plugin";
+## 5. Security Middleware & Probes
 
-export interface ProblemDetails {
-  type: string;
-  title: string;
-  status: number;
-  detail?: string;
-  instance?: string;
-  invalidParams?: Array<{ name: string; reason: string }>;
-}
-
-export class DomainError extends Error {
-  constructor(
-    public readonly title: string,
-    public readonly statusCode: number,
-    public readonly detail?: string,
-    public readonly code: string = "DOMAIN_ERROR",
-  ) {
-    super(detail || title);
-  }
-}
-
-const errorPlugin: FastifyPluginAsync = async (fastify) => {
-  fastify.setErrorHandler((error, request, reply) => {
-    request.log.error(
-      { err: error, reqId: request.id },
-      "Request failed with error",
-    );
-
-    if (error.validation) {
-      const problem: ProblemDetails = {
-        type: "urn:problem-type:validation",
-        title: "Validation Failed",
-        status: 400,
-        detail: "One or more request parameters failed validation",
-        instance: request.url,
-        invalidParams: error.validation.map((v) => ({
-          name: v.instancePath || v.params.missingProperty || "unknown",
-          reason: v.message || "Invalid value",
-        })),
-      };
-      return reply.status(400).type("application/problem+json").send(problem);
-    }
-
-    if (error instanceof DomainError) {
-      const problem: ProblemDetails = {
-        type: `urn:problem-type:${error.code.toLowerCase()}`,
-        title: error.title,
-        status: error.statusCode,
-        detail: error.detail,
-        instance: request.url,
-      };
-      return reply
-        .status(error.statusCode)
-        .type("application/problem+json")
-        .send(problem);
-    }
-
-    const fallback: ProblemDetails = {
-      type: "urn:problem-type:internal",
-      title: "Internal Server Error",
-      status: 500,
-      detail:
-        fastify.log.level === "debug" || fastify.log.level === "trace"
-          ? error.message
-          : "An unexpected error occurred",
-      instance: request.url,
-    };
-    return reply.status(500).type("application/problem+json").send(fallback);
-  });
-};
-
-export const errorHandlerPlugin = fp(errorPlugin, { name: "errorHandler" });
-```
-
----
-
-## 5. Health Probes (`src/plugins/health.ts`)
-
-```typescript
-import { FastifyPluginAsync } from "fastify";
-import fp from "fastify-plugin";
-
-const health: FastifyPluginAsync = async (fastify) => {
-  fastify.get("/healthz", async () => ({
-    status: "healthy",
-    uptimeSeconds: Math.floor(process.uptime()),
-    timestamp: new Date().toISOString(),
-  }));
-
-  fastify.get("/readyz", async (_req, reply) => {
-    const isDbConnected = true;
-
-    if (!isDbConnected) {
-      return reply
-        .status(503)
-        .send({ status: "not_ready", reason: "Database unavailable" });
-    }
-
-    return { status: "ready", timestamp: new Date().toISOString() };
-  });
-};
-
-export const healthPlugin = fp(health, { name: "healthProbes" });
-```
+- Register `@fastify/helmet`, `@fastify/cors`, and `@fastify/rate-limit` in `src/app.ts`.
+- Configure Pino `redact` for `req.headers.authorization`, `req.headers["x-api-key"]`, and `req.headers.cookie`.
+- Call `fastify.decorateRequest("auth", undefined)` when registering the auth plugin.
+- Expose autonomous `/health/live` (no external dependency checks) and multi-dependency `/health/ready` (database required for `200`, Temporal failure degrades to `status: "degraded"`).
+- Call `dotenv.config()` only in `src/index.ts` (never as a top-level side effect in `src/config/env.ts`).
+- On graceful shutdown (`close-with-grace`), close both `await app.close()` and `await db.close()`.
 
 ---
 

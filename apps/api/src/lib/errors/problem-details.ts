@@ -26,6 +26,18 @@ export const PROBLEM_TYPES = {
   SERVICE_UNAVAILABLE: "urn:problem-type:service-unavailable",
 } as const;
 
+const STATUS_TO_PROBLEM_TYPE: Readonly<Record<number, string>> = {
+  400: PROBLEM_TYPES.BAD_REQUEST,
+  401: PROBLEM_TYPES.UNAUTHORIZED,
+  403: PROBLEM_TYPES.FORBIDDEN,
+  404: PROBLEM_TYPES.NOT_FOUND,
+  409: PROBLEM_TYPES.CONFLICT,
+  422: PROBLEM_TYPES.UNPROCESSABLE_ENTITY,
+  429: PROBLEM_TYPES.TOO_MANY_REQUESTS,
+  500: PROBLEM_TYPES.INTERNAL_SERVER_ERROR,
+  503: PROBLEM_TYPES.SERVICE_UNAVAILABLE,
+};
+
 export function resolveProblemType(slug: string, baseUri?: string): string {
   if (baseUri && baseUri.length > 0) {
     const trimmed = baseUri.replace(/\/+$/, "");
@@ -43,15 +55,13 @@ export function createProblemDetails(options: {
   invalidParams?: InvalidParam[];
   correlationId?: string;
 }): ProblemDetails {
-  const defaultType =
-    options.type ||
-    Object.values(PROBLEM_TYPES).find((t) =>
-      t.includes(options.status.toString()),
-    ) ||
+  const resolvedType =
+    options.type ??
+    STATUS_TO_PROBLEM_TYPE[options.status] ??
     PROBLEM_TYPES.INTERNAL_SERVER_ERROR;
 
   return {
-    type: defaultType,
+    type: resolvedType,
     title: options.title,
     status: options.status,
     detail: options.detail,
