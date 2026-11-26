@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+
+jobs:
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run ESLint
+        run: pnpm exec turbo run lint ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+
+  check-types:
+    name: TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run TypeScript typecheck
+        run: pnpm exec turbo run check-types ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run tests
+        run: pnpm exec turbo run test ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run build
+        run: pnpm exec turbo run build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
