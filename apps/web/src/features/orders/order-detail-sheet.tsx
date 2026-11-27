@@ -101,11 +101,11 @@ export function OrderDetailSheet({
           <SheetDescription>
             {order
               ? tOrders("detail.createdSubtitle", {
-                timestamp: formatTimestamp(
-                  order.externalCreatedAt ?? order.createdAt,
-                  locale,
-                ),
-              })
+                  timestamp: formatTimestamp(
+                    order.externalCreatedAt ?? order.createdAt,
+                    locale,
+                  ),
+                })
               : tOrders("detail.fallbackDescription")}
           </SheetDescription>
         </SheetHeader>

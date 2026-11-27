@@ -237,5 +237,276 @@
       "initialTitle": "No orders yet",
       "initialDescription": "Orders synced from connected marketplaces will appear here automatically."
     }
+  },
+  "packing": {
+    "pageTitle": "Packing Station",
+    "pageSubtitle": "Manual product verification, status confirmation, and courier shipment dispatch.",
+    "soundOn": "Sound feedback: On",
+    "soundOff": "Sound feedback: Off",
+    "toggleSound": "Toggle sound feedback",
+    "queue": {
+      "heading": "Packable Queue",
+      "subtitle": "Orders ready for packing (Paid) or courier dispatch (Packed).",
+      "lookupLabel": "Order lookup (ID or external order ID)",
+      "lookupPlaceholder": "Paste order UUID or external ID (e.g. ALG-2026-1002)",
+      "lookupButton": "Find",
+      "lookupReset": "Clear lookup",
+      "searching": "Looking up order...",
+      "notFoundTitle": "Order not found",
+      "notFoundDescription": "No order matched \"{query}\". Check the order UUID or external order ID.",
+      "notPackableNotice": "Order {externalOrderId} has status {status}. Only Paid or Packed orders can be packed and dispatched.",
+      "refresh": "Refresh queue",
+      "loading": "Loading packable orders...",
+      "emptyTitle": "No orders waiting to be packed",
+      "emptyDescription": "Orders with status Paid or Packed will appear here.",
+      "errorTitle": "Unable to load packing queue",
+      "selectedBadge": "Selected"
+    },
+    "workspace": {
+      "noOrderTitle": "Select an order to begin packing",
+      "noOrderDescription": "Choose an order from the queue or search by internal UUID or external order ID.",
+      "loadingOrder": "Loading order details...",
+      "orderErrorTitle": "Unable to load order details",
+      "progressLabel": "Packing progress",
+      "progressUnits": "{packed} / {required} units verified",
+      "progressItems": "{completed} / {total} line items complete",
+      "completeBadge": "All items verified",
+      "incompleteBadge": "Verification in progress",
+      "resetAll": "Reset all quantities",
+      "resetItem": "Reset",
+      "decrementItem": "Decrease packed quantity for {name}",
+      "incrementItem": "Increase packed quantity for {name}",
+      "quantityInputLabel": "Packed quantity for {name}",
+      "requiredUnits": "of {required}",
+      "itemComplete": "Complete",
+      "itemIncomplete": "Remaining: {remaining}",
+      "invalidIntegerError": "Enter a whole number greater than or equal to 0.",
+      "overPackError": "Cannot exceed required quantity ({required}).",
+      "markPackedButton": "Mark order as Packed",
+      "markingPacked": "Marking as Packed...",
+      "markPackedHint": "Verify all required line-item quantities before marking this order as Packed.",
+      "alreadyPackedHint": "Order is Packed and ready for courier shipment dispatch.",
+      "alreadyDispatchedHint": "Order has been Dispatched.",
+      "noItems": "This order has no line items to verify."
+    },
+    "dispatch": {
+      "heading": "Shipment Dispatch",
+      "subtitle": "Create courier waybill asynchronously via outbox and poll fulfillment status.",
+      "requiresPacked": "Complete product verification and mark the order as Packed before dispatching a shipment.",
+      "requiresVerification": "Verify all line-item quantities in the workspace above to enable shipment dispatch.",
+      "alreadyDispatched": "Shipment dispatch completed and order is Dispatched.",
+      "noCouriersTitle": "No active courier integrations",
+      "noCouriersDescription": "Configure and activate a courier integration (e.g. InPost) before dispatching shipments.",
+      "courierLoadError": "Unable to load courier integrations: {reason}",
+      "courierLabel": "Courier integration",
+      "courierPlaceholder": "Select active courier",
+      "courierRequiredError": "Select an active courier integration.",
+      "weightLabel": "Package weight (kg)",
+      "weightHint": "Required: 0.05 to 1000 kg",
+      "widthLabel": "Width (mm)",
+      "heightLabel": "Height (mm)",
+      "lengthLabel": "Length (mm)",
+      "dimensionsHint": "Optional: 1 to 5000 mm",
+      "packageErrorWeight": "Weight must be between 0.05 and 1000 kg.",
+      "packageErrorDimension": "Dimension must be between 1 and 5000 mm.",
+      "submitDispatch": "Dispatch Shipment",
+      "submittingDispatch": "Enqueueing dispatch...",
+      "retryNetworkDispatch": "Retry failed request",
+      "retryNewDispatch": "Start new dispatch attempt",
+      "dispatchAccepted": "Dispatch accepted ({status}). Waiting for courier label...",
+      "dispatchProcessing": "Dispatch in progress ({status}, retries: {retryCount})...",
+      "dispatchProcessed": "Shipment created successfully",
+      "dispatchFailed": "Shipment dispatch failed",
+      "unknownDispatchError": "Courier fulfillment failed without a detailed error message.",
+      "trackingNumber": "Tracking number: {trackingNumber}",
+      "trackShipment": "Track shipment",
+      "downloadLabel": "Download / Print Label",
+      "labelPending": "No label file attached to this shipment.",
+      "idempotencyNote": "Idempotency key: {key}"
+    }
+  },
+  "integrations": {
+    "pageTitle": "Integrations",
+    "pageSubtitle": "Configure marketplace, courier, and invoicing connectors with AES-256-GCM encrypted credentials.",
+    "actions": {
+      "addIntegration": "Add integration",
+      "refresh": "Refresh",
+      "edit": "Edit",
+      "editAria": "Edit {name}",
+      "deactivate": "Deactivate",
+      "deactivateAria": "Deactivate {name}"
+    },
+    "types": {
+      "MARKETPLACE": "Marketplace",
+      "COURIER": "Courier",
+      "INVOICE": "Invoice"
+    },
+    "status": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Inactive",
+      "ERROR": "Error"
+    },
+    "list": {
+      "heading": "Configured Connectors",
+      "countLabel": "{count} integration(s) connected",
+      "loadingLabel": "Loading configured integrations",
+      "neverSynced": "Never",
+      "emptyTitle": "No integrations configured yet",
+      "emptyDescription": "Connect a marketplace (such as Allegro) or courier (such as InPost) to start synchronizing orders and dispatches.",
+      "errorTitle": "Unable to load integrations",
+      "permissionDeniedTitle": "Insufficient permissions to view integrations",
+      "permissionDeniedDescription": "Your current credentials lack the integrations:read permission required to list connectors.",
+      "columns": {
+        "name": "Name",
+        "type": "Type",
+        "provider": "Provider",
+        "status": "Status",
+        "lastSync": "Last sync",
+        "createdAt": "Created",
+        "actions": "Actions"
+      }
+    },
+    "form": {
+      "createTitle": "Add integration",
+      "editTitle": "Edit integration: {name}",
+      "createDescription": "Credentials are encrypted server-side before storage and can never be read back in plaintext.",
+      "editDescription": "Update general settings and status, or explicitly opt in to rotate stored credentials.",
+      "nameLabel": "Integration name",
+      "namePlaceholder": "e.g. Main Allegro Store",
+      "providerLabel": "Provider",
+      "providers": {
+        "ALLEGRO": "Allegro (Marketplace)",
+        "INPOST": "InPost (Courier)",
+        "CUSTOM": "Custom provider"
+      },
+      "typeLabel": "Integration type",
+      "customProviderLabel": "Custom provider identifier",
+      "customProviderPlaceholder": "e.g. BASELINKER_BRIDGE",
+      "statusLabel": "Status",
+      "sandboxLabel": "Use provider sandbox environment",
+      "customConfigLabel": "Configuration JSON (optional)",
+      "credentialsTitle": "Provider Credentials",
+      "credentialRotationTitle": "Credential Rotation",
+      "credentialCreateNotice": "Credentials are encrypted at rest with AES-256-GCM and never returned by the API.",
+      "credentialEditNotice": "Existing stored credentials are encrypted and never displayed here. Leave credential rotation disabled to preserve them.",
+      "rotateCredentialsCheckbox": "Rotate stored encrypted credentials",
+      "allegro": {
+        "clientId": "Client ID",
+        "clientSecret": "Client secret"
+      },
+      "inpost": {
+        "organizationId": "Organization ID",
+        "apiToken": "API token"
+      },
+      "webhookSecretLabel": "Webhook secret (optional)",
+      "webhookSecretPlaceholder": "Leave blank if webhooks are not signed yet",
+      "customCredentialsLabel": "Credentials JSON",
+      "submitErrorTitle": "Could not save integration",
+      "saving": "Saving...",
+      "saveChanges": "Save changes",
+      "createSubmit": "Create integration"
+    },
+    "validation": {
+      "required": "This field is required.",
+      "providerRequired": "Enter a custom provider identifier.",
+      "invalidJson": "Enter valid JSON syntax.",
+      "jsonNotObject": "JSON value must be a plain key-value object.",
+      "jsonEmptyObject": "Credentials JSON object must include at least one property."
+    },
+    "deactivateDialog": {
+      "title": "Deactivate integration?",
+      "description": "This will mark \"{name}\" as Inactive and enqueue workflow deactivation.",
+      "scheduledNote": "Scheduled Temporal synchronization workflows for this integration will be stopped.",
+      "inflightNote": "Any synchronization workflow currently in progress will finish gracefully without abrupt cancellation.",
+      "errorTitle": "Failed to deactivate integration",
+      "submitting": "Deactivating...",
+      "confirm": "Deactivate integration"
+    }
+  },
+  "apiKeys": {
+    "pageTitle": "API Keys",
+    "pageSubtitle": "Issue role-scoped programmatic API keys and revoke compromised credentials.",
+    "actions": {
+      "createKey": "Create API Key",
+      "refresh": "Refresh",
+      "revoke": "Revoke",
+      "revokeAria": "Revoke {name}"
+    },
+    "roles": {
+      "admin": "Admin",
+      "manager": "Manager",
+      "warehouse_picker": "Warehouse Picker"
+    },
+    "status": {
+      "active": "Active",
+      "revoked": "Revoked",
+      "expired": "Expired"
+    },
+    "authNotice": {
+      "title": "User session required to manage API keys",
+      "description": "The API keys endpoints require an interactive user JWT session and reject machine API keys with 403 Forbidden.",
+      "explanation": "If OpenBase Web is running with OPENBASE_DEV_API_KEY, API key listing, issuance, and revocation are intentionally blocked by the backend actor guard."
+    },
+    "table": {
+      "heading": "Issued API Keys",
+      "countLabel": "{count} API key(s) on this account",
+      "loadingLabel": "Loading API keys",
+      "permissionDeniedTitle": "Insufficient permissions for API keys",
+      "permissionDeniedDescription": "Your user account lacks the required api_keys:read or api_keys:write permission.",
+      "errorTitle": "Unable to load API keys",
+      "emptyTitle": "No API keys issued yet",
+      "emptyDescription": "Create a scoped API key for warehouse scanners, automation scripts, or external integrations.",
+      "neverUsed": "Never used",
+      "neverExpires": "No expiration",
+      "columns": {
+        "name": "Name",
+        "prefix": "Key prefix",
+        "role": "Role",
+        "scopes": "Scopes",
+        "lastUsed": "Last used",
+        "expires": "Expires",
+        "status": "Status",
+        "actions": "Actions"
+      }
+    },
+    "form": {
+      "dialogTitle": "Create API Key",
+      "dialogDescription": "Select a role preset, adjust granted permissions, and optionally set an expiration timestamp.",
+      "nameLabel": "Key name",
+      "namePlaceholder": "e.g. Packing Station #2",
+      "roleLabel": "Role",
+      "expiresAtLabel": "Expiration date (optional)",
+      "scopesLabel": "Granted scopes",
+      "applyPreset": "Apply role preset",
+      "scopesHint": "Adjust individual scopes. The backend remains authoritative for your granted scope ceiling.",
+      "submitErrorTitle": "Could not create API key",
+      "submitting": "Creating key...",
+      "submitButton": "Create API Key"
+    },
+    "validation": {
+      "nameRequired": "Enter a name for this API key.",
+      "scopesRequired": "Select at least one permission scope.",
+      "disallowedScopesForRole": "Role \"{role}\" does not permit: {scopes}.",
+      "invalidExpiration": "Enter a valid expiration date and time.",
+      "pastExpiration": "Expiration date must be in the future."
+    },
+    "reveal": {
+      "title": "Save your new API key",
+      "description": "Copy the plaintext secret now and store it securely.",
+      "oneTimeWarning": "This secret key is shown once and cannot be retrieved again after you close this dialog.",
+      "keyLabel": "Plaintext secret for \"{name}\"",
+      "copyButton": "Copy",
+      "copyAria": "Copy API key secret to clipboard",
+      "copied": "Copied",
+      "copyFailed": "Copy failed",
+      "doneButton": "Done"
+    },
+    "revokeDialog": {
+      "title": "Revoke API key?",
+      "description": "Key \"{name}\" ({prefix}) will stop authenticating requests immediately. This action cannot be undone.",
+      "errorTitle": "Failed to revoke API key",
+      "submitting": "Revoking...",
+      "confirm": "Revoke API key"
+    }
   }
 }

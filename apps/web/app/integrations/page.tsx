@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { Plug } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { EmptyState } from "@/components/openbase/empty-state";
+import { IntegrationsManager } from "@/features/integrations/integrations-manager";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -11,22 +10,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function IntegrationsPage() {
-  const t = await getTranslations("placeholders.integrations");
+  const t = await getTranslations("integrations");
 
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          {t("title")}
+          {t("pageTitle")}
         </h1>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        <p className="text-sm text-muted-foreground">{t("pageSubtitle")}</p>
       </div>
 
-      <EmptyState
-        icon={<Plug className="size-5" />}
-        title={t("emptyTitle")}
-        description={t("emptyDescription")}
-      />
+      <IntegrationsManager />
     </div>
   );
 }

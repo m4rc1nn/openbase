@@ -237,5 +237,276 @@
       "initialTitle": "Brak zamówień",
       "initialDescription": "Zamówienia zsynchronizowane z podłączonych platform sprzedaży pojawią się tutaj automatycznie."
     }
+  },
+  "packing": {
+    "pageTitle": "Stanowisko pakowania",
+    "pageSubtitle": "Ręczna weryfikacja produktów, potwierdzanie spakowania i nadawanie przesyłek kurierskich.",
+    "soundOn": "Dźwięk: Włączony",
+    "soundOff": "Dźwięk: Wyłączony",
+    "toggleSound": "Przełącz sygnały dźwiękowe",
+    "queue": {
+      "heading": "Kolejka do pakowania",
+      "subtitle": "Zamówienia gotowe do spakowania (Opłacone) lub nadania (Spakowane).",
+      "lookupLabel": "Wyszukaj zamówienie (UUID lub zewnętrzne ID)",
+      "lookupPlaceholder": "Wpisz UUID zamówienia lub zewnętrzne ID (np. ALG-2026-1002)",
+      "lookupButton": "Szukaj",
+      "lookupReset": "Wyczyść szukanie",
+      "searching": "Wyszukiwanie zamówienia...",
+      "notFoundTitle": "Nie znaleziono zamówienia",
+      "notFoundDescription": "Brak zamówienia pasującego do \"{query}\". Sprawdź UUID lub zewnętrzne ID zamówienia.",
+      "notPackableNotice": "Zamówienie {externalOrderId} ma status {status}. Pakować i nadawać można tylko zamówienia Opłacone lub Spakowane.",
+      "refresh": "Odśwież kolejkę",
+      "loading": "Wczytywanie kolejki pakowania...",
+      "emptyTitle": "Brak zamówień oczekujących na pakowanie",
+      "emptyDescription": "Zamówienia ze statusem Opłacone lub Spakowane pojawią się tutaj.",
+      "errorTitle": "Nie udało się wczytać kolejki pakowania",
+      "selectedBadge": "Wybrane"
+    },
+    "workspace": {
+      "noOrderTitle": "Wybierz zamówienie, aby rozpocząć pakowanie",
+      "noOrderDescription": "Wybierz zamówienie z kolejki po lewej stronie lub wyszukaj po UUID albo zewnętrznym ID.",
+      "loadingOrder": "Wczytywanie szczegółów zamówienia...",
+      "orderErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
+      "progressLabel": "Postęp pakowania",
+      "progressUnits": "Zweryfikowano {packed} / {required} szt.",
+      "progressItems": "Ukończono {completed} / {total} pozycji",
+      "completeBadge": "Wszystkie pozycje zweryfikowane",
+      "incompleteBadge": "Trwa weryfikacja",
+      "resetAll": "Wyzeruj wszystko",
+      "resetItem": "Resetuj",
+      "decrementItem": "Zmniejsz spakowaną ilość dla {name}",
+      "incrementItem": "Zwiększ spakowaną ilość dla {name}",
+      "quantityInputLabel": "Spakowana ilość dla {name}",
+      "requiredUnits": "z {required}",
+      "itemComplete": "Gotowe",
+      "itemIncomplete": "Pozostało: {remaining}",
+      "invalidIntegerError": "Wpisz liczbę całkowitą większą lub równą 0.",
+      "overPackError": "Nie można przekroczyć wymaganej ilości ({required}).",
+      "markPackedButton": "Oznacz jako Spakowane",
+      "markingPacked": "Oznaczanie jako Spakowane...",
+      "markPackedHint": "Zweryfikuj wszystkie wymagane ilości produktów przed oznaczeniem jako Spakowane.",
+      "alreadyPackedHint": "Zamówienie jest spakowane i gotowe do nadania przesyłki.",
+      "alreadyDispatchedHint": "Zamówienie zostało już wysłane.",
+      "noItems": "To zamówienie nie ma pozycji do weryfikacji."
+    },
+    "dispatch": {
+      "heading": "Nadanie przesyłki",
+      "subtitle": "Utwórz etykietę kurierską asynchronicznie przez outbox i monitoruj status.",
+      "requiresPacked": "Ukończ weryfikację produktów i oznacz zamówienie jako Spakowane przed nadaniem przesyłki.",
+      "requiresVerification": "Zweryfikuj wszystkie ilości pozycji powyżej, aby odblokować nadanie przesyłki.",
+      "alreadyDispatched": "Nadanie przesyłki ukończone — zamówienie ma status Wysłane.",
+      "noCouriersTitle": "Brak aktywnych integracji kurierskich",
+      "noCouriersDescription": "Skonfiguruj i aktywuj integrację kurierską (np. InPost) przed nadaniem przesyłek.",
+      "courierLoadError": "Nie udało się pobrać integracji kurierskich: {reason}",
+      "courierLabel": "Integracja kurierska",
+      "courierPlaceholder": "Wybierz aktywnego kuriera",
+      "courierRequiredError": "Wybierz aktywną integrację kurierską.",
+      "weightLabel": "Waga paczki (kg)",
+      "weightHint": "Wymagane: od 0,05 do 1000 kg",
+      "widthLabel": "Szerokość (mm)",
+      "heightLabel": "Wysokość (mm)",
+      "lengthLabel": "Długość (mm)",
+      "dimensionsHint": "Opcjonalnie: od 1 do 5000 mm",
+      "packageErrorWeight": "Waga musi mieścić się w zakresie od 0,05 do 1000 kg.",
+      "packageErrorDimension": "Wymiar musi mieścić się w zakresie od 1 do 5000 mm.",
+      "submitDispatch": "Nadaj przesyłkę",
+      "submittingDispatch": "Wysyłanie zlecenia...",
+      "retryNetworkDispatch": "Ponów nieudane żądanie",
+      "retryNewDispatch": "Rozpocznij nową próbę nadania",
+      "dispatchAccepted": "Zlecenie przyjęte ({status}). Oczekiwanie na etykietę kuriera...",
+      "dispatchProcessing": "Przetwarzanie przesyłki ({status}, próby: {retryCount})...",
+      "dispatchProcessed": "Przesyłka utworzona pomyślnie",
+      "dispatchFailed": "Nadanie przesyłki nie powiodło się",
+      "unknownDispatchError": "Kurier zwrócił błąd bez szczegółowego komunikatu.",
+      "trackingNumber": "Numer śledzenia: {trackingNumber}",
+      "trackShipment": "Śledź przesyłkę",
+      "downloadLabel": "Pobierz / Wydrukuj etykietę",
+      "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
+      "idempotencyNote": "Klucz idempotencji: {key}"
+    }
+  },
+  "integrations": {
+    "pageTitle": "Integracje",
+    "pageSubtitle": "Konfiguruj konektory marketplace, kurierów i fakturowania z szyfrowaniem poświadczeń AES-256-GCM.",
+    "actions": {
+      "addIntegration": "Dodaj integrację",
+      "refresh": "Odśwież",
+      "edit": "Edytuj",
+      "editAria": "Edytuj {name}",
+      "deactivate": "Dezaktywuj",
+      "deactivateAria": "Dezaktywuj {name}"
+    },
+    "types": {
+      "MARKETPLACE": "Marketplace",
+      "COURIER": "Kurier",
+      "INVOICE": "Fakturowanie"
+    },
+    "status": {
+      "ACTIVE": "Aktywna",
+      "INACTIVE": "Nieaktywna",
+      "ERROR": "Błąd"
+    },
+    "list": {
+      "heading": "Skonfigurowane integracje",
+      "countLabel": "Połączonych integracji: {count}",
+      "loadingLabel": "Ładowanie skonfigurowanych integracji",
+      "neverSynced": "Nigdy",
+      "emptyTitle": "Brak skonfigurowanych integracji",
+      "emptyDescription": "Połącz marketplace (np. Allegro) lub kuriera (np. InPost), aby rozpocząć synchronizację zamówień i przesyłek.",
+      "errorTitle": "Nie udało się pobrać integracji",
+      "permissionDeniedTitle": "Brak uprawnień do przeglądania integracji",
+      "permissionDeniedDescription": "Twoje obecne poświadczenia nie posiadają uprawnienia integrations:read wymaganego do wyświetlenia konektorów.",
+      "columns": {
+        "name": "Nazwa",
+        "type": "Typ",
+        "provider": "Dostawca",
+        "status": "Status",
+        "lastSync": "Ostatnia synchronizacja",
+        "createdAt": "Utworzono",
+        "actions": "Akcje"
+      }
+    },
+    "form": {
+      "createTitle": "Dodaj integrację",
+      "editTitle": "Edytuj integrację: {name}",
+      "createDescription": "Poświadczenia są szyfrowane po stronie serwera przed zapisem i nigdy nie są zwracane w postaci jawnej.",
+      "editDescription": "Zaktualizuj ustawienia i status albo zaznacz rotację poświadczeń, aby zastąpić zapisane sekrety.",
+      "nameLabel": "Nazwa integracji",
+      "namePlaceholder": "np. Główny sklep Allegro",
+      "providerLabel": "Dostawca",
+      "providers": {
+        "ALLEGRO": "Allegro (Marketplace)",
+        "INPOST": "InPost (Kurier)",
+        "CUSTOM": "Niestandardowy dostawca"
+      },
+      "typeLabel": "Typ integracji",
+      "customProviderLabel": "Identyfikator niestandardowego dostawcy",
+      "customProviderPlaceholder": "np. BASELINKER_BRIDGE",
+      "statusLabel": "Status",
+      "sandboxLabel": "Użyj środowiska testowego (sandbox)",
+      "customConfigLabel": "Konfiguracja JSON (opcjonalnie)",
+      "credentialsTitle": "Poświadczenia dostawcy",
+      "credentialRotationTitle": "Rotacja poświadczeń",
+      "credentialCreateNotice": "Poświadczenia są szyfrowane algorytmem AES-256-GCM i nigdy nie są odsyłane przez API.",
+      "credentialEditNotice": "Zapisane poświadczenia są zaszyfrowane i niewidoczne w interfejsie. Pozostaw rotację wyłączoną, aby je zachować.",
+      "rotateCredentialsCheckbox": "Zmień (rotuj) zaszyfrowane poświadczenia",
+      "allegro": {
+        "clientId": "Client ID",
+        "clientSecret": "Client secret"
+      },
+      "inpost": {
+        "organizationId": "ID organizacji",
+        "apiToken": "Token API"
+      },
+      "webhookSecretLabel": "Sekret webhooka (opcjonalnie)",
+      "webhookSecretPlaceholder": "Pozostaw puste, jeśli webhooki nie są podpisane",
+      "customCredentialsLabel": "Poświadczenia JSON",
+      "submitErrorTitle": "Nie udało się zapisać integracji",
+      "saving": "Zapisywanie...",
+      "saveChanges": "Zapisz zmiany",
+      "createSubmit": "Utwórz integrację"
+    },
+    "validation": {
+      "required": "To pole jest wymagane.",
+      "providerRequired": "Wprowadź identyfikator niestandardowego dostawcy.",
+      "invalidJson": "Wprowadź poprawną składnię JSON.",
+      "jsonNotObject": "Wartość JSON musi być obiektem klucz-wartość.",
+      "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole."
+    },
+    "deactivateDialog": {
+      "title": "Dezaktywować integrację?",
+      "description": "Integracja \"{name}\" zostanie oznaczona jako Nieaktywna, a jej harmonogramy zostaną wyłączone.",
+      "scheduledNote": "Zaplanowane przepływy synchronizacji Temporal dla tej integracji zostaną zatrzymane.",
+      "inflightNote": "Bieżące przepływy synchronizacji w trakcie realizacji zostaną ukończone bezpiecznie.",
+      "errorTitle": "Nie udało się dezaktywować integracji",
+      "submitting": "Dezaktywowanie...",
+      "confirm": "Dezaktywuj integrację"
+    }
+  },
+  "apiKeys": {
+    "pageTitle": "Klucze API",
+    "pageSubtitle": "Wydawaj klucze API z uprawnieniami opartymi na rolach i unieważniaj skompromitowane poświadczenia.",
+    "actions": {
+      "createKey": "Utwórz klucz API",
+      "refresh": "Odśwież",
+      "revoke": "Unieważnij",
+      "revokeAria": "Unieważnij {name}"
+    },
+    "roles": {
+      "admin": "Administrator",
+      "manager": "Menedżer",
+      "warehouse_picker": "Magazynier"
+    },
+    "status": {
+      "active": "Aktywny",
+      "revoked": "Unieważniony",
+      "expired": "Wygasły"
+    },
+    "authNotice": {
+      "title": "Wymagana sesja użytkownika do zarządzania kluczami API",
+      "description": "Endpointy kluczy API wymagają interaktywnej sesji JWT użytkownika i odrzucają klucze maszynowe kodem 403 Forbidden.",
+      "explanation": "Jeśli OpenBase Web działa z OPENBASE_DEV_API_KEY, listowanie, wydawanie i unieważnianie kluczy API jest celowo blokowane przez serwer."
+    },
+    "table": {
+      "heading": "Wydane klucze API",
+      "countLabel": "Klucze API na tym koncie: {count}",
+      "loadingLabel": "Ładowanie kluczy API",
+      "permissionDeniedTitle": "Brak uprawnień do zarządzania kluczami API",
+      "permissionDeniedDescription": "Twoje konto użytkownika nie posiada wymaganego uprawnienia api_keys:read lub api_keys:write.",
+      "errorTitle": "Nie udało się pobrać kluczy API",
+      "emptyTitle": "Brak wydanych kluczy API",
+      "emptyDescription": "Utwórz klucz API o ograniczonych uprawnieniach dla skryptów automatyzacji lub integracji.",
+      "neverUsed": "Nigdy nie użyty",
+      "neverExpires": "Bezterminowy",
+      "columns": {
+        "name": "Nazwa",
+        "prefix": "Prefiks klucza",
+        "role": "Rola",
+        "scopes": "Zakresy uprawnień",
+        "lastUsed": "Ostatnie użycie",
+        "expires": "Wygasa",
+        "status": "Status",
+        "actions": "Akcje"
+      }
+    },
+    "form": {
+      "dialogTitle": "Utwórz klucz API",
+      "dialogDescription": "Wybierz preset roli, dostosuj zakresy uprawnień i opcjonalnie ustaw datę wygaśnięcia.",
+      "nameLabel": "Nazwa klucza",
+      "namePlaceholder": "np. Stanowisko pakowania #2",
+      "roleLabel": "Rola",
+      "expiresAtLabel": "Data wygaśnięcia (opcjonalnie)",
+      "scopesLabel": "Przyznane zakresy",
+      "applyPreset": "Zastosuj preset roli",
+      "scopesHint": "Dostosuj poszczególne uprawnienia. Walidacja po stronie backendu pozostaje nadrzędna.",
+      "submitErrorTitle": "Nie udało się utworzyć klucza API",
+      "submitting": "Tworzenie klucza...",
+      "submitButton": "Utwórz klucz API"
+    },
+    "validation": {
+      "nameRequired": "Wprowadź nazwę dla tego klucza API.",
+      "scopesRequired": "Wybierz co najmniej jeden zakres uprawnień.",
+      "disallowedScopesForRole": "Rola \"{role}\" nie dopuszcza zakresów: {scopes}.",
+      "invalidExpiration": "Wprowadź poprawną datę i godzinę wygaśnięcia.",
+      "pastExpiration": "Data wygaśnięcia musi być w przyszłości."
+    },
+    "reveal": {
+      "title": "Zapisz nowy klucz API",
+      "description": "Skopiuj klucz jawny teraz i przechowuj go bezpiecznie.",
+      "oneTimeWarning": "Ten sekretny klucz jest wyświetlany tylko raz i nie będzie można go odzyskać po zamknięciu okna.",
+      "keyLabel": "Tajny klucz dla \"{name}\"",
+      "copyButton": "Kopiuj",
+      "copyAria": "Kopiuj tajny klucz API do schowka",
+      "copied": "Skopiowano",
+      "copyFailed": "Błąd kopiowania",
+      "doneButton": "Gotowe"
+    },
+    "revokeDialog": {
+      "title": "Unieważnić klucz API?",
+      "description": "Klucz \"{name}\" ({prefix}) natychmiast straci dostęp do API. Tej operacji nie można cofnąć.",
+      "errorTitle": "Nie udało się unieważnić klucza API",
+      "submitting": "Unieważnianie...",
+      "confirm": "Unieważnij klucz API"
+    }
   }
 }
