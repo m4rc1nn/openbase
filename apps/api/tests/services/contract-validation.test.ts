@@ -8,7 +8,10 @@ import {
   UnprocessableEntityError,
 } from "../../src/lib/errors/domain-errors";
 import { createDrizzleApiKeysService } from "../../src/services/api-keys.service";
-import { createDrizzleIntegrationsService } from "../../src/services/integrations.service";
+import {
+  assertSafeIntegrationBaseUrl,
+  createDrizzleIntegrationsService,
+} from "../../src/services/integrations.service";
 
 const ADMIN_USER_AUTH: AuthContext = {
   actorId: "01900000-0000-7000-8000-000000000001",
@@ -90,5 +93,173 @@ describe("API service contract boundary validation", () => {
         scopes: ["orders:read", "api_keys:write"],
       }),
     ).rejects.toThrow(UnprocessableEntityError);
+  });
+
+  it("enforces SSRF and protocol boundaries on credentials.baseUrl", () => {
+    expect(() =>
+      assertSafeIntegrationBaseUrl("https://api.allegro.pl", true),
+    ).not.toThrow();
+    expect(() =>
+      assertSafeIntegrationBaseUrl("http://localhost:4010", false),
+    ).not.toThrow();
+
+    expect(() =>
+      assertSafeIntegrationBaseUrl("http://api.allegro.pl", true),
+    ).toThrow(UnprocessableEntityError);
+    expect(() =>
+      assertSafeIntegrationBaseUrl("https://127.0.0.1/internal", true),
+    ).toThrow(UnprocessableEntityError);
+    expect(() =>
+      assertSafeIntegrationBaseUrl(
+        "https://169.254.169.254/latest/meta-data",
+        true,
+      ),
+    ).toThrow(UnprocessableEntityError);
+    expect(() =>
+      assertSafeIntegrationBaseUrl("https://localhost:8443", true),
+    ).toThrow(UnprocessableEntityError);
+    expect(() =>
+      assertSafeIntegrationBaseUrl("https://user:pass@api.allegro.pl", false),
+    ).toThrow(UnprocessableEntityError);
+    expect(() =>
+      assertSafeIntegrationBaseUrl("file:///etc/passwd", false),
+    ).toThrow(UnprocessableEntityError);
+  });
+
+  it("merges existing integration config keys on partial updateIntegration", async () => {
+    let capturedSetPayload: Record<string, unknown> | undefined;
+    const now = new Date();
+    const fakeTx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "01900000-0000-7000-8000-000000000099",
+                provider: "INPOST",
+                config: {
+                  sandbox: false,
+                  senderAddress: {
+                    name: "Warehouse A",
+                    street: "Testowa",
+                    buildingNumber: "5",
+                    postalCode: "00-001",
+                    city: "Warszawa",
+                    countryCode: "PL",
+                  },
+                },
+              },
+            ]),
+          }),
+        }),
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+          capturedSetPayload = payload;
+          return {
+            where: vi.fn().mockReturnValue({
+              returning: vi.fn().mockResolvedValue([
+                {
+                  id: "01900000-0000-7000-8000-000000000099",
+                  accountId: ADMIN_USER_AUTH.accountId,
+                  name: "InPost Main",
+                  type: "COURIER",
+                  provider: "INPOST",
+                  status: "ACTIVE",
+                  config: payload["config"],
+                  lastSyncAt: null,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              ]),
+            }),
+          };
+        }),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockResolvedValue(undefined),
+      }),
+    };
+
+    const db = {
+      transaction: vi.fn(async (fn: (tx: typeof fakeTx) => Promise<unknown>) =>
+        fn(fakeTx),
+      ),
+    } as unknown as DbClient;
+
+    const service = createDrizzleIntegrationsService(db, () => TEST_VAULT);
+    const updated = await service.updateIntegration(
+      ADMIN_USER_AUTH,
+      "01900000-0000-7000-8000-000000000099",
+      { config: { sandbox: true } },
+    );
+
+    expect(capturedSetPayload?.["config"]).toEqual({
+      sandbox: true,
+      senderAddress: {
+        name: "Warehouse A",
+        street: "Testowa",
+        buildingNumber: "5",
+        postalCode: "00-001",
+        city: "Warszawa",
+        countryCode: "PL",
+      },
+    });
+    expect(updated.config).toEqual(capturedSetPayload?.["config"]);
+  });
+
+  it("returns existing inflight outbox event idempotently in triggerOrderSync", async () => {
+    const selectMock = vi
+      .fn()
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "01900000-0000-7000-8000-000000000077",
+                type: "MARKETPLACE",
+                status: "ACTIVE",
+                provider: "ALLEGRO",
+              },
+            ]),
+          }),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "01900000-0000-7000-8000-000000000555",
+              },
+            ]),
+          }),
+        }),
+      });
+
+    const insertMock = vi.fn();
+    const fakeTx = {
+      select: selectMock,
+      insert: insertMock,
+    };
+
+    const db = {
+      transaction: vi.fn(async (fn: (tx: typeof fakeTx) => Promise<unknown>) =>
+        fn(fakeTx),
+      ),
+    } as unknown as DbClient;
+
+    const service = createDrizzleIntegrationsService(db, () => TEST_VAULT);
+    const result = await service.triggerOrderSync(
+      ADMIN_USER_AUTH,
+      "01900000-0000-7000-8000-000000000077",
+    );
+
+    expect(result).toEqual({
+      outboxEventId: "01900000-0000-7000-8000-000000000555",
+      integrationId: "01900000-0000-7000-8000-000000000077",
+      status: "PENDING",
+    });
+    expect(insertMock).not.toHaveBeenCalled();
   });
 });
