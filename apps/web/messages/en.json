@@ -202,6 +202,12 @@
       "notFoundTitle": "Order not found",
       "loadErrorTitle": "Unable to load order details",
       "shipmentHeading": "Shipment",
+      "shipmentStatus": {
+        "CREATED": "Created",
+        "IN_TRANSIT": "In transit",
+        "DELIVERED": "Delivered",
+        "CANCELLED": "Cancelled"
+      },
       "trackingLabel": "Tracking: {trackingNumber}",
       "trackAction": "Track",
       "downloadLabel": "Download label",
@@ -326,9 +332,14 @@
       "edit": "Edit",
       "editAria": "Edit {name}",
       "deactivate": "Deactivate",
-      "deactivateAria": "Deactivate {name}"
+      "deactivateAria": "Deactivate {name}",
+      "dismissSyncNotice": "Dismiss sync notification"
     },
     "syncQueuedNotice": "Order synchronization queued for \"{name}\". Imported orders will appear in Orders Inbox shortly.",
+    "syncProcessingNotice": "Order synchronization in progress for \"{name}\"...",
+    "syncCompletedNotice": "Order synchronization completed for \"{name}\".",
+    "syncFailedTitle": "Order synchronization failed for \"{name}\"",
+    "syncFailedFallback": "The background synchronization workflow failed without a detailed error message.",
     "syncErrorTitle": "Could not queue order synchronization",
     "types": {
       "MARKETPLACE": "Marketplace",
@@ -416,6 +427,7 @@
     "validation": {
       "required": "This field is required.",
       "providerRequired": "Enter a custom provider identifier.",
+      "invalidUrl": "Enter a valid HTTP or HTTPS URL (for example, https://api.allegro.pl).",
       "invalidJson": "Enter valid JSON syntax.",
       "jsonNotObject": "JSON value must be a plain key-value object.",
       "jsonEmptyObject": "Credentials JSON object must include at least one property."
@@ -506,7 +518,11 @@
       "copyAria": "Copy API key secret to clipboard",
       "copied": "Copied",
       "copyFailed": "Copy failed",
-      "doneButton": "Done"
+      "doneButton": "Done",
+      "closeWarningTitle": "Close without copying secret?",
+      "closeWarningDescription": "You have not copied this API key secret. Once closed, it cannot be retrieved again.",
+      "keepOpenButton": "Go back",
+      "confirmCloseButton": "Close without copying"
     },
     "revokeDialog": {
       "title": "Revoke API key?",

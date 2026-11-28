@@ -69,10 +69,18 @@ const VALIDATION_FIELD_ORDER: readonly ApiKeyFieldKey[] = [
 
 function SecretRevealView({
   createdResult,
+  confirmCloseWithoutCopy,
+  onCopied,
   onDone,
+  onCancelDiscard,
+  onConfirmDiscard,
 }: {
   readonly createdResult: CreateApiKeyResponse;
+  readonly confirmCloseWithoutCopy: boolean;
+  readonly onCopied: () => void;
   readonly onDone: () => void;
+  readonly onCancelDiscard: () => void;
+  readonly onConfirmDiscard: () => void;
 }) {
   const t = useTranslations("apiKeys");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">(
@@ -115,6 +123,7 @@ function SecretRevealView({
         return;
       }
       await navigator.clipboard.writeText(createdResult.plaintextKey);
+      onCopied();
       announce(t("reveal.copied"), "copied");
     } catch {
       announce(t("reveal.copyFailed"), "failed");
@@ -182,11 +191,42 @@ function SecretRevealView({
         </div>
       </div>
 
-      <DialogFooter>
-        <Button type="button" autoFocus onClick={onDone}>
-          {t("reveal.doneButton")}
-        </Button>
-      </DialogFooter>
+      {confirmCloseWithoutCopy ? (
+        <div
+          role="alert"
+          className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+        >
+          <div className="space-y-1">
+            <p className="font-medium">{t("reveal.closeWarningTitle")}</p>
+            <p>{t("reveal.closeWarningDescription")}</p>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              autoFocus
+              onClick={onCancelDiscard}
+            >
+              {t("reveal.keepOpenButton")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={onConfirmDiscard}
+            >
+              {t("reveal.confirmCloseButton")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <DialogFooter>
+          <Button type="button" autoFocus onClick={onDone}>
+            {t("reveal.doneButton")}
+          </Button>
+        </DialogFooter>
+      )}
     </div>
   );
 }
@@ -506,46 +546,69 @@ export function CreateApiKeyDialog({
   onCreate,
 }: CreateApiKeyDialogProps) {
   const t = useTranslations("apiKeys");
+  const [hasCopiedSecret, setHasCopiedSecret] = useState(false);
+  const [confirmCloseWithoutCopy, setConfirmCloseWithoutCopy] = useState(false);
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!isPending) {
-      onOpenChange(nextOpen);
-    }
+  const forceClose = () => {
+    setHasCopiedSecret(false);
+    setConfirmCloseWithoutCopy(false);
+    onOpenChange(false);
   };
 
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <KeyRound aria-hidden="true" className="size-4 shrink-0" />
-            <span>
-              {createdResult ? t("reveal.title") : t("form.dialogTitle")}
-            </span>
-          </DialogTitle>
-          <DialogDescription>
-            {createdResult
-              ? t("reveal.description")
-              : t("form.dialogDescription")}
-          </DialogDescription>
-        </DialogHeader>
+  const handleOpenChange = (nextOpen: boolean) => {
+      if (isPending) {
+        return;
+      }
+      if (!nextOpen && createdResult && !hasCopiedSecret) {
+        setConfirmCloseWithoutCopy(true);
+        return;
+      }
+      setHasCopiedSecret(false);
+      setConfirmCloseWithoutCopy(false);
+      onOpenChange(nextOpen);
+    };
 
-        {open ? (
-          createdResult ? (
-            <SecretRevealView
-              createdResult={createdResult}
-              onDone={() => handleOpenChange(false)}
-            />
-          ) : (
-            <CreateApiKeyFormInner
-              isPending={isPending}
-              error={error}
-              onClose={() => handleOpenChange(false)}
-              onCreate={onCreate}
-            />
-          )
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
+    return (
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound aria-hidden="true" className="size-4 shrink-0" />
+              <span>
+                {createdResult ? t("reveal.title") : t("form.dialogTitle")}
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              {createdResult
+                ? t("reveal.description")
+                : t("form.dialogDescription")}
+            </DialogDescription>
+          </DialogHeader>
+
+          {open ? (
+            createdResult ? (
+              <SecretRevealView
+                key={createdResult.apiKey.id}
+                createdResult={createdResult}
+                confirmCloseWithoutCopy={confirmCloseWithoutCopy}
+                onCopied={() => {
+                  setHasCopiedSecret(true);
+                  setConfirmCloseWithoutCopy(false);
+                }}
+                onDone={() => handleOpenChange(false)}
+                onCancelDiscard={() => setConfirmCloseWithoutCopy(false)}
+                onConfirmDiscard={forceClose}
+              />
+            ) : (
+              <CreateApiKeyFormInner
+                isPending={isPending}
+                error={error}
+                onClose={() => handleOpenChange(false)}
+                onCreate={onCreate}
+              />
+            )
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    );
+  }

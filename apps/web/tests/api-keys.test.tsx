@@ -360,4 +360,77 @@ describe("ApiKeysManager", () => {
     });
     expect(await screen.findByText("Revoked")).toBeDefined();
   });
+
+  it("guards against accidental dismissal before copying secret while allowing intentional close", async () => {
+    const createdSecret = "ob_live_uncopied_secret_12345";
+    const createdSummary = makeKeySummary({
+      id: "01900000-0000-7000-8000-000000000488",
+      name: "Guard Test Key",
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/api-keys") && method === "GET") {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (url.endsWith("/v1/api-keys") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            apiKey: createdSummary,
+            plaintextKey: createdSecret,
+          } satisfies CreateApiKeyResponse),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(<ApiKeysManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /create api key/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/key name/i), {
+      target: { value: "Guard Test Key" },
+    });
+    const submitBtn = screen
+      .getAllByRole("button", { name: /create api key/i })
+      .find((button) => button.getAttribute("type") === "submit");
+    if (!submitBtn) {
+      throw new Error("Expected submit button inside CreateApiKeyDialog.");
+    }
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByText(createdSecret)).toBeDefined();
+
+    // Trying to close before copying keeps the secret open and prompts confirmation
+    fireEvent.click(screen.getByRole("button", { name: /^done$/i }));
+    expect(
+      await screen.findByText(/close without copying secret/i),
+    ).toBeDefined();
+    expect(screen.getByText(createdSecret)).toBeDefined();
+
+    // Choosing Go back returns to the reveal footer without closing
+    fireEvent.click(screen.getByRole("button", { name: /go back/i }));
+    expect(screen.queryByText(/close without copying secret/i)).toBeNull();
+    expect(screen.getByText(createdSecret)).toBeDefined();
+
+    // Triggering close again and confirming intentionally dismisses without copying
+    fireEvent.click(screen.getByRole("button", { name: /^done$/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /close without copying/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByText(createdSecret)).toBeNull();
+    });
+  });
 });

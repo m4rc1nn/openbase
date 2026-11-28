@@ -56,6 +56,36 @@ export function mapPaymentStatusTone(status: PaymentStatus): StatusTone {
   }
 }
 
+export const KNOWN_SHIPMENT_STATUSES = [
+  "CREATED",
+  "IN_TRANSIT",
+  "DELIVERED",
+  "CANCELLED",
+] as const;
+
+export type KnownShipmentStatus = (typeof KNOWN_SHIPMENT_STATUSES)[number];
+
+export function isKnownShipmentStatus(
+  status: string,
+): status is KnownShipmentStatus {
+  return KNOWN_SHIPMENT_STATUSES.some((item) => item === status);
+}
+
+export function mapShipmentStatusTone(status: string): StatusTone {
+  switch (status) {
+    case "CREATED":
+      return "info";
+    case "IN_TRANSIT":
+      return "warning";
+    case "DELIVERED":
+      return "success";
+    case "CANCELLED":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
 export function mapIntegrationStatusTone(
   status: IntegrationStatus,
 ): StatusTone {

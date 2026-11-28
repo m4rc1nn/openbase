@@ -7,7 +7,7 @@ import type {
   Integration,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
-import { CheckCircle2, Plus } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,6 @@ export function IntegrationsManager() {
     useState<Integration | null>(null);
   const [deactivatingIntegration, setDeactivatingIntegration] =
     useState<Integration | null>(null);
-  const [lastSyncedName, setLastSyncedName] = useState<string | null>(null);
   const [activeSyncJob, setActiveSyncJob] = useState<{
     readonly integrationId: string;
     readonly outboxEventId: string;
@@ -134,11 +133,9 @@ export function IntegrationsManager() {
 
   const handleSync = (integration: Integration) => {
     syncMutation.reset();
-    setLastSyncedName(null);
     setActiveSyncJob(null);
     syncMutation.mutate(integration.id, {
       onSuccess: (queued) => {
-        setLastSyncedName(integration.name);
         setActiveSyncJob({
           integrationId: queued.integrationId,
           outboxEventId: queued.outboxEventId,
@@ -149,6 +146,7 @@ export function IntegrationsManager() {
   };
 
   const canCreate = !isIntegrationsPermissionDenied(listQuery.error);
+  const syncStatus = syncStatusQuery.data;
 
   return (
     <div className="space-y-4">
@@ -159,15 +157,88 @@ export function IntegrationsManager() {
         </Button>
       </div>
 
-      {lastSyncedName ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300"
-        >
-          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-          <span>{t("syncQueuedNotice", { name: lastSyncedName })}</span>
-        </div>
+      {activeSyncJob ? (
+        syncStatus?.status === "FAILED" ? (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div className="space-y-0.5">
+                <p className="font-medium">
+                  {t("syncFailedTitle", { name: activeSyncJob.name })}
+                </p>
+                <p>{syncStatus.lastError ?? t("syncFailedFallback")}</p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("actions.dismissSyncNotice")}
+              onClick={() => setActiveSyncJob(null)}
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </Button>
+          </div>
+        ) : syncStatus?.status === "PROCESSED" ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+              <span>
+                {t("syncCompletedNotice", { name: activeSyncJob.name })}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("actions.dismissSyncNotice")}
+              onClick={() => setActiveSyncJob(null)}
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </Button>
+          </div>
+        ) : (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300"
+          >
+            <div className="flex items-center gap-2">
+              {syncStatus?.status === "PROCESSING" ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="size-4 shrink-0 animate-spin"
+                />
+              ) : (
+                <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+              )}
+              <span>
+                {syncStatus?.status === "PROCESSING"
+                  ? t("syncProcessingNotice", { name: activeSyncJob.name })
+                  : t("syncQueuedNotice", { name: activeSyncJob.name })}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("actions.dismissSyncNotice")}
+              onClick={() => setActiveSyncJob(null)}
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </Button>
+          </div>
+        )
       ) : null}
 
       {syncMutation.error ? (

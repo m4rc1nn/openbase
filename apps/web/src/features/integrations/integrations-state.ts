@@ -32,6 +32,7 @@ export type CredentialFieldKey =
 export type IntegrationValidationCode =
   | "required"
   | "providerRequired"
+  | "invalidUrl"
   | "invalidJson"
   | "jsonNotObject"
   | "jsonEmptyObject";
@@ -124,7 +125,7 @@ export function createInitialIntegrationFormValues(
     isRecord(integration.config) && integration.config["sandbox"] === true;
   const rawSender =
     isRecord(integration.config) &&
-    isRecord(integration.config["senderAddress"])
+      isRecord(integration.config["senderAddress"])
       ? integration.config["senderAddress"]
       : undefined;
   const readSenderString = (key: string, fallback = ""): string =>
@@ -169,9 +170,9 @@ export function parseJsonObject(
 ):
   | { readonly ok: true; readonly value: Record<string, unknown> }
   | {
-      readonly ok: false;
-      readonly code: "invalidJson" | "jsonNotObject" | "jsonEmptyObject";
-    } {
+    readonly ok: false;
+    readonly code: "invalidJson" | "jsonNotObject" | "jsonEmptyObject";
+  } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -201,19 +202,32 @@ export function hasAnyCredentialInput(values: IntegrationFormValues): boolean {
   );
 }
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function buildCredentialsPayload(values: IntegrationFormValues):
   | {
-      readonly valid: true;
-      readonly credentials: Record<string, unknown>;
-    }
+    readonly valid: true;
+    readonly credentials: Record<string, unknown>;
+  }
   | {
-      readonly valid: false;
-      readonly errors: IntegrationFieldErrors;
-    } {
+    readonly valid: false;
+    readonly errors: IntegrationFieldErrors;
+  } {
   if (values.providerMode === "ALLEGRO") {
     const accessToken = values.accessToken.trim();
     const webhookSecret = values.webhookSecret.trim();
     const baseUrl = values.baseUrl.trim();
+
+    if (baseUrl.length > 0 && !isValidHttpUrl(baseUrl)) {
+      return { valid: false, errors: { baseUrl: "invalidUrl" } };
+    }
 
     const candidate = {
       accessToken,
@@ -230,7 +244,7 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
         } else if (issue.field === "webhookSecret") {
           errors.webhookSecret = "required";
         } else if (issue.field === "baseUrl") {
-          errors.baseUrl = "required";
+          errors.baseUrl = "invalidUrl";
         }
       }
       return { valid: false, errors };
@@ -247,6 +261,10 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
     const token = values.apiToken.trim();
     const webhookSecret = values.webhookSecret.trim();
     const baseUrl = values.baseUrl.trim();
+
+    if (baseUrl.length > 0 && !isValidHttpUrl(baseUrl)) {
+      return { valid: false, errors: { baseUrl: "invalidUrl" } };
+    }
 
     const candidate = {
       organizationId,
@@ -266,7 +284,7 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
         } else if (issue.field === "webhookSecret") {
           errors.webhookSecret = "required";
         } else if (issue.field === "baseUrl") {
-          errors.baseUrl = "required";
+          errors.baseUrl = "invalidUrl";
         }
       }
       return { valid: false, errors };

@@ -16,9 +16,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailSheet } from "@/features/orders/order-detail-sheet";
+import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
 import { queryKeys } from "@/lib/query-keys";
 import { createTestWrapper } from "./test-utils";
@@ -248,6 +251,135 @@ describe("OrderDetailSheet", () => {
 
     expect(await screen.findByText(/label not available/i)).toBeDefined();
     expect(screen.queryByRole("link", { name: /download label/i })).toBeNull();
+  });
+
+  it("localizes shipment status in EN and PL and renders duplicate address lines without key warnings", async () => {
+    const baseOrder = makeOrder("ord-dup", OrderStatus.DISPATCHED, "EXT-DUP-1");
+    const order: OrderSummary = {
+      ...baseOrder,
+      deliveryAddress: {
+        name: "Acme Sp. z o.o.",
+        company: "Acme Sp. z o.o.",
+        street: "Prosta",
+        buildingNumber: "20",
+        postalCode: "00-850",
+        city: "Warszawa",
+        countryCode: "PL",
+      },
+    };
+
+    const detail: OrderDetailResponse = {
+      order,
+      items: [],
+      statusHistory: [],
+      shipment: {
+        id: "ship-dup",
+        carrier: "INPOST",
+        trackingNumber: "INPOST-TRACK-99",
+        trackingUrl: null,
+        status: "IN_TRANSIT",
+        labelFormat: null,
+        hasLabel: false,
+      },
+    };
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify(detail), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    const { unmount } = render(
+      <OrderDetailSheet
+        orderId="ord-dup"
+        onClose={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(await screen.findByText("In transit")).toBeDefined();
+    expect(
+      screen.getAllByText("Acme Sp. z o.o.").length,
+    ).toBeGreaterThanOrEqual(2);
+    const duplicateKeyCalls = consoleErrorSpy.mock.calls.filter((args) =>
+      args.some((arg) => String(arg).includes("same key")),
+    );
+    expect(duplicateKeyCalls).toHaveLength(0);
+    unmount();
+
+    render(
+      <OrderDetailSheet
+        orderId="ord-dup"
+        onClose={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "pl" }) },
+    );
+
+    expect(await screen.findByText("W drodze")).toBeDefined();
+  });
+});
+
+describe("OrdersToolbar SSR hydration safety", () => {
+  it("hydrates cleanly without mismatch even when server and client time zones differ", async () => {
+    const Wrapper = createTestWrapper({ locale: "en" });
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    let currentTimeZone = "UTC";
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation((...args) => {
+      const instance = new OriginalDateTimeFormat(...args);
+      const originalResolved = instance.resolvedOptions.bind(instance);
+      instance.resolvedOptions = () => ({
+        ...originalResolved(),
+        timeZone: currentTimeZone,
+      });
+      return instance;
+    });
+
+    const element = (
+      <Wrapper>
+        <OrdersToolbar
+          filters={{}}
+          integrations={[]}
+          integrationsError={null}
+          onFilterChange={vi.fn()}
+          onClearFilters={vi.fn()}
+        />
+      </Wrapper>
+    );
+
+    const ssrHtml = renderToString(element);
+    expect(ssrHtml.includes("Times in UTC")).toBe(false);
+
+    currentTimeZone = "Europe/Warsaw";
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    await act(async () => {
+      root = hydrateRoot(container, element);
+    });
+
+    expect(container.textContent).toContain("Times in Europe/Warsaw");
+    const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
+      args.some((arg) => String(arg).toLowerCase().includes("hydrat")),
+    );
+    expect(hydrationErrors).toHaveLength(0);
+
+    await act(async () => {
+      root?.unmount();
+    });
+    container.remove();
   });
 });
 

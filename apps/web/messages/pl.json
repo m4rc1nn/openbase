@@ -202,6 +202,12 @@
       "notFoundTitle": "Nie znaleziono zamówienia",
       "loadErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
       "shipmentHeading": "Przesyłka",
+      "shipmentStatus": {
+        "CREATED": "Utworzona",
+        "IN_TRANSIT": "W drodze",
+        "DELIVERED": "Doręczona",
+        "CANCELLED": "Anulowana"
+      },
       "trackingLabel": "Numer śledzenia: {trackingNumber}",
       "trackAction": "Śledź",
       "downloadLabel": "Pobierz etykietę",
@@ -326,9 +332,14 @@
       "edit": "Edytuj",
       "editAria": "Edytuj {name}",
       "deactivate": "Dezaktywuj",
-      "deactivateAria": "Dezaktywuj {name}"
+      "deactivateAria": "Dezaktywuj {name}",
+      "dismissSyncNotice": "Zamknij powiadomienie o synchronizacji"
     },
     "syncQueuedNotice": "Zakolejkowano synchronizację zamówień dla \"{name}\". Pobrane zamówienia pojawią się wkrótce w zakładce Zamówienia.",
+    "syncProcessingNotice": "Trwa synchronizacja zamówień dla \"{name}\"...",
+    "syncCompletedNotice": "Synchronizacja zamówień dla \"{name}\" zakończona.",
+    "syncFailedTitle": "Synchronizacja zamówień dla \"{name}\" nie powiodła się",
+    "syncFailedFallback": "Przepływ synchronizacji w tle zakończył się błędem bez szczegółowego komunikatu.",
     "syncErrorTitle": "Nie udało się uruchomić synchronizacji zamówień",
     "types": {
       "MARKETPLACE": "Marketplace",
@@ -416,6 +427,7 @@
     "validation": {
       "required": "To pole jest wymagane.",
       "providerRequired": "Wprowadź identyfikator niestandardowego dostawcy.",
+      "invalidUrl": "Wprowadź poprawny adres URL HTTP lub HTTPS (np. https://api.allegro.pl).",
       "invalidJson": "Wprowadź poprawną składnię JSON.",
       "jsonNotObject": "Wartość JSON musi być obiektem klucz-wartość.",
       "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole."
@@ -506,7 +518,11 @@
       "copyAria": "Kopiuj tajny klucz API do schowka",
       "copied": "Skopiowano",
       "copyFailed": "Błąd kopiowania",
-      "doneButton": "Gotowe"
+      "doneButton": "Gotowe",
+      "closeWarningTitle": "Zamknąć bez skopiowania sekretu?",
+      "closeWarningDescription": "Nie skopiowano jeszcze tego klucza API. Po zamknięciu nie będzie można go odzyskać.",
+      "keepOpenButton": "Wróć",
+      "confirmCloseButton": "Zamknij bez kopiowania"
     },
     "revokeDialog": {
       "title": "Unieważnić klucz API?",

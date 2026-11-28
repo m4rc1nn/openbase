@@ -568,4 +568,137 @@ describe("IntegrationsManager", () => {
     ).toBeDefined();
     expect(syncCalls).toEqual([INT_ALLEGRO_ID]);
   });
+
+  it("shows visible inline validation error for invalid baseUrl override", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /add integration/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/integration name/i), {
+      target: { value: "Main Allegro" },
+    });
+    fireEvent.change(screen.getByLabelText(/access token/i), {
+      target: { value: "allegro-token" },
+    });
+    const baseUrlInput = screen.getByLabelText(/api base url override/i);
+    fireEvent.change(baseUrlInput, {
+      target: { value: "not-a-valid-url" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /create integration/i }),
+    );
+
+    const urlError = await screen.findByText(
+      /enter a valid http or https url/i,
+    );
+    expect(urlError).toBeDefined();
+    expect(baseUrlInput.getAttribute("aria-invalid")).toBe("true");
+    expect(baseUrlInput.getAttribute("aria-describedby")).toBe(
+      "integration-base-url-error",
+    );
+  });
+
+  it("surfaces background sync failure and completion from sync status polling", async () => {
+    const outboxIdFail = "01900000-0000-7000-8000-000000000991";
+    const outboxIdSuccess = "01900000-0000-7000-8000-000000000992";
+    let syncAttempt = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/integrations") && method === "GET") {
+        return new Response(JSON.stringify({ data: [makeIntegration()] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (
+        url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
+        method === "POST"
+      ) {
+        syncAttempt += 1;
+        return new Response(
+          JSON.stringify({
+            outboxEventId: syncAttempt === 1 ? outboxIdFail : outboxIdSuccess,
+            integrationId: INT_ALLEGRO_ID,
+            status: "PENDING",
+          }),
+          { status: 202, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        url.endsWith(
+          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${outboxIdFail}`,
+        ) &&
+        method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({
+            outboxEventId: outboxIdFail,
+            integrationId: INT_ALLEGRO_ID,
+            status: "FAILED",
+            lastError: "Allegro OAuth token expired (401).",
+            processedAt: "2026-11-28T16:45:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        url.endsWith(
+          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${outboxIdSuccess}`,
+        ) &&
+        method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({
+            outboxEventId: outboxIdSuccess,
+            integrationId: INT_ALLEGRO_ID,
+            status: "PROCESSED",
+            lastError: null,
+            processedAt: "2026-11-28T16:46:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    const syncBtn = await screen.findByRole("button", {
+      name: /sync orders for main allegro/i,
+    });
+
+    // First sync transitions to FAILED -> alert displays lastError
+    fireEvent.click(syncBtn);
+    expect(
+      await screen.findByText(/allegro oauth token expired \(401\)/i),
+    ).toBeDefined();
+    expect(screen.queryByText(/order synchronization queued/i)).toBeNull();
+
+    // Second sync transitions to PROCESSED -> completed notice appears
+    fireEvent.click(syncBtn);
+    expect(
+      await screen.findByText(
+        /order synchronization completed for "main allegro"/i,
+      ),
+    ).toBeDefined();
+  });
 });

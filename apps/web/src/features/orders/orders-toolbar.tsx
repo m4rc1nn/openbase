@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   OrderStatus,
   PaymentStatus,
@@ -29,6 +29,12 @@ import { getOperatorTimeZone } from "@/lib/formatters";
 
 const ALL_VALUE = "__all__";
 const SEARCH_DEBOUNCE_MS = 300;
+
+const emptySubscribe = (): (() => void) => () => { };
+
+function useOperatorTimeZone(): string | null {
+  return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
+}
 
 const ORDER_STATUS_OPTIONS: readonly OrderStatus[] = [
   OrderStatus.NEW,
@@ -101,7 +107,7 @@ export function OrdersToolbar({
     Boolean(integrationsError) && !isIntegrationsForbidden;
 
   const activeFilters = hasActiveOrderFilters(filters);
-  const timeZone = getOperatorTimeZone();
+  const timeZone = useOperatorTimeZone();
 
   const statusLabel = filters.status
     ? t(`status.${filters.status}`)
@@ -230,9 +236,11 @@ export function OrdersToolbar({
           </Button>
         ) : null}
 
-        <span className="ml-auto text-xs text-muted-foreground">
-          {t("toolbar.timesInZone", { timeZone })}
-        </span>
+        {timeZone ? (
+          <span className="ml-auto text-xs text-muted-foreground">
+            {t("toolbar.timesInZone", { timeZone })}
+          </span>
+        ) : null}
       </div>
 
       {showIntegrationsError ? (

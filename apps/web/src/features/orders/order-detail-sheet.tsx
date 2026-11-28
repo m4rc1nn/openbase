@@ -35,8 +35,10 @@ import {
 } from "@/components/ui/table";
 import {
   StatusBadge,
+  isKnownShipmentStatus,
   mapOrderStatusTone,
   mapPaymentStatusTone,
+  mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { isApiProblemError } from "@/lib/api/errors";
@@ -101,11 +103,11 @@ export function OrderDetailSheet({
           <SheetDescription>
             {order
               ? tOrders("detail.createdSubtitle", {
-                  timestamp: formatTimestamp(
-                    order.externalCreatedAt ?? order.createdAt,
-                    locale,
-                  ),
-                })
+                timestamp: formatTimestamp(
+                  order.externalCreatedAt ?? order.createdAt,
+                  locale,
+                ),
+              })
               : tOrders("detail.fallbackDescription")}
           </SheetDescription>
         </SheetHeader>
@@ -235,8 +237,14 @@ export function OrderDetailSheet({
                             {data.shipment.carrier}
                           </span>
                           <StatusBadge
-                            label={data.shipment.status}
-                            tone="info"
+                            label={
+                              isKnownShipmentStatus(data.shipment.status)
+                                ? tOrders(
+                                  `detail.shipmentStatus.${data.shipment.status}`,
+                                )
+                                : data.shipment.status
+                            }
+                            tone={mapShipmentStatusTone(data.shipment.status)}
                           />
                         </div>
                         <p className="font-mono text-xs text-muted-foreground">
@@ -309,9 +317,11 @@ export function OrderDetailSheet({
                     </p>
                   ) : null}
                   <address className="pt-1 text-xs not-italic text-muted-foreground">
-                    {formatAddressLines(order.deliveryAddress).map((line) => (
-                      <div key={line}>{line}</div>
-                    ))}
+                    {formatAddressLines(order.deliveryAddress).map(
+                      (line, index) => (
+                        <div key={`${index}-${line}`}>{line}</div>
+                      ),
+                    )}
                   </address>
                   {order.pickupPointId ? (
                     <p className="flex items-center gap-1 pt-1 font-mono text-xs text-foreground">
@@ -331,9 +341,11 @@ export function OrderDetailSheet({
                       {tOrders("detail.invoiceHeading")}
                     </h2>
                     <address className="text-xs not-italic text-muted-foreground">
-                      {formatAddressLines(order.invoiceAddress).map((line) => (
-                        <div key={line}>{line}</div>
-                      ))}
+                      {formatAddressLines(order.invoiceAddress).map(
+                        (line, index) => (
+                          <div key={`${index}-${line}`}>{line}</div>
+                        ),
+                      )}
                     </address>
                   </div>
                 ) : null}

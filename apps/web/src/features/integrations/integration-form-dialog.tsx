@@ -887,10 +887,25 @@ function IntegrationFormInner({
                         baseUrl: event.target.value,
                       }))
                     }
+                    onBlur={() => handleFieldBlur("baseUrl")}
                     autoComplete="off"
                     spellCheck={false}
                     placeholder={t("form.baseUrlPlaceholder")}
+                    aria-invalid={Boolean(fieldErrors.baseUrl)}
+                    aria-describedby={
+                      fieldErrors.baseUrl
+                        ? "integration-base-url-error"
+                        : undefined
+                    }
                   />
+                  {fieldErrors.baseUrl ? (
+                    <p
+                      id="integration-base-url-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {resolveErrorText(fieldErrors.baseUrl)}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>
@@ -911,10 +926,25 @@ function IntegrationFormInner({
                         webhookSecret: event.target.value,
                       }))
                     }
+                    onBlur={() => handleFieldBlur("webhookSecret")}
                     autoComplete="new-password"
                     spellCheck={false}
                     placeholder={t("form.webhookSecretPlaceholder")}
+                    aria-invalid={Boolean(fieldErrors.webhookSecret)}
+                    aria-describedby={
+                      fieldErrors.webhookSecret
+                        ? "integration-webhook-secret-error"
+                        : undefined
+                    }
                   />
+                  {fieldErrors.webhookSecret ? (
+                    <p
+                      id="integration-webhook-secret-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {resolveErrorText(fieldErrors.webhookSecret)}
+                    </p>
+                  ) : null}
                 </div>
               </>
             ) : (
