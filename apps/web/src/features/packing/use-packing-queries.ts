@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useMemo } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -75,25 +76,54 @@ export function usePackableOrdersQuery(search?: string) {
     getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
   });
 
-  const paidOrders = paidQuery.data?.pages.flatMap((page) => page.data) ?? [];
-  const packedOrders =
-    packedQuery.data?.pages.flatMap((page) => page.data) ?? [];
-  const orders = mergePackableOrders(paidOrders, packedOrders);
+  const paidOrders = useMemo(
+    () => paidQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [paidQuery.data],
+  );
+  const packedOrders = useMemo(
+    () => packedQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [packedQuery.data],
+  );
+  const orders = useMemo(
+    () => mergePackableOrders(paidOrders, packedOrders),
+    [paidOrders, packedOrders],
+  );
+
+  const {
+    refetch: refetchPaid,
+    fetchNextPage: fetchNextPaid,
+    hasNextPage: hasNextPaid,
+  } = paidQuery;
+  const {
+    refetch: refetchPacked,
+    fetchNextPage: fetchNextPacked,
+    hasNextPage: hasNextPacked,
+  } = packedQuery;
+
+  const refetch = useCallback(
+    () => Promise.all([refetchPaid(), refetchPacked()]),
+    [refetchPaid, refetchPacked],
+  );
+
+  const loadMore = useCallback(
+    () =>
+      Promise.all([
+        hasNextPaid ? fetchNextPaid() : undefined,
+        hasNextPacked ? fetchNextPacked() : undefined,
+      ]),
+    [fetchNextPacked, fetchNextPaid, hasNextPacked, hasNextPaid],
+  );
 
   return {
     orders,
     isPending: paidQuery.isPending || packedQuery.isPending,
     isFetching: paidQuery.isFetching || packedQuery.isFetching,
-    hasMore: Boolean(paidQuery.hasNextPage || packedQuery.hasNextPage),
+    hasMore: Boolean(hasNextPaid || hasNextPacked),
     isFetchingNextPage:
       paidQuery.isFetchingNextPage || packedQuery.isFetchingNextPage,
     error: paidQuery.error ?? packedQuery.error,
-    refetch: () => Promise.all([paidQuery.refetch(), packedQuery.refetch()]),
-    loadMore: () =>
-      Promise.all([
-        paidQuery.hasNextPage ? paidQuery.fetchNextPage() : undefined,
-        packedQuery.hasNextPage ? packedQuery.fetchNextPage() : undefined,
-      ]),
+    refetch,
+    loadMore,
   };
 }
 

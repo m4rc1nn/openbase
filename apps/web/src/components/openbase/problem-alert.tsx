@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { isApiProblemError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,8 @@ export interface ProblemAlertProps {
   readonly error: Error;
   readonly title?: string;
   readonly detailOverride?: string;
+  readonly hint?: string;
+  readonly showIcon?: boolean;
   readonly action?: ReactNode;
   readonly className?: string;
 }
@@ -17,6 +20,8 @@ export function ProblemAlert({
   error,
   title,
   detailOverride,
+  hint,
+  showIcon = false,
   action,
   className,
 }: ProblemAlertProps) {
@@ -34,14 +39,22 @@ export function ProblemAlert({
         className,
       )}
     >
-      {title ? <p className="font-medium">{title}</p> : null}
-      <p className={title ? "mt-1" : undefined}>{message}</p>
-      {correlationId ? (
-        <p className="mt-1 font-mono opacity-80">
-          {tCommon("correlationId", { id: correlationId })}
-        </p>
-      ) : null}
-      {action ? <div className="mt-2">{action}</div> : null}
+      <div className={showIcon ? "flex items-start gap-2.5" : undefined}>
+        {showIcon ? (
+          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        ) : null}
+        <div className="min-w-0 flex-1 space-y-1">
+          {title ? <p className="font-medium">{title}</p> : null}
+          <p>{message}</p>
+          {hint ? <p className="text-muted-foreground">{hint}</p> : null}
+          {correlationId ? (
+            <p className="font-mono opacity-80">
+              {tCommon("correlationId", { id: correlationId })}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {action ? <div className="mt-2.5">{action}</div> : null}
     </div>
   );
 }

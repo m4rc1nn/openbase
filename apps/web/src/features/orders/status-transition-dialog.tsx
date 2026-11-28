@@ -4,6 +4,7 @@ import { useState } from "react";
 import { OrderStatus } from "@openbase/contracts";
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,23 +54,23 @@ export function StatusTransitionDialog({
       ? tOrders("dialog.titleBatch", { count: orderCount, status: statusLabel })
       : orderLabel
         ? tOrders("dialog.titleSingle", {
-            orderLabel,
-            status: statusLabel,
-          })
+          orderLabel,
+          status: statusLabel,
+        })
         : tOrders("dialog.titleSingleUnnamed", { status: statusLabel });
 
   const description = destructive
     ? orderCount > 1
       ? tOrders("dialog.descDestructiveBatch", {
-          count: orderCount,
-          status: statusLabel,
-        })
+        count: orderCount,
+        status: statusLabel,
+      })
       : tOrders("dialog.descDestructiveSingle", { status: statusLabel })
     : orderCount > 1
       ? tOrders("dialog.descStandardBatch", {
-          count: orderCount,
-          status: statusLabel,
-        })
+        count: orderCount,
+        status: statusLabel,
+      })
       : tOrders("dialog.descStandardSingle", { status: statusLabel });
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -132,26 +133,14 @@ export function StatusTransitionDialog({
         </div>
 
         {error ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            <p className="font-medium">
-              {isApiProblemError(error)
+          <ProblemAlert
+            error={error}
+            title={
+              isApiProblemError(error)
                 ? error.title
-                : tOrders("dialog.errorTitle")}
-            </p>
-            <p className="mt-1">
-              {isApiProblemError(error)
-                ? (error.detail ?? error.message)
-                : error.message}
-            </p>
-            {isApiProblemError(error) && error.correlationId ? (
-              <p className="mt-1 font-mono opacity-80">
-                {tCommon("correlationId", { id: error.correlationId })}
-              </p>
-            ) : null}
-          </div>
+                : tOrders("dialog.errorTitle")
+            }
+          />
         ) : null}
 
         <DialogFooter>

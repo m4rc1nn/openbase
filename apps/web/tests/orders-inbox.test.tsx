@@ -24,6 +24,8 @@ import { OrderDetailSheet } from "@/features/orders/order-detail-sheet";
 import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { ApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { createTestWrapper } from "./test-utils";
 
@@ -418,6 +420,65 @@ describe("OrdersToolbar SSR hydration safety", () => {
     });
     expect(tableRegion.getAttribute("data-slot")).toBe("table-container");
     expect(tableRegion.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("syncs OrdersToolbar search draft when URL search prop resets externally", () => {
+    const Wrapper = createTestWrapper({ locale: "en" });
+    const { rerender } = render(
+      <OrdersToolbar
+        filters={{ search: "ALG-100" }}
+        integrations={[]}
+        integrationsError={null}
+        onFilterChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: /search orders/i,
+    }) as HTMLInputElement;
+    expect(searchInput.value).toBe("ALG-100");
+
+    // External URL filter reset updates input value cleanly
+    rerender(
+      <OrdersToolbar
+        filters={{}}
+        integrations={[]}
+        integrationsError={null}
+        onFilterChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+    );
+    expect(searchInput.value).toBe("");
+  });
+
+  it("renders shared ProblemAlert with optional icon, hint, correlationId, and action", () => {
+    const err = new ApiProblemError({
+      type: "urn:problem-type:unauthorized",
+      title: "Unauthorized",
+      status: 401,
+      detail: "Missing API key.",
+      correlationId: "corr-401",
+    });
+
+    render(
+      <ProblemAlert
+        error={err}
+        showIcon
+        title="Authentication required"
+        hint="Set OPENBASE_DEV_API_KEY in .env.local."
+        action={<button type="button">Retry</button>}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Authentication required");
+    expect(alert.textContent).toContain("Missing API key.");
+    expect(alert.textContent).toContain("OPENBASE_DEV_API_KEY");
+    expect(alert.textContent).toContain("corr-401");
+    expect(screen.getByRole("button", { name: /^retry$/i })).toBeDefined();
   });
 });
 

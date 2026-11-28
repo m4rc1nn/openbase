@@ -30,7 +30,7 @@ import { getOperatorTimeZone } from "@/lib/formatters";
 const ALL_VALUE = "__all__";
 const SEARCH_DEBOUNCE_MS = 300;
 
-const emptySubscribe = (): (() => void) => () => {};
+const emptySubscribe = (): (() => void) => () => { };
 
 function useOperatorTimeZone(): string | null {
   return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
@@ -71,15 +71,17 @@ export function OrdersToolbar({
   onClearFilters,
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
-  const [searchDraft, setSearchDraft] = useState(filters.search ?? "");
-  const [prevUrlSearch, setPrevUrlSearch] = useState(filters.search ?? "");
+  const currentUrlSearch = filters.search ?? "";
+  const [draftState, setDraftState] = useState<{
+    readonly urlSearch: string;
+    readonly value: string;
+  }>({ urlSearch: currentUrlSearch, value: currentUrlSearch });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const currentUrlSearch = filters.search ?? "";
-  if (currentUrlSearch !== prevUrlSearch) {
-    setPrevUrlSearch(currentUrlSearch);
-    setSearchDraft(currentUrlSearch);
-  }
+  const searchDraft =
+    draftState.urlSearch === currentUrlSearch
+      ? draftState.value
+      : currentUrlSearch;
 
   useEffect(() => {
     return () => {
@@ -90,7 +92,7 @@ export function OrdersToolbar({
   }, []);
 
   const handleSearchChange = (value: string) => {
-    setSearchDraft(value);
+    setDraftState({ urlSearch: currentUrlSearch, value });
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
     }
@@ -151,7 +153,7 @@ export function OrdersToolbar({
                 if (debounceRef.current) {
                   clearTimeout(debounceRef.current);
                 }
-                setSearchDraft("");
+                setDraftState({ urlSearch: currentUrlSearch, value: "" });
                 onFilterChange({ search: null }, "replace");
               }}
               className="absolute top-1/2 right-1.5 -translate-y-1/2"

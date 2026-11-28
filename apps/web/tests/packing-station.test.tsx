@@ -4,9 +4,16 @@ import {
   type OrderDetailResponse,
   type OrderSummary,
 } from "@openbase/contracts";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackingStation } from "@/features/packing/packing-station";
+import { usePackableOrdersQuery } from "@/features/packing/use-packing-queries";
 import * as soundModule from "@/features/packing/sound-feedback";
 import { useUiStore } from "@/stores/ui-store";
 import { createTestWrapper } from "./test-utils";
@@ -228,5 +235,43 @@ describe("PackingStation integration", () => {
       ).toBeDefined();
     });
     expect(confirmSoundSpy).toHaveBeenCalledWith(true);
+  });
+
+  it("memoizes merged packable orders array and callbacks across re-renders when query data is unchanged", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const parsed = new URL(url, "http://localhost:3000");
+      const statusParam = parsed.searchParams.get("status");
+      const rows =
+        statusParam === "PAID"
+          ? [makeSummary(PAID_ORDER_ID, "ALG-1001", OrderStatus.PAID)]
+          : [makeSummary(PACKED_ORDER_ID, "ALG-1002", OrderStatus.PACKED)];
+
+      return new Response(
+        JSON.stringify({
+          data: rows,
+          pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const { result, rerender } = renderHook(() => usePackableOrdersQuery(), {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    await waitFor(() => {
+      expect(result.current.orders).toHaveLength(2);
+    });
+
+    const firstOrdersRef = result.current.orders;
+    const firstRefetchRef = result.current.refetch;
+    const firstLoadMoreRef = result.current.loadMore;
+
+    rerender();
+
+    expect(result.current.orders).toBe(firstOrdersRef);
+    expect(result.current.refetch).toBe(firstRefetchRef);
+    expect(result.current.loadMore).toBe(firstLoadMoreRef);
   });
 });

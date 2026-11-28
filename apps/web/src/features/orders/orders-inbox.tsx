@@ -2,13 +2,14 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { RowSelectionState } from "@tanstack/react-table";
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import type { OrderStatus, OrderSummary } from "@openbase/contracts";
-import { AlertCircle, RefreshCw, ShoppingCart } from "lucide-react";
+import { RefreshCw, ShoppingCart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/openbase/empty-state";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { isApiProblemError } from "@/lib/api/errors";
 import { BatchStatusBar } from "./batch-status-bar";
 import {
@@ -31,15 +32,15 @@ import {
 
 type PendingTransition =
   | {
-      readonly kind: "single";
-      readonly order: OrderSummary;
-      readonly targetStatus: OrderStatus;
-    }
+    readonly kind: "single";
+    readonly order: OrderSummary;
+    readonly targetStatus: OrderStatus;
+  }
   | {
-      readonly kind: "batch";
-      readonly orders: readonly OrderSummary[];
-      readonly targetStatus: OrderStatus;
-    };
+    readonly kind: "batch";
+    readonly orders: readonly OrderSummary[];
+    readonly targetStatus: OrderStatus;
+  };
 
 export function OrdersInbox() {
   const tOrders = useTranslations("orders");
@@ -57,22 +58,52 @@ export function OrdersInbox() {
     [filters],
   );
 
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  const [selectionState, setSelectionState] = useState<{
+    readonly filtersKey: string;
+    readonly selection: RowSelectionState;
+  }>({ filtersKey, selection: {} });
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
 
-  if (filtersKey !== prevFiltersKey) {
-    setPrevFiltersKey(filtersKey);
-    if (Object.keys(rowSelection).length > 0) {
-      setRowSelection({});
-    }
-  }
+  const rowSelection = useMemo(
+    () =>
+      selectionState.filtersKey === filtersKey ? selectionState.selection : {},
+    [filtersKey, selectionState],
+  );
+
+  const handleRowSelectionChange = useCallback<OnChangeFn<RowSelectionState>>(
+    (updater) => {
+      setSelectionState((prev) => {
+        const baseSelection =
+          prev.filtersKey === filtersKey ? prev.selection : {};
+        const nextSelection =
+          typeof updater === "function" ? updater(baseSelection) : updater;
+        return { filtersKey, selection: nextSelection };
+      });
+    },
+    [filtersKey],
+  );
+
+  const clearSelection = useCallback(() => {
+    setSelectionState({ filtersKey, selection: {} });
+  }, [filtersKey]);
 
   const ordersQuery = useOrdersInfiniteQuery(filters);
   const integrationsQuery = useIntegrationsFilterQuery();
   const singleMutation = useUpdateOrderStatusMutation();
   const batchMutation = useBatchUpdateOrderStatusMutation();
+  const {
+    mutate: mutateSingle,
+    reset: resetSingle,
+    isPending: isSinglePending,
+    error: singleError,
+  } = singleMutation;
+  const {
+    mutate: mutateBatch,
+    reset: resetBatch,
+    isPending: isBatchPending,
+    error: batchError,
+  } = batchMutation;
 
   const loadedOrders = useMemo(
     () => ordersQuery.data?.pages.flatMap((page) => page.data) ?? [],
@@ -138,24 +169,24 @@ export function OrdersInbox() {
 
   const handleRequestSingleTransition = useCallback(
     (order: OrderSummary, targetStatus: OrderStatus) => {
-      singleMutation.reset();
-      batchMutation.reset();
+      resetSingle();
+      resetBatch();
       setPendingTransition({ kind: "single", order, targetStatus });
     },
-    [batchMutation, singleMutation],
+    [resetBatch, resetSingle],
   );
 
   const handleRequestBatchTransition = useCallback(
     (targetStatus: OrderStatus) => {
-      singleMutation.reset();
-      batchMutation.reset();
+      resetSingle();
+      resetBatch();
       setPendingTransition({
         kind: "batch",
         orders: selectedOrders,
         targetStatus,
       });
     },
-    [batchMutation, selectedOrders, singleMutation],
+    [resetBatch, resetSingle, selectedOrders],
   );
 
   const handleConfirmTransition = useCallback(
@@ -165,7 +196,7 @@ export function OrdersInbox() {
       }
 
       if (pendingTransition.kind === "single") {
-        singleMutation.mutate(
+        mutateSingle(
           {
             orderId: pendingTransition.order.id,
             payload: {
@@ -182,7 +213,7 @@ export function OrdersInbox() {
         return;
       }
 
-      batchMutation.mutate(
+      mutateBatch(
         {
           orderIds: pendingTransition.orders.map((order) => order.id),
           status: pendingTransition.targetStatus,
@@ -191,12 +222,12 @@ export function OrdersInbox() {
         {
           onSuccess: () => {
             setPendingTransition(null);
-            setRowSelection({});
+            clearSelection();
           },
         },
       );
     },
-    [batchMutation, pendingTransition, singleMutation],
+    [clearSelection, mutateBatch, mutateSingle, pendingTransition],
   );
 
   const activeError = ordersQuery.error;
@@ -206,13 +237,9 @@ export function OrdersInbox() {
     isApiProblemError(activeError) && activeError.status === 403;
 
   const dialogPending =
-    pendingTransition?.kind === "batch"
-      ? batchMutation.isPending
-      : singleMutation.isPending;
+    pendingTransition?.kind === "batch" ? isBatchPending : isSinglePending;
   const dialogError =
-    pendingTransition?.kind === "batch"
-      ? batchMutation.error
-      : singleMutation.error;
+    pendingTransition?.kind === "batch" ? batchError : singleError;
 
   return (
     <div className="space-y-4">
@@ -233,54 +260,34 @@ export function OrdersInbox() {
           <Skeleton className="h-12 w-full rounded-lg" />
         </div>
       ) : activeError ? (
-        <div
-          role="alert"
-          className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
-        >
-          <div className="flex items-start gap-2.5 text-destructive">
-            <AlertCircle
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0"
-            />
-            <div className="space-y-1">
-              <p className="font-medium">
-                {isAuthError
-                  ? tOrders("errors.authRequiredTitle")
-                  : isForbiddenError
-                    ? tOrders("errors.forbiddenTitle")
-                    : isApiProblemError(activeError)
-                      ? activeError.title
-                      : tOrders("errors.loadFailedTitle")}
-              </p>
-              <p className="text-xs">
-                {isApiProblemError(activeError)
-                  ? (activeError.detail ?? activeError.message)
-                  : activeError.message}
-              </p>
-              {isAuthError ? (
-                <p className="text-xs text-muted-foreground">
-                  {tOrders("errors.devKeyHint")}
-                </p>
-              ) : null}
-              {isApiProblemError(activeError) && activeError.correlationId ? (
-                <p className="font-mono text-xs opacity-80">
-                  {tCommon("correlationId", { id: activeError.correlationId })}
-                </p>
-              ) : null}
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void ordersQuery.refetch();
-            }}
-          >
-            <RefreshCw aria-hidden="true" className="size-3.5" />
-            <span>{tCommon("retry")}</span>
-          </Button>
-        </div>
+        <ProblemAlert
+          error={activeError}
+          showIcon
+          className="rounded-xl p-4 text-sm"
+          title={
+            isAuthError
+              ? tOrders("errors.authRequiredTitle")
+              : isForbiddenError
+                ? tOrders("errors.forbiddenTitle")
+                : isApiProblemError(activeError)
+                  ? activeError.title
+                  : tOrders("errors.loadFailedTitle")
+          }
+          hint={isAuthError ? tOrders("errors.devKeyHint") : undefined}
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void ordersQuery.refetch();
+              }}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>{tCommon("retry")}</span>
+            </Button>
+          }
+        />
       ) : loadedOrders.length === 0 ? (
         <EmptyState
           icon={<ShoppingCart className="size-5" />}
@@ -312,7 +319,7 @@ export function OrdersInbox() {
           orders={loadedOrders}
           integrationNames={integrationNames}
           rowSelection={rowSelection}
-          onRowSelectionChange={setRowSelection}
+          onRowSelectionChange={handleRowSelectionChange}
           hasNextPage={Boolean(ordersQuery.hasNextPage)}
           isFetchingNextPage={ordersQuery.isFetchingNextPage}
           onLoadMore={() => {
@@ -325,9 +332,9 @@ export function OrdersInbox() {
 
       <BatchStatusBar
         selectedOrders={selectedOrders}
-        isPending={batchMutation.isPending}
+        isPending={isBatchPending}
         onSelectTransition={handleRequestBatchTransition}
-        onClearSelection={() => setRowSelection({})}
+        onClearSelection={clearSelection}
       />
 
       <OrderDetailSheet
