@@ -429,6 +429,8 @@ export async function updateMarketplaceFulfillment(
     decrypted,
     order.externalOrderId,
     OrderStatus.DISPATCHED,
+    input.trackingNumber,
+    input.carrier,
   );
 
   await db.transaction(async (tx) => {

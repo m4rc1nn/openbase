@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   fetchMarketplaceOrders,
+  markIntegrationSynced,
   persistOrders,
+  resolveInboundOrderStatus,
+  resolveOrderSyncSince,
 } from "../../src/activities/orders";
 import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/integrations-core";
@@ -175,13 +178,18 @@ describe("orders activities", () => {
     expect(result.insertedIds).toHaveLength(0);
   });
 
-  it("persists orders and order items in a transaction", async () => {
+  it("persists new orders and order items in a transaction", async () => {
     const mockTx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      }),
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
-          onConflictDoUpdate: vi.fn().mockReturnValue({
-            returning: vi.fn().mockResolvedValue([{ id: "order-uuid-1" }]),
-          }),
+          returning: vi.fn().mockResolvedValue([{ id: "order-uuid-1" }]),
         }),
       }),
       delete: vi.fn().mockReturnValue({
@@ -238,5 +246,180 @@ describe("orders activities", () => {
     expect(result.persistedCount).toBe(1);
     expect(result.insertedIds).toEqual(["order-uuid-1"]);
     expect(mockDb?.transaction).toHaveBeenCalled();
+    // persistOrders must not update lastSyncAt prematurely
+    expect(mockTx.update).not.toHaveBeenCalled();
+  });
+
+  it("resolves inbound order status transitions and cancellation conflicts purely", () => {
+    const nowIso = "2026-11-28T16:00:00.000Z";
+
+    expect(
+      resolveInboundOrderStatus(OrderStatus.NEW, OrderStatus.PAID, nowIso),
+    ).toEqual({
+      status: OrderStatus.PAID,
+      changed: true,
+    });
+
+    expect(
+      resolveInboundOrderStatus(OrderStatus.PAID, OrderStatus.CANCELLED, nowIso),
+    ).toEqual({
+      status: OrderStatus.CANCELLED,
+      changed: true,
+    });
+
+    expect(
+      resolveInboundOrderStatus(OrderStatus.PACKED, OrderStatus.PAID, nowIso),
+    ).toEqual({
+      status: OrderStatus.PACKED,
+      changed: false,
+    });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.DISPATCHED,
+        OrderStatus.CANCELLED,
+        nowIso,
+      ),
+    ).toEqual({
+      status: OrderStatus.DISPATCHED,
+      changed: false,
+      conflict: {
+        type: "MARKETPLACE_CANCELLATION_CONFLICT",
+        existingStatus: OrderStatus.DISPATCHED,
+        incomingStatus: OrderStatus.CANCELLED,
+        detectedAt: nowIso,
+      },
+    });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.RETURNED,
+        OrderStatus.CANCELLED,
+        nowIso,
+      ).conflict?.existingStatus,
+    ).toBe(OrderStatus.RETURNED);
+  });
+
+  it("preserves PACKED status on cancellation conflict and avoids duplicate conflict metadata", async () => {
+    let updatedPayload: Record<string, unknown> | undefined;
+    const existingConflict = {
+      type: "MARKETPLACE_CANCELLATION_CONFLICT",
+      existingStatus: OrderStatus.PACKED,
+      incomingStatus: OrderStatus.CANCELLED,
+      detectedAt: "2026-11-28T15:00:00.000Z",
+    };
+
+    const mockTx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "order-packed-1",
+                status: OrderStatus.PACKED,
+                metadata: { marketplaceConflict: existingConflict },
+              },
+            ]),
+          }),
+        }),
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+          updatedPayload = payload;
+          return {
+            where: vi.fn().mockResolvedValue([]),
+          };
+        }),
+      }),
+      delete: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockResolvedValue([]),
+      }),
+    };
+
+    const mockDb = {
+      transaction: vi.fn().mockImplementation(async (callback) => {
+        return callback(mockTx);
+      }),
+    } as unknown as ActivityContext["db"];
+
+    await persistOrders(
+      { db: mockDb },
+      {
+        integrationId: "int-1",
+        orders: [
+          {
+            accountId: "acc-1",
+            integrationId: "int-1",
+            externalOrderId: "ext-packed-1",
+            status: OrderStatus.CANCELLED,
+            paymentStatus: PaymentStatus.PAID,
+            customerName: "Jan Kowalski",
+            customerEmail: "jan@example.com",
+            deliveryAddress: {
+              name: "Jan Kowalski",
+              street: "Prosta",
+              buildingNumber: "1",
+              postalCode: "00-001",
+              city: "Warszawa",
+              countryCode: "PL",
+            },
+            totalGross: 50.0,
+            currency: "PLN",
+            items: [],
+          },
+        ],
+      },
+    );
+
+    expect(updatedPayload?.["status"]).toBe(OrderStatus.PACKED);
+    expect(
+      (updatedPayload?.["metadata"] as Record<string, unknown>)?.[
+        "marketplaceConflict"
+      ],
+    ).toEqual(existingConflict);
+  });
+
+  it("computes sync lookback using 5m overlap buffer or 30d initial window and updates lastSyncAt on completion", async () => {
+    const now = new Date("2026-11-28T16:00:00.000Z");
+
+    expect(
+      resolveOrderSyncSince({
+        lastSyncAt: null,
+        initialLookbackDays: 30,
+        now,
+      }).toISOString(),
+    ).toBe("2026-10-29T16:00:00.000Z");
+
+    expect(
+      resolveOrderSyncSince({
+        lastSyncAt: new Date("2026-11-28T15:50:00.000Z"),
+        initialLookbackDays: 30,
+        now,
+      }).toISOString(),
+    ).toBe("2026-11-28T15:45:00.000Z");
+
+    const setMock = vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue([]),
+    });
+    const mockDb = {
+      update: vi.fn().mockReturnValue({ set: setMock }),
+    } as unknown as ActivityContext["db"];
+
+    await markIntegrationSynced(
+      { db: mockDb },
+      {
+        integrationId: "int-1",
+        syncedAtIso: "2026-11-28T16:05:00.000Z",
+      },
+    );
+
+    expect(setMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lastSyncAt: new Date("2026-11-28T16:05:00.000Z"),
+      }),
+    );
   });
 });

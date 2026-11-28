@@ -4,7 +4,9 @@ import { Worker, NativeConnection } from "@temporalio/worker";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "./config/env";
 import * as activities from "./activities/index";
-import { closeActivityContext } from "./activities/context";
+import { closeActivityContext, getActivityContext } from "./activities/context";
+import { createTemporalClient } from "./client";
+import { reconcileMarketplaceSyncSchedules } from "./scheduler";
 
 export async function createWorker(): Promise<Worker> {
   const env = loadEnv();
@@ -42,6 +44,31 @@ export async function runWorker(): Promise<void> {
   process.once("SIGTERM", () => shutdown("SIGTERM"));
 
   try {
+    const context = getActivityContext();
+    if (context.db) {
+      try {
+        const temporalClient = await createTemporalClient();
+        const reconciled = await reconcileMarketplaceSyncSchedules({
+          client: temporalClient,
+          db: context.db,
+          intervalMinutes: env.ORDER_SYNC_INTERVAL_MINUTES,
+          taskQueue: env.TEMPORAL_TASK_QUEUE,
+        });
+        logger.info(
+          {
+            reconciled,
+            intervalMinutes: env.ORDER_SYNC_INTERVAL_MINUTES,
+          },
+          "Reconciled marketplace order sync schedules",
+        );
+      } catch (reconcileErr) {
+        logger.warn(
+          { err: reconcileErr },
+          "Failed to reconcile marketplace order sync schedules at startup",
+        );
+      }
+    }
+
     logger.info(
       { taskQueue: env.TEMPORAL_TASK_QUEUE, namespace: env.TEMPORAL_NAMESPACE },
       "Temporal worker started",

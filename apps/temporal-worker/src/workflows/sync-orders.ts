@@ -14,26 +14,34 @@ export interface SyncOrdersResult {
   completedAt: string;
 }
 
-const { fetchMarketplaceOrdersActivity, persistOrdersActivity } =
-  proxyActivities<typeof activities>({
-    startToCloseTimeout: "2 minutes",
-    retry: {
-      initialInterval: "2 seconds",
-      maximumInterval: "30 seconds",
-      backoffCoefficient: 2,
-      maximumAttempts: 3,
-      nonRetryableErrorTypes: [
-        "ApplicationFailure",
-        "NotFoundError",
-        "InactiveIntegrationError",
-        "UnsupportedProviderError",
-      ],
-    },
-  });
+const {
+  fetchMarketplaceOrdersActivity,
+  persistOrdersActivity,
+  markIntegrationSyncedActivity,
+  ensureOrderSyncScheduleActivity,
+} = proxyActivities<typeof activities>({
+  startToCloseTimeout: "2 minutes",
+  retry: {
+    initialInterval: "2 seconds",
+    maximumInterval: "30 seconds",
+    backoffCoefficient: 2,
+    maximumAttempts: 3,
+    nonRetryableErrorTypes: [
+      "ApplicationFailure",
+      "NotFoundError",
+      "InactiveIntegrationError",
+      "UnsupportedProviderError",
+    ],
+  },
+});
 
 export async function syncOrdersWorkflow(
   input: SyncOrdersInput,
 ): Promise<SyncOrdersResult> {
+  await ensureOrderSyncScheduleActivity({
+    integrationId: input.integrationId,
+  });
+
   let cursor: string | undefined = undefined;
   let totalFetched = 0;
   let totalPages = 0;
@@ -61,11 +69,17 @@ export async function syncOrdersWorkflow(
     cursor = page.nextCursor;
   } while (cursor);
 
+  const completedAt = new Date().toISOString();
+  await markIntegrationSyncedActivity({
+    integrationId: input.integrationId,
+    syncedAtIso: completedAt,
+  });
+
   return {
     integrationId: input.integrationId,
     totalFetched,
     totalPages,
     persistedCount,
-    completedAt: new Date().toISOString(),
+    completedAt,
   };
 }
