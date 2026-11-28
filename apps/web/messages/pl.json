@@ -18,6 +18,13 @@
     "consoleSubtitle": "Konsola operatora",
     "footerTagline": "Self-Hosted OMS & WMS",
     "operationsGroup": "Operacje",
+    "navGroups": {
+      "overview": "Przegląd",
+      "fulfillment": "Realizacja",
+      "catalog": "Katalog i magazyn",
+      "settings": "Ustawienia"
+    },
+    "dismissNotification": "Zamknij powiadomienie",
     "retry": "Spróbuj ponownie",
     "cancel": "Anuluj",
     "close": "Zamknij",
@@ -686,5 +693,26 @@
       "run": "Uruchom parowanie",
       "running": "Parowanie…"
     }
+  },
+  "dataTable": {
+    "selectAllVisible": "Zaznacz wszystkie wczytane wiersze",
+    "selectRow": "Zaznacz wiersz {label}",
+    "selectedOfLoaded": "Zaznaczono {selected} (z {loaded} wczytanych)",
+    "clearSelection": "Wyczyść zaznaczenie",
+    "bulkRegionLabel": "Operacje zbiorcze dla zaznaczonych wierszy",
+    "operations": "Operacje",
+    "rowActionsLabel": "Operacje dla {label}",
+    "clearFilters": "Wyczyść filtry",
+    "activeFiltersCount": "{count, plural, one {# aktywny filtr} few {# aktywne filtry} other {# aktywnych filtrów}}",
+    "clearSearch": "Wyczyść wyszukiwanie",
+    "showingLoaded": "Wyświetlono {count, plural, one {# wczytany rekord} few {# wczytane rekordy} other {# wczytanych rekordów}}",
+    "showingLoadedOfTotal": "Wyświetlono {loaded} wczytanych z {total} łącznie",
+    "rowsPerPage": "Rozmiar strony",
+    "loadMore": "Załaduj więcej",
+    "loadingMore": "Ładowanie…",
+    "endOfResults": "Wczytano wszystkie pasujące rekordy",
+    "filteredEmptyTitle": "Brak pasujących rekordów",
+    "filteredEmptyDescription": "Zmień lub wyczyść aktywne filtry, aby zobaczyć rekordy.",
+    "exportSelectedCsv": "Eksportuj zaznaczone (CSV)"
   }
 }

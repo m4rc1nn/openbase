@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
+import { PageHeader } from "@/components/openbase/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InventoryWorkspace } from "@/features/inventory/inventory-workspace";
 
@@ -24,17 +25,12 @@ export default async function InventoryPage() {
   const t = await getTranslations("inventory");
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
-          {t("pageTitle")}
-        </h1>
-        <p className="text-sm text-muted-foreground">{t("pageSubtitle")}</p>
-      </div>
+      <div className="space-y-4">
+        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-      <Suspense fallback={<InventoryWorkspaceFallback />}>
-        <InventoryWorkspace />
-      </Suspense>
-    </div>
-  );
+        <Suspense fallback={<InventoryWorkspaceFallback />}>
+          <InventoryWorkspace />
+        </Suspense>
+      </div>
+      );
 }

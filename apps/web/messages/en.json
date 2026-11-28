@@ -18,6 +18,13 @@
     "consoleSubtitle": "Operator Console",
     "footerTagline": "Self-Hosted OMS & WMS",
     "operationsGroup": "Operations",
+    "navGroups": {
+      "overview": "Overview",
+      "fulfillment": "Fulfillment",
+      "catalog": "Catalog & Stock",
+      "settings": "Settings"
+    },
+    "dismissNotification": "Dismiss notification",
     "retry": "Retry",
     "cancel": "Cancel",
     "close": "Close",
@@ -686,5 +693,26 @@
       "run": "Run Auto-Pair",
       "running": "Pairing…"
     }
+  },
+  "dataTable": {
+    "selectAllVisible": "Select all loaded rows",
+    "selectRow": "Select row {label}",
+    "selectedOfLoaded": "{selected} selected (of {loaded} loaded)",
+    "clearSelection": "Clear selection",
+    "bulkRegionLabel": "Bulk operations for selected rows",
+    "operations": "Operations",
+    "rowActionsLabel": "Operations for {label}",
+    "clearFilters": "Clear filters",
+    "activeFiltersCount": "{count, plural, one {# active filter} other {# active filters}}",
+    "clearSearch": "Clear search",
+    "showingLoaded": "Showing {count, plural, one {# loaded record} other {# loaded records}}",
+    "showingLoadedOfTotal": "Showing {loaded} loaded of {total} total",
+    "rowsPerPage": "Page size",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
+    "endOfResults": "All matching records loaded",
+    "filteredEmptyTitle": "No matching records",
+    "filteredEmptyDescription": "Adjust or clear the active filters to see matching records.",
+    "exportSelectedCsv": "Export selected (CSV)"
   }
 }

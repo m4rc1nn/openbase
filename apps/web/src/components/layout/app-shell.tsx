@@ -36,7 +36,7 @@ import { LocaleSwitcher } from "@/components/openbase/locale-switcher";
 import { ThemeToggle } from "@/components/openbase/theme-toggle";
 import { useUiStore } from "@/stores/ui-store";
 import {
-  PRIMARY_NAV_ITEMS,
+  NAV_GROUPS,
   resolveActiveNavItem,
   type NavIconName,
 } from "./navigation";
@@ -111,41 +111,43 @@ export function AppShell({ children }: AppShellProps) {
 
         <SidebarContent>
           <nav aria-label={tCommon("primaryNavigation")}>
-            <SidebarGroup>
-              <SidebarGroupLabel>
-                {tCommon("operationsGroup")}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {PRIMARY_NAV_ITEMS.map((item) => {
-                    const isActive =
-                      item.href === "/"
-                        ? pathname === "/"
-                        : pathname === item.href ||
-                          pathname.startsWith(`${item.href}/`);
-                    const label = tNav(`${item.key}.label`);
+            {NAV_GROUPS.map((group) => (
+              <SidebarGroup key={group.key}>
+                <SidebarGroupLabel>
+                  {tCommon(`navGroups.${group.key}`)}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {group.items.map((item) => {
+                      const isActive =
+                        item.href === "/"
+                          ? pathname === "/"
+                          : pathname === item.href ||
+                            pathname.startsWith(`${item.href}/`);
+                      const label = tNav(`${item.key}.label`);
 
-                    return (
-                      <SidebarMenuItem key={item.href}>
-                        <SidebarMenuButton
-                          isActive={isActive}
-                          tooltip={label}
-                          render={
-                            <Link
-                              href={item.href}
-                              aria-current={isActive ? "page" : undefined}
-                            />
-                          }
-                        >
-                          {renderNavIcon(item.icon)}
-                          <span>{label}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+                      return (
+                        <SidebarMenuItem key={item.href}>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            tooltip={label}
+                            render={
+                              <Link
+                                href={item.href}
+                                aria-current={isActive ? "page" : undefined}
+                              />
+                            }
+                          >
+                            {renderNavIcon(item.icon)}
+                            <span>{label}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
           </nav>
         </SidebarContent>
 
@@ -177,7 +179,7 @@ export function AppShell({ children }: AppShellProps) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl flex-1 p-4 outline-none md:p-6"
+          className="w-full max-w-none flex-1 px-4 py-4 outline-none md:px-6 md:py-5"
         >
           {children}
         </main>

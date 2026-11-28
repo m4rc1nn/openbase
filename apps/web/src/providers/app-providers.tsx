@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ToastProvider } from "@/components/openbase/toast-provider";
 import { isApiProblemError } from "@/lib/api/errors";
 
 function createQueryClient(): QueryClient {
@@ -47,7 +48,9 @@ export function AppProviders({ children }: AppProvidersProps) {
       disableTransitionOnChange
     >
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider delay={150}>{children}</TooltipProvider>
+        <TooltipProvider delay={150}>
+          <ToastProvider>{children}</ToastProvider>
+        </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

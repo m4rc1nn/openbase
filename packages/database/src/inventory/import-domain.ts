@@ -35,9 +35,9 @@ export interface ImportedOfferInput {
 
 export interface PersistOfferOutcome {
   outcome:
-  | "CREATED_PRODUCT_AND_LISTING"
-  | "LINKED_EXISTING_VARIANT"
-  | "SKIPPED_EXISTING_LISTING";
+    | "CREATED_PRODUCT_AND_LISTING"
+    | "LINKED_EXISTING_VARIANT"
+    | "SKIPPED_EXISTING_LISTING";
   variantId: string;
   listingId: string;
 }
