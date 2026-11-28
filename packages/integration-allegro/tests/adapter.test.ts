@@ -1,7 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
-import { isRecord } from "@openbase/integrations-core";
+import { InMemoryRefreshLock, isRecord } from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "../src/adapter";
+import {
+  ensureFreshAllegroCredentials,
+  resolveAllegroAuthBaseUrl,
+} from "../src/client/oauth";
+import {
+  mapCheckoutFormToOrder,
+  parsePolishStreetLine,
+} from "../src/mappers/order-mapper";
 import checkoutFormsFixture from "./fixtures/checkout-forms.json" with { type: "json" };
 
 describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
@@ -150,5 +158,112 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       { offerId: "offer-100", quantity: 15 },
       { offerId: "offer-200", quantity: 0 },
     ]);
+  });
+
+  it("parses street, buildingNumber, and apartmentNumber and guards invoice fallback", () => {
+    expect(parsePolishStreetLine("Marszałkowska 12A/4")).toEqual({
+      street: "Marszałkowska",
+      buildingNumber: "12A",
+      apartmentNumber: "4",
+    });
+    expect(parsePolishStreetLine("ul. Jana Pawła II 45b m. 10")).toEqual({
+      street: "ul. Jana Pawła II",
+      buildingNumber: "45b",
+      apartmentNumber: "10",
+    });
+    expect(parsePolishStreetLine("Prosta 20")).toEqual({
+      street: "Prosta",
+      buildingNumber: "20",
+    });
+    expect(parsePolishStreetLine("Rynek Glowny")).toEqual({
+      street: "Rynek Glowny",
+      buildingNumber: "1",
+    });
+
+    const mapped = mapCheckoutFormToOrder(credentials, {
+      id: "allegro-order-no-person",
+      status: "READY_FOR_PROCESSING",
+      buyer: {
+        id: "b-1",
+        email: "buyer@example.com",
+        login: "buyer_login",
+        firstName: "Anna",
+        lastName: "Nowak",
+      },
+      delivery: {
+        address: {
+          firstName: "Anna",
+          lastName: "Nowak",
+          street: "Długa 18B/7",
+          city: "Kraków",
+          zipCode: "31-147",
+          countryCode: "PL",
+        },
+      },
+      invoice: {
+        required: true,
+        address: {
+          street: "Krótka 9",
+          city: "Kraków",
+          zipCode: "31-147",
+          countryCode: "PL",
+          company: null,
+          naturalPerson: null,
+        },
+      },
+      lineItems: [],
+      summary: { totalToPay: { amount: "50.00", currency: "PLN" } },
+      updatedAt: "2026-11-28T10:00:00.000Z",
+    });
+
+    expect(mapped.deliveryAddress.street).toBe("Długa");
+    expect(mapped.deliveryAddress.buildingNumber).toBe("18B");
+    expect(mapped.deliveryAddress.apartmentNumber).toBe("7");
+    expect(mapped.invoiceAddress?.name).toBe("Anna Nowak");
+    expect(mapped.invoiceAddress?.buildingNumber).toBe("9");
+  });
+
+  it("refreshes expiring Allegro OAuth2 credentials under lock and notifies callback", async () => {
+    expect(
+      resolveAllegroAuthBaseUrl("https://api.allegro.pl.allegrosandbox.pl"),
+    ).toBe("https://allegro.pl.allegrosandbox.pl");
+    expect(resolveAllegroAuthBaseUrl("https://api.allegro.pl")).toBe(
+      "https://allegro.pl",
+    );
+
+    const onTokenRefreshed = vi.fn();
+    const mockFetcher: typeof fetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: "fresh-access-token",
+          refresh_token: "fresh-refresh-token",
+          expires_in: 43200,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const lock = new InMemoryRefreshLock();
+    const updated = await ensureFreshAllegroCredentials({
+      credentials: {
+        ...credentials,
+        refreshToken: "old-refresh-token",
+        clientId: "client-id",
+        clientSecret: "client-secret",
+        tokenExpiresAt: Date.now() + 60_000,
+      },
+      lock,
+      fetcher: mockFetcher,
+      onTokenRefreshed,
+    });
+
+    expect(updated.accessToken).toBe("fresh-access-token");
+    expect(updated.refreshToken).toBe("fresh-refresh-token");
+    expect(onTokenRefreshed).toHaveBeenCalledWith(updated);
+    expect(
+      lock.isLocked(
+        "lock:token-refresh:allegro:018d4d7a-1234-7000-8000-000000000002",
+      ),
+    ).toBe(false);
   });
 });

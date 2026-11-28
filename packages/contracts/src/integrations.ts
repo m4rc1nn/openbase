@@ -172,6 +172,12 @@ export type SyncIntegrationResponse = Static<
 
 export const AllegroCredentialsSchema = Type.Object({
   accessToken: Type.String({ minLength: 1 }),
+  refreshToken: Type.Optional(Type.String({ minLength: 1 })),
+  clientId: Type.Optional(Type.String({ minLength: 1 })),
+  clientSecret: Type.Optional(Type.String({ minLength: 1 })),
+  tokenExpiresAt: Type.Optional(
+    Type.Union([Type.Number(), Type.String({ minLength: 1 })]),
+  ),
   webhookSecret: Type.Optional(Type.String({ minLength: 1 })),
   baseUrl: Type.Optional(Type.String({ minLength: 1 })),
   accountId: Type.Optional(Type.String()),
@@ -189,6 +195,10 @@ export type InPostCredentials = Static<typeof InPostCredentialsSchema>;
 
 export type AllegroCredentialField =
   | "accessToken"
+  | "refreshToken"
+  | "clientId"
+  | "clientSecret"
+  | "tokenExpiresAt"
   | "webhookSecret"
   | "baseUrl"
   | "accountId"
@@ -214,6 +224,14 @@ function toAllegroCredentialField(path: string): AllegroCredentialField {
   switch (path) {
     case "/accessToken":
       return "accessToken";
+    case "/refreshToken":
+      return "refreshToken";
+    case "/clientId":
+      return "clientId";
+    case "/clientSecret":
+      return "clientSecret";
+    case "/tokenExpiresAt":
+      return "tokenExpiresAt";
     case "/webhookSecret":
       return "webhookSecret";
     case "/baseUrl":

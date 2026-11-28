@@ -93,6 +93,10 @@ try {
 
   console.log("\nSuccess! Copy this Access Token into OpenBase:\n");
   console.log(tokenData.access_token);
+  if (tokenData.refresh_token) {
+    console.log("\nRefresh Token (store securely for automatic renewal):\n");
+    console.log(tokenData.refresh_token);
+  }
   console.log(`\n(Expires in ${tokenData.expires_in}s)`);
 } finally {
   rl.close();

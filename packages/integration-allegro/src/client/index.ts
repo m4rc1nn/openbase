@@ -7,6 +7,7 @@ export * from "./base-client";
 export * from "./orders-client";
 export * from "./inventory-client";
 export * from "./fulfillment-client";
+export * from "./oauth";
 
 export class AllegroClient {
   readonly base: AllegroBaseClient;
