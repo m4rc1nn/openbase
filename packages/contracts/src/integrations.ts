@@ -192,6 +192,25 @@ export type SyncIntegrationStatusResponse = Static<
   typeof SyncIntegrationStatusResponseSchema
 >;
 
+export const SyncIntegrationStatusResponseSchema = Type.Object(
+  {
+    outboxEventId: Type.String({ format: "uuid" }),
+    integrationId: Type.String({ format: "uuid" }),
+    status: Type.Union([
+      Type.Literal("PENDING"),
+      Type.Literal("PROCESSING"),
+      Type.Literal("PROCESSED"),
+      Type.Literal("FAILED"),
+    ]),
+    lastError: Type.Union([Type.String(), Type.Null()]),
+    processedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type SyncIntegrationStatusResponse = Static<
+  typeof SyncIntegrationStatusResponseSchema
+>;
+
 export const AllegroCredentialsSchema = Type.Object({
   accessToken: Type.String({ minLength: 1 }),
   refreshToken: Type.Optional(Type.String({ minLength: 1 })),
