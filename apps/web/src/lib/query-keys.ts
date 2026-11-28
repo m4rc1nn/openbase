@@ -31,6 +31,15 @@ export const queryKeys = {
       "detail",
       integrationId,
     ],
+    syncStatus: (
+      integrationId: string,
+      outboxEventId: string,
+    ): readonly ["integrations", "sync", string, string] => [
+      "integrations",
+      "sync",
+      integrationId,
+      outboxEventId,
+    ],
   },
   shipments: {
     all: (): readonly ["shipments"] => ["shipments"],

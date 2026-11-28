@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   CreateIntegrationRequest,
   Integration,
@@ -10,6 +11,7 @@ import { CheckCircle2, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
+import { queryKeys } from "@/lib/query-keys";
 import { DeactivateIntegrationDialog } from "./deactivate-integration-dialog";
 import { IntegrationFormDialog } from "./integration-form-dialog";
 import { IntegrationsList } from "./integrations-list";
@@ -18,12 +20,14 @@ import {
   useCreateIntegrationMutation,
   useDeactivateIntegrationMutation,
   useIntegrationsListQuery,
+  useIntegrationSyncStatusQuery,
   useSyncIntegrationMutation,
   useUpdateIntegrationMutation,
 } from "./use-integrations-queries";
 
 export function IntegrationsManager() {
   const t = useTranslations("integrations");
+  const queryClient = useQueryClient();
 
   const listQuery = useIntegrationsListQuery();
   const createMutation = useCreateIntegrationMutation();
@@ -37,6 +41,34 @@ export function IntegrationsManager() {
   const [deactivatingIntegration, setDeactivatingIntegration] =
     useState<Integration | null>(null);
   const [lastSyncedName, setLastSyncedName] = useState<string | null>(null);
+  const [activeSyncJob, setActiveSyncJob] = useState<{
+    readonly integrationId: string;
+    readonly outboxEventId: string;
+    readonly name: string;
+  } | null>(null);
+
+  const syncStatusQuery = useIntegrationSyncStatusQuery(
+    activeSyncJob?.integrationId ?? null,
+    activeSyncJob?.outboxEventId ?? null,
+  );
+  const lastInvalidatedSyncIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const status = syncStatusQuery.data?.status;
+    if (!activeSyncJob || status !== "PROCESSED") {
+      return;
+    }
+    if (lastInvalidatedSyncIdRef.current === activeSyncJob.outboxEventId) {
+      return;
+    }
+    lastInvalidatedSyncIdRef.current = activeSyncJob.outboxEventId;
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.integrations.all(),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.orders.all(),
+    });
+  }, [activeSyncJob, queryClient, syncStatusQuery.data?.status]);
 
   const handleOpenCreate = () => {
     createMutation.reset();
@@ -103,9 +135,15 @@ export function IntegrationsManager() {
   const handleSync = (integration: Integration) => {
     syncMutation.reset();
     setLastSyncedName(null);
+    setActiveSyncJob(null);
     syncMutation.mutate(integration.id, {
-      onSuccess: () => {
+      onSuccess: (queued) => {
         setLastSyncedName(integration.name);
+        setActiveSyncJob({
+          integrationId: queued.integrationId,
+          outboxEventId: queued.outboxEventId,
+          name: integration.name,
+        });
       },
     });
   };

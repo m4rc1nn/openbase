@@ -3,6 +3,7 @@ import type {
   Integration,
   ListIntegrationsResponse,
   SyncIntegrationResponse,
+  SyncIntegrationStatusResponse,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { apiRequest } from "./client";
@@ -65,6 +66,20 @@ export function syncIntegrationOrders(
     `/v1/integrations/${encodeURIComponent(integrationId)}/sync`,
     {
       method: "POST",
+    },
+  );
+}
+
+export function getIntegrationSyncStatus(
+  integrationId: string,
+  outboxEventId: string,
+  signal?: AbortSignal,
+): Promise<SyncIntegrationStatusResponse> {
+  return apiRequest<SyncIntegrationStatusResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/sync/${encodeURIComponent(outboxEventId)}`,
+    {
+      method: "GET",
+      signal,
     },
   );
 }

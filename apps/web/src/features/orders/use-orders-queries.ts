@@ -34,6 +34,7 @@ export function useOrdersInfiniteQuery(filters: OrdersUrlFilters) {
         signal,
       ),
     getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
+    refetchInterval: 30_000,
   });
 }
 

@@ -17,6 +17,7 @@ import {
   type CreateIntegrationRequest,
   type Integration,
   type SyncIntegrationResponse,
+  type SyncIntegrationStatusResponse,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import {
@@ -41,6 +42,11 @@ export interface IntegrationsService {
     auth: AuthContext,
     id: string,
   ): Promise<SyncIntegrationResponse>;
+  getOrderSyncStatus(
+    auth: AuthContext,
+    id: string,
+    outboxEventId: string,
+  ): Promise<SyncIntegrationStatusResponse>;
 }
 
 const INTEGRATION_TYPE_MAP: Readonly<Record<string, IntegrationType>> = {
@@ -622,6 +628,67 @@ export function createDrizzleIntegrationsService(
           status: "PENDING",
         };
       });
+    },
+
+    async getOrderSyncStatus(
+      auth: AuthContext,
+      id: string,
+      outboxEventId: string,
+    ): Promise<SyncIntegrationStatusResponse> {
+      const [existing] = await db
+        .select({ id: integrations.id })
+        .from(integrations)
+        .where(
+          and(
+            eq(integrations.id, id),
+            eq(integrations.accountId, auth.accountId),
+          ),
+        )
+        .limit(1);
+
+      if (!existing) {
+        throw new NotFoundError(`Integration '${id}' was not found.`);
+      }
+
+      const [event] = await db
+        .select({
+          id: outboxEvents.id,
+          status: outboxEvents.status,
+          lastError: outboxEvents.lastError,
+          processedAt: outboxEvents.processedAt,
+        })
+        .from(outboxEvents)
+        .where(
+          and(
+            eq(outboxEvents.id, outboxEventId),
+            eq(outboxEvents.accountId, auth.accountId),
+            eq(outboxEvents.aggregateType, "integration"),
+            eq(outboxEvents.aggregateId, id),
+            eq(outboxEvents.eventType, "syncOrdersWorkflow"),
+          ),
+        )
+        .limit(1);
+
+      if (!event) {
+        throw new NotFoundError(
+          `Sync job '${outboxEventId}' for integration '${id}' was not found.`,
+        );
+      }
+
+      const normalizedStatus =
+        event.status === "PROCESSING" ||
+        event.status === "PROCESSED" ||
+        event.status === "FAILED"
+          ? event.status
+          : "PENDING";
+
+      return {
+        outboxEventId: event.id,
+        integrationId: id,
+        status: normalizedStatus,
+        lastError: event.lastError,
+        processedAt: event.processedAt ? event.processedAt.toISOString() : null,
+      };
     },
   };
 }
