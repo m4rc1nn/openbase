@@ -104,11 +104,20 @@ const FALLBACK_SENDER_ADDRESS: Address = {
   email: "warehouse@openbase.local",
 };
 
-function resolveSenderAddress(config: Record<string, unknown>): Address {
+export function resolveSenderAddress(
+  config: Record<string, unknown>,
+  isProduction: boolean = process.env.NODE_ENV === "production",
+): Address {
   if (addressValidator.check(config.senderAddress)) {
     return config.senderAddress;
   }
-  return FALLBACK_SENDER_ADDRESS;
+  if (config.sandbox === true || !isProduction) {
+    return FALLBACK_SENDER_ADDRESS;
+  }
+  throw ApplicationFailure.nonRetryable(
+    "Courier integration is missing a valid config.senderAddress for production shipments.",
+    "MissingSenderAddressError",
+  );
 }
 
 export async function createCourierShipment(
@@ -475,12 +484,11 @@ export async function cancelCourierShipment(
             eq(integrations.id, input.courierIntegrationId),
             eq(integrations.accountId, order.accountId),
             eq(integrations.type, "COURIER"),
-            eq(integrations.status, "ACTIVE"),
           )
         : and(
             eq(integrations.accountId, order.accountId),
             eq(integrations.provider, fallbackProvider),
-            eq(integrations.status, "ACTIVE"),
+            eq(integrations.type, "COURIER"),
           ),
     );
 

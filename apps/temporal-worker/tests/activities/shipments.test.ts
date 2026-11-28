@@ -4,6 +4,7 @@ import {
   cancelCourierShipment,
   persistShipmentDetails,
   recordCompensationFailure,
+  resolveSenderAddress,
 } from "../../src/activities/shipments";
 import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/security";
@@ -398,5 +399,79 @@ describe("shipments activities", () => {
 
     expect(mockDb.transaction).toHaveBeenCalled();
     expect(mockTx.insert).toHaveBeenCalled();
+  });
+
+  it("enforces senderAddress in production non-sandbox mode and allows fallback in sandbox/dev", () => {
+    const validSender = {
+      name: "Warehouse PL",
+      street: "Logistyczna",
+      buildingNumber: "7",
+      postalCode: "30-001",
+      city: "Krakow",
+      countryCode: "PL",
+    };
+
+    expect(resolveSenderAddress({ senderAddress: validSender }, true)).toEqual(
+      validSender,
+    );
+    expect(resolveSenderAddress({ sandbox: true }, true).city).toBe("Warszawa");
+    expect(resolveSenderAddress({}, false).city).toBe("Warszawa");
+    expect(() => resolveSenderAddress({}, true)).toThrow(
+      /config\.senderAddress/,
+    );
+  });
+
+  it("cancels courier shipment during compensation even when courier integration is INACTIVE", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi
+            .fn()
+            .mockResolvedValueOnce([{ id: "order-1", accountId: "acc-1" }])
+            .mockResolvedValueOnce([
+              {
+                id: "courier-inactive-1",
+                accountId: "acc-1",
+                provider: "INPOST",
+                status: "INACTIVE",
+                config: { sandbox: true },
+                encryptedCredentials: vault.encrypt({ token: "tok" }),
+              },
+            ]),
+        }),
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const mockAdapter = {
+      cancelShipment: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const context: ActivityContext = {
+      db: mockDb,
+      vault,
+      storage: new InMemoryObjectStorage(),
+      registry: {
+        getCourier: vi.fn().mockReturnValue(mockAdapter),
+      } as unknown as ActivityContext["registry"],
+    };
+
+    await cancelCourierShipment(context, {
+      orderId: "order-1",
+      shipmentId: "ship-999",
+      courierIntegrationId: "courier-inactive-1",
+    });
+
+    expect(mockAdapter.cancelShipment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "tok",
+        baseUrl: PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox,
+      }),
+      "ship-999",
+    );
   });
 });
