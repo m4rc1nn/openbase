@@ -289,9 +289,9 @@ describe("API service contract boundary validation", () => {
     expect(() =>
       assertSafeIntegrationBaseUrl("https://user:pass@api.allegro.pl", false),
     ).toThrow(UnprocessableEntityError);
-    expect(() => assertSafeIntegrationBaseUrl("file:///etc/passwd", false)).toThrow(
-      UnprocessableEntityError,
-    );
+    expect(() =>
+      assertSafeIntegrationBaseUrl("file:///etc/passwd", false),
+    ).toThrow(UnprocessableEntityError);
   });
 
   it("merges existing integration config keys on partial updateIntegration", async () => {
@@ -350,8 +350,8 @@ describe("API service contract boundary validation", () => {
     };
 
     const db = {
-      transaction: vi.fn(
-        async (fn: (tx: typeof fakeTx) => Promise<unknown>) => fn(fakeTx),
+      transaction: vi.fn(async (fn: (tx: typeof fakeTx) => Promise<unknown>) =>
+        fn(fakeTx),
       ),
     } as unknown as DbClient;
 
@@ -412,8 +412,8 @@ describe("API service contract boundary validation", () => {
     };
 
     const db = {
-      transaction: vi.fn(
-        async (fn: (tx: typeof fakeTx) => Promise<unknown>) => fn(fakeTx),
+      transaction: vi.fn(async (fn: (tx: typeof fakeTx) => Promise<unknown>) =>
+        fn(fakeTx),
       ),
     } as unknown as DbClient;
 

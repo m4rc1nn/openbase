@@ -181,7 +181,10 @@ export const SyncIntegrationStatusResponseSchema = Type.Object(
       Type.Literal("FAILED"),
     ]),
     lastError: Type.Union([Type.String(), Type.Null()]),
-    processedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    processedAt: Type.Union([
+      Type.String({ format: "date-time" }),
+      Type.Null(),
+    ]),
   },
   { additionalProperties: false },
 );

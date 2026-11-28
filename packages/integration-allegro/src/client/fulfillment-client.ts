@@ -111,10 +111,7 @@ export class AllegroFulfillmentClient {
     checkoutFormId: string,
     payload: AllegroAddShipmentRequest,
   ): Promise<void> {
-    allegroAddShipmentValidator.assert(
-      payload,
-      "Allegro add shipment request",
-    );
+    allegroAddShipmentValidator.assert(payload, "Allegro add shipment request");
 
     const url = `${this.baseClient.baseUrl}/order/checkout-forms/${checkoutFormId}/shipments`;
     const response = await this.baseClient.fetch(url, {

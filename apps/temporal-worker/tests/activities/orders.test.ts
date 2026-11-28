@@ -261,7 +261,11 @@ describe("orders activities", () => {
     });
 
     expect(
-      resolveInboundOrderStatus(OrderStatus.PAID, OrderStatus.CANCELLED, nowIso),
+      resolveInboundOrderStatus(
+        OrderStatus.PAID,
+        OrderStatus.CANCELLED,
+        nowIso,
+      ),
     ).toEqual({
       status: OrderStatus.CANCELLED,
       changed: true,
