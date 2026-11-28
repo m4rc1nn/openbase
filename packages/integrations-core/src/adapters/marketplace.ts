@@ -27,6 +27,7 @@ export interface MarketplaceAdapter {
     externalOrderId: string,
     status: OrderStatus,
     trackingNumber?: string,
+    carrier?: string,
   ): Promise<void>;
 
   syncInventory(

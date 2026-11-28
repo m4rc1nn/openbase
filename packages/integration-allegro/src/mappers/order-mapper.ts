@@ -42,41 +42,6 @@ export function parsePolishStreetLine(
   };
 }
 
-export interface ParsedStreetLine {
-  readonly street: string;
-  readonly buildingNumber: string;
-  readonly apartmentNumber?: string;
-}
-
-/**
- * Parses a combined street line (e.g. "Marszałkowska 12A/4", "ul. Prosta 20 m. 5")
- * into discrete street, buildingNumber, and optional apartmentNumber fields.
- */
-export function parsePolishStreetLine(rawStreet?: string | null): ParsedStreetLine {
-  const trimmed = (rawStreet ?? "").trim();
-  if (!trimmed) {
-    return { street: "Brak ulicy", buildingNumber: "1" };
-  }
-
-  const match =
-    /^(.+?)\s+(\d+[A-Za-z]?)(?:\s*(?:\/|m\.?|lok\.?)\s*([0-9A-Za-z]+))?$/i.exec(
-      trimmed,
-    );
-  if (!match || !match[1] || !match[2]) {
-    return { street: trimmed, buildingNumber: "1" };
-  }
-
-  const street = match[1].trim();
-  const buildingNumber = match[2].trim();
-  const apartmentNumber = match[3]?.trim();
-
-  return {
-    street: street || trimmed,
-    buildingNumber,
-    ...(apartmentNumber ? { apartmentNumber } : {}),
-  };
-}
-
 export function mapCheckoutFormToOrder(
   credentials: AllegroCredentials,
   form: AllegroCheckoutForm,
@@ -91,7 +56,6 @@ export function mapCheckoutFormToOrder(
   const parsedDeliveryStreet = parsePolishStreetLine(
     rawDeliveryAddress?.street,
   );
-  const parsedDeliveryStreet = parsePolishStreetLine(rawDeliveryAddress?.street);
   const deliveryAddress: Address = {
     name:
       `${rawDeliveryAddress?.firstName || form.buyer.firstName} ${rawDeliveryAddress?.lastName || form.buyer.lastName
@@ -133,7 +97,7 @@ export function mapCheckoutFormToOrder(
     accountId,
     integrationId,
     externalOrderId: form.id,
-    status: mapAllegroToOrderStatus(form.status),
+    status: mapAllegroToOrderStatus(form.status, form.fulfillment?.status),
     paymentStatus: mapAllegroPaymentStatus(form.payment),
     customerName: buyerFullName,
     customerEmail: form.buyer.email,

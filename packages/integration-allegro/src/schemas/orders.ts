@@ -109,12 +109,21 @@ export const AllegroCheckoutFormSchema = Type.Object({
   delivery: Nullable(AllegroDeliverySchema),
   invoice: Nullable(AllegroInvoiceSchema),
   lineItems: Type.Array(AllegroLineItemSchema),
+  fulfillment: Nullable(
+    Type.Object({
+      status: Nullable(Type.String()),
+    }),
+  ),
   summary: Type.Object({
     totalToPay: AllegroPriceSchema,
   }),
   updatedAt: Type.String(),
 });
 export type AllegroCheckoutForm = Static<typeof AllegroCheckoutFormSchema>;
+
+export const allegroCheckoutFormValidator: SchemaValidator<
+  typeof AllegroCheckoutFormSchema
+> = createSchemaValidator(AllegroCheckoutFormSchema);
 
 export const AllegroCheckoutFormsResponseSchema = Type.Object({
   checkoutForms: Type.Array(AllegroCheckoutFormSchema),

@@ -10,6 +10,10 @@ import {
   mapCheckoutFormToOrder,
   parsePolishStreetLine,
 } from "../src/mappers/order-mapper";
+import {
+  mapAllegroToOrderStatus,
+  mapOrderStatusToAllegro,
+} from "../src/mappers/status-mapper";
 import checkoutFormsFixture from "./fixtures/checkout-forms.json" with { type: "json" };
 
 describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
@@ -265,5 +269,156 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
         "lock:token-refresh:allegro:018d4d7a-1234-7000-8000-000000000002",
       ),
     ).toBe(false);
+  });
+
+  it("separates inbound and outbound Allegro status mappings and skips RETURNED", () => {
+    expect(
+      mapAllegroToOrderStatus("READY_FOR_PROCESSING", "READY_FOR_PICKUP"),
+    ).toBe(OrderStatus.PACKED);
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "SENT")).toBe(
+      OrderStatus.DISPATCHED,
+    );
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "PICKED_UP")).toBe(
+      OrderStatus.DISPATCHED,
+    );
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "RETURNED")).toBe(
+      OrderStatus.RETURNED,
+    );
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "SUSPENDED")).toBe(
+      OrderStatus.PAID,
+    );
+    expect(
+      mapAllegroToOrderStatus("READY_FOR_PROCESSING", "FUTURE_UNKNOWN_STATUS"),
+    ).toBe(OrderStatus.PAID);
+
+    expect(mapOrderStatusToAllegro(OrderStatus.NEW).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.RETURNED).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.CANCELLED).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.PACKED)).toEqual({
+      type: "UPDATE",
+      status: "READY_FOR_SHIPMENT",
+    });
+    expect(mapOrderStatusToAllegro(OrderStatus.DISPATCHED)).toEqual({
+      type: "UPDATE",
+      status: "SENT",
+    });
+  });
+
+  it("attaches tracking idempotently using /order/carriers and updates fulfillment separately", async () => {
+    const attachedShipments: Array<{
+      carrierId: string;
+      waybill: string;
+      carrierName?: string;
+    }> = [];
+    let fulfillmentStatus = "READY_FOR_SHIPMENT";
+    let failFirstPut = true;
+
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const urlStr = url.toString();
+      if (urlStr.endsWith("/order/carriers")) {
+        return new Response(
+          JSON.stringify({
+            carriers: [
+              { id: "ALLEGRO", name: "Allegro" },
+              { id: "INPOST", name: "InPost" },
+              { id: "OTHER", name: "Other" },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (urlStr.endsWith("/order/checkout-forms/order-trk-1/shipments")) {
+        if (init?.method === "GET") {
+          return new Response(
+            JSON.stringify({ shipments: attachedShipments }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        if (init?.method === "POST" && typeof init.body === "string") {
+          const parsed = JSON.parse(init.body) as {
+            carrierId: string;
+            waybill: string;
+            carrierName?: string;
+          };
+          attachedShipments.push(parsed);
+          return new Response(JSON.stringify({ id: "ship-1" }), {
+            status: 201,
+          });
+        }
+      }
+
+      if (urlStr.endsWith("/order/checkout-forms/order-trk-1")) {
+        return new Response(
+          JSON.stringify({
+            ...checkoutFormsFixture.checkoutForms[0],
+            id: "order-trk-1",
+            fulfillment: { status: fulfillmentStatus },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (urlStr.endsWith("/order/checkout-forms/order-trk-1/fulfillment")) {
+        if (failFirstPut) {
+          failFirstPut = false;
+          return new Response("Upstream error", { status: 503 });
+        }
+        if (typeof init?.body === "string") {
+          const body = JSON.parse(init.body) as { status: string };
+          fulfillmentStatus = body.status;
+        }
+        return new Response(JSON.stringify({ status: fulfillmentStatus }), {
+          status: 200,
+        });
+      }
+
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const adapter = new AllegroMarketplaceAdapter({ fetcher: mockFetcher });
+
+    await expect(
+      adapter.updateOrderStatus(
+        credentials,
+        "order-trk-1",
+        OrderStatus.DISPATCHED,
+        "6123456789",
+        "INPOST",
+      ),
+    ).rejects.toThrow("503");
+
+    expect(attachedShipments).toHaveLength(1);
+    expect(attachedShipments[0]).toEqual({
+      carrierId: "INPOST",
+      waybill: "6123456789",
+    });
+
+    await adapter.updateOrderStatus(
+      credentials,
+      "order-trk-1",
+      OrderStatus.DISPATCHED,
+      "6123456789",
+      "INPOST",
+    );
+
+    expect(attachedShipments).toHaveLength(1);
+    expect(fulfillmentStatus).toBe("SENT");
+
+    await adapter.updateOrderStatus(
+      credentials,
+      "order-trk-1",
+      OrderStatus.DISPATCHED,
+      "999888777",
+      "ALLEGRO",
+    );
+    expect(attachedShipments[1]).toEqual({
+      carrierId: "OTHER",
+      waybill: "999888777",
+      carrierName: "Courier",
+    });
   });
 });
