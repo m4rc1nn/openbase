@@ -10,7 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 
 export interface ShipmentSuccessBannerProps {
@@ -37,7 +37,7 @@ export function ShipmentSuccessBanner({
         <span>{heading}</span>
       </div>
       {trackingNumber ? (
-        <p className="font-mono text-xs text-foreground">
+        <p translate="no" className="font-mono text-xs text-foreground">
           {t("trackingNumber", { trackingNumber })}
         </p>
       ) : null}
@@ -47,7 +47,7 @@ export function ShipmentSuccessBanner({
             href={trackingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-medium hover:bg-muted"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             <span>{t("trackShipment")}</span>
             <ExternalLink aria-hidden="true" className="size-3.5" />
@@ -59,7 +59,7 @@ export function ShipmentSuccessBanner({
             target="_blank"
             rel="noopener noreferrer"
             download
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            className={buttonVariants({ variant: "default", size: "sm" })}
           >
             <Download aria-hidden="true" className="size-3.5" />
             <span>{t("downloadLabel")}</span>

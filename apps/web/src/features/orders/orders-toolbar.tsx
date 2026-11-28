@@ -30,7 +30,7 @@ import { getOperatorTimeZone } from "@/lib/formatters";
 const ALL_VALUE = "__all__";
 const SEARCH_DEBOUNCE_MS = 300;
 
-const emptySubscribe = (): (() => void) => () => { };
+const emptySubscribe = (): (() => void) => () => {};
 
 function useOperatorTimeZone(): string | null {
   return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
@@ -132,12 +132,33 @@ export function OrdersToolbar({
           />
           <Input
             type="search"
+            name="search"
             value={searchDraft}
             onChange={(event) => handleSearchChange(event.target.value)}
             placeholder={t("toolbar.searchPlaceholder")}
             aria-label={t("toolbar.searchAriaLabel")}
-            className="pl-8"
+            autoComplete="off"
+            spellCheck={false}
+            className={searchDraft.length > 0 ? "pr-8 pl-8" : "pl-8"}
           />
+          {searchDraft.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("toolbar.clearSearchAriaLabel")}
+              onClick={() => {
+                if (debounceRef.current) {
+                  clearTimeout(debounceRef.current);
+                }
+                setSearchDraft("");
+                onFilterChange({ search: null }, "replace");
+              }}
+              className="absolute top-1/2 right-1.5 -translate-y-1/2"
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </Button>
+          ) : null}
         </div>
 
         <Select

@@ -53,7 +53,7 @@ export function PackingWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="font-mono text-lg">
+              <CardTitle translate="no" className="font-mono text-lg">
                 {order.externalOrderId}
               </CardTitle>
               <StatusBadge
@@ -98,7 +98,10 @@ export function PackingWorkspace({
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="font-medium text-foreground">{item.name}</div>
-                  <div className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground">
+                  <div
+                    translate="no"
+                    className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
+                  >
                     <span>SKU: {item.sku}</span>
                     {item.ean ? <span>EAN: {item.ean}</span> : null}
                   </div>

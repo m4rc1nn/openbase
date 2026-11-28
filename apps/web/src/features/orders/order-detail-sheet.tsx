@@ -8,6 +8,7 @@ import {
 } from "@openbase/contracts";
 import {
   AlertCircle,
+  ArrowRight,
   Download,
   ExternalLink,
   MapPin,
@@ -15,7 +16,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -97,17 +98,17 @@ export function OrderDetailSheet({
         className="w-full overflow-y-auto p-0 sm:max-w-2xl"
       >
         <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="font-mono text-base">
+          <SheetTitle translate="no" className="font-mono text-base">
             {order ? order.externalOrderId : tOrders("detail.fallbackTitle")}
           </SheetTitle>
           <SheetDescription>
             {order
               ? tOrders("detail.createdSubtitle", {
-                timestamp: formatTimestamp(
-                  order.externalCreatedAt ?? order.createdAt,
-                  locale,
-                ),
-              })
+                  timestamp: formatTimestamp(
+                    order.externalCreatedAt ?? order.createdAt,
+                    locale,
+                  ),
+                })
               : tOrders("detail.fallbackDescription")}
           </SheetDescription>
         </SheetHeader>
@@ -240,14 +241,17 @@ export function OrderDetailSheet({
                             label={
                               isKnownShipmentStatus(data.shipment.status)
                                 ? tOrders(
-                                  `detail.shipmentStatus.${data.shipment.status}`,
-                                )
+                                    `detail.shipmentStatus.${data.shipment.status}`,
+                                  )
                                 : data.shipment.status
                             }
                             tone={mapShipmentStatusTone(data.shipment.status)}
                           />
                         </div>
-                        <p className="font-mono text-xs text-muted-foreground">
+                        <p
+                          translate="no"
+                          className="font-mono text-xs text-muted-foreground"
+                        >
                           {tOrders("detail.trackingLabel", {
                             trackingNumber: data.shipment.trackingNumber,
                           })}
@@ -259,7 +263,10 @@ export function OrderDetailSheet({
                             href={data.shipment.trackingUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted"
+                            className={buttonVariants({
+                              variant: "outline",
+                              size: "sm",
+                            })}
                           >
                             <span>{tOrders("detail.trackAction")}</span>
                             <ExternalLink
@@ -272,7 +279,10 @@ export function OrderDetailSheet({
                           <a
                             href={getShipmentLabelUrl(order.id)}
                             download
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                            className={buttonVariants({
+                              variant: "default",
+                              size: "sm",
+                            })}
                           >
                             <Download aria-hidden="true" className="size-3.5" />
                             <span>
@@ -399,12 +409,18 @@ export function OrderDetailSheet({
                                 {item.name}
                               </div>
                               {item.ean ? (
-                                <div className="font-mono text-xs text-muted-foreground">
+                                <div
+                                  translate="no"
+                                  className="font-mono text-xs text-muted-foreground"
+                                >
                                   {tOrders("detail.eanLine", { ean: item.ean })}
                                 </div>
                               ) : null}
                             </TableCell>
-                            <TableCell className="font-mono text-xs">
+                            <TableCell
+                              translate="no"
+                              className="font-mono text-xs"
+                            >
                               {item.sku}
                             </TableCell>
                             <TableCell className="text-right tabular-nums">
@@ -456,12 +472,10 @@ export function OrderDetailSheet({
                             tone={mapOrderStatusTone(entry.previousStatus)}
                             showDot={false}
                           />
-                          <span
+                          <ArrowRight
                             aria-hidden="true"
-                            className="text-muted-foreground"
-                          >
-                            -&gt;
-                          </span>
+                            className="size-3 text-muted-foreground"
+                          />
                           <StatusBadge
                             label={tOrders(`status.${entry.newStatus}`)}
                             tone={mapOrderStatusTone(entry.newStatus)}

@@ -83,7 +83,7 @@ describe("PackingWorkspace", () => {
     expect(screen.getByText("SKU: KB-01")).toBeDefined();
     expect(screen.getByText("EAN: 5900000000011")).toBeDefined();
     expect(screen.getByText("Qty: 2")).toBeDefined();
-    expect(screen.getByText("1 item(s), 2 unit(s)")).toBeDefined();
+    expect(screen.getByText("1 item, 2 units")).toBeDefined();
 
     const markPackedBtn = screen.getByRole("button", {
       name: /mark order as packed/i,
@@ -133,5 +133,47 @@ describe("PackingWorkspace", () => {
     expect(
       screen.getByText(/order is packed and ready for courier shipment/i),
     ).toBeDefined();
+  });
+
+  it("renders Polish ICU plural forms for line item and unit counts", () => {
+    const base = makeDetail(OrderStatus.PAID);
+    const { rerender } = render(
+      <PackingWorkspace
+        detail={base}
+        isMarkingPacked={false}
+        markPackedError={null}
+        onMarkAsPacked={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "pl" }) },
+    );
+
+    expect(screen.getByText("1 pozycja, 2 sztuki")).toBeDefined();
+
+    const firstItem = base.items[0];
+    if (!firstItem) {
+      throw new Error("Expected line item.");
+    }
+
+    rerender(
+      <PackingWorkspace
+        detail={{
+          ...base,
+          items: [
+            firstItem,
+            {
+              ...firstItem,
+              id: "item-2",
+              sku: "MS-02",
+              quantity: 3,
+            },
+          ],
+        }}
+        isMarkingPacked={false}
+        markPackedError={null}
+        onMarkAsPacked={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("2 pozycje, 5 sztuk")).toBeDefined();
   });
 });

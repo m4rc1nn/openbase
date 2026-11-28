@@ -92,6 +92,9 @@ export function ShipmentDispatchForm({
             id="packing-courier-select"
             className="w-full"
             aria-invalid={fieldErrors.courier ? "true" : "false"}
+            aria-describedby={
+              fieldErrors.courier ? "packing-courier-error" : undefined
+            }
           >
             <SelectValue>
               {selectedCourier
@@ -108,7 +111,11 @@ export function ShipmentDispatchForm({
           </SelectContent>
         </Select>
         {fieldErrors.courier ? (
-          <p role="alert" className="text-xs text-destructive">
+          <p
+            id="packing-courier-error"
+            role="alert"
+            className="text-xs text-destructive"
+          >
             {fieldErrors.courier}
           </p>
         ) : null}
@@ -130,6 +137,8 @@ export function ShipmentDispatchForm({
             name="weight"
             type="text"
             inputMode="decimal"
+            autoComplete="off"
+            placeholder="1.0…"
             required
             value={weight}
             onChange={(event) => onChangeWeight(event.target.value)}
@@ -164,6 +173,8 @@ export function ShipmentDispatchForm({
             name="width"
             type="text"
             inputMode="numeric"
+            autoComplete="off"
+            placeholder="350…"
             value={width}
             onChange={(event) => onChangeWidth(event.target.value)}
             onBlur={() => onBlurField("width")}
@@ -192,6 +203,8 @@ export function ShipmentDispatchForm({
             name="height"
             type="text"
             inputMode="numeric"
+            autoComplete="off"
+            placeholder="190…"
             value={height}
             onChange={(event) => onChangeHeight(event.target.value)}
             onBlur={() => onBlurField("height")}
@@ -220,6 +233,8 @@ export function ShipmentDispatchForm({
             name="length"
             type="text"
             inputMode="numeric"
+            autoComplete="off"
+            placeholder="400…"
             value={length}
             onChange={(event) => onChangeLength(event.target.value)}
             onBlur={() => onBlurField("length")}

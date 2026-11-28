@@ -56,7 +56,7 @@
   },
   "health": {
     "checkingApi": "Checking API",
-    "checkingApiTooltip": "Checking OpenBase API readiness...",
+    "checkingApiTooltip": "Checking OpenBase API readiness…",
     "apiUnreachable": "API Unreachable",
     "apiUnreachableTooltip": "Cannot reach the OpenBase API via the BFF proxy.",
     "systemReady": "System Ready",
@@ -95,26 +95,6 @@
     "apiNotRespondingTitle": "OpenBase API is not responding",
     "apiNotRespondingHint": "Verify that apps/api is running and that OPENBASE_API_URL points to its internal address."
   },
-  "placeholders": {
-    "packing": {
-      "title": "Packing Station",
-      "subtitle": "Keyboard-first barcode scanning, courier shipment dispatch, and streaming label downloads.",
-      "emptyTitle": "Packing station foundation ready",
-      "emptyDescription": "Idempotent shipment dispatch, dispatch polling, and streaming label downloads are wired through the BFF proxy. The warehouse packing station UI will be delivered in Phase 7 Stage 3."
-    },
-    "integrations": {
-      "title": "Integrations",
-      "subtitle": "Configure marketplace, courier, and invoicing connectors with encrypted credentials.",
-      "emptyTitle": "Integrations workspace foundation ready",
-      "emptyDescription": "The typed integrations client and BFF endpoints are connected. Connector onboarding and deactivation workflows will be delivered in Phase 7 Stage 3."
-    },
-    "apiKeys": {
-      "title": "API Keys",
-      "subtitle": "Issue scoped machine-to-machine API keys and revoke compromised credentials.",
-      "emptyTitle": "API keys workspace foundation ready",
-      "emptyDescription": "The typed API key management client is connected through the BFF proxy. Key issuance and revocation controls will be delivered in Phase 7 Stage 3."
-    }
-  },
   "orders": {
     "pageTitle": "Orders",
     "pageSubtitle": "Multi-channel order inbox, cursor pagination, and atomic status transitions.",
@@ -133,8 +113,9 @@
       "PARTIALLY_REFUNDED": "Partially Refunded"
     },
     "toolbar": {
-      "searchPlaceholder": "Search order ID, customer, email...",
+      "searchPlaceholder": "Search order ID, customer, email…",
       "searchAriaLabel": "Search orders",
+      "clearSearchAriaLabel": "Clear search",
       "statusAriaLabel": "Filter by order status",
       "allStatuses": "All statuses",
       "paymentAriaLabel": "Filter by payment status",
@@ -164,7 +145,7 @@
       "markStatus": "Mark {status}",
       "showingLoaded": "{count, plural, one {Showing # loaded order} other {Showing # loaded orders}}",
       "loadMore": "Load more orders",
-      "loadingMore": "Loading more...",
+      "loadingMore": "Loading more…",
       "endOfResults": "End of results"
     },
     "batch": {
@@ -186,10 +167,10 @@
       "reasonLabel": "Reason",
       "reasonRecommended": "recommended for audit trail",
       "reasonOptional": "optional",
-      "reasonPlaceholderDestructive": "Explain why the order is being cancelled or returned...",
-      "reasonPlaceholderStandard": "Optional operator note for status history...",
+      "reasonPlaceholderDestructive": "Explain why the order is being cancelled or returned…",
+      "reasonPlaceholderStandard": "Optional operator note for status history…",
       "errorTitle": "Status update failed",
-      "updating": "Updating...",
+      "updating": "Updating…",
       "confirm": "Confirm {status}"
     },
     "detail": {
@@ -257,28 +238,28 @@
       "lookupPlaceholder": "Paste order UUID or external ID (e.g. ALG-2026-1002)",
       "lookupButton": "Find",
       "lookupReset": "Clear lookup",
-      "searching": "Looking up order...",
+      "searching": "Looking up order…",
       "notFoundTitle": "Order not found",
-      "notFoundDescription": "No order matched \"{query}\". Check the order UUID or external order ID.",
+      "notFoundDescription": "No order matched “{query}”. Check the order UUID or external order ID.",
       "notPackableNotice": "Order {externalOrderId} has status {status}. Only Paid or Packed orders can be packed and dispatched.",
       "refresh": "Refresh queue",
-      "loading": "Loading packable orders...",
+      "loading": "Loading packable orders…",
       "emptyTitle": "No orders waiting to be packed",
       "emptyDescription": "Orders with status Paid or Packed will appear here.",
       "errorTitle": "Unable to load packing queue",
       "selectedBadge": "Selected",
       "loadMore": "Load more orders",
-      "loadingMore": "Loading more..."
+      "loadingMore": "Loading more…"
     },
     "workspace": {
       "noOrderTitle": "Select an order to begin packing",
       "noOrderDescription": "Choose an order from the queue or search by internal UUID or external order ID.",
-      "loadingOrder": "Loading order details...",
+      "loadingOrder": "Loading order details…",
       "orderErrorTitle": "Unable to load order details",
-      "itemsSummary": "{items} item(s), {units} unit(s)",
+      "itemsSummary": "{items, plural, one {# item} other {# items}}, {units, plural, one {# unit} other {# units}}",
       "quantityBadge": "Qty: {quantity}",
       "markPackedButton": "Mark order as Packed",
-      "markingPacked": "Marking as Packed...",
+      "markingPacked": "Marking as Packed…",
       "markPackedHint": "Review the line items above and mark this order as Packed when ready for dispatch.",
       "alreadyPackedHint": "Order is Packed and ready for courier shipment dispatch.",
       "alreadyDispatchedHint": "Order has been Dispatched.",
@@ -304,12 +285,12 @@
       "packageErrorWeight": "Weight must be between 0.05 and 1000 kg.",
       "packageErrorDimension": "Dimension must be between 1 and 5000 mm.",
       "submitDispatch": "Dispatch Shipment",
-      "submittingDispatch": "Enqueueing dispatch...",
+      "submittingDispatch": "Enqueueing dispatch…",
       "retryNetworkDispatch": "Retry failed request",
       "retryNewDispatch": "Start new dispatch attempt",
-      "dispatchAccepted": "Dispatch accepted ({status}). Waiting for courier label...",
-      "dispatchProcessing": "Dispatch in progress ({status}, retries: {retryCount})...",
-      "awaitingCourierLabel": "Workflow started. Waiting for courier tracking number and label...",
+      "dispatchAccepted": "Dispatch accepted ({status}). Waiting for courier label…",
+      "dispatchProcessing": "Dispatch in progress ({status}, retries: {retryCount})…",
+      "awaitingCourierLabel": "Workflow started. Waiting for courier tracking number and label…",
       "dispatchProcessed": "Shipment created successfully",
       "dispatchFailed": "Shipment dispatch failed",
       "unknownDispatchError": "Courier fulfillment failed without a detailed error message.",
@@ -327,7 +308,7 @@
       "addIntegration": "Add integration",
       "refresh": "Refresh",
       "sync": "Sync orders",
-      "syncing": "Syncing...",
+      "syncing": "Syncing…",
       "syncAria": "Sync orders for {name}",
       "edit": "Edit",
       "editAria": "Edit {name}",
@@ -335,10 +316,10 @@
       "deactivateAria": "Deactivate {name}",
       "dismissSyncNotice": "Dismiss sync notification"
     },
-    "syncQueuedNotice": "Order synchronization queued for \"{name}\". Imported orders will appear in Orders Inbox shortly.",
-    "syncProcessingNotice": "Order synchronization in progress for \"{name}\"...",
-    "syncCompletedNotice": "Order synchronization completed for \"{name}\".",
-    "syncFailedTitle": "Order synchronization failed for \"{name}\"",
+    "syncQueuedNotice": "Order synchronization queued for “{name}”. Imported orders will appear in Orders Inbox shortly.",
+    "syncProcessingNotice": "Order synchronization in progress for “{name}”…",
+    "syncCompletedNotice": "Order synchronization completed for “{name}”.",
+    "syncFailedTitle": "Order synchronization failed for “{name}”",
     "syncFailedFallback": "The background synchronization workflow failed without a detailed error message.",
     "syncErrorTitle": "Could not queue order synchronization",
     "types": {
@@ -353,7 +334,7 @@
     },
     "list": {
       "heading": "Configured Connectors",
-      "countLabel": "{count} integration(s) connected",
+      "countLabel": "{count, plural, one {# integration connected} other {# integrations connected}}",
       "loadingLabel": "Loading configured integrations",
       "neverSynced": "Never",
       "emptyTitle": "No integrations configured yet",
@@ -420,7 +401,7 @@
       "webhookSecretPlaceholder": "Leave blank if webhooks are not signed yet",
       "customCredentialsLabel": "Credentials JSON",
       "submitErrorTitle": "Could not save integration",
-      "saving": "Saving...",
+      "saving": "Saving…",
       "saveChanges": "Save changes",
       "createSubmit": "Create integration"
     },
@@ -434,11 +415,11 @@
     },
     "deactivateDialog": {
       "title": "Deactivate integration?",
-      "description": "This will mark \"{name}\" as Inactive and enqueue workflow deactivation.",
+      "description": "This will mark “{name}” as Inactive and enqueue workflow deactivation.",
       "scheduledNote": "Scheduled Temporal synchronization workflows for this integration will be stopped.",
       "inflightNote": "Any synchronization workflow currently in progress will finish gracefully without abrupt cancellation.",
       "errorTitle": "Failed to deactivate integration",
-      "submitting": "Deactivating...",
+      "submitting": "Deactivating…",
       "confirm": "Deactivate integration"
     }
   },
@@ -468,7 +449,7 @@
     },
     "table": {
       "heading": "Issued API Keys",
-      "countLabel": "{count} API key(s) on this account",
+      "countLabel": "{count, plural, one {# API key on this account} other {# API keys on this account}}",
       "loadingLabel": "Loading API keys",
       "permissionDeniedTitle": "Insufficient permissions for API keys",
       "permissionDeniedDescription": "Your user account lacks the required api_keys:read or api_keys:write permission.",
@@ -499,13 +480,13 @@
       "applyPreset": "Apply role preset",
       "scopesHint": "Adjust individual scopes. The backend remains authoritative for your granted scope ceiling.",
       "submitErrorTitle": "Could not create API key",
-      "submitting": "Creating key...",
+      "submitting": "Creating key…",
       "submitButton": "Create API Key"
     },
     "validation": {
       "nameRequired": "Enter a name for this API key.",
       "scopesRequired": "Select at least one permission scope.",
-      "disallowedScopesForRole": "Role \"{role}\" does not permit: {scopes}.",
+      "disallowedScopesForRole": "Role “{role}” does not permit: {scopes}.",
       "invalidExpiration": "Enter a valid expiration date and time.",
       "pastExpiration": "Expiration date must be in the future."
     },
@@ -513,7 +494,7 @@
       "title": "Save your new API key",
       "description": "Copy the plaintext secret now and store it securely.",
       "oneTimeWarning": "This secret key is shown once and cannot be retrieved again after you close this dialog.",
-      "keyLabel": "Plaintext secret for \"{name}\"",
+      "keyLabel": "Plaintext secret for “{name}”",
       "copyButton": "Copy",
       "copyAria": "Copy API key secret to clipboard",
       "copied": "Copied",
@@ -526,9 +507,9 @@
     },
     "revokeDialog": {
       "title": "Revoke API key?",
-      "description": "Key \"{name}\" ({prefix}) will stop authenticating requests immediately. This action cannot be undone.",
+      "description": "Key “{name}” ({prefix}) will stop authenticating requests immediately. This action cannot be undone.",
       "errorTitle": "Failed to revoke API key",
-      "submitting": "Revoking...",
+      "submitting": "Revoking…",
       "confirm": "Revoke API key"
     }
   }

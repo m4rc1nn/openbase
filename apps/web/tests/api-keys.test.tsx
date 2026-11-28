@@ -433,4 +433,50 @@ describe("ApiKeysManager", () => {
       expect(screen.queryByText(createdSecret)).toBeNull();
     });
   });
+
+  it("renders Polish ICU plurals for API key counts and focuses first scope checkbox on empty scopes", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            makeKeySummary({ id: KEY_ACTIVE_ID }),
+            makeKeySummary({ id: KEY_EXPIRED_ID, name: "Key #2" }),
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    render(<ApiKeysManager />, {
+      wrapper: createTestWrapper({ locale: "pl" }),
+    });
+
+    expect(await screen.findByText("2 klucze API na tym koncie")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /utwórz klucz api/i }));
+    fireEvent.change(screen.getByLabelText(/nazwa klucza/i), {
+      target: { value: "Keyboard Test Key" },
+    });
+
+    // Uncheck all default preset scopes
+    const checkboxes = screen.getAllByRole("checkbox");
+    for (const checkbox of checkboxes) {
+      if (checkbox.getAttribute("aria-checked") === "true") {
+        fireEvent.click(checkbox);
+      }
+    }
+
+    const submitBtn = screen
+      .getAllByRole("button", { name: /utwórz klucz api/i })
+      .find((button) => button.getAttribute("type") === "submit");
+    if (!submitBtn) {
+      throw new Error("Expected submit button inside CreateApiKeyDialog.");
+    }
+    fireEvent.click(submitBtn);
+
+    expect(
+      await screen.findByText(/wybierz co najmniej jeden zakres uprawnień/i),
+    ).toBeDefined();
+    expect(document.activeElement).toBe(checkboxes[0]);
+  });
 });

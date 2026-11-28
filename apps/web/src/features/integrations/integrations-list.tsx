@@ -29,6 +29,7 @@ import {
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -140,7 +141,18 @@ export function IntegrationsList({
       </CardHeader>
 
       <CardContent>
-        <Table>
+        <Table
+          containerProps={{
+            tabIndex: 0,
+            role: "region",
+            "aria-labelledby": "integrations-table-caption",
+            className:
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          }}
+        >
+          <TableCaption id="integrations-table-caption" className="sr-only">
+            {t("list.heading")}
+          </TableCaption>
           <TableHeader>
             <TableRow>
               <TableHead scope="col">{t("list.columns.name")}</TableHead>
@@ -165,15 +177,15 @@ export function IntegrationsList({
 
               return (
                 <TableRow key={integration.id}>
-                  <TableCell className="font-medium text-foreground">
-                    <div>{integration.name}</div>
+                  <TableCell className="max-w-52 font-medium text-foreground">
+                    <div className="truncate">{integration.name}</div>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">
                       {t(`types.${integration.type}`)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">
+                  <TableCell translate="no" className="font-mono text-xs">
                     {integration.provider}
                   </TableCell>
                   <TableCell>

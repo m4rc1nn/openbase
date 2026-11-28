@@ -125,7 +125,7 @@ export function createInitialIntegrationFormValues(
     isRecord(integration.config) && integration.config["sandbox"] === true;
   const rawSender =
     isRecord(integration.config) &&
-      isRecord(integration.config["senderAddress"])
+    isRecord(integration.config["senderAddress"])
       ? integration.config["senderAddress"]
       : undefined;
   const readSenderString = (key: string, fallback = ""): string =>
@@ -170,9 +170,9 @@ export function parseJsonObject(
 ):
   | { readonly ok: true; readonly value: Record<string, unknown> }
   | {
-    readonly ok: false;
-    readonly code: "invalidJson" | "jsonNotObject" | "jsonEmptyObject";
-  } {
+      readonly ok: false;
+      readonly code: "invalidJson" | "jsonNotObject" | "jsonEmptyObject";
+    } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -213,13 +213,13 @@ function isValidHttpUrl(value: string): boolean {
 
 export function buildCredentialsPayload(values: IntegrationFormValues):
   | {
-    readonly valid: true;
-    readonly credentials: Record<string, unknown>;
-  }
+      readonly valid: true;
+      readonly credentials: Record<string, unknown>;
+    }
   | {
-    readonly valid: false;
-    readonly errors: IntegrationFieldErrors;
-  } {
+      readonly valid: false;
+      readonly errors: IntegrationFieldErrors;
+    } {
   if (values.providerMode === "ALLEGRO") {
     const accessToken = values.accessToken.trim();
     const webhookSecret = values.webhookSecret.trim();

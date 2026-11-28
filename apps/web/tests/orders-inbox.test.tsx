@@ -21,6 +21,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailSheet } from "@/features/orders/order-detail-sheet";
+import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
 import { queryKeys } from "@/lib/query-keys";
@@ -380,6 +381,43 @@ describe("OrdersToolbar SSR hydration safety", () => {
       root?.unmount();
     });
     container.remove();
+  });
+
+  it("clears search via inline clear button and places keyboard region focus on scrollable table container", () => {
+    const onFilterChange = vi.fn();
+
+    render(
+      <div>
+        <OrdersToolbar
+          filters={{ search: "ALG-99" }}
+          integrations={[]}
+          integrationsError={null}
+          onFilterChange={onFilterChange}
+          onClearFilters={vi.fn()}
+        />
+        <OrdersTable
+          orders={[makeOrder("ord-kbd", OrderStatus.NEW, "EXT-KBD-1")]}
+          integrationNames={new Map()}
+          rowSelection={{}}
+          onRowSelectionChange={vi.fn()}
+          hasNextPage={false}
+          isFetchingNextPage={false}
+          onLoadMore={vi.fn()}
+          onOpenOrder={vi.fn()}
+          onRequestStatusTransition={vi.fn()}
+        />
+      </div>,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /clear search/i }));
+    expect(onFilterChange).toHaveBeenCalledWith({ search: null }, "replace");
+
+    const tableRegion = screen.getByRole("region", {
+      name: /multi-channel orders inbox/i,
+    });
+    expect(tableRegion.getAttribute("data-slot")).toBe("table-container");
+    expect(tableRegion.getAttribute("tabindex")).toBe("0");
   });
 });
 

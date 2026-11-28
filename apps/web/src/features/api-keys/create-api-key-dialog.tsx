@@ -53,10 +53,12 @@ export interface CreateApiKeyDialogProps {
   readonly onCreate: (payload: CreateApiKeyRequest) => void;
 }
 
+const FIRST_SCOPE_ID = `api-key-scope-${(PERMISSIONS[0] ?? "orders:read").replace(":", "-")}`;
+
 const VALIDATION_ELEMENT_IDS: Record<ApiKeyFieldKey, string> = {
   name: "api-key-name",
   role: "api-key-role",
-  scopes: "api-key-scopes-legend",
+  scopes: FIRST_SCOPE_ID,
   expiresAt: "api-key-expires-at",
 };
 
@@ -424,6 +426,7 @@ function CreateApiKeyFormInner({
               id="api-key-expires-at"
               name="expiresAt"
               type="datetime-local"
+              autoComplete="off"
               value={values.expiresAtInput}
               onChange={(event) =>
                 setValues((prev) => ({
@@ -471,13 +474,17 @@ function CreateApiKeyFormInner({
             {t("form.scopesHint")}
           </p>
 
-          <div className="grid gap-2 pt-1 sm:grid-cols-2">
+          <div className="grid gap-1.5 pt-1 sm:grid-cols-2">
             {PERMISSIONS.map((permission) => {
               const checked = values.scopes.includes(permission);
               const checkboxId = `api-key-scope-${permission.replace(":", "-")}`;
 
               return (
-                <div key={permission} className="flex items-center gap-2">
+                <label
+                  key={permission}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 font-mono text-xs text-foreground select-none hover:bg-muted/50"
+                >
                   <Checkbox
                     id={checkboxId}
                     checked={checked}
@@ -485,13 +492,8 @@ function CreateApiKeyFormInner({
                       handleToggleScope(permission, Boolean(nextChecked))
                     }
                   />
-                  <label
-                    htmlFor={checkboxId}
-                    className="font-mono text-xs text-foreground select-none"
-                  >
-                    {permission}
-                  </label>
-                </div>
+                  <span translate="no">{permission}</span>
+                </label>
               );
             })}
           </div>
@@ -556,59 +558,59 @@ export function CreateApiKeyDialog({
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
-      if (isPending) {
-        return;
-      }
-      if (!nextOpen && createdResult && !hasCopiedSecret) {
-        setConfirmCloseWithoutCopy(true);
-        return;
-      }
-      setHasCopiedSecret(false);
-      setConfirmCloseWithoutCopy(false);
-      onOpenChange(nextOpen);
-    };
+    if (isPending) {
+      return;
+    }
+    if (!nextOpen && createdResult && !hasCopiedSecret) {
+      setConfirmCloseWithoutCopy(true);
+      return;
+    }
+    setHasCopiedSecret(false);
+    setConfirmCloseWithoutCopy(false);
+    onOpenChange(nextOpen);
+  };
 
-    return (
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <KeyRound aria-hidden="true" className="size-4 shrink-0" />
-              <span>
-                {createdResult ? t("reveal.title") : t("form.dialogTitle")}
-              </span>
-            </DialogTitle>
-            <DialogDescription>
-              {createdResult
-                ? t("reveal.description")
-                : t("form.dialogDescription")}
-            </DialogDescription>
-          </DialogHeader>
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <KeyRound aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              {createdResult ? t("reveal.title") : t("form.dialogTitle")}
+            </span>
+          </DialogTitle>
+          <DialogDescription>
+            {createdResult
+              ? t("reveal.description")
+              : t("form.dialogDescription")}
+          </DialogDescription>
+        </DialogHeader>
 
-          {open ? (
-            createdResult ? (
-              <SecretRevealView
-                key={createdResult.apiKey.id}
-                createdResult={createdResult}
-                confirmCloseWithoutCopy={confirmCloseWithoutCopy}
-                onCopied={() => {
-                  setHasCopiedSecret(true);
-                  setConfirmCloseWithoutCopy(false);
-                }}
-                onDone={() => handleOpenChange(false)}
-                onCancelDiscard={() => setConfirmCloseWithoutCopy(false)}
-                onConfirmDiscard={forceClose}
-              />
-            ) : (
-              <CreateApiKeyFormInner
-                isPending={isPending}
-                error={error}
-                onClose={() => handleOpenChange(false)}
-                onCreate={onCreate}
-              />
-            )
-          ) : null}
-        </DialogContent>
-      </Dialog>
-    );
-  }
+        {open ? (
+          createdResult ? (
+            <SecretRevealView
+              key={createdResult.apiKey.id}
+              createdResult={createdResult}
+              confirmCloseWithoutCopy={confirmCloseWithoutCopy}
+              onCopied={() => {
+                setHasCopiedSecret(true);
+                setConfirmCloseWithoutCopy(false);
+              }}
+              onDone={() => handleOpenChange(false)}
+              onCancelDiscard={() => setConfirmCloseWithoutCopy(false)}
+              onConfirmDiscard={forceClose}
+            />
+          ) : (
+            <CreateApiKeyFormInner
+              isPending={isPending}
+              error={error}
+              onClose={() => handleOpenChange(false)}
+              onCreate={onCreate}
+            />
+          )
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}

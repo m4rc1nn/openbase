@@ -488,7 +488,10 @@ function IntegrationFormInner({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-2.5">
+            <label
+              htmlFor="integration-sandbox"
+              className="flex cursor-pointer items-center gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs font-medium text-foreground select-none"
+            >
               <Checkbox
                 id="integration-sandbox"
                 checked={values.sandbox}
@@ -496,13 +499,8 @@ function IntegrationFormInner({
                   setValues((prev) => ({ ...prev, sandbox: Boolean(checked) }))
                 }
               />
-              <label
-                htmlFor="integration-sandbox"
-                className="text-xs font-medium text-foreground select-none"
-              >
-                {t("form.sandboxLabel")}
-              </label>
-            </div>
+              <span>{t("form.sandboxLabel")}</span>
+            </label>
 
             {values.providerMode === "INPOST" ? (
               <fieldset className="space-y-2.5 rounded-lg border p-3">
@@ -522,6 +520,8 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-name"
+                      name="senderName"
+                      autoComplete="organization"
                       value={values.senderName}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -529,10 +529,19 @@ function IntegrationFormInner({
                           senderName: event.target.value,
                         }))
                       }
+                      onBlur={() => handleFieldBlur("senderName")}
                       aria-invalid={Boolean(fieldErrors.senderName)}
+                      aria-describedby={
+                        fieldErrors.senderName
+                          ? "integration-sender-name-error"
+                          : undefined
+                      }
                     />
                     {fieldErrors.senderName ? (
-                      <p className="mt-1 text-xs text-destructive">
+                      <p
+                        id="integration-sender-name-error"
+                        className="mt-1 text-xs text-destructive"
+                      >
                         {resolveErrorText(fieldErrors.senderName)}
                       </p>
                     ) : null}
@@ -546,6 +555,8 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-street"
+                      name="senderStreet"
+                      autoComplete="address-line1"
                       value={values.senderStreet}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -553,10 +564,19 @@ function IntegrationFormInner({
                           senderStreet: event.target.value,
                         }))
                       }
+                      onBlur={() => handleFieldBlur("senderStreet")}
                       aria-invalid={Boolean(fieldErrors.senderStreet)}
+                      aria-describedby={
+                        fieldErrors.senderStreet
+                          ? "integration-sender-street-error"
+                          : undefined
+                      }
                     />
                     {fieldErrors.senderStreet ? (
-                      <p className="mt-1 text-xs text-destructive">
+                      <p
+                        id="integration-sender-street-error"
+                        className="mt-1 text-xs text-destructive"
+                      >
                         {resolveErrorText(fieldErrors.senderStreet)}
                       </p>
                     ) : null}
@@ -570,6 +590,8 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-building"
+                      name="senderBuildingNumber"
+                      autoComplete="address-line2"
                       value={values.senderBuildingNumber}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -577,10 +599,19 @@ function IntegrationFormInner({
                           senderBuildingNumber: event.target.value,
                         }))
                       }
+                      onBlur={() => handleFieldBlur("senderBuildingNumber")}
                       aria-invalid={Boolean(fieldErrors.senderBuildingNumber)}
+                      aria-describedby={
+                        fieldErrors.senderBuildingNumber
+                          ? "integration-sender-building-error"
+                          : undefined
+                      }
                     />
                     {fieldErrors.senderBuildingNumber ? (
-                      <p className="mt-1 text-xs text-destructive">
+                      <p
+                        id="integration-sender-building-error"
+                        className="mt-1 text-xs text-destructive"
+                      >
                         {resolveErrorText(fieldErrors.senderBuildingNumber)}
                       </p>
                     ) : null}
@@ -594,6 +625,9 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-postal"
+                      name="senderPostalCode"
+                      autoComplete="postal-code"
+                      spellCheck={false}
                       value={values.senderPostalCode}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -601,10 +635,19 @@ function IntegrationFormInner({
                           senderPostalCode: event.target.value,
                         }))
                       }
+                      onBlur={() => handleFieldBlur("senderPostalCode")}
                       aria-invalid={Boolean(fieldErrors.senderPostalCode)}
+                      aria-describedby={
+                        fieldErrors.senderPostalCode
+                          ? "integration-sender-postal-error"
+                          : undefined
+                      }
                     />
                     {fieldErrors.senderPostalCode ? (
-                      <p className="mt-1 text-xs text-destructive">
+                      <p
+                        id="integration-sender-postal-error"
+                        className="mt-1 text-xs text-destructive"
+                      >
                         {resolveErrorText(fieldErrors.senderPostalCode)}
                       </p>
                     ) : null}
@@ -618,6 +661,8 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-city"
+                      name="senderCity"
+                      autoComplete="address-level2"
                       value={values.senderCity}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -625,10 +670,19 @@ function IntegrationFormInner({
                           senderCity: event.target.value,
                         }))
                       }
+                      onBlur={() => handleFieldBlur("senderCity")}
                       aria-invalid={Boolean(fieldErrors.senderCity)}
+                      aria-describedby={
+                        fieldErrors.senderCity
+                          ? "integration-sender-city-error"
+                          : undefined
+                      }
                     />
                     {fieldErrors.senderCity ? (
-                      <p className="mt-1 text-xs text-destructive">
+                      <p
+                        id="integration-sender-city-error"
+                        className="mt-1 text-xs text-destructive"
+                      >
                         {resolveErrorText(fieldErrors.senderCity)}
                       </p>
                     ) : null}
@@ -642,6 +696,9 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-country"
+                      name="senderCountryCode"
+                      autoComplete="country"
+                      spellCheck={false}
                       value={values.senderCountryCode}
                       maxLength={2}
                       onChange={(event) =>
@@ -650,10 +707,19 @@ function IntegrationFormInner({
                           senderCountryCode: event.target.value.toUpperCase(),
                         }))
                       }
+                      onBlur={() => handleFieldBlur("senderCountryCode")}
                       aria-invalid={Boolean(fieldErrors.senderCountryCode)}
+                      aria-describedby={
+                        fieldErrors.senderCountryCode
+                          ? "integration-sender-country-error"
+                          : undefined
+                      }
                     />
                     {fieldErrors.senderCountryCode ? (
-                      <p className="mt-1 text-xs text-destructive">
+                      <p
+                        id="integration-sender-country-error"
+                        className="mt-1 text-xs text-destructive"
+                      >
                         {resolveErrorText(fieldErrors.senderCountryCode)}
                       </p>
                     ) : null}
@@ -667,6 +733,10 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-phone"
+                      name="senderPhoneNumber"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={values.senderPhoneNumber}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -685,7 +755,10 @@ function IntegrationFormInner({
                     </label>
                     <Input
                       id="integration-sender-email"
+                      name="senderEmail"
                       type="email"
+                      autoComplete="email"
+                      spellCheck={false}
                       value={values.senderEmail}
                       onChange={(event) =>
                         setValues((prev) => ({
@@ -725,7 +798,10 @@ function IntegrationFormInner({
         </p>
 
         {isEditMode ? (
-          <div className="flex items-center gap-2 rounded-lg border border-dashed p-2.5">
+          <label
+            htmlFor="integration-rotate-credentials"
+            className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed p-2.5 text-xs font-medium text-foreground select-none"
+          >
             <Checkbox
               id="integration-rotate-credentials"
               checked={values.rotateCredentials}
@@ -733,13 +809,8 @@ function IntegrationFormInner({
                 handleRotateToggle(Boolean(checked))
               }
             />
-            <label
-              htmlFor="integration-rotate-credentials"
-              className="text-xs font-medium text-foreground select-none"
-            >
-              {t("form.rotateCredentialsCheckbox")}
-            </label>
-          </div>
+            <span>{t("form.rotateCredentialsCheckbox")}</span>
+          </label>
         ) : null}
 
         {showCredentialInputs ? (

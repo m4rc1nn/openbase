@@ -563,7 +563,7 @@ describe("IntegrationsManager", () => {
 
     expect(
       await screen.findByText(
-        /order synchronization queued for "main allegro"/i,
+        /order synchronization queued for “main allegro”/i,
       ),
     ).toBeDefined();
     expect(syncCalls).toEqual([INT_ALLEGRO_ID]);
@@ -697,8 +697,47 @@ describe("IntegrationsManager", () => {
     fireEvent.click(syncBtn);
     expect(
       await screen.findByText(
-        /order synchronization completed for "main allegro"/i,
+        /order synchronization completed for “main allegro”/i,
       ),
     ).toBeDefined();
+  });
+
+  it("wires InPost sender address error descriptions and Polish ICU integration count", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            makeIntegration(),
+            makeIntegration({
+              id: INT_INPOST_ID,
+              name: "InPost ShipX",
+              type: IntegrationType.COURIER,
+              provider: "INPOST",
+            }),
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "pl" }),
+    });
+
+    expect(await screen.findByText("2 podłączone integracje")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /dodaj integrację/i }));
+    await selectOption(/dostawca/i, /inpost/i);
+
+    fireEvent.change(await screen.findByLabelText(/ulica/i), {
+      target: { value: "Prosta" },
+    });
+    const senderNameInput = screen.getByLabelText(/nazwa nadawcy/i);
+    fireEvent.blur(senderNameInput);
+
+    expect(senderNameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(senderNameInput.getAttribute("aria-describedby")).toBe(
+      "integration-sender-name-error",
+    );
   });
 });

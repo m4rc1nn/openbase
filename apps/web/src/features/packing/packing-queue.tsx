@@ -149,7 +149,7 @@ export function PackingQueue({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             onClick={() => {
               void queueQuery.refetch();
             }}
@@ -189,6 +189,7 @@ export function PackingQueue({
                   value={lookupInput}
                   onChange={(event) => setLookupInput(event.target.value)}
                   placeholder={tPacking("queue.lookupPlaceholder")}
+                  autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -332,7 +333,10 @@ export function PackingQueue({
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-sm font-medium text-foreground">
+                      <span
+                        translate="no"
+                        className="truncate font-mono text-sm font-medium text-foreground"
+                      >
                         {order.externalOrderId}
                       </span>
                       <StatusBadge

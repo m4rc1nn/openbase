@@ -116,6 +116,7 @@ export function StatusTransitionDialog({
           </label>
           <Textarea
             id="order-transition-reason"
+            name="reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder={
@@ -123,6 +124,8 @@ export function StatusTransitionDialog({
                 ? tOrders("dialog.reasonPlaceholderDestructive")
                 : tOrders("dialog.reasonPlaceholderStandard")
             }
+            autoComplete="off"
+            autoFocus={!destructive}
             maxLength={500}
             disabled={isPending}
           />

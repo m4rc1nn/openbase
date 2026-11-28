@@ -28,6 +28,7 @@ import {
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -157,7 +158,18 @@ export function ApiKeysTable({
       </CardHeader>
 
       <CardContent>
-        <Table>
+        <Table
+          containerProps={{
+            tabIndex: 0,
+            role: "region",
+            "aria-labelledby": "api-keys-table-caption",
+            className:
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          }}
+        >
+          <TableCaption id="api-keys-table-caption" className="sr-only">
+            {t("table.heading")}
+          </TableCaption>
           <TableHeader>
             <TableRow>
               <TableHead scope="col">{t("table.columns.name")}</TableHead>
@@ -179,10 +191,13 @@ export function ApiKeysTable({
 
               return (
                 <TableRow key={apiKey.id}>
-                  <TableCell className="font-medium text-foreground">
-                    {apiKey.name}
+                  <TableCell className="max-w-52 font-medium text-foreground">
+                    <div className="truncate">{apiKey.name}</div>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-foreground">
+                  <TableCell
+                    translate="no"
+                    className="font-mono text-xs text-foreground"
+                  >
                     {apiKey.keyPrefix}
                   </TableCell>
                   <TableCell>
@@ -194,6 +209,7 @@ export function ApiKeysTable({
                         <Badge
                           key={scope}
                           variant="secondary"
+                          translate="no"
                           className="font-mono text-[11px]"
                         >
                           {scope}
