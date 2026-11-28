@@ -66,11 +66,23 @@ const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   webhookSecret: "integration-webhook-secret",
   customCredentialsJson: "integration-custom-credentials",
   customConfigJson: "integration-custom-config",
+  senderName: "integration-sender-name",
+  senderStreet: "integration-sender-street",
+  senderBuildingNumber: "integration-sender-building",
+  senderPostalCode: "integration-sender-postal",
+  senderCity: "integration-sender-city",
+  senderCountryCode: "integration-sender-country",
 };
 
 const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
   "name",
   "customProvider",
+  "senderName",
+  "senderStreet",
+  "senderBuildingNumber",
+  "senderPostalCode",
+  "senderCity",
+  "senderCountryCode",
   "accessToken",
   "organizationId",
   "apiToken",
@@ -475,20 +487,217 @@ function IntegrationFormInner({
             ) : null}
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-2.5">
-            <Checkbox
-              id="integration-sandbox"
-              checked={values.sandbox}
-              onCheckedChange={(checked) =>
-                setValues((prev) => ({ ...prev, sandbox: Boolean(checked) }))
-              }
-            />
-            <label
-              htmlFor="integration-sandbox"
-              className="text-xs font-medium text-foreground select-none"
-            >
-              {t("form.sandboxLabel")}
-            </label>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-2.5">
+              <Checkbox
+                id="integration-sandbox"
+                checked={values.sandbox}
+                onCheckedChange={(checked) =>
+                  setValues((prev) => ({ ...prev, sandbox: Boolean(checked) }))
+                }
+              />
+              <label
+                htmlFor="integration-sandbox"
+                className="text-xs font-medium text-foreground select-none"
+              >
+                {t("form.sandboxLabel")}
+              </label>
+            </div>
+
+            {values.providerMode === "INPOST" ? (
+              <fieldset className="space-y-2.5 rounded-lg border p-3">
+                <legend className="px-1 text-xs font-semibold text-foreground">
+                  {t("form.senderAddress.title")}
+                </legend>
+                <p className="text-xs text-muted-foreground">
+                  {t("form.senderAddress.description")}
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="integration-sender-name"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.name")}
+                    </label>
+                    <Input
+                      id="integration-sender-name"
+                      value={values.senderName}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderName: event.target.value,
+                        }))
+                      }
+                      aria-invalid={Boolean(fieldErrors.senderName)}
+                    />
+                    {fieldErrors.senderName ? (
+                      <p className="mt-1 text-xs text-destructive">
+                        {resolveErrorText(fieldErrors.senderName)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="integration-sender-street"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.street")}
+                    </label>
+                    <Input
+                      id="integration-sender-street"
+                      value={values.senderStreet}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderStreet: event.target.value,
+                        }))
+                      }
+                      aria-invalid={Boolean(fieldErrors.senderStreet)}
+                    />
+                    {fieldErrors.senderStreet ? (
+                      <p className="mt-1 text-xs text-destructive">
+                        {resolveErrorText(fieldErrors.senderStreet)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="integration-sender-building"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.buildingNumber")}
+                    </label>
+                    <Input
+                      id="integration-sender-building"
+                      value={values.senderBuildingNumber}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderBuildingNumber: event.target.value,
+                        }))
+                      }
+                      aria-invalid={Boolean(fieldErrors.senderBuildingNumber)}
+                    />
+                    {fieldErrors.senderBuildingNumber ? (
+                      <p className="mt-1 text-xs text-destructive">
+                        {resolveErrorText(fieldErrors.senderBuildingNumber)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="integration-sender-postal"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.postalCode")}
+                    </label>
+                    <Input
+                      id="integration-sender-postal"
+                      value={values.senderPostalCode}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderPostalCode: event.target.value,
+                        }))
+                      }
+                      aria-invalid={Boolean(fieldErrors.senderPostalCode)}
+                    />
+                    {fieldErrors.senderPostalCode ? (
+                      <p className="mt-1 text-xs text-destructive">
+                        {resolveErrorText(fieldErrors.senderPostalCode)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="integration-sender-city"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.city")}
+                    </label>
+                    <Input
+                      id="integration-sender-city"
+                      value={values.senderCity}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderCity: event.target.value,
+                        }))
+                      }
+                      aria-invalid={Boolean(fieldErrors.senderCity)}
+                    />
+                    {fieldErrors.senderCity ? (
+                      <p className="mt-1 text-xs text-destructive">
+                        {resolveErrorText(fieldErrors.senderCity)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="integration-sender-country"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.countryCode")}
+                    </label>
+                    <Input
+                      id="integration-sender-country"
+                      value={values.senderCountryCode}
+                      maxLength={2}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderCountryCode: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      aria-invalid={Boolean(fieldErrors.senderCountryCode)}
+                    />
+                    {fieldErrors.senderCountryCode ? (
+                      <p className="mt-1 text-xs text-destructive">
+                        {resolveErrorText(fieldErrors.senderCountryCode)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="integration-sender-phone"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.phoneNumber")}
+                    </label>
+                    <Input
+                      id="integration-sender-phone"
+                      value={values.senderPhoneNumber}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderPhoneNumber: event.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="integration-sender-email"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      {t("form.senderAddress.email")}
+                    </label>
+                    <Input
+                      id="integration-sender-email"
+                      type="email"
+                      value={values.senderEmail}
+                      onChange={(event) =>
+                        setValues((prev) => ({
+                          ...prev,
+                          senderEmail: event.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              </fieldset>
+            ) : null}
           </div>
         )}
       </div>

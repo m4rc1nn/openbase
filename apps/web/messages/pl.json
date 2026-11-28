@@ -260,7 +260,9 @@
       "emptyTitle": "Brak zamówień oczekujących na pakowanie",
       "emptyDescription": "Zamówienia ze statusem Opłacone lub Spakowane pojawią się tutaj.",
       "errorTitle": "Nie udało się wczytać kolejki pakowania",
-      "selectedBadge": "Wybrane"
+      "selectedBadge": "Wybrane",
+      "loadMore": "Wczytaj więcej zamówień",
+      "loadingMore": "Wczytywanie..."
     },
     "workspace": {
       "noOrderTitle": "Wybierz zamówienie, aby rozpocząć pakowanie",
@@ -376,6 +378,18 @@
       "customProviderPlaceholder": "np. BASELINKER_BRIDGE",
       "statusLabel": "Status",
       "sandboxLabel": "Użyj środowiska testowego (sandbox)",
+      "senderAddress": {
+        "title": "Adres nadawcy (wymagany dla przesyłek produkcyjnych)",
+        "description": "Używany jako adres nadawcy i zwrotu na etykietach kurierskich. Opcjonalny w trybie sandbox.",
+        "name": "Nazwa nadawcy / magazynu",
+        "street": "Ulica",
+        "buildingNumber": "Numer budynku",
+        "postalCode": "Kod pocztowy",
+        "city": "Miasto",
+        "countryCode": "Kod kraju",
+        "phoneNumber": "Telefon (opcjonalnie)",
+        "email": "Email (opcjonalnie)"
+      },
       "customConfigLabel": "Konfiguracja JSON (opcjonalnie)",
       "credentialsTitle": "Poświadczenia dostawcy",
       "credentialRotationTitle": "Rotacja poświadczeń",

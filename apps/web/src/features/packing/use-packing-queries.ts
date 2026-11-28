@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   OrderStatus,
   type DispatchShipmentRequest,
@@ -30,51 +35,65 @@ export {
 };
 
 export function usePackableOrdersQuery(search?: string) {
-  const paidQuery = useQuery({
+  const paidQuery = useInfiniteQuery({
     queryKey: queryKeys.orders.list({
       status: OrderStatus.PAID,
       limit: PACKABLE_QUEUE_LIMIT,
       ...(search ? { search } : {}),
     }),
-    queryFn: ({ signal }) =>
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
       listOrders(
         {
           status: OrderStatus.PAID,
           limit: PACKABLE_QUEUE_LIMIT,
+          ...(pageParam.length > 0 ? { cursor: pageParam } : {}),
           ...(search ? { search } : {}),
         },
         signal,
       ),
+    getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
   });
 
-  const packedQuery = useQuery({
+  const packedQuery = useInfiniteQuery({
     queryKey: queryKeys.orders.list({
       status: OrderStatus.PACKED,
       limit: PACKABLE_QUEUE_LIMIT,
       ...(search ? { search } : {}),
     }),
-    queryFn: ({ signal }) =>
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
       listOrders(
         {
           status: OrderStatus.PACKED,
           limit: PACKABLE_QUEUE_LIMIT,
+          ...(pageParam.length > 0 ? { cursor: pageParam } : {}),
           ...(search ? { search } : {}),
         },
         signal,
       ),
+    getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
   });
 
-  const orders = mergePackableOrders(
-    paidQuery.data?.data ?? [],
-    packedQuery.data?.data ?? [],
-  );
+  const paidOrders = paidQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const packedOrders =
+    packedQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const orders = mergePackableOrders(paidOrders, packedOrders);
 
   return {
     orders,
     isPending: paidQuery.isPending || packedQuery.isPending,
     isFetching: paidQuery.isFetching || packedQuery.isFetching,
+    hasMore: Boolean(paidQuery.hasNextPage || packedQuery.hasNextPage),
+    isFetchingNextPage:
+      paidQuery.isFetchingNextPage || packedQuery.isFetchingNextPage,
     error: paidQuery.error ?? packedQuery.error,
     refetch: () => Promise.all([paidQuery.refetch(), packedQuery.refetch()]),
+    loadMore: () =>
+      Promise.all([
+        paidQuery.hasNextPage ? paidQuery.fetchNextPage() : undefined,
+        packedQuery.hasNextPage ? packedQuery.fetchNextPage() : undefined,
+      ]),
   };
 }
 

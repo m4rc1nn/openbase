@@ -8,18 +8,8 @@ import {
   type OrderDetailResponse,
 } from "@openbase/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  Loader2,
-  RotateCcw,
-  Truck,
-} from "lucide-react";
+import { Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -27,21 +17,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { isApiProblemError } from "@/lib/api/errors";
-import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { queryKeys } from "@/lib/query-keys";
 import {
   buildPackagePayloadFromInputs,
   filterActiveCourierIntegrations,
 } from "./packing-state";
+import {
+  ShipmentDispatchForm,
+  type PackageFieldErrors,
+} from "./shipment-dispatch-form";
+import {
+  ShipmentDispatchStatusCard,
+  ShipmentSuccessBanner,
+} from "./shipment-dispatch-status";
 import {
   playPackingConfirmSound,
   playPackingErrorSound,
@@ -57,13 +46,21 @@ export interface ShipmentDispatchPanelProps {
   readonly soundEnabled?: boolean;
 }
 
-interface PackageFieldErrors {
-  readonly courier?: string;
-  readonly weight?: string;
-  readonly width?: string;
-  readonly height?: string;
-  readonly length?: string;
-}
+const FIELD_ELEMENT_IDS: Readonly<Record<keyof PackageFieldErrors, string>> = {
+  courier: "packing-courier-select",
+  weight: "pkg-weight",
+  width: "pkg-width",
+  height: "pkg-height",
+  length: "pkg-length",
+};
+
+const FIELD_FOCUS_ORDER: readonly (keyof PackageFieldErrors)[] = [
+  "courier",
+  "weight",
+  "width",
+  "height",
+  "length",
+];
 
 function pickFieldError(
   errors: PackageFieldErrors,
@@ -156,7 +153,7 @@ export function ShipmentDispatchPanel({
 
   const validateForm = (
     onlyField?: DispatchPackageField | "courier",
-  ): boolean => {
+  ): { readonly valid: boolean; readonly errors: PackageFieldErrors } => {
     const pkg = buildPackagePayloadFromInputs({
       weight,
       width,
@@ -200,7 +197,10 @@ export function ShipmentDispatchPanel({
       setFieldErrors(nextErrors);
     }
 
-    return Object.keys(nextErrors).length === 0 && result.valid;
+    return {
+      valid: Object.keys(nextErrors).length === 0 && result.valid,
+      errors: nextErrors,
+    };
   };
 
   const canAttemptDispatch =
@@ -218,25 +218,13 @@ export function ShipmentDispatchPanel({
       return;
     }
 
-    const valid = validateForm();
+    const { valid, errors } = validateForm();
     if (!valid || !effectiveCourierId) {
-      const firstInvalidElementId = !effectiveCourierId
-        ? "packing-courier-select"
-        : fieldErrors.weight ||
-            !(Number(weight) >= 0.05 && Number(weight) <= 1000)
-          ? "pkg-weight"
-          : width.trim().length > 0 &&
-              !(Number(width) >= 1 && Number(width) <= 5000)
-            ? "pkg-width"
-            : height.trim().length > 0 &&
-                !(Number(height) >= 1 && Number(height) <= 5000)
-              ? "pkg-height"
-              : length.trim().length > 0 &&
-                  !(Number(length) >= 1 && Number(length) <= 5000)
-                ? "pkg-length"
-                : null;
-      if (firstInvalidElementId) {
-        document.getElementById(firstInvalidElementId)?.focus();
+      const firstInvalidField = FIELD_FOCUS_ORDER.find((field) =>
+        Boolean(errors[field]),
+      );
+      if (firstInvalidField) {
+        document.getElementById(FIELD_ELEMENT_IDS[firstInvalidField])?.focus();
       }
       return;
     }
@@ -315,46 +303,13 @@ export function ShipmentDispatchPanel({
 
       <CardContent className="space-y-4">
         {detail.order.status === OrderStatus.DISPATCHED ? (
-          <div className="space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
-            <div className="flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-300">
-              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-              <span>{t("alreadyDispatched")}</span>
-            </div>
-            {trackingNumber ? (
-              <p className="font-mono text-xs text-foreground">
-                {t("trackingNumber", { trackingNumber })}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              {trackingUrl ? (
-                <a
-                  href={trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-medium hover:bg-muted"
-                >
-                  <span>{t("trackShipment")}</span>
-                  <ExternalLink aria-hidden="true" className="size-3.5" />
-                </a>
-              ) : null}
-              {hasLabel ? (
-                <a
-                  href={getShipmentLabelUrl(detail.order.id)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                  <Download aria-hidden="true" className="size-3.5" />
-                  <span>{t("downloadLabel")}</span>
-                </a>
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  {t("labelPending")}
-                </span>
-              )}
-            </div>
-          </div>
+          <ShipmentSuccessBanner
+            orderId={detail.order.id}
+            heading={t("alreadyDispatched")}
+            trackingNumber={trackingNumber}
+            trackingUrl={trackingUrl}
+            hasLabel={hasLabel}
+          />
         ) : detail.order.status !== OrderStatus.PACKED ? (
           <p role="status" className="text-xs text-muted-foreground">
             {t("requiresPacked")}
@@ -386,337 +341,66 @@ export function ShipmentDispatchPanel({
 
         {detail.order.status === OrderStatus.PACKED &&
         activeCouriers.length > 0 ? (
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="packing-courier-select"
-                className="block text-sm font-medium text-foreground"
-              >
-                {t("courierLabel")}
-              </label>
-              <Select
-                value={effectiveCourierId}
-                onValueChange={(value) => {
-                  if (value) {
-                    setSelectedCourierId(value);
-                    setFieldErrors((prev) => ({ ...prev, courier: undefined }));
-                  }
-                }}
-                disabled={isInFlight}
-              >
-                <SelectTrigger
-                  id="packing-courier-select"
-                  className="w-full"
-                  aria-invalid={fieldErrors.courier ? "true" : "false"}
-                >
-                  <SelectValue>
-                    {selectedCourier
-                      ? `${selectedCourier.name} (${selectedCourier.provider})`
-                      : t("courierPlaceholder")}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {activeCouriers.map((courier) => (
-                    <SelectItem key={courier.id} value={courier.id}>
-                      {courier.name} ({courier.provider})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {fieldErrors.courier ? (
-                <p role="alert" className="text-xs text-destructive">
-                  {fieldErrors.courier}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="pkg-weight"
-                  className="block text-sm font-medium text-foreground"
-                >
-                  {t("weightLabel")} <span aria-hidden="true">*</span>
-                </label>
-                <p
-                  id="pkg-weight-hint"
-                  className="text-xs text-muted-foreground"
-                >
-                  {t("weightHint")}
-                </p>
-                <Input
-                  id="pkg-weight"
-                  name="weight"
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  value={weight}
-                  onChange={(event) => {
-                    setWeight(event.target.value);
-                    if (fieldErrors.weight) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        weight: undefined,
-                      }));
-                    }
-                  }}
-                  onBlur={() => validateForm("weight")}
-                  aria-invalid={fieldErrors.weight ? "true" : "false"}
-                  aria-describedby={
-                    fieldErrors.weight
-                      ? "pkg-weight-hint pkg-weight-err"
-                      : "pkg-weight-hint"
-                  }
-                  disabled={isInFlight}
-                />
-                {fieldErrors.weight ? (
-                  <p id="pkg-weight-err" className="text-xs text-destructive">
-                    {fieldErrors.weight}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="pkg-width"
-                  className="block text-sm font-medium text-foreground"
-                >
-                  {t("widthLabel")}
-                </label>
-                <p id="pkg-dim-hint" className="text-xs text-muted-foreground">
-                  {t("dimensionsHint")}
-                </p>
-                <Input
-                  id="pkg-width"
-                  name="width"
-                  type="text"
-                  inputMode="numeric"
-                  value={width}
-                  onChange={(event) => {
-                    setWidth(event.target.value);
-                    if (fieldErrors.width) {
-                      setFieldErrors((prev) => ({ ...prev, width: undefined }));
-                    }
-                  }}
-                  onBlur={() => validateForm("width")}
-                  aria-invalid={fieldErrors.width ? "true" : "false"}
-                  aria-describedby={
-                    fieldErrors.width
-                      ? "pkg-dim-hint pkg-width-err"
-                      : "pkg-dim-hint"
-                  }
-                  disabled={isInFlight}
-                />
-                {fieldErrors.width ? (
-                  <p id="pkg-width-err" className="text-xs text-destructive">
-                    {fieldErrors.width}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="pkg-height"
-                  className="block text-sm font-medium text-foreground"
-                >
-                  {t("heightLabel")}
-                </label>
-                <Input
-                  id="pkg-height"
-                  name="height"
-                  type="text"
-                  inputMode="numeric"
-                  value={height}
-                  onChange={(event) => {
-                    setHeight(event.target.value);
-                    if (fieldErrors.height) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        height: undefined,
-                      }));
-                    }
-                  }}
-                  onBlur={() => validateForm("height")}
-                  aria-invalid={fieldErrors.height ? "true" : "false"}
-                  aria-describedby={
-                    fieldErrors.height ? "pkg-height-err" : "pkg-dim-hint"
-                  }
-                  disabled={isInFlight}
-                />
-                {fieldErrors.height ? (
-                  <p id="pkg-height-err" className="text-xs text-destructive">
-                    {fieldErrors.height}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="pkg-length"
-                  className="block text-sm font-medium text-foreground"
-                >
-                  {t("lengthLabel")}
-                </label>
-                <Input
-                  id="pkg-length"
-                  name="length"
-                  type="text"
-                  inputMode="numeric"
-                  value={length}
-                  onChange={(event) => {
-                    setLength(event.target.value);
-                    if (fieldErrors.length) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        length: undefined,
-                      }));
-                    }
-                  }}
-                  onBlur={() => validateForm("length")}
-                  aria-invalid={fieldErrors.length ? "true" : "false"}
-                  aria-describedby={
-                    fieldErrors.length ? "pkg-length-err" : "pkg-dim-hint"
-                  }
-                  disabled={isInFlight}
-                />
-                {fieldErrors.length ? (
-                  <p id="pkg-length-err" className="text-xs text-destructive">
-                    {fieldErrors.length}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            {dispatchMutation.error ? (
-              <ProblemAlert
-                error={dispatchMutation.error}
-                action={
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    size="xs"
-                    disabled={isInFlight}
-                  >
-                    {t("retryNetworkDispatch")}
-                  </Button>
-                }
-              />
-            ) : null}
-
-            {!activeDispatchId ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-muted-foreground">
-                  {t("idempotencyNote", { key: idempotencyKey.slice(0, 8) })}
-                </span>
-                <Button type="submit" disabled={isInFlight}>
-                  {dispatchMutation.isPending ? (
-                    <>
-                      <Loader2
-                        aria-hidden="true"
-                        className="size-4 animate-spin"
-                      />
-                      <span>{t("submittingDispatch")}</span>
-                    </>
-                  ) : (
-                    <span>{t("submitDispatch")}</span>
-                  )}
-                </Button>
-              </div>
-            ) : null}
-          </form>
+          <ShipmentDispatchForm
+            activeCouriers={activeCouriers}
+            effectiveCourierId={effectiveCourierId}
+            selectedCourier={selectedCourier}
+            weight={weight}
+            width={width}
+            height={height}
+            length={length}
+            fieldErrors={fieldErrors}
+            idempotencyKey={idempotencyKey}
+            activeDispatchId={activeDispatchId}
+            isInFlight={isInFlight}
+            isSubmitting={dispatchMutation.isPending}
+            submitError={dispatchMutation.error}
+            onSelectCourier={(value) => {
+              setSelectedCourierId(value);
+              setFieldErrors((prev) => ({ ...prev, courier: undefined }));
+            }}
+            onChangeWeight={(value) => {
+              setWeight(value);
+              if (fieldErrors.weight) {
+                setFieldErrors((prev) => ({ ...prev, weight: undefined }));
+              }
+            }}
+            onChangeWidth={(value) => {
+              setWidth(value);
+              if (fieldErrors.width) {
+                setFieldErrors((prev) => ({ ...prev, width: undefined }));
+              }
+            }}
+            onChangeHeight={(value) => {
+              setHeight(value);
+              if (fieldErrors.height) {
+                setFieldErrors((prev) => ({ ...prev, height: undefined }));
+              }
+            }}
+            onChangeLength={(value) => {
+              setLength(value);
+              if (fieldErrors.length) {
+                setFieldErrors((prev) => ({ ...prev, length: undefined }));
+              }
+            }}
+            onBlurField={(field) => {
+              validateForm(field);
+            }}
+            onSubmit={handleSubmit}
+          />
         ) : null}
 
         {activeDispatchId && dispatchStatus ? (
-          <div aria-live="polite" className="space-y-3">
-            {(dispatchStatus.status === "PENDING" ||
-              dispatchStatus.status === "PROCESSING" ||
-              isAwaitingShipment) && (
-              <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
-                <Loader2
-                  aria-hidden="true"
-                  className="size-4 shrink-0 animate-spin text-primary"
-                />
-                <span>
-                  {isAwaitingShipment
-                    ? t("awaitingCourierLabel")
-                    : dispatchStatus.status === "PENDING"
-                      ? t("dispatchAccepted", { status: dispatchStatus.status })
-                      : t("dispatchProcessing", {
-                          status: dispatchStatus.status,
-                          retryCount: dispatchStatus.retryCount,
-                        })}
-                </span>
-              </div>
-            )}
-
-            {isDispatchComplete && (
-              <div className="space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
-                <div className="flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-300">
-                  <CheckCircle2
-                    aria-hidden="true"
-                    className="size-4 shrink-0"
-                  />
-                  <span>{t("dispatchProcessed")}</span>
-                </div>
-                {trackingNumber ? (
-                  <p className="font-mono text-xs text-foreground">
-                    {t("trackingNumber", { trackingNumber })}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap gap-2">
-                  {trackingUrl ? (
-                    <a
-                      href={trackingUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-medium hover:bg-muted"
-                    >
-                      <span>{t("trackShipment")}</span>
-                      <ExternalLink aria-hidden="true" className="size-3.5" />
-                    </a>
-                  ) : null}
-                  {hasLabel ? (
-                    <a
-                      href={getShipmentLabelUrl(detail.order.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                      <Download aria-hidden="true" className="size-3.5" />
-                      <span>{t("downloadLabel")}</span>
-                    </a>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      {t("labelPending")}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {dispatchStatus.status === "FAILED" && (
-              <div
-                role="alert"
-                className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive"
-              >
-                <div className="flex items-center gap-2 font-medium">
-                  <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-                  <span>{t("dispatchFailed")}</span>
-                </div>
-                <p>{dispatchStatus.lastError ?? t("unknownDispatchError")}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleStartFreshDispatchAttempt}
-                >
-                  <RotateCcw aria-hidden="true" className="size-3.5" />
-                  <span>{t("retryNewDispatch")}</span>
-                </Button>
-              </div>
-            )}
-          </div>
+          <ShipmentDispatchStatusCard
+            orderId={detail.order.id}
+            dispatchStatus={dispatchStatus}
+            isAwaitingShipment={isAwaitingShipment}
+            isDispatchComplete={isDispatchComplete}
+            trackingNumber={trackingNumber}
+            trackingUrl={trackingUrl}
+            hasLabel={hasLabel}
+            onStartFreshDispatchAttempt={handleStartFreshDispatchAttempt}
+          />
         ) : null}
       </CardContent>
     </Card>

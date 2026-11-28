@@ -365,6 +365,22 @@ export function PackingQueue({
             })}
           </ul>
         )}
+        {queueQuery.hasMore ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full"
+            disabled={queueQuery.isFetchingNextPage}
+            onClick={() => {
+              void queueQuery.loadMore();
+            }}
+          >
+            {queueQuery.isFetchingNextPage
+              ? tPacking("queue.loadingMore")
+              : tPacking("queue.loadMore")}
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   );

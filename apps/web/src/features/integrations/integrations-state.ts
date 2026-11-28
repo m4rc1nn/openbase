@@ -21,7 +21,13 @@ export type CredentialFieldKey =
   | "baseUrl"
   | "webhookSecret"
   | "customCredentialsJson"
-  | "customConfigJson";
+  | "customConfigJson"
+  | "senderName"
+  | "senderStreet"
+  | "senderBuildingNumber"
+  | "senderPostalCode"
+  | "senderCity"
+  | "senderCountryCode";
 
 export type IntegrationValidationCode =
   | "required"
@@ -49,6 +55,14 @@ export interface IntegrationFormValues {
   readonly customCredentialsJson: string;
   readonly sandbox: boolean;
   readonly customConfigJson: string;
+  readonly senderName: string;
+  readonly senderStreet: string;
+  readonly senderBuildingNumber: string;
+  readonly senderPostalCode: string;
+  readonly senderCity: string;
+  readonly senderCountryCode: string;
+  readonly senderPhoneNumber: string;
+  readonly senderEmail: string;
 }
 
 export function resolveProviderMode(provider: string): ProviderPresetMode {
@@ -94,12 +108,27 @@ export function createInitialIntegrationFormValues(
       customCredentialsJson: '{\n  "apiKey": ""\n}',
       sandbox: false,
       customConfigJson: "{}",
+      senderName: "",
+      senderStreet: "",
+      senderBuildingNumber: "",
+      senderPostalCode: "",
+      senderCity: "",
+      senderCountryCode: "PL",
+      senderPhoneNumber: "",
+      senderEmail: "",
     };
   }
 
   const providerMode = resolveProviderMode(integration.provider);
   const sandboxValue =
     isRecord(integration.config) && integration.config["sandbox"] === true;
+  const rawSender =
+    isRecord(integration.config) &&
+    isRecord(integration.config["senderAddress"])
+      ? integration.config["senderAddress"]
+      : undefined;
+  const readSenderString = (key: string, fallback = ""): string =>
+    rawSender && typeof rawSender[key] === "string" ? rawSender[key] : fallback;
 
   let customConfigJson: string;
   try {
@@ -123,6 +152,14 @@ export function createInitialIntegrationFormValues(
     customCredentialsJson: "",
     sandbox: sandboxValue,
     customConfigJson,
+    senderName: readSenderString("name"),
+    senderStreet: readSenderString("street"),
+    senderBuildingNumber: readSenderString("buildingNumber"),
+    senderPostalCode: readSenderString("postalCode"),
+    senderCity: readSenderString("city"),
+    senderCountryCode: readSenderString("countryCode", "PL"),
+    senderPhoneNumber: readSenderString("phoneNumber"),
+    senderEmail: readSenderString("email"),
   };
 }
 
@@ -282,6 +319,63 @@ export function buildIntegrationConfig(
   }
 
   const baseConfig = isRecord(existingConfig) ? existingConfig : {};
+  if (values.providerMode === "INPOST") {
+    const senderName = values.senderName.trim();
+    const senderStreet = values.senderStreet.trim();
+    const senderBuildingNumber = values.senderBuildingNumber.trim();
+    const senderPostalCode = values.senderPostalCode.trim();
+    const senderCity = values.senderCity.trim();
+    const senderCountryCode = values.senderCountryCode.trim().toUpperCase();
+    const senderPhoneNumber = values.senderPhoneNumber.trim();
+    const senderEmail = values.senderEmail.trim();
+
+    const hasAnySenderInput =
+      senderName.length > 0 ||
+      senderStreet.length > 0 ||
+      senderBuildingNumber.length > 0 ||
+      senderPostalCode.length > 0 ||
+      senderCity.length > 0 ||
+      senderPhoneNumber.length > 0 ||
+      senderEmail.length > 0;
+
+    if (hasAnySenderInput) {
+      const senderErrors: IntegrationFieldErrors = {};
+      if (senderName.length === 0) senderErrors.senderName = "required";
+      if (senderStreet.length === 0) senderErrors.senderStreet = "required";
+      if (senderBuildingNumber.length === 0)
+        senderErrors.senderBuildingNumber = "required";
+      if (senderPostalCode.length === 0)
+        senderErrors.senderPostalCode = "required";
+      if (senderCity.length === 0) senderErrors.senderCity = "required";
+      if (senderCountryCode.length !== 2)
+        senderErrors.senderCountryCode = "required";
+
+      if (Object.keys(senderErrors).length > 0) {
+        return { valid: false, errors: senderErrors };
+      }
+
+      return {
+        valid: true,
+        config: {
+          ...baseConfig,
+          sandbox: values.sandbox,
+          senderAddress: {
+            name: senderName,
+            street: senderStreet,
+            buildingNumber: senderBuildingNumber,
+            postalCode: senderPostalCode,
+            city: senderCity,
+            countryCode: senderCountryCode,
+            ...(senderPhoneNumber.length > 0
+              ? { phoneNumber: senderPhoneNumber }
+              : {}),
+            ...(senderEmail.length > 0 ? { email: senderEmail } : {}),
+          },
+        },
+      };
+    }
+  }
+
   return {
     valid: true,
     config: {

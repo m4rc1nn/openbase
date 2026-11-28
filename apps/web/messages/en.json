@@ -260,7 +260,9 @@
       "emptyTitle": "No orders waiting to be packed",
       "emptyDescription": "Orders with status Paid or Packed will appear here.",
       "errorTitle": "Unable to load packing queue",
-      "selectedBadge": "Selected"
+      "selectedBadge": "Selected",
+      "loadMore": "Load more orders",
+      "loadingMore": "Loading more..."
     },
     "workspace": {
       "noOrderTitle": "Select an order to begin packing",
@@ -376,6 +378,18 @@
       "customProviderPlaceholder": "e.g. BASELINKER_BRIDGE",
       "statusLabel": "Status",
       "sandboxLabel": "Use provider sandbox environment",
+      "senderAddress": {
+        "title": "Sender address (required for production shipments)",
+        "description": "Used as the shipper/return address on courier waybills. Optional in sandbox mode.",
+        "name": "Sender / Warehouse name",
+        "street": "Street",
+        "buildingNumber": "Building number",
+        "postalCode": "Postal code",
+        "city": "City",
+        "countryCode": "Country code",
+        "phoneNumber": "Phone (optional)",
+        "email": "Email (optional)"
+      },
       "customConfigLabel": "Configuration JSON (optional)",
       "credentialsTitle": "Provider Credentials",
       "credentialRotationTitle": "Credential Rotation",
