@@ -66,6 +66,7 @@ export const orders = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
+    uniqueIndex("orders_account_id_id_uidx").on(table.accountId, table.id),
     uniqueIndex("orders_integration_external_id_uidx").on(
       table.integrationId,
       table.externalOrderId,

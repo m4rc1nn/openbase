@@ -5,6 +5,9 @@
     "overviewTitle": "Operations Overview",
     "ordersTitle": "Orders",
     "packingTitle": "Packing Station",
+    "productsTitle": "Products",
+    "marketplaceOffersTitle": "Marketplace Offers",
+    "inventoryTitle": "Inventory",
     "integrationsTitle": "Integrations",
     "apiKeysTitle": "API Keys"
   },
@@ -33,6 +36,18 @@
     "packing": {
       "label": "Packing",
       "description": "Warehouse packing station, courier dispatch, and labels."
+    },
+    "products": {
+      "label": "Products",
+      "description": "Product catalog, SKUs, pricing, and marketplace listings."
+    },
+    "marketplaceOffers": {
+      "label": "Offers",
+      "description": "Discover marketplace offers and pair them with catalog variants."
+    },
+    "inventory": {
+      "label": "Inventory",
+      "description": "Multi-warehouse stock levels, adjustments, and movement ledger."
     },
     "integrations": {
       "label": "Integrations",
@@ -511,6 +526,165 @@
       "errorTitle": "Failed to revoke API key",
       "submitting": "Revoking…",
       "confirm": "Revoke API key"
+    }
+  },
+  "products": {
+    "pageTitle": "Products",
+    "pageSubtitle": "Manage your central product catalog, SKUs, pricing, and marketplace offer links.",
+    "createButton": "New Product",
+    "importButton": "Import from Allegro",
+    "searchPlaceholder": "Search by name, SKU, or EAN…",
+    "allStatuses": "All statuses",
+    "statusActive": "Active",
+    "statusArchived": "Archived",
+    "lowStockOnly": "Low / zero stock only",
+    "loadMore": "Load more",
+    "emptyTitle": "No products yet",
+    "emptyDescription": "Create your first product or adjust search filters to inspect catalog items.",
+    "columns": {
+      "product": "Product",
+      "sku": "Primary SKU",
+      "price": "Price (gross)",
+      "onHand": "On Hand",
+      "reserved": "Reserved",
+      "sellable": "Sellable",
+      "listings": "Channels",
+      "status": "Status"
+    },
+    "form": {
+      "title": "Create Product",
+      "description": "Add a product with an initial variant and optional opening stock in your default warehouse.",
+      "name": "Product name",
+      "category": "Category (optional)",
+      "sku": "SKU",
+      "ean": "EAN (optional)",
+      "variantName": "Variant name",
+      "priceGross": "Gross price (PLN)",
+      "initialStock": "Initial stock",
+      "submit": "Create Product",
+      "submitting": "Creating…"
+    },
+    "detail": {
+      "variants": "Variants",
+      "listings": "Marketplace Listings",
+      "linkOffer": "Link Marketplace Offer",
+      "integration": "Marketplace Integration",
+      "offerId": "External Offer ID",
+      "externalSku": "External SKU (optional)",
+      "linkSubmit": "Link Offer",
+      "noListings": "No marketplace offers linked yet.",
+      "syncNow": "Sync Stock",
+      "unlink": "Unlink"
+    },
+    "importDialog": {
+      "title": "Import Active Offers from Allegro",
+      "description": "Discover active Allegro offers, create catalog products/variants, and link listings in two passes.",
+      "integration": "Marketplace integration",
+      "selectPlaceholder": "Select active marketplace",
+      "skuPolicy": "SKU mapping policy",
+      "skuPolicyGenerate": "Generate internal OpenBase SKU (recommended)",
+      "skuPolicyExternalId": "Use Allegro external.id as SKU when present",
+      "importInitialStock": "Initialize MAIN warehouse stock from Allegro",
+      "importInitialStockHint": "Allegro stock.available will be recorded as initial physical stock in MAIN (multi-offer SKU conflicts are flagged without overwriting).",
+      "start": "Start Import",
+      "starting": "Starting…",
+      "runStatus": "Import Status",
+      "processed": "Processed",
+      "createdProducts": "Created",
+      "linkedListings": "Linked",
+      "skipped": "Skipped",
+      "conflicts": "Conflicts",
+      "failed": "Failed"
+    }
+  },
+  "inventory": {
+    "pageTitle": "Inventory",
+    "pageSubtitle": "Monitor multi-warehouse stock levels, shortages, and immutable stock movements.",
+    "levelsTab": "Stock Levels",
+    "movementsTab": "Movement Ledger",
+    "allWarehouses": "All warehouses",
+    "skuPlaceholder": "Filter by SKU…",
+    "lowStockOnly": "Low / shortage only",
+    "adjustButton": "Adjust Stock",
+    "loadMore": "Load more",
+    "emptyTitle": "No inventory levels found",
+    "emptyDescription": "Create products or adjust warehouse filters to view stock levels.",
+    "columns": {
+      "sku": "SKU",
+      "product": "Product",
+      "warehouse": "Warehouse",
+      "onHand": "On Hand",
+      "reserved": "Reserved",
+      "unreserved": "Unreserved",
+      "safetyStock": "Safety",
+      "sellable": "Sellable",
+      "version": "Version"
+    },
+    "movements": {
+      "type": "Type",
+      "warehouse": "Warehouse",
+      "sku": "SKU",
+      "deltaOnHand": "On Hand Δ",
+      "deltaReserved": "Reserved Δ",
+      "resulting": "Resulting (OH / Res)",
+      "reason": "Reason",
+      "createdAt": "Timestamp"
+    },
+    "adjustDialog": {
+      "title": "Adjust Stock",
+      "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
+      "mode": "Mode",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Set exact quantity",
+      "movementType": "Movement type",
+      "delta": "Quantity delta",
+      "quantity": "Exact on-hand quantity",
+      "reason": "Reason",
+      "submit": "Apply Adjustment",
+      "submitting": "Applying…"
+    }
+  },
+  "marketplaceOffers": {
+    "pageTitle": "Marketplace Offers",
+    "pageSubtitle": "Fetch active marketplace offers and pair them automatically or manually with OpenBase catalog variants.",
+    "fetchButton": "Fetch Offers",
+    "fetching": "Fetching…",
+    "autoPairButton": "Auto-Pair",
+    "searchPlaceholder": "Search by title, offer ID, SKU, or EAN…",
+    "filterAll": "All",
+    "filterLinked": "Linked",
+    "filterUnlinked": "Unlinked",
+    "summaryTotal": "Total Offers",
+    "summaryLinked": "Linked",
+    "summaryUnlinked": "Unlinked",
+    "emptyTitle": "No marketplace offers fetched yet",
+    "emptyDescription": "Click “Fetch Offers” to discover active offers from your connected marketplace.",
+    "loadMore": "Load more",
+    "pairButton": "Pair",
+    "unpairButton": "Unpair",
+    "columns": {
+      "offer": "Offer",
+      "externalSku": "External SKU",
+      "stock": "Channel Stock",
+      "price": "Price",
+      "linkedVariant": "OpenBase Variant"
+    },
+    "pairDialog": {
+      "title": "Pair Offer with Catalog Variant",
+      "searchPlaceholder": "Search OpenBase products by name, SKU, or EAN…",
+      "syncStock": "Enable automatic stock synchronization",
+      "pairSubmit": "Pair Variant",
+      "pairing": "Pairing…"
+    },
+    "autoPairDialog": {
+      "title": "Auto-Pair Unlinked Offers",
+      "description": "Match unlinked marketplace offers to OpenBase catalog variants using exact 1:1 rules.",
+      "matchBySku": "Match exact SKU (externalSku = variant.sku)",
+      "matchByEan": "Match exact 1:1 EAN",
+      "createMissing": "Create new catalog products for unmatched offers (0 initial stock)",
+      "syncStock": "Enable automatic stock synchronization for paired offers",
+      "run": "Run Auto-Pair",
+      "running": "Pairing…"
     }
   }
 }

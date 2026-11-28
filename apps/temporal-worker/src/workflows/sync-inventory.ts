@@ -1,10 +1,17 @@
-import { proxyActivities } from "@temporalio/workflow";
+import {
+  defineSignal,
+  proxyActivities,
+  setHandler,
+} from "@temporalio/workflow";
 import type * as activities from "../activities/index";
 import type { InventoryStockItem } from "../activities/inventory";
 
 export interface SyncInventoryInput {
   integrationId: string;
-  items: InventoryStockItem[];
+  listingId?: string;
+  variantId?: string;
+  requestedRevision?: number;
+  items?: InventoryStockItem[];
   batchSize?: number;
 }
 
@@ -16,32 +23,80 @@ export interface SyncInventoryResult {
   completedAt: string;
 }
 
-const { pushInventoryStockActivity } = proxyActivities<typeof activities>({
-  startToCloseTimeout: "5 minutes",
-  heartbeatTimeout: "30 seconds",
-  retry: {
-    initialInterval: "2 seconds",
-    maximumInterval: "30 seconds",
-    backoffCoefficient: 2,
-    maximumAttempts: 3,
-    nonRetryableErrorTypes: [
-      "ApplicationFailure",
-      "IntegrationNotFoundError",
-      "InactiveIntegrationError",
-      "UnsupportedMarketplaceError",
-    ],
-  },
-});
+export const notifyRevisionSignal = defineSignal<[number]>("notifyRevision");
+
+const { pushInventoryStockActivity, syncListingStockActivity } =
+  proxyActivities<typeof activities>({
+    startToCloseTimeout: "5 minutes",
+    heartbeatTimeout: "30 seconds",
+    retry: {
+      initialInterval: "2 seconds",
+      maximumInterval: "30 seconds",
+      backoffCoefficient: 2,
+      maximumAttempts: 3,
+      nonRetryableErrorTypes: [
+        "ApplicationFailure",
+        "IntegrationNotFoundError",
+        "InactiveIntegrationError",
+        "UnsupportedMarketplaceError",
+        "ListingNotFoundError",
+      ],
+    },
+  });
 
 export async function syncInventoryWorkflow(
   input: SyncInventoryInput,
 ): Promise<SyncInventoryResult> {
+  if (input.listingId) {
+    let highestSignaledRevision = input.requestedRevision ?? 0;
+
+    setHandler(notifyRevisionSignal, (revision: number) => {
+      if (revision > highestSignaledRevision) {
+        highestSignaledRevision = revision;
+      }
+    });
+
+    let pushedCount = 0;
+    let skippedCount = 0;
+    let iterations = 0;
+
+    while (iterations < 50) {
+      iterations += 1;
+      const outcome = await syncListingStockActivity({
+        integrationId: input.integrationId,
+        listingId: input.listingId,
+      });
+
+      if (outcome.pushed) {
+        pushedCount += 1;
+      } else {
+        skippedCount += 1;
+      }
+
+      if (
+        outcome.currentRevision >= highestSignaledRevision &&
+        outcome.lastSyncedVersion >= outcome.requestedVersion
+      ) {
+        break;
+      }
+    }
+
+    return {
+      integrationId: input.integrationId,
+      totalItems: 1,
+      pushedCount,
+      skippedCount,
+      completedAt: new Date().toISOString(),
+    };
+  }
+
+  const items = input.items ?? [];
   const batchSize = input.batchSize ?? 50;
   let pushedCount = 0;
   let skippedCount = 0;
 
-  for (let i = 0; i < input.items.length; i += batchSize) {
-    const batch = input.items.slice(i, i + batchSize);
+  for (let i = 0; i < items.length; i += batchSize) {
+    const batch = items.slice(i, i + batchSize);
     const result = await pushInventoryStockActivity({
       integrationId: input.integrationId,
       items: batch,
@@ -53,7 +108,7 @@ export async function syncInventoryWorkflow(
 
   return {
     integrationId: input.integrationId,
-    totalItems: input.items.length,
+    totalItems: items.length,
     pushedCount,
     skippedCount,
     completedAt: new Date().toISOString(),

@@ -1,0 +1,186 @@
+import type {
+  CreateProductListingRequest,
+  CreateProductRequest,
+  CreateProductVariantInput,
+  ImportRun,
+  ListImportRunsResponse,
+  ListProductsResponse,
+  ProductDetailResponse,
+  ProductListing,
+  ProductListQuery,
+  ProductSummary,
+  ProductVariant,
+  StartImportOffersRequest,
+  UpdateProductListingRequest,
+  UpdateProductRequest,
+  UpdateProductVariantRequest,
+} from "@openbase/contracts";
+import { apiRequest } from "./client";
+
+export function listProducts(
+  query: ProductListQuery = {},
+  signal?: AbortSignal,
+): Promise<ListProductsResponse> {
+  return apiRequest<ListProductsResponse>("/v1/products", {
+    method: "GET",
+    query: {
+      cursor: query.cursor,
+      limit: query.limit,
+      status: query.status,
+      search: query.search,
+      hasLowStock: query.hasLowStock,
+    },
+    signal,
+  });
+}
+
+export function getProductDetail(
+  productId: string,
+  signal?: AbortSignal,
+): Promise<ProductDetailResponse> {
+  return apiRequest<ProductDetailResponse>(
+    `/v1/products/${encodeURIComponent(productId)}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
+export function createProduct(
+  payload: CreateProductRequest,
+): Promise<ProductSummary> {
+  return apiRequest<ProductSummary>("/v1/products", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateProduct(
+  productId: string,
+  payload: UpdateProductRequest,
+): Promise<ProductSummary> {
+  return apiRequest<ProductSummary>(
+    `/v1/products/${encodeURIComponent(productId)}`,
+    {
+      method: "PATCH",
+      body: payload,
+    },
+  );
+}
+
+export function deleteProduct(productId: string): Promise<void> {
+  return apiRequest(`/v1/products/${encodeURIComponent(productId)}`, {
+    method: "DELETE",
+    parseAs: "void",
+  });
+}
+
+export function createProductVariant(
+  productId: string,
+  payload: CreateProductVariantInput,
+): Promise<ProductVariant> {
+  return apiRequest<ProductVariant>(
+    `/v1/products/${encodeURIComponent(productId)}/variants`,
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
+}
+
+export function updateProductVariant(
+  productId: string,
+  variantId: string,
+  payload: UpdateProductVariantRequest,
+): Promise<ProductVariant> {
+  return apiRequest<ProductVariant>(
+    `/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+    {
+      method: "PATCH",
+      body: payload,
+    },
+  );
+}
+
+export function createProductListing(
+  variantId: string,
+  payload: CreateProductListingRequest,
+): Promise<ProductListing> {
+  return apiRequest<ProductListing>(
+    `/v1/variants/${encodeURIComponent(variantId)}/listings`,
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
+}
+
+export function updateProductListing(
+  variantId: string,
+  listingId: string,
+  payload: UpdateProductListingRequest,
+): Promise<ProductListing> {
+  return apiRequest<ProductListing>(
+    `/v1/variants/${encodeURIComponent(variantId)}/listings/${encodeURIComponent(listingId)}`,
+    {
+      method: "PATCH",
+      body: payload,
+    },
+  );
+}
+
+export function deleteProductListing(
+  variantId: string,
+  listingId: string,
+): Promise<void> {
+  return apiRequest(
+    `/v1/variants/${encodeURIComponent(variantId)}/listings/${encodeURIComponent(listingId)}`,
+    {
+      method: "DELETE",
+      parseAs: "void",
+    },
+  );
+}
+
+export function startImportOffers(
+  integrationId: string,
+  payload: StartImportOffersRequest,
+  idempotencyKey?: string,
+): Promise<ImportRun> {
+  return apiRequest<ImportRun>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/import-offers`,
+    {
+      method: "POST",
+      body: payload,
+      idempotencyKey,
+    },
+  );
+}
+
+export function getImportRun(
+  integrationId: string,
+  runId: string,
+  signal?: AbortSignal,
+): Promise<ImportRun> {
+  return apiRequest<ImportRun>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/import-offers/${encodeURIComponent(runId)}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
+export function listImportRuns(
+  integrationId: string,
+  signal?: AbortSignal,
+): Promise<ListImportRunsResponse> {
+  return apiRequest<ListImportRunsResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/import-offers`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}

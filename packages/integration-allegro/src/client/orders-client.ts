@@ -12,7 +12,7 @@ export interface GetCheckoutFormsParams {
 }
 
 export class AllegroOrdersClient {
-  constructor(private readonly baseClient: AllegroBaseClient) { }
+  constructor(private readonly baseClient: AllegroBaseClient) {}
 
   async getCheckoutForms(
     params?: GetCheckoutFormsParams,

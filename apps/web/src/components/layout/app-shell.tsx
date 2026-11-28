@@ -7,9 +7,12 @@ import {
   Boxes,
   KeyRound,
   LayoutDashboard,
+  Link2,
+  Package,
   PackageCheck,
   Plug,
   ShoppingCart,
+  Warehouse,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Separator } from "@/components/ui/separator";
@@ -46,6 +49,12 @@ function renderNavIcon(icon: NavIconName): ReactNode {
       return <ShoppingCart aria-hidden="true" className="size-4" />;
     case "packing":
       return <PackageCheck aria-hidden="true" className="size-4" />;
+    case "products":
+      return <Package aria-hidden="true" className="size-4" />;
+    case "marketplace-offers":
+      return <Link2 aria-hidden="true" className="size-4" />;
+    case "inventory":
+      return <Warehouse aria-hidden="true" className="size-4" />;
     case "integrations":
       return <Plug aria-hidden="true" className="size-4" />;
     case "api-keys":

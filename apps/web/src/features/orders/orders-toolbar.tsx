@@ -30,7 +30,7 @@ import { getOperatorTimeZone } from "@/lib/formatters";
 const ALL_VALUE = "__all__";
 const SEARCH_DEBOUNCE_MS = 300;
 
-const emptySubscribe = (): (() => void) => () => { };
+const emptySubscribe = (): (() => void) => () => {};
 
 function useOperatorTimeZone(): string | null {
   return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);

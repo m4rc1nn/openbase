@@ -1,0 +1,273 @@
+import { describe, it, expect, vi } from "vitest";
+import {
+  InventoryMovementType,
+  InventoryReferenceType,
+  ProductStatus,
+} from "@openbase/contracts";
+import type { WarehousesService } from "../../../src/services/warehouses.service";
+import type { ProductsService } from "../../../src/services/products.service";
+import type { InventoryService } from "../../../src/services/inventory.service";
+import {
+  ConflictError,
+  UnprocessableEntityError,
+} from "../../../src/lib/errors/domain-errors";
+import { createJwtTestContext } from "./test-helpers";
+
+const ACCOUNT_ID = "550e8400-e29b-41d4-a716-446655440000";
+const WAREHOUSE_ID = "550e8400-e29b-41d4-a716-446655440030";
+const PRODUCT_ID = "550e8400-e29b-41d4-a716-446655440040";
+const VARIANT_ID = "550e8400-e29b-41d4-a716-446655440050";
+
+describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
+  it("enforces scopes and creates/lists warehouses, products, and inventory adjustments", async () => {
+    const ctx = await createJwtTestContext();
+    const warehouse = {
+      id: WAREHOUSE_ID,
+      accountId: ACCOUNT_ID,
+      code: "MAIN",
+      name: "Main Warehouse",
+      isDefault: true,
+      isActive: true,
+      address: null,
+      createdAt: "2026-11-28T12:00:00.000Z",
+      updatedAt: "2026-11-28T12:00:00.000Z",
+    };
+
+    const variant = {
+      id: VARIANT_ID,
+      accountId: ACCOUNT_ID,
+      productId: PRODUCT_ID,
+      sku: "SKU-001",
+      ean: "5901234567890",
+      name: "Widget Red",
+      priceGross: "49.99",
+      currency: "PLN",
+      vatRate: "23.00",
+      weightGrams: 250,
+      lengthMm: 100,
+      widthMm: 80,
+      heightMm: 50,
+      attributes: {},
+      aggregateRevision: 1,
+      totalOnHand: 10,
+      totalReserved: 0,
+      totalUnreserved: 10,
+      totalSellable: 10,
+      listingsCount: 0,
+      createdAt: "2026-11-28T12:00:00.000Z",
+      updatedAt: "2026-11-28T12:00:00.000Z",
+    };
+
+    const warehousesService: WarehousesService = {
+      listWarehouses: vi.fn().mockResolvedValue({ data: [warehouse] }),
+      createWarehouse: vi.fn().mockResolvedValue(warehouse),
+      updateWarehouse: vi.fn().mockResolvedValue(warehouse),
+    };
+
+    const productsService: ProductsService = {
+      listProducts: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: PRODUCT_ID,
+            accountId: ACCOUNT_ID,
+            name: "Widget",
+            description: null,
+            category: null,
+            status: ProductStatus.ACTIVE,
+            metadata: {},
+            variants: [variant],
+            createdAt: "2026-11-28T12:00:00.000Z",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+          },
+        ],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+      }),
+      getProductDetail: vi.fn(),
+      createProduct: vi.fn(),
+      updateProduct: vi.fn(),
+      deleteProduct: vi.fn(),
+      createVariant: vi.fn(),
+      updateVariant: vi.fn(),
+      deleteVariant: vi.fn(),
+      createListing: vi.fn(),
+      updateListing: vi.fn(),
+      deleteListing: vi.fn(),
+    };
+
+    const inventoryService: InventoryService = {
+      listInventoryLevels: vi.fn().mockResolvedValue({
+        data: [],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+      }),
+      adjustStock: vi.fn().mockResolvedValue({
+        level: {
+          id: "550e8400-e29b-41d4-a716-446655440060",
+          accountId: ACCOUNT_ID,
+          warehouseId: WAREHOUSE_ID,
+          warehouseCode: "MAIN",
+          warehouseName: "Main Warehouse",
+          warehouseIsDefault: true,
+          warehouseIsActive: true,
+          variantId: VARIANT_ID,
+          productId: PRODUCT_ID,
+          productName: "Widget",
+          variantName: "Widget Red",
+          sku: "SKU-001",
+          ean: "5901234567890",
+          onHand: 10,
+          reserved: 0,
+          unreserved: 10,
+          safetyStock: 0,
+          sellable: 10,
+          stockVersion: 1,
+          aggregateRevision: 1,
+          updatedAt: "2026-11-28T12:00:00.000Z",
+        },
+        movement: {
+          id: "550e8400-e29b-41d4-a716-446655440070",
+          accountId: ACCOUNT_ID,
+          warehouseId: WAREHOUSE_ID,
+          warehouseCode: "MAIN",
+          variantId: VARIANT_ID,
+          sku: "SKU-001",
+          type: InventoryMovementType.RECEIPT,
+          deltaOnHand: 10,
+          deltaReserved: 0,
+          resultingOnHand: 10,
+          resultingReserved: 0,
+          resultingStockVersion: 1,
+          resultingAggregateRevision: 1,
+          reason: "Initial receipt",
+          referenceType: InventoryReferenceType.MANUAL,
+          referenceId: null,
+          actorId: "user-1",
+          actorType: "user",
+          createdAt: "2026-11-28T12:00:00.000Z",
+        },
+        replayed: false,
+      }),
+      listInventoryMovements: vi.fn(),
+      triggerInventorySync: vi.fn(),
+    };
+
+    const app = await ctx.createApp({
+      warehouses: warehousesService,
+      products: productsService,
+      inventory: inventoryService,
+    });
+
+    const deniedToken = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: ["orders:read"],
+    });
+    const deniedRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/products",
+      headers: { authorization: `Bearer ${deniedToken}` },
+    });
+    expect(deniedRes.statusCode).toBe(403);
+
+    const token = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: [
+        "products:read",
+        "products:write",
+        "inventory:read",
+        "inventory:write",
+      ],
+    });
+
+    const whRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/warehouses",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(whRes.statusCode).toBe(200);
+    expect(whRes.json().data).toHaveLength(1);
+
+    const prodRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/products",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(prodRes.statusCode).toBe(200);
+    expect(prodRes.json().data[0].variants[0].sku).toBe("SKU-001");
+
+    const adjRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "adj-key-1",
+      },
+      payload: {
+        mode: "DELTA",
+        warehouseId: WAREHOUSE_ID,
+        variantId: VARIANT_ID,
+        movementType: "RECEIPT",
+        delta: 10,
+        reason: "Initial receipt",
+      },
+    });
+    expect(adjRes.statusCode).toBe(200);
+    expect(adjRes.json().level.sellable).toBe(10);
+
+    await app.close();
+  });
+
+  it("propagates 409 stock version conflict and 422 idempotency mismatch", async () => {
+    const ctx = await createJwtTestContext();
+    const inventoryService: InventoryService = {
+      listInventoryLevels: vi.fn(),
+      adjustStock: vi
+        .fn()
+        .mockRejectedValueOnce(new ConflictError("Stale stockVersion"))
+        .mockRejectedValueOnce(
+          new UnprocessableEntityError("Idempotency key reused"),
+        ),
+      listInventoryMovements: vi.fn(),
+      triggerInventorySync: vi.fn(),
+    };
+
+    const app = await ctx.createApp({ inventory: inventoryService });
+    const token = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: ["inventory:write"],
+    });
+
+    const conflictRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        mode: "SET",
+        warehouseId: WAREHOUSE_ID,
+        variantId: VARIANT_ID,
+        quantity: 5,
+        expectedStockVersion: 0,
+        reason: "Cycle count",
+      },
+    });
+    expect(conflictRes.statusCode).toBe(409);
+
+    const mismatchRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "dup-key",
+      },
+      payload: {
+        mode: "DELTA",
+        warehouseId: WAREHOUSE_ID,
+        variantId: VARIANT_ID,
+        movementType: "ADJUSTMENT",
+        delta: 2,
+        reason: "Mismatch",
+      },
+    });
+    expect(mismatchRes.statusCode).toBe(422);
+
+    await app.close();
+  });
+});

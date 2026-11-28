@@ -5,6 +5,8 @@ export const OUTBOX_WORKFLOW_MAP = {
   orderStatusChanged: "orderStatusChangedWorkflow",
   syncOrdersWorkflow: "syncOrdersWorkflow",
   syncInventoryWorkflow: "syncInventoryWorkflow",
+  importOffersWorkflow: "importOffersWorkflow",
+  syncMarketplaceOffersWorkflow: "syncMarketplaceOffersWorkflow",
 } as const;
 
 export type OutboxEventType = keyof typeof OUTBOX_WORKFLOW_MAP;
@@ -17,6 +19,8 @@ export const OUTBOX_EVENT_TYPES: readonly OutboxEventType[] = [
   "orderStatusChanged",
   "syncOrdersWorkflow",
   "syncInventoryWorkflow",
+  "importOffersWorkflow",
+  "syncMarketplaceOffersWorkflow",
 ];
 
 const OUTBOX_EVENT_TYPE_SET: ReadonlySet<unknown> = new Set(OUTBOX_EVENT_TYPES);

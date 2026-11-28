@@ -5,3 +5,5 @@ export * from "./sync-inventory";
 export * from "./process-webhook";
 export * from "./deactivate-integration";
 export * from "./order-status-changed";
+export * from "./import-offers";
+export * from "./sync-marketplace-offers";

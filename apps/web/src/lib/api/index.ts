@@ -5,3 +5,7 @@ export * from "./health";
 export * from "./integrations";
 export * from "./orders";
 export * from "./shipments";
+export * from "./warehouses";
+export * from "./products";
+export * from "./inventory";
+export * from "./marketplace-offers";

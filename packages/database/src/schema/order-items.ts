@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { orders } from "./orders";
 import { generateUuidV7 } from "../uuid";
@@ -38,6 +39,7 @@ export const orderItems = pgTable(
       .notNull(),
   },
   (table) => [
+    uniqueIndex("order_items_order_id_id_uidx").on(table.orderId, table.id),
     index("order_items_order_id_idx").on(table.orderId),
     index("order_items_sku_idx").on(table.sku),
     index("order_items_ean_idx").on(table.ean),

@@ -66,6 +66,36 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/integrations\/[^/]+\/import-offers$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/[^/]+\/import-offers\/[^/]+$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/[^/]+\/marketplace-offers\/sync$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/marketplace-offers$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/marketplace-offers\/auto-pair$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/marketplace-offers\/[^/]+\/pair$/,
+    methods: ["POST", "DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/shipments$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
@@ -93,6 +123,66 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   {
     pattern: /^v1\/api-keys\/[^/]+$/,
     methods: ["DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/warehouses$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/warehouses\/[^/]+$/,
+    methods: ["PATCH"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/products$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/products\/[^/]+$/,
+    methods: ["GET", "PATCH", "DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/products\/[^/]+\/variants$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/products\/[^/]+\/variants\/[^/]+$/,
+    methods: ["PATCH", "DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/variants\/[^/]+\/listings$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/variants\/[^/]+\/listings\/[^/]+$/,
+    methods: ["PATCH", "DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/inventory\/levels$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/inventory\/adjustments$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/inventory\/movements$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/inventory\/sync$/,
+    methods: ["POST"],
     upstreamPrefix: "/api",
   },
 ];

@@ -1,5 +1,17 @@
 import { ApplicationFailure, Context } from "@temporalio/activity";
-import { eq, integrations } from "@openbase/database";
+import { computeSellableStock } from "@openbase/contracts";
+import {
+  and,
+  eq,
+  integrations,
+  inventoryLevels,
+  isNull,
+  lt,
+  productListings,
+  productVariants,
+  variantInventoryRevisions,
+  warehouses,
+} from "@openbase/database";
 import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "./context";
 import { resolveIntegrationRuntimeCredentials } from "./credentials";
@@ -135,4 +147,207 @@ export async function pushInventoryStockActivity(
 ): Promise<PushInventoryStockActivityOutput> {
   const context = getActivityContext();
   return pushInventoryStock(context, input);
+}
+
+export interface SyncListingStockActivityInput {
+  integrationId: string;
+  listingId: string;
+}
+
+export interface SyncListingStockActivityOutput {
+  pushed: boolean;
+  currentRevision: number;
+  requestedVersion: number;
+  lastSyncedVersion: number;
+  pushedStock: number | null;
+}
+
+/**
+ * Reads the latest PostgreSQL inventory state for a single listing and pushes
+ * aggregate `sellable` stock to the marketplace adapter, guarding against
+ * stale version regressions.
+ */
+export async function syncListingStock(
+  context: ActivityContext,
+  input: SyncListingStockActivityInput,
+): Promise<SyncListingStockActivityOutput> {
+  const { db, vault, registry } = context;
+
+  if (!db || !vault || !registry) {
+    throw ApplicationFailure.nonRetryable(
+      "Context services unavailable in syncListingStock.",
+      "ContextUnavailableError",
+    );
+  }
+
+  const [integration] = await db
+    .select()
+    .from(integrations)
+    .where(eq(integrations.id, input.integrationId))
+    .limit(1);
+
+  if (!integration) {
+    throw ApplicationFailure.nonRetryable(
+      `Integration '${input.integrationId}' not found.`,
+      "IntegrationNotFoundError",
+    );
+  }
+
+  if (integration.status !== "ACTIVE") {
+    throw ApplicationFailure.nonRetryable(
+      `Integration '${input.integrationId}' is not active.`,
+      "InactiveIntegrationError",
+    );
+  }
+
+  const [listing] = await db
+    .select()
+    .from(productListings)
+    .where(
+      and(
+        eq(productListings.id, input.listingId),
+        eq(productListings.integrationId, input.integrationId),
+      ),
+    )
+    .limit(1);
+
+  if (!listing) {
+    throw ApplicationFailure.nonRetryable(
+      `Product listing '${input.listingId}' not found.`,
+      "ListingNotFoundError",
+    );
+  }
+
+  const [revRow] = await db
+    .select({ revision: variantInventoryRevisions.revision })
+    .from(variantInventoryRevisions)
+    .where(
+      and(
+        eq(variantInventoryRevisions.accountId, listing.accountId),
+        eq(variantInventoryRevisions.variantId, listing.variantId),
+      ),
+    )
+    .limit(1);
+
+  const currentRevision = revRow?.revision ?? 0;
+
+  if (
+    !listing.syncStockEnabled ||
+    currentRevision <= listing.lastSyncedVersion
+  ) {
+    return {
+      pushed: false,
+      currentRevision,
+      requestedVersion: listing.requestedVersion,
+      lastSyncedVersion: listing.lastSyncedVersion,
+      pushedStock: null,
+    };
+  }
+
+  const [variant] = await db
+    .select({ sku: productVariants.sku })
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.accountId, listing.accountId),
+        eq(productVariants.id, listing.variantId),
+      ),
+    )
+    .limit(1);
+
+  const levelRows = await db
+    .select({
+      onHand: inventoryLevels.onHand,
+      reserved: inventoryLevels.reserved,
+      safetyStock: inventoryLevels.safetyStock,
+    })
+    .from(inventoryLevels)
+    .innerJoin(
+      warehouses,
+      and(
+        eq(warehouses.id, inventoryLevels.warehouseId),
+        eq(warehouses.accountId, inventoryLevels.accountId),
+      ),
+    )
+    .where(
+      and(
+        eq(inventoryLevels.accountId, listing.accountId),
+        eq(inventoryLevels.variantId, listing.variantId),
+        eq(warehouses.isActive, true),
+        isNull(warehouses.deletedAt),
+      ),
+    );
+
+  const totalSellable = levelRows.reduce(
+    (sum, lvl) =>
+      sum + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+    0,
+  );
+
+  const adapter = registry.getMarketplace(integration.provider);
+  if (!adapter) {
+    throw ApplicationFailure.nonRetryable(
+      `Marketplace adapter '${integration.provider}' not registered.`,
+      "UnsupportedMarketplaceError",
+    );
+  }
+
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
+
+  try {
+    Context.current().heartbeat(currentRevision);
+  } catch {
+    // Heartbeat throws outside Temporal runtime.
+  }
+
+  try {
+    await adapter.syncInventory(decrypted, [
+      {
+        sku: variant?.sku ?? listing.externalOfferId,
+        externalOfferId: listing.externalOfferId,
+        stock: totalSellable,
+      },
+    ]);
+
+    const now = new Date();
+    await db
+      .update(productListings)
+      .set({
+        lastSyncedStock: totalSellable,
+        lastSyncedVersion: currentRevision,
+        lastSyncedAt: now,
+        lastSyncError: null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(productListings.id, listing.id),
+          lt(productListings.lastSyncedVersion, currentRevision),
+        ),
+      );
+
+    return {
+      pushed: true,
+      currentRevision,
+      requestedVersion: listing.requestedVersion,
+      lastSyncedVersion: currentRevision,
+      pushedStock: totalSellable,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await db
+      .update(productListings)
+      .set({
+        lastSyncError: message,
+        updatedAt: new Date(),
+      })
+      .where(eq(productListings.id, listing.id));
+    throw err;
+  }
+}
+
+export async function syncListingStockActivity(
+  input: SyncListingStockActivityInput,
+): Promise<SyncListingStockActivityOutput> {
+  return syncListingStock(getActivityContext(), input);
 }

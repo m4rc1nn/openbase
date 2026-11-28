@@ -206,13 +206,13 @@ function IntegrationFormInner({
       ...(checked
         ? {}
         : {
-          accessToken: "",
-          organizationId: "",
-          apiToken: "",
-          baseUrl: "",
-          webhookSecret: "",
-          customCredentialsJson: "",
-        }),
+            accessToken: "",
+            organizationId: "",
+            apiToken: "",
+            baseUrl: "",
+            webhookSecret: "",
+            customCredentialsJson: "",
+          }),
     }));
     setFieldErrors((prev) => ({
       ...prev,

@@ -1,8 +1,22 @@
 export type NavIconName =
-  "overview" | "orders" | "packing" | "integrations" | "api-keys";
+  | "overview"
+  | "orders"
+  | "packing"
+  | "products"
+  | "marketplace-offers"
+  | "inventory"
+  | "integrations"
+  | "api-keys";
 
 export type NavTranslationKey =
-  "overview" | "orders" | "packing" | "integrations" | "apiKeys";
+  | "overview"
+  | "orders"
+  | "packing"
+  | "products"
+  | "marketplaceOffers"
+  | "inventory"
+  | "integrations"
+  | "apiKeys";
 
 export interface NavItem {
   readonly key: NavTranslationKey;
@@ -25,6 +39,21 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     key: "packing",
     href: "/packing",
     icon: "packing",
+  },
+  {
+    key: "products",
+    href: "/products",
+    icon: "products",
+  },
+  {
+    key: "marketplaceOffers",
+    href: "/marketplace-offers",
+    icon: "marketplace-offers",
+  },
+  {
+    key: "inventory",
+    href: "/inventory",
+    icon: "inventory",
   },
   {
     key: "integrations",

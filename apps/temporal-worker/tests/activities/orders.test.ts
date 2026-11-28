@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { integrations } from "@openbase/database";
 import {
   fetchMarketplaceOrders,
   markIntegrationSynced,
@@ -247,7 +248,7 @@ describe("orders activities", () => {
     expect(result.insertedIds).toEqual(["order-uuid-1"]);
     expect(mockDb?.transaction).toHaveBeenCalled();
     // persistOrders must not update lastSyncAt prematurely
-    expect(mockTx.update).not.toHaveBeenCalled();
+    expect(mockTx.update).not.toHaveBeenCalledWith(integrations);
   });
 
   it("resolves inbound order status transitions and cancellation conflicts purely", () => {

@@ -5,6 +5,9 @@
     "overviewTitle": "Przegląd operacji",
     "ordersTitle": "Zamówienia",
     "packingTitle": "Stanowisko pakowania",
+    "productsTitle": "Produkty",
+    "marketplaceOffersTitle": "Oferty marketplace",
+    "inventoryTitle": "Magazyn",
     "integrationsTitle": "Integracje",
     "apiKeysTitle": "Klucze API"
   },
@@ -33,6 +36,18 @@
     "packing": {
       "label": "Pakowanie",
       "description": "Stanowisko pakowania, nadawanie przesyłek i etykiety."
+    },
+    "products": {
+      "label": "Produkty",
+      "description": "Katalog produktów, SKU, ceny i powiązane oferty."
+    },
+    "marketplaceOffers": {
+      "label": "Oferty",
+      "description": "Pobieraj oferty marketplace i paruj je z wariantami katalogu."
+    },
+    "inventory": {
+      "label": "Magazyn",
+      "description": "Stany magazynowe, korekty ilości i historia ruchów."
     },
     "integrations": {
       "label": "Integracje",
@@ -511,6 +526,165 @@
       "errorTitle": "Nie udało się unieważnić klucza API",
       "submitting": "Unieważnianie…",
       "confirm": "Unieważnij klucz API"
+    }
+  },
+  "products": {
+    "pageTitle": "Produkty",
+    "pageSubtitle": "Zarządzaj centralnym katalogiem produktów, SKU, cenami oraz powiązaniami z ofertami marketplace.",
+    "createButton": "Nowy produkt",
+    "importButton": "Importuj z Allegro",
+    "searchPlaceholder": "Szukaj po nazwie, SKU lub EAN…",
+    "allStatuses": "Wszystkie statusy",
+    "statusActive": "Aktywny",
+    "statusArchived": "Zarchiwizowany",
+    "lowStockOnly": "Tylko niskie / zerowe stany",
+    "loadMore": "Załaduj więcej",
+    "emptyTitle": "Brak produktów",
+    "emptyDescription": "Utwórz pierwszy produkt lub zmień filtry wyszukiwania.",
+    "columns": {
+      "product": "Produkt",
+      "sku": "Główne SKU",
+      "price": "Cena (brutto)",
+      "onHand": "Na stanie",
+      "reserved": "Zarezerwowane",
+      "sellable": "Dostępne",
+      "listings": "Kanały",
+      "status": "Status"
+    },
+    "form": {
+      "title": "Utwórz produkt",
+      "description": "Dodaj produkt z początkowym wariantem oraz opcjonalnym stanem początkowym w magazynie domyślnym.",
+      "name": "Nazwa produktu",
+      "category": "Kategoria (opcjonalnie)",
+      "sku": "SKU",
+      "ean": "EAN (opcjonalnie)",
+      "variantName": "Nazwa wariantu",
+      "priceGross": "Cena brutto (PLN)",
+      "initialStock": "Stan początkowy",
+      "submit": "Utwórz produkt",
+      "submitting": "Tworzenie…"
+    },
+    "detail": {
+      "variants": "Warianty",
+      "listings": "Powiązane oferty",
+      "linkOffer": "Powiąż ofertę marketplace",
+      "integration": "Integracja marketplace",
+      "offerId": "Zewnętrzne ID oferty",
+      "externalSku": "Zewnętrzne SKU (opcjonalnie)",
+      "linkSubmit": "Powiąż ofertę",
+      "noListings": "Brak powiązanych ofert.",
+      "syncNow": "Synchronizuj stan",
+      "unlink": "Odepnij"
+    },
+    "importDialog": {
+      "title": "Importuj aktywne oferty z Allegro",
+      "description": "Pobierz aktywne oferty z Allegro, utwórz produkty/warianty i powiąż oferty w dwóch przebiegach.",
+      "integration": "Integracja marketplace",
+      "selectPlaceholder": "Wybierz aktywną integrację",
+      "skuPolicy": "Polityka mapowania SKU",
+      "skuPolicyGenerate": "Generuj wewnętrzne SKU OpenBase (zalecane)",
+      "skuPolicyExternalId": "Użyj external.id z Allegro jako SKU (gdy dostępne)",
+      "importInitialStock": "Zainicjuj stany magazynu MAIN z Allegro",
+      "importInitialStockHint": "Wartość stock.available z Allegro zostanie zapisana jako początkowy stan fizyczny MAIN (konflikty wielu ofert są zgłaszane bez nadpisywania).",
+      "start": "Rozpocznij import",
+      "starting": "Uruchamianie…",
+      "runStatus": "Status importu",
+      "processed": "Przetworzono",
+      "createdProducts": "Utworzono",
+      "linkedListings": "Powiązano",
+      "skipped": "Pominięto",
+      "conflicts": "Konflikty",
+      "failed": "Błędy"
+    }
+  },
+  "inventory": {
+    "pageTitle": "Magazyn",
+    "pageSubtitle": "Monitoruj stany w wielu magazynach, niedobory oraz niemutowalną historię ruchów.",
+    "levelsTab": "Stany magazynowe",
+    "movementsTab": "Historia ruchów",
+    "allWarehouses": "Wszystkie magazyny",
+    "skuPlaceholder": "Filtruj po SKU…",
+    "lowStockOnly": "Tylko niskie stany / braki",
+    "adjustButton": "Korekta stanu",
+    "loadMore": "Załaduj więcej",
+    "emptyTitle": "Brak stanów magazynowych",
+    "emptyDescription": "Utwórz produkty lub zmień filtry magazynu.",
+    "columns": {
+      "sku": "SKU",
+      "product": "Produkt",
+      "warehouse": "Magazyn",
+      "onHand": "Fizyczny",
+      "reserved": "Zarezerwowane",
+      "unreserved": "Bilans",
+      "safetyStock": "Bufor",
+      "sellable": "Do sprzedaży",
+      "version": "Wersja"
+    },
+    "movements": {
+      "type": "Typ",
+      "warehouse": "Magazyn",
+      "sku": "SKU",
+      "deltaOnHand": "Zmiana fiz.",
+      "deltaReserved": "Zmiana rez.",
+      "resulting": "Wynik (Fiz. / Rez.)",
+      "reason": "Powód",
+      "createdAt": "Data"
+    },
+    "adjustDialog": {
+      "title": "Korekta stanu",
+      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
+      "mode": "Tryb",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Ustaw dokładną ilość",
+      "movementType": "Typ ruchu",
+      "delta": "Zmiana ilości",
+      "quantity": "Docelowy stan fizyczny",
+      "reason": "Powód",
+      "submit": "Zastosuj korektę",
+      "submitting": "Zapisywanie…"
+    }
+  },
+  "marketplaceOffers": {
+    "pageTitle": "Oferty marketplace",
+    "pageSubtitle": "Pobieraj aktywne oferty z Allegro i paruj je automatycznie lub ręcznie z wariantami w katalogu OpenBase.",
+    "fetchButton": "Pobierz oferty",
+    "fetching": "Pobieranie…",
+    "autoPairButton": "Powiąż automatycznie",
+    "searchPlaceholder": "Szukaj po tytule, ID oferty, SKU lub EAN…",
+    "filterAll": "Wszystkie",
+    "filterLinked": "Powiązane",
+    "filterUnlinked": "Niepowiązane",
+    "summaryTotal": "Wszystkie oferty",
+    "summaryLinked": "Powiązane",
+    "summaryUnlinked": "Niepowiązane",
+    "emptyTitle": "Brak pobranych ofert",
+    "emptyDescription": "Kliknij „Pobierz oferty”, aby wczytać aktywne aukcje z podpiętego marketplace.",
+    "loadMore": "Załaduj więcej",
+    "pairButton": "Powiąż",
+    "unpairButton": "Odepnij",
+    "columns": {
+      "offer": "Oferta",
+      "externalSku": "Sygnatura (SKU)",
+      "stock": "Stan na kanale",
+      "price": "Cena",
+      "linkedVariant": "Wariant OpenBase"
+    },
+    "pairDialog": {
+      "title": "Powiąż ofertę z wariantem katalogu",
+      "searchPlaceholder": "Szukaj produktów OpenBase po nazwie, SKU lub EAN…",
+      "syncStock": "Włącz automatyczną synchronizację stanów",
+      "pairSubmit": "Powiąż wariant",
+      "pairing": "Parowanie…"
+    },
+    "autoPairDialog": {
+      "title": "Automatyczne parowanie ofert",
+      "description": "Dopasuj niepowiązane oferty do wariantów OpenBase na podstawie jednoznacznych reguł 1:1.",
+      "matchBySku": "Dopasuj dokładne SKU (externalSku = variant.sku)",
+      "matchByEan": "Dopasuj jednoznaczne 1:1 EAN",
+      "createMissing": "Utwórz brakujące produkty dla niedopasowanych ofert (stan 0)",
+      "syncStock": "Włącz automatyczną synchronizację stanów dla powiązanych ofert",
+      "run": "Uruchom parowanie",
+      "running": "Parowanie…"
     }
   }
 }

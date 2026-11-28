@@ -2,7 +2,10 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { fileURLToPath } from "node:url";
-import { syncInventoryWorkflow } from "../../src/workflows/sync-inventory";
+import {
+  notifyRevisionSignal,
+  syncInventoryWorkflow,
+} from "../../src/workflows/sync-inventory";
 
 describe("syncInventoryWorkflow", () => {
   let testEnv: TestWorkflowEnvironment;
@@ -60,6 +63,63 @@ describe("syncInventoryWorkflow", () => {
       expect(result.skippedCount).toBe(1);
       expect(typeof result.completedAt).toBe("string");
       expect(mockPushStock).toHaveBeenCalledTimes(2);
+    });
+  }, 30000);
+
+  it("coalesces overlapping listing revisions into serialized sync calls", async () => {
+    const { client, nativeConnection } = testEnv;
+
+    const workflowsPath = fileURLToPath(
+      new URL("../../dist/workflows/index.js", import.meta.url),
+    );
+
+    const mockSyncListing = vi
+      .fn()
+      .mockResolvedValueOnce({
+        pushed: true,
+        currentRevision: 10,
+        requestedVersion: 11,
+        lastSyncedVersion: 10,
+        pushedStock: 10,
+      })
+      .mockResolvedValueOnce({
+        pushed: true,
+        currentRevision: 11,
+        requestedVersion: 11,
+        lastSyncedVersion: 11,
+        pushedStock: 7,
+      });
+
+    const worker = await Worker.create({
+      connection: nativeConnection,
+      taskQueue: "test-sync-listing-queue",
+      workflowsPath,
+      activities: {
+        syncListingStockActivity: mockSyncListing,
+      },
+    });
+
+    await worker.runUntil(async () => {
+      const handle = await client.workflow.signalWithStart(
+        syncInventoryWorkflow,
+        {
+          workflowId: "test-sync-listing-wf",
+          taskQueue: "test-sync-listing-queue",
+          args: [
+            {
+              integrationId: "int-inventory-1",
+              listingId: "listing-1",
+              requestedRevision: 10,
+            },
+          ],
+          signal: notifyRevisionSignal,
+          signalArgs: [11],
+        },
+      );
+
+      const result = await handle.result();
+      expect(result.pushedCount).toBe(2);
+      expect(mockSyncListing).toHaveBeenCalledTimes(2);
     });
   }, 30000);
 });

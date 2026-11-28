@@ -114,6 +114,8 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `outbox_events` - Transactional outbox events with lease locking (`locked_by`, `locked_until`), retry counters, and deduplication keys
 - `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
+- `warehouses`, `products`, `product_variants` - Multi-warehouse catalog with partial unique SKU indexes and composite tenant foreign keys
+- `variant_inventory_revisions`, `inventory_levels`, `inventory_movements`, `inventory_reservations`, `product_listings` - Two-tier versioned stock engine, immutable movement ledger, multi-warehouse order allocations, and marketplace listing sync tracking
 
 Database CLI commands:
 
@@ -213,6 +215,8 @@ Next.js 16 App Router operator console and WMS interface:
 - Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), manual UUID/external ID lookup, line-item quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
 - Integrations Management (`/integrations`) with connector status table, guided Allegro/InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, on-demand marketplace sync, explicit credential rotation preserving blanks, and graceful deactivation confirmation
 - API Keys Management (`/api-keys`) with key status table, role/scope presets and validation sourced from `@openbase/authorization`, one-time plaintext reveal with accessible clipboard live feedback, key revocation, and explicit detection of machine-identity `403` vs permission `403` responses
+- Products Catalog (`/products`) with SKU/EAN search, variant stock summaries, and `?productId=` Detail Sheet for linking/syncing marketplace offers
+- Inventory Workspace (`/inventory`) with multi-warehouse stock levels (`onHand`, `reserved`, `unreserved`, `sellable`), `SET`/`DELTA` adjustments, and immutable movement ledger
 
 ### Helper Scripts
 

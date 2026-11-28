@@ -77,3 +77,12 @@ It must satisfy three distinct user personas:
    - Explicit distinction (`classifyApiKeysError`) using `PROBLEM_TYPES.USER_IDENTITY_REQUIRED` for machine-identity `403` (`actorType !== "user"`, e.g. `OPENBASE_DEV_API_KEY`), permission-related `403` (`requireScopes`), and unrelated API/network failures.
    - Role presets and scope validation reusing `ROLES`, `PERMISSIONS`, `ROLE_SCOPE_PRESETS`, and `getDisallowedScopesForRole` from `@openbase/authorization`, with backend validation remaining authoritative.
    - Ephemeral one-time `plaintextKey` reveal (`create-api-key-dialog.tsx`) never persisted to browser storage or Query cache, cleared on close, with accessible `aria-live="polite"` clipboard feedback and destructive revoke confirmation (`revoke-api-key-dialog.tsx`) composed on `ConfirmActionDialog`.
+
+---
+
+## 5. Products Catalog & Inventory Workspaces (Phase 5)
+
+1. **Products Catalog (`/products`):**
+   - Cursor-paginated catalog table (`products-catalog.tsx`) with search (name/SKU/EAN), status, and low-stock filters, product creation dialog (`product-form-dialog.tsx`), and URL-driven `?productId=` Detail Sheet (`product-detail-sheet.tsx`) for managing variants and linking/syncing marketplace listings (`product_listings`).
+2. **Inventory Workspace (`/inventory`):**
+   - Multi-warehouse stock levels table (`inventory-workspace.tsx`) displaying `onHand`, `reserved`, `unreserved` (negative shortage indicator), `safetyStock`, `sellable`, `stockVersion`, and `aggregateRevision`, plus an immutable `inventory_movements` ledger tab and `SET`/`DELTA` (`ADJUSTMENT`, `RECEIPT`, `RETURN`) stock adjustment dialog (`stock-adjustment-dialog.tsx`) with `Idempotency-Key` support.

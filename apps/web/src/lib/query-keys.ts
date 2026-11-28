@@ -1,4 +1,10 @@
-import type { OrderListQuery } from "@openbase/contracts";
+import type {
+  InventoryLevelsQuery,
+  InventoryMovementsQuery,
+  MarketplaceOffersQuery,
+  OrderListQuery,
+  ProductListQuery,
+} from "@openbase/contracts";
 
 export const queryKeys = {
   health: {
@@ -59,5 +65,60 @@ export const queryKeys = {
   apiKeys: {
     all: (): readonly ["apiKeys"] => ["apiKeys"],
     list: (): readonly ["apiKeys", "list"] => ["apiKeys", "list"],
+  },
+  warehouses: {
+    all: (): readonly ["warehouses"] => ["warehouses"],
+    list: (): readonly ["warehouses", "list"] => ["warehouses", "list"],
+  },
+  products: {
+    all: (): readonly ["products"] => ["products"],
+    list: (
+      filters: ProductListQuery = {},
+    ): readonly ["products", "list", ProductListQuery] => [
+      "products",
+      "list",
+      filters,
+    ],
+    detail: (productId: string): readonly ["products", "detail", string] => [
+      "products",
+      "detail",
+      productId,
+    ],
+    importRun: (
+      integrationId: string,
+      runId: string,
+    ): readonly ["products", "importRun", string, string] => [
+      "products",
+      "importRun",
+      integrationId,
+      runId,
+    ],
+  },
+  inventory: {
+    all: (): readonly ["inventory"] => ["inventory"],
+    levels: (
+      filters: InventoryLevelsQuery = {},
+    ): readonly ["inventory", "levels", InventoryLevelsQuery] => [
+      "inventory",
+      "levels",
+      filters,
+    ],
+    movements: (
+      filters: InventoryMovementsQuery = {},
+    ): readonly ["inventory", "movements", InventoryMovementsQuery] => [
+      "inventory",
+      "movements",
+      filters,
+    ],
+  },
+  marketplaceOffers: {
+    all: (): readonly ["marketplaceOffers"] => ["marketplaceOffers"],
+    list: (
+      filters: MarketplaceOffersQuery = {},
+    ): readonly ["marketplaceOffers", "list", MarketplaceOffersQuery] => [
+      "marketplaceOffers",
+      "list",
+      filters,
+    ],
   },
 };
