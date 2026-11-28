@@ -1,4 +1,8 @@
-import type { ApiKeySummary, CreateApiKeyResponse } from "@openbase/contracts";
+import {
+  PROBLEM_TYPES,
+  type ApiKeySummary,
+  type CreateApiKeyResponse,
+} from "@openbase/contracts";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,10 +36,11 @@ function problemResponse(
   status: number,
   title: string,
   detail: string,
+  type: string = `urn:problem-type:${status}`,
 ): Response {
   return new Response(
     JSON.stringify({
-      type: `urn:problem-type:${status}`,
+      type,
       title,
       status,
       detail,
@@ -61,7 +66,8 @@ describe("ApiKeysManager", () => {
         problemResponse(
           403,
           "Forbidden",
-          "Only authenticated user identities may manage API keys.",
+          "Blocked by actor guard.",
+          PROBLEM_TYPES.USER_IDENTITY_REQUIRED,
         ),
       )
       .mockResolvedValueOnce(

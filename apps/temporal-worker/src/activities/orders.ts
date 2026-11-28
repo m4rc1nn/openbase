@@ -2,6 +2,7 @@ import { ApplicationFailure } from "@temporalio/activity";
 import type { CreateOrderRequest } from "@openbase/contracts";
 import { eq, integrations, orders, orderItems } from "@openbase/database";
 import { getActivityContext, type ActivityContext } from "./context";
+import { resolveIntegrationRuntimeCredentials } from "./credentials";
 
 export interface FetchMarketplaceOrdersActivityInput {
   integrationId: string;
@@ -70,9 +71,7 @@ export async function fetchMarketplaceOrders(
     );
   }
 
-  const decrypted = vault.decrypt(integration.encryptedCredentials);
-  decrypted.accountId = integration.accountId;
-  decrypted.integrationId = integration.id;
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
 
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
@@ -179,6 +178,15 @@ export async function persistOrders(
         );
       }
     }
+
+    const now = new Date();
+    await tx
+      .update(integrations)
+      .set({
+        lastSyncAt: now,
+        updatedAt: now,
+      })
+      .where(eq(integrations.id, input.integrationId));
   });
 
   return {

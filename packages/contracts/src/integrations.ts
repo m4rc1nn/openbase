@@ -18,6 +18,65 @@ export enum CoreIntegrationProvider {
   INPOST = "INPOST",
 }
 
+export const PROVIDER_BASE_URLS: Readonly<
+  Record<
+    CoreIntegrationProvider,
+    { readonly production: string; readonly sandbox: string }
+  >
+> = {
+  [CoreIntegrationProvider.ALLEGRO]: {
+    production: "https://api.allegro.pl",
+    sandbox: "https://api.allegro.pl.allegrosandbox.pl",
+  },
+  [CoreIntegrationProvider.INPOST]: {
+    production: "https://api-shipx-pl.easypack24.net",
+    sandbox: "https://sandbox-api-shipx-pl.easypack24.net",
+  },
+};
+
+export const CORE_PROVIDER_TYPES: Readonly<
+  Record<CoreIntegrationProvider, IntegrationType>
+> = {
+  [CoreIntegrationProvider.ALLEGRO]: IntegrationType.MARKETPLACE,
+  [CoreIntegrationProvider.INPOST]: IntegrationType.COURIER,
+};
+
+export function getExpectedIntegrationTypeForProvider(
+  provider: string,
+): IntegrationType | undefined {
+  const normalized = provider.trim().toUpperCase();
+  if (normalized === CoreIntegrationProvider.ALLEGRO) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ALLEGRO];
+  }
+  if (normalized === CoreIntegrationProvider.INPOST) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.INPOST];
+  }
+  return undefined;
+}
+
+export function resolveIntegrationBaseUrl(
+  provider: string,
+  credentials: Readonly<Record<string, unknown>>,
+  config?: Readonly<Record<string, unknown>> | null,
+): string | undefined {
+  const explicit = credentials["baseUrl"];
+  if (typeof explicit === "string" && explicit.trim().length > 0) {
+    return explicit.trim();
+  }
+
+  if (config?.["sandbox"] === true) {
+    const normalized = provider.trim().toUpperCase();
+    if (normalized === CoreIntegrationProvider.ALLEGRO) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].sandbox;
+    }
+    if (normalized === CoreIntegrationProvider.INPOST) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox;
+    }
+  }
+
+  return undefined;
+}
+
 export type IntegrationProviderId = CoreIntegrationProvider | (string & {});
 
 export const IntegrationTypeSchema = Type.Enum(IntegrationType);
@@ -97,6 +156,18 @@ export const ListIntegrationsResponseSchema = Type.Object(
 );
 export type ListIntegrationsResponse = Static<
   typeof ListIntegrationsResponseSchema
+>;
+
+export const SyncIntegrationResponseSchema = Type.Object(
+  {
+    outboxEventId: Type.String({ format: "uuid" }),
+    integrationId: Type.String({ format: "uuid" }),
+    status: Type.Literal("PENDING"),
+  },
+  { additionalProperties: false },
+);
+export type SyncIntegrationResponse = Static<
+  typeof SyncIntegrationResponseSchema
 >;
 
 export const AllegroCredentialsSchema = Type.Object({

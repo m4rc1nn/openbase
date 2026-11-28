@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   ROLES,
   PERMISSIONS,
+  ROLE_SCOPE_PRESETS,
+  ROLE_ALLOWED_SCOPES,
+  getDisallowedScopesForRole,
   isRole,
   isPermission,
   parsePermissions,
@@ -45,5 +48,23 @@ describe("@openbase/authorization", () => {
     expect(hasAnyScope(auth, ["api_keys:write", "integrations:read"])).toBe(
       false,
     );
+  });
+
+  it("enforces role scope presets and boundaries", () => {
+    expect(ROLE_SCOPE_PRESETS.admin).toEqual([...PERMISSIONS]);
+    expect(ROLE_ALLOWED_SCOPES.warehouse_picker.has("orders:read")).toBe(true);
+    expect(ROLE_ALLOWED_SCOPES.warehouse_picker.has("api_keys:write")).toBe(
+      false,
+    );
+    expect(
+      getDisallowedScopesForRole("warehouse_picker", [
+        "orders:read",
+        "api_keys:write",
+        "integrations:write",
+      ]),
+    ).toEqual(["api_keys:write", "integrations:write"]);
+    expect(
+      getDisallowedScopesForRole("admin", ["api_keys:write", "orders:read"]),
+    ).toEqual([]);
   });
 });

@@ -4,12 +4,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateIntegrationRequest,
   Integration,
+  SyncIntegrationResponse,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { useIntegrationsListQuery } from "@/hooks/use-order-queries";
 import {
   createIntegration,
   deactivateIntegration,
+  syncIntegrationOrders,
   updateIntegration,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -53,6 +55,22 @@ export function useDeactivateIntegrationMutation() {
 
   return useMutation({
     mutationFn: (integrationId: string) => deactivateIntegration(integrationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.integrations.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orders.all(),
+      });
+    },
+  });
+}
+
+export function useSyncIntegrationMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<SyncIntegrationResponse, Error, string>({
+    mutationFn: (integrationId) => syncIntegrationOrders(integrationId),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.integrations.all(),

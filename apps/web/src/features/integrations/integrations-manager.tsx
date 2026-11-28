@@ -6,8 +6,9 @@ import type {
   Integration,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
-import { Plus } from "lucide-react";
+import { CheckCircle2, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { DeactivateIntegrationDialog } from "./deactivate-integration-dialog";
 import { IntegrationFormDialog } from "./integration-form-dialog";
@@ -17,6 +18,7 @@ import {
   useCreateIntegrationMutation,
   useDeactivateIntegrationMutation,
   useIntegrationsListQuery,
+  useSyncIntegrationMutation,
   useUpdateIntegrationMutation,
 } from "./use-integrations-queries";
 
@@ -27,12 +29,14 @@ export function IntegrationsManager() {
   const createMutation = useCreateIntegrationMutation();
   const updateMutation = useUpdateIntegrationMutation();
   const deactivateMutation = useDeactivateIntegrationMutation();
+  const syncMutation = useSyncIntegrationMutation();
 
   const [formDialogOpen, setFormDialogOpen] = useState(false);
   const [editingIntegration, setEditingIntegration] =
     useState<Integration | null>(null);
   const [deactivatingIntegration, setDeactivatingIntegration] =
     useState<Integration | null>(null);
+  const [lastSyncedName, setLastSyncedName] = useState<string | null>(null);
 
   const handleOpenCreate = () => {
     createMutation.reset();
@@ -96,6 +100,16 @@ export function IntegrationsManager() {
     });
   };
 
+  const handleSync = (integration: Integration) => {
+    syncMutation.reset();
+    setLastSyncedName(null);
+    syncMutation.mutate(integration.id, {
+      onSuccess: () => {
+        setLastSyncedName(integration.name);
+      },
+    });
+  };
+
   const canCreate = !isIntegrationsPermissionDenied(listQuery.error);
 
   return (
@@ -107,15 +121,34 @@ export function IntegrationsManager() {
         </Button>
       </div>
 
+      {lastSyncedName ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300"
+        >
+          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+          <span>{t("syncQueuedNotice", { name: lastSyncedName })}</span>
+        </div>
+      ) : null}
+
+      {syncMutation.error ? (
+        <ProblemAlert error={syncMutation.error} title={t("syncErrorTitle")} />
+      ) : null}
+
       <IntegrationsList
         integrations={listQuery.data?.data ?? []}
         isPending={listQuery.isPending}
         isFetching={listQuery.isFetching}
+        syncingIntegrationId={
+          syncMutation.isPending ? (syncMutation.variables ?? null) : null
+        }
         error={listQuery.error}
         onRetry={() => {
           void listQuery.refetch();
         }}
         onCreateClick={handleOpenCreate}
+        onSync={handleSync}
         onEdit={handleOpenEdit}
         onDeactivate={(integration) => {
           deactivateMutation.reset();

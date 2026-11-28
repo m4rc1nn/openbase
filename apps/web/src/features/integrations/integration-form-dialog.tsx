@@ -60,7 +60,6 @@ const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   name: "integration-name",
   customProvider: "integration-custom-provider",
   accessToken: "integration-access-token",
-  accountId: "integration-account-id",
   organizationId: "integration-organization-id",
   apiToken: "integration-api-token",
   baseUrl: "integration-base-url",
@@ -73,7 +72,6 @@ const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
   "name",
   "customProvider",
   "accessToken",
-  "accountId",
   "organizationId",
   "apiToken",
   "baseUrl",
@@ -149,7 +147,6 @@ function IntegrationFormInner({
       providerMode: mode,
       type: defaultTypeForProviderMode(mode),
       accessToken: "",
-      accountId: "",
       organizationId: "",
       apiToken: "",
       baseUrl: "",
@@ -187,7 +184,6 @@ function IntegrationFormInner({
         ? {}
         : {
             accessToken: "",
-            accountId: "",
             organizationId: "",
             apiToken: "",
             baseUrl: "",
@@ -198,7 +194,6 @@ function IntegrationFormInner({
     setFieldErrors((prev) => ({
       ...prev,
       accessToken: undefined,
-      accountId: undefined,
       organizationId: undefined,
       apiToken: undefined,
       baseUrl: undefined,
@@ -267,12 +262,14 @@ function IntegrationFormInner({
           </label>
           <Input
             id="integration-name"
+            name="name"
             value={values.name}
             onChange={(event) =>
               setValues((prev) => ({ ...prev, name: event.target.value }))
             }
             onBlur={() => handleFieldBlur("name")}
             placeholder={t("form.namePlaceholder")}
+            autoComplete="off"
             aria-invalid={Boolean(fieldErrors.name)}
             aria-describedby={
               fieldErrors.name ? "integration-name-error" : undefined
@@ -339,10 +336,13 @@ function IntegrationFormInner({
             >
               {t("form.typeLabel")}
             </label>
-            {isEditMode ? (
+            {isEditMode || values.providerMode !== "CUSTOM" ? (
               <Input
                 id="integration-type"
-                value={t(`types.${integration.type}`)}
+                name="type"
+                value={t(
+                  `types.${isEditMode ? integration.type : values.type}`,
+                )}
                 readOnly
                 disabled
               />
@@ -377,6 +377,7 @@ function IntegrationFormInner({
             </label>
             <Input
               id="integration-custom-provider"
+              name="customProvider"
               value={values.customProvider}
               onChange={(event) =>
                 setValues((prev) => ({
@@ -386,6 +387,8 @@ function IntegrationFormInner({
               }
               onBlur={() => handleFieldBlur("customProvider")}
               placeholder={t("form.customProviderPlaceholder")}
+              autoComplete="off"
+              spellCheck={false}
               className="font-mono text-xs"
               aria-invalid={Boolean(fieldErrors.customProvider)}
               aria-describedby={
@@ -444,6 +447,7 @@ function IntegrationFormInner({
             </label>
             <Textarea
               id="integration-custom-config"
+              name="customConfigJson"
               value={values.customConfigJson}
               onChange={(event) =>
                 setValues((prev) => ({
@@ -452,6 +456,7 @@ function IntegrationFormInner({
                 }))
               }
               onBlur={() => handleFieldBlur("customConfigJson")}
+              spellCheck={false}
               className="min-h-20 font-mono text-xs"
               aria-invalid={Boolean(fieldErrors.customConfigJson)}
               aria-describedby={
@@ -531,65 +536,44 @@ function IntegrationFormInner({
         {showCredentialInputs ? (
           <div className="space-y-3">
             {values.providerMode === "ALLEGRO" ? (
-              <>
-                <div>
-                  <label
-                    htmlFor="integration-access-token"
-                    className="mb-1 block text-xs font-medium text-foreground"
+              <div>
+                <label
+                  htmlFor="integration-access-token"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  {t("form.allegro.accessToken")}
+                </label>
+                <Input
+                  id="integration-access-token"
+                  name="accessToken"
+                  type="password"
+                  value={values.accessToken}
+                  onChange={(event) =>
+                    setValues((prev) => ({
+                      ...prev,
+                      accessToken: event.target.value,
+                    }))
+                  }
+                  onBlur={() => handleFieldBlur("accessToken")}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  aria-invalid={Boolean(fieldErrors.accessToken)}
+                  aria-describedby={
+                    fieldErrors.accessToken
+                      ? "integration-access-token-error"
+                      : undefined
+                  }
+                  required
+                />
+                {fieldErrors.accessToken ? (
+                  <p
+                    id="integration-access-token-error"
+                    className="mt-1 text-xs text-destructive"
                   >
-                    {t("form.allegro.accessToken")}
-                  </label>
-                  <Input
-                    id="integration-access-token"
-                    type="password"
-                    value={values.accessToken}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        accessToken: event.target.value,
-                      }))
-                    }
-                    onBlur={() => handleFieldBlur("accessToken")}
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(fieldErrors.accessToken)}
-                    aria-describedby={
-                      fieldErrors.accessToken
-                        ? "integration-access-token-error"
-                        : undefined
-                    }
-                    required
-                  />
-                  {fieldErrors.accessToken ? (
-                    <p
-                      id="integration-access-token-error"
-                      className="mt-1 text-xs text-destructive"
-                    >
-                      {resolveErrorText(fieldErrors.accessToken)}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="integration-account-id"
-                    className="mb-1 block text-xs font-medium text-foreground"
-                  >
-                    {t("form.allegro.accountId")}
-                  </label>
-                  <Input
-                    id="integration-account-id"
-                    value={values.accountId}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        accountId: event.target.value,
-                      }))
-                    }
-                    autoComplete="off"
-                    placeholder={t("form.allegro.accountIdPlaceholder")}
-                  />
-                </div>
-              </>
+                    {resolveErrorText(fieldErrors.accessToken)}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             {values.providerMode === "INPOST" ? (
@@ -603,6 +587,7 @@ function IntegrationFormInner({
                   </label>
                   <Input
                     id="integration-organization-id"
+                    name="organizationId"
                     value={values.organizationId}
                     onChange={(event) =>
                       setValues((prev) => ({
@@ -612,6 +597,7 @@ function IntegrationFormInner({
                     }
                     onBlur={() => handleFieldBlur("organizationId")}
                     autoComplete="off"
+                    spellCheck={false}
                     aria-invalid={Boolean(fieldErrors.organizationId)}
                     aria-describedby={
                       fieldErrors.organizationId
@@ -639,6 +625,7 @@ function IntegrationFormInner({
                   </label>
                   <Input
                     id="integration-api-token"
+                    name="apiToken"
                     type="password"
                     value={values.apiToken}
                     onChange={(event) =>
@@ -649,6 +636,7 @@ function IntegrationFormInner({
                     }
                     onBlur={() => handleFieldBlur("apiToken")}
                     autoComplete="new-password"
+                    spellCheck={false}
                     aria-invalid={Boolean(fieldErrors.apiToken)}
                     aria-describedby={
                       fieldErrors.apiToken
@@ -681,6 +669,7 @@ function IntegrationFormInner({
                   </label>
                   <Input
                     id="integration-base-url"
+                    name="baseUrl"
                     type="url"
                     value={values.baseUrl}
                     onChange={(event) =>
@@ -690,6 +679,7 @@ function IntegrationFormInner({
                       }))
                     }
                     autoComplete="off"
+                    spellCheck={false}
                     placeholder={t("form.baseUrlPlaceholder")}
                   />
                 </div>
@@ -703,6 +693,7 @@ function IntegrationFormInner({
                   </label>
                   <Input
                     id="integration-webhook-secret"
+                    name="webhookSecret"
                     type="password"
                     value={values.webhookSecret}
                     onChange={(event) =>
@@ -712,6 +703,7 @@ function IntegrationFormInner({
                       }))
                     }
                     autoComplete="new-password"
+                    spellCheck={false}
                     placeholder={t("form.webhookSecretPlaceholder")}
                   />
                 </div>
@@ -726,6 +718,7 @@ function IntegrationFormInner({
                 </label>
                 <Textarea
                   id="integration-custom-credentials"
+                  name="customCredentialsJson"
                   value={values.customCredentialsJson}
                   onChange={(event) =>
                     setValues((prev) => ({
@@ -734,6 +727,7 @@ function IntegrationFormInner({
                     }))
                   }
                   onBlur={() => handleFieldBlur("customCredentialsJson")}
+                  spellCheck={false}
                   className="min-h-24 font-mono text-xs"
                   aria-invalid={Boolean(fieldErrors.customCredentialsJson)}
                   aria-describedby={

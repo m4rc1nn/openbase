@@ -301,6 +301,7 @@
       "retryNewDispatch": "Rozpocznij nową próbę nadania",
       "dispatchAccepted": "Zlecenie przyjęte ({status}). Oczekiwanie na etykietę kuriera...",
       "dispatchProcessing": "Przetwarzanie przesyłki ({status}, próby: {retryCount})...",
+      "awaitingCourierLabel": "Przepływ uruchomiony. Oczekiwanie na numer śledzenia i etykietę kuriera...",
       "dispatchProcessed": "Przesyłka utworzona pomyślnie",
       "dispatchFailed": "Nadanie przesyłki nie powiodło się",
       "unknownDispatchError": "Kurier zwrócił błąd bez szczegółowego komunikatu.",
@@ -317,11 +318,16 @@
     "actions": {
       "addIntegration": "Dodaj integrację",
       "refresh": "Odśwież",
+      "sync": "Synchronizuj zamówienia",
+      "syncing": "Synchronizowanie...",
+      "syncAria": "Synchronizuj zamówienia dla {name}",
       "edit": "Edytuj",
       "editAria": "Edytuj {name}",
       "deactivate": "Dezaktywuj",
       "deactivateAria": "Dezaktywuj {name}"
     },
+    "syncQueuedNotice": "Zakolejkowano synchronizację zamówień dla \"{name}\". Pobrane zamówienia pojawią się wkrótce w zakładce Zamówienia.",
+    "syncErrorTitle": "Nie udało się uruchomić synchronizacji zamówień",
     "types": {
       "MARKETPLACE": "Marketplace",
       "COURIER": "Kurier",
@@ -377,9 +383,7 @@
       "credentialEditNotice": "Zapisane poświadczenia są zaszyfrowane i niewidoczne w interfejsie. Pozostaw rotację wyłączoną, aby je zachować.",
       "rotateCredentialsCheckbox": "Zmień (rotuj) zaszyfrowane poświadczenia",
       "allegro": {
-        "accessToken": "Token dostępu (Access token)",
-        "accountId": "ID konta Allegro (opcjonalnie)",
-        "accountIdPlaceholder": "Opcjonalny identyfikator konta sprzedawcy"
+        "accessToken": "Token dostępu (Access token)"
       },
       "inpost": {
         "organizationId": "ID organizacji",

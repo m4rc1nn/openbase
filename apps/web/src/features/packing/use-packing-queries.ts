@@ -21,6 +21,7 @@ import { mergePackableOrders } from "./packing-state";
 
 export const PACKABLE_QUEUE_LIMIT = 50;
 const DISPATCH_POLL_INTERVAL_MS = 2000;
+const SHIPMENT_AWAIT_TIMEOUT_MS = 60_000;
 
 export {
   useIntegrationsListQuery,
@@ -111,9 +112,26 @@ export function useShipmentDispatchStatusQuery(dispatchId: string | null) {
     },
     enabled: Boolean(dispatchId),
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (status === "PROCESSED" || status === "FAILED") {
+      const data = query.state.data;
+      if (!data) {
+        return DISPATCH_POLL_INTERVAL_MS;
+      }
+      if (data.status === "FAILED") {
         return false;
+      }
+      if (data.status === "PROCESSED") {
+        if (data.shipment !== null) {
+          return false;
+        }
+        const processedMs = data.processedAt
+          ? new Date(data.processedAt).getTime()
+          : Number.NaN;
+        if (
+          Number.isFinite(processedMs) &&
+          Date.now() - processedMs >= SHIPMENT_AWAIT_TIMEOUT_MS
+        ) {
+          return false;
+        }
       }
       return DISPATCH_POLL_INTERVAL_MS;
     },

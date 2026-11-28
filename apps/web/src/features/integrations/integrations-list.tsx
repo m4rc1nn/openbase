@@ -1,6 +1,10 @@
 "use client";
 
-import { IntegrationStatus, type Integration } from "@openbase/contracts";
+import {
+  IntegrationStatus,
+  IntegrationType,
+  type Integration,
+} from "@openbase/contracts";
 import { Pencil, Plug, PowerOff, RefreshCw, ShieldAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EmptyState } from "@/components/openbase/empty-state";
@@ -38,9 +42,11 @@ export interface IntegrationsListProps {
   readonly integrations: readonly Integration[];
   readonly isPending: boolean;
   readonly isFetching: boolean;
+  readonly syncingIntegrationId: string | null;
   readonly error: Error | null;
   readonly onRetry: () => void;
   readonly onCreateClick: () => void;
+  readonly onSync: (integration: Integration) => void;
   readonly onEdit: (integration: Integration) => void;
   readonly onDeactivate: (integration: Integration) => void;
 }
@@ -49,9 +55,11 @@ export function IntegrationsList({
   integrations,
   isPending,
   isFetching,
+  syncingIntegrationId,
   error,
   onRetry,
   onCreateClick,
+  onSync,
   onEdit,
   onDeactivate,
 }: IntegrationsListProps) {
@@ -150,6 +158,10 @@ export function IntegrationsList({
             {integrations.map((integration) => {
               const isInactive =
                 integration.status === IntegrationStatus.INACTIVE;
+              const canSync =
+                integration.type === IntegrationType.MARKETPLACE &&
+                integration.status === IntegrationStatus.ACTIVE;
+              const isSyncing = syncingIntegrationId === integration.id;
 
               return (
                 <TableRow key={integration.id}>
@@ -180,6 +192,30 @@ export function IntegrationsList({
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex items-center justify-end gap-1.5">
+                      {canSync ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={isSyncing}
+                          onClick={() => onSync(integration)}
+                          aria-label={t("actions.syncAria", {
+                            name: integration.name,
+                          })}
+                        >
+                          <RefreshCw
+                            aria-hidden="true"
+                            className={
+                              isSyncing ? "size-3 animate-spin" : "size-3"
+                            }
+                          />
+                          <span>
+                            {isSyncing
+                              ? t("actions.syncing")
+                              : t("actions.sync")}
+                          </span>
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         variant="outline"

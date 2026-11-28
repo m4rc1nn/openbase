@@ -17,6 +17,7 @@ import {
 import type { AuthContext } from "@openbase/authorization";
 import {
   LabelFormat,
+  resolveIntegrationBaseUrl,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
   type ShipmentDispatchStatusResponse,
@@ -191,6 +192,7 @@ export function createDrizzleShipmentsService(
               args: [
                 {
                   orderId: order.id,
+                  courierIntegrationId: courier.id,
                   courierProvider: courier.provider,
                   dimensions: {
                     weightKg: input.package.weight,
@@ -370,6 +372,14 @@ export function createDrizzleShipmentsService(
       }
 
       const decrypted = getVault().decrypt(courier.encryptedCredentials);
+      const resolvedBaseUrl = resolveIntegrationBaseUrl(
+        courier.provider,
+        decrypted,
+        courier.config,
+      );
+      if (resolvedBaseUrl) {
+        decrypted.baseUrl = resolvedBaseUrl;
+      }
       const tracking = await adapter.getTrackingStatus(
         decrypted,
         shipmentRow.trackingNumber,

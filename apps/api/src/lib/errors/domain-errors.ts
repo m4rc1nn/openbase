@@ -44,10 +44,10 @@ export class UnauthorizedError extends DomainError {
 }
 
 export class ForbiddenError extends DomainError {
-  constructor(detail: string) {
+  constructor(detail: string, type: string = PROBLEM_TYPES.FORBIDDEN) {
     super({
       statusCode: 403,
-      type: PROBLEM_TYPES.FORBIDDEN,
+      type,
       title: "Forbidden",
       detail,
     });

@@ -121,25 +121,38 @@ export function ShipmentDispatchPanel({
   const dispatchStatusQuery = useShipmentDispatchStatusQuery(activeDispatchId);
   const dispatchStatus = dispatchStatusQuery.data;
   const lastSoundedStatusRef = useRef<string | null>(null);
+  const lastSubmittedPayloadRef = useRef<string | null>(null);
+
+  const isAwaitingShipment =
+    dispatchStatus?.status === "PROCESSED" && dispatchStatus.shipment === null;
+  const isDispatchComplete =
+    dispatchStatus?.status === "PROCESSED" && dispatchStatus.shipment !== null;
 
   useEffect(() => {
     if (!activeDispatchId || !dispatchStatus) {
       return;
     }
-    const statusKey = `${activeDispatchId}:${dispatchStatus.status}`;
-    if (dispatchStatus.status === "PROCESSED") {
+    if (isDispatchComplete) {
+      const statusKey = `${activeDispatchId}:COMPLETE`;
       void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all() });
       if (lastSoundedStatusRef.current !== statusKey) {
         lastSoundedStatusRef.current = statusKey;
         playPackingConfirmSound(soundEnabled);
       }
     } else if (dispatchStatus.status === "FAILED") {
+      const statusKey = `${activeDispatchId}:FAILED`;
       if (lastSoundedStatusRef.current !== statusKey) {
         lastSoundedStatusRef.current = statusKey;
         playPackingErrorSound(soundEnabled);
       }
     }
-  }, [activeDispatchId, dispatchStatus, queryClient, soundEnabled]);
+  }, [
+    activeDispatchId,
+    dispatchStatus,
+    isDispatchComplete,
+    queryClient,
+    soundEnabled,
+  ]);
 
   const validateForm = (
     onlyField?: DispatchPackageField | "courier",
@@ -196,7 +209,8 @@ export function ShipmentDispatchPanel({
   const isInFlight =
     dispatchMutation.isPending ||
     dispatchStatus?.status === "PENDING" ||
-    dispatchStatus?.status === "PROCESSING";
+    dispatchStatus?.status === "PROCESSING" ||
+    isAwaitingShipment;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -238,14 +252,26 @@ export function ShipmentDispatchPanel({
       return;
     }
 
+    const requestPayload = {
+      orderId: detail.order.id,
+      courierIntegrationId: effectiveCourierId,
+      package: validation.value,
+    };
+    const payloadSignature = JSON.stringify(requestPayload);
+    let keyToSend = idempotencyKey;
+    if (
+      lastSubmittedPayloadRef.current !== null &&
+      lastSubmittedPayloadRef.current !== payloadSignature
+    ) {
+      keyToSend = crypto.randomUUID();
+      setIdempotencyKey(keyToSend);
+    }
+    lastSubmittedPayloadRef.current = payloadSignature;
+
     dispatchMutation.mutate(
       {
-        payload: {
-          orderId: detail.order.id,
-          courierIntegrationId: effectiveCourierId,
-          package: validation.value,
-        },
-        idempotencyKey,
+        payload: requestPayload,
+        idempotencyKey: keyToSend,
       },
       {
         onSuccess: (accepted) => {
@@ -261,6 +287,7 @@ export function ShipmentDispatchPanel({
   const handleStartFreshDispatchAttempt = () => {
     dispatchMutation.reset();
     setActiveDispatchId(null);
+    lastSubmittedPayloadRef.current = null;
     setIdempotencyKey(crypto.randomUUID());
   };
 
@@ -602,24 +629,27 @@ export function ShipmentDispatchPanel({
         {activeDispatchId && dispatchStatus ? (
           <div aria-live="polite" className="space-y-3">
             {(dispatchStatus.status === "PENDING" ||
-              dispatchStatus.status === "PROCESSING") && (
+              dispatchStatus.status === "PROCESSING" ||
+              isAwaitingShipment) && (
               <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
                 <Loader2
                   aria-hidden="true"
                   className="size-4 shrink-0 animate-spin text-primary"
                 />
                 <span>
-                  {dispatchStatus.status === "PENDING"
-                    ? t("dispatchAccepted", { status: dispatchStatus.status })
-                    : t("dispatchProcessing", {
-                        status: dispatchStatus.status,
-                        retryCount: dispatchStatus.retryCount,
-                      })}
+                  {isAwaitingShipment
+                    ? t("awaitingCourierLabel")
+                    : dispatchStatus.status === "PENDING"
+                      ? t("dispatchAccepted", { status: dispatchStatus.status })
+                      : t("dispatchProcessing", {
+                          status: dispatchStatus.status,
+                          retryCount: dispatchStatus.retryCount,
+                        })}
                 </span>
               </div>
             )}
 
-            {dispatchStatus.status === "PROCESSED" && (
+            {isDispatchComplete && (
               <div className="space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
                 <div className="flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-300">
                   <CheckCircle2

@@ -17,13 +17,15 @@ export function mapCheckoutFormToOrder(
     name: `${rawDeliveryAddress?.firstName || form.buyer.firstName} ${
       rawDeliveryAddress?.lastName || form.buyer.lastName
     }`.trim(),
-    company: rawDeliveryAddress?.companyName || form.buyer.companyName,
+    company:
+      rawDeliveryAddress?.companyName || form.buyer.companyName || undefined,
     street: rawDeliveryAddress?.street || "Brak ulicy",
     buildingNumber: "1",
     postalCode: rawDeliveryAddress?.zipCode || "00-000",
     city: rawDeliveryAddress?.city || "Nieznane",
     countryCode: rawDeliveryAddress?.countryCode || "PL",
-    phoneNumber: rawDeliveryAddress?.phoneNumber || form.buyer.phoneNumber,
+    phoneNumber:
+      rawDeliveryAddress?.phoneNumber || form.buyer.phoneNumber || undefined,
     email: form.buyer.email,
   };
 
@@ -54,7 +56,7 @@ export function mapCheckoutFormToOrder(
       `${form.buyer.firstName} ${form.buyer.lastName}`.trim() ||
       form.buyer.login,
     customerEmail: form.buyer.email,
-    customerPhone: form.buyer.phoneNumber,
+    customerPhone: form.buyer.phoneNumber ?? undefined,
     deliveryAddress,
     invoiceAddress,
     pickupPointId: form.delivery?.pickupPoint?.id,

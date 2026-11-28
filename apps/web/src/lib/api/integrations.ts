@@ -2,6 +2,7 @@ import type {
   CreateIntegrationRequest,
   Integration,
   ListIntegrationsResponse,
+  SyncIntegrationResponse,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { apiRequest } from "./client";
@@ -55,4 +56,15 @@ export function deactivateIntegration(integrationId: string): Promise<void> {
     method: "DELETE",
     parseAs: "void",
   });
+}
+
+export function syncIntegrationOrders(
+  integrationId: string,
+): Promise<SyncIntegrationResponse> {
+  return apiRequest<SyncIntegrationResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/sync`,
+    {
+      method: "POST",
+    },
+  );
 }

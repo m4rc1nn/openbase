@@ -301,6 +301,7 @@
       "retryNewDispatch": "Start new dispatch attempt",
       "dispatchAccepted": "Dispatch accepted ({status}). Waiting for courier label...",
       "dispatchProcessing": "Dispatch in progress ({status}, retries: {retryCount})...",
+      "awaitingCourierLabel": "Workflow started. Waiting for courier tracking number and label...",
       "dispatchProcessed": "Shipment created successfully",
       "dispatchFailed": "Shipment dispatch failed",
       "unknownDispatchError": "Courier fulfillment failed without a detailed error message.",
@@ -317,11 +318,16 @@
     "actions": {
       "addIntegration": "Add integration",
       "refresh": "Refresh",
+      "sync": "Sync orders",
+      "syncing": "Syncing...",
+      "syncAria": "Sync orders for {name}",
       "edit": "Edit",
       "editAria": "Edit {name}",
       "deactivate": "Deactivate",
       "deactivateAria": "Deactivate {name}"
     },
+    "syncQueuedNotice": "Order synchronization queued for \"{name}\". Imported orders will appear in Orders Inbox shortly.",
+    "syncErrorTitle": "Could not queue order synchronization",
     "types": {
       "MARKETPLACE": "Marketplace",
       "COURIER": "Courier",
@@ -377,9 +383,7 @@
       "credentialEditNotice": "Existing stored credentials are encrypted and never displayed here. Leave credential rotation disabled to preserve them.",
       "rotateCredentialsCheckbox": "Rotate stored encrypted credentials",
       "allegro": {
-        "accessToken": "Access token",
-        "accountId": "Allegro account ID (optional)",
-        "accountIdPlaceholder": "Optional seller account identifier"
+        "accessToken": "Access token"
       },
       "inpost": {
         "organizationId": "Organization ID",

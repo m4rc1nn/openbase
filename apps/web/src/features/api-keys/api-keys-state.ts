@@ -5,7 +5,11 @@ import {
   type Permission,
   type Role,
 } from "@openbase/authorization";
-import type { ApiKeySummary, CreateApiKeyRequest } from "@openbase/contracts";
+import {
+  PROBLEM_TYPES,
+  type ApiKeySummary,
+  type CreateApiKeyRequest,
+} from "@openbase/contracts";
 import type { StatusTone } from "@/components/openbase/status-badge";
 import { isApiProblemError } from "@/lib/api/errors";
 
@@ -142,6 +146,9 @@ export function classifyApiKeysError(
   }
 
   if (isApiProblemError(error) && error.status === 403) {
+    if (error.type === PROBLEM_TYPES.USER_IDENTITY_REQUIRED) {
+      return "machine_identity_forbidden";
+    }
     const text = `${error.title} ${error.detail ?? ""}`.toLowerCase();
     const isMachineActorGuard =
       text.includes("only authenticated user identities") ||

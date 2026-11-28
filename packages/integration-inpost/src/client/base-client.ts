@@ -1,3 +1,7 @@
+import {
+  CoreIntegrationProvider,
+  PROVIDER_BASE_URLS,
+} from "@openbase/contracts";
 import { RateLimiter } from "@openbase/integrations-core";
 
 export interface InPostClientConfig {
@@ -17,7 +21,9 @@ export class InPostBaseClient {
   private readonly ownsRateLimiter: boolean;
 
   constructor(config: InPostClientConfig) {
-    this.baseUrl = config.baseUrl || "https://api-shipx-pl.easypack24.net";
+    this.baseUrl =
+      config.baseUrl ||
+      PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].production;
     this.token = config.token;
     this.organizationId = config.organizationId;
     this.fetcher = config.fetcher || fetch;

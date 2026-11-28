@@ -403,8 +403,8 @@ describe("IntegrationsManager", () => {
     fireEvent.change(accessTokenInput, {
       target: { value: "new-allegro-access-token" },
     });
-    fireEvent.change(screen.getByLabelText(/allegro account id/i), {
-      target: { value: "seller-42" },
+    fireEvent.change(screen.getByLabelText(/api base url override/i), {
+      target: { value: "https://api.allegro.pl.allegrosandbox.pl" },
     });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
@@ -413,7 +413,7 @@ describe("IntegrationsManager", () => {
     });
     expect(patchBodies[1]?.["credentials"]).toEqual({
       accessToken: "new-allegro-access-token",
-      accountId: "seller-42",
+      baseUrl: "https://api.allegro.pl.allegrosandbox.pl",
     });
   });
 
@@ -504,5 +504,68 @@ describe("IntegrationsManager", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: queryKeys.orders.all(),
     });
+  });
+
+  it("queues order synchronization for active marketplace integrations", async () => {
+    const syncCalls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/integrations") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            data: [
+              makeIntegration(),
+              makeIntegration({
+                id: INT_INPOST_ID,
+                name: "InPost ShipX",
+                type: IntegrationType.COURIER,
+                provider: "INPOST",
+              }),
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
+        method === "POST"
+      ) {
+        syncCalls.push(INT_ALLEGRO_ID);
+        return new Response(
+          JSON.stringify({
+            outboxEventId: "01900000-0000-7000-8000-000000000999",
+            integrationId: INT_ALLEGRO_ID,
+            status: "PENDING",
+          }),
+          { status: 202, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    const syncBtn = await screen.findByRole("button", {
+      name: /sync orders for main allegro/i,
+    });
+    expect(
+      screen.queryByRole("button", { name: /sync orders for inpost shipx/i }),
+    ).toBeNull();
+
+    fireEvent.click(syncBtn);
+
+    expect(
+      await screen.findByText(
+        /order synchronization queued for "main allegro"/i,
+      ),
+    ).toBeDefined();
+    expect(syncCalls).toEqual([INT_ALLEGRO_ID]);
   });
 });

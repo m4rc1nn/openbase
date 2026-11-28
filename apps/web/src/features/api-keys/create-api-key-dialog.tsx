@@ -325,12 +325,14 @@ function CreateApiKeyFormInner({
           </label>
           <Input
             id="api-key-name"
+            name="name"
             value={values.name}
             onChange={(event) =>
               setValues((prev) => ({ ...prev, name: event.target.value }))
             }
             onBlur={() => handleFieldBlur("name")}
             placeholder={t("form.namePlaceholder")}
+            autoComplete="off"
             maxLength={120}
             autoFocus
             required
@@ -380,6 +382,7 @@ function CreateApiKeyFormInner({
             </label>
             <Input
               id="api-key-expires-at"
+              name="expiresAt"
               type="datetime-local"
               value={values.expiresAtInput}
               onChange={(event) =>

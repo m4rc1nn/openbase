@@ -16,7 +16,6 @@ export type CredentialFieldKey =
   | "name"
   | "customProvider"
   | "accessToken"
-  | "accountId"
   | "organizationId"
   | "apiToken"
   | "baseUrl"
@@ -43,7 +42,6 @@ export interface IntegrationFormValues {
   readonly status: IntegrationStatus;
   readonly rotateCredentials: boolean;
   readonly accessToken: string;
-  readonly accountId: string;
   readonly organizationId: string;
   readonly apiToken: string;
   readonly baseUrl: string;
@@ -89,7 +87,6 @@ export function createInitialIntegrationFormValues(
       status: IntegrationStatus.ACTIVE,
       rotateCredentials: true,
       accessToken: "",
-      accountId: "",
       organizationId: "",
       apiToken: "",
       baseUrl: "",
@@ -119,7 +116,6 @@ export function createInitialIntegrationFormValues(
     status: integration.status,
     rotateCredentials: false,
     accessToken: "",
-    accountId: "",
     organizationId: "",
     apiToken: "",
     baseUrl: "",
@@ -160,7 +156,6 @@ export function parseJsonObject(
 export function hasAnyCredentialInput(values: IntegrationFormValues): boolean {
   return (
     values.accessToken.trim().length > 0 ||
-    values.accountId.trim().length > 0 ||
     values.organizationId.trim().length > 0 ||
     values.apiToken.trim().length > 0 ||
     values.baseUrl.trim().length > 0 ||
@@ -182,13 +177,11 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
     const accessToken = values.accessToken.trim();
     const webhookSecret = values.webhookSecret.trim();
     const baseUrl = values.baseUrl.trim();
-    const accountId = values.accountId.trim();
 
     const candidate = {
       accessToken,
       ...(webhookSecret.length > 0 ? { webhookSecret } : {}),
       ...(baseUrl.length > 0 ? { baseUrl } : {}),
-      ...(accountId.length > 0 ? { accountId } : {}),
     };
 
     const validation = validateAllegroCredentials(candidate);
@@ -201,8 +194,6 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
           errors.webhookSecret = "required";
         } else if (issue.field === "baseUrl") {
           errors.baseUrl = "required";
-        } else if (issue.field === "accountId") {
-          errors.accountId = "required";
         }
       }
       return { valid: false, errors };
@@ -338,11 +329,16 @@ export function validateAndBuildCreateIntegrationPayload(
     return { valid: false, errors };
   }
 
+  const resolvedType =
+    values.providerMode === "CUSTOM"
+      ? values.type
+      : defaultTypeForProviderMode(values.providerMode);
+
   return {
     valid: true,
     payload: {
       name: trimmedName,
-      type: values.type,
+      type: resolvedType,
       provider,
       credentials: credsResult.credentials,
       config: configResult.config,

@@ -1,8 +1,39 @@
+import net from "node:net";
 import dotenv from "dotenv";
 import closeWithGrace from "close-with-grace";
 import { createDb, type DbClient } from "@openbase/database";
 import { loadEnv } from "./config/env";
 import { buildApp } from "./app";
+
+function checkTcpConnectivity(
+  address: string,
+  timeoutMs = 1500,
+): Promise<boolean> {
+  const lastColon = address.lastIndexOf(":");
+  const host =
+    lastColon > 0
+      ? address.slice(0, lastColon).replace(/^\[|\]$/g, "")
+      : address;
+  const port =
+    lastColon > 0 ? Number.parseInt(address.slice(lastColon + 1), 10) : 7233;
+
+  if (!host || !Number.isInteger(port) || port <= 0 || port > 65535) {
+    return Promise.resolve(false);
+  }
+
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    const settle = (ok: boolean) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => settle(true));
+    socket.once("timeout", () => settle(false));
+    socket.once("error", () => settle(false));
+  });
+}
 
 export async function startServer(): Promise<void> {
   dotenv.config();
@@ -16,6 +47,7 @@ export async function startServer(): Promise<void> {
   const app = await buildApp({
     env,
     db,
+    checkTemporal: () => checkTcpConnectivity(env.TEMPORAL_ADDRESS),
   });
 
   closeWithGrace({ delay: 5000 }, async ({ signal, err }) => {

@@ -238,4 +238,8 @@ packages/integration-<provider>/src/
 2. **Persistent Rate Limiter Lifecycle (`ClientPool`):**
    - Connectors must not recreate and destroy clients on every method invocation, as doing so destroys `RateLimiter` token bucket memory.
    - Adapters must manage client instances using `ClientPool` from `@openbase/integrations-core` keyed by credentials, ensuring persistent rate limiting across requests and clean resource teardown.
+
+3. **Shared Provider Credentials & Sandbox URL Resolution (`@openbase/contracts`):**
+   - Core provider credential schemas (`AllegroCredentialsSchema`, `InPostCredentialsSchema`), validation helpers (`validateAllegroCredentials`, `validateInPostCredentials`), expected provider types (`getExpectedIntegrationTypeForProvider`), and endpoint resolution (`PROVIDER_BASE_URLS`, `resolveIntegrationBaseUrl`) live in `@openbase/contracts` and are enforced at both the UI form and `apps/api` boundaries.
+   - Runtime credential decryption in `apps/api` and `apps/temporal-worker` resolves `baseUrl` via `resolveIntegrationBaseUrl(provider, decryptedCredentials, integration.config)` so explicit `credentials.baseUrl` overrides take precedence, `config.sandbox: true` routes to the official provider sandbox URL, and unset values fall back to production defaults.
 ```

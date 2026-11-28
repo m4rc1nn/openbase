@@ -8,13 +8,21 @@ import {
 import type { CredentialVault } from "@openbase/security";
 import type { AuthContext } from "@openbase/authorization";
 import {
+  CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  getExpectedIntegrationTypeForProvider,
+  validateAllegroCredentials,
+  validateInPostCredentials,
   type CreateIntegrationRequest,
   type Integration,
+  type SyncIntegrationResponse,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
-import { NotFoundError } from "../lib/errors/domain-errors";
+import {
+  NotFoundError,
+  UnprocessableEntityError,
+} from "../lib/errors/domain-errors";
 
 export interface IntegrationsService {
   listIntegrations(auth: AuthContext): Promise<Integration[]>;
@@ -29,6 +37,10 @@ export interface IntegrationsService {
     input: UpdateIntegrationRequest,
   ): Promise<Integration>;
   deactivateIntegration(auth: AuthContext, id: string): Promise<void>;
+  triggerOrderSync(
+    auth: AuthContext,
+    id: string,
+  ): Promise<SyncIntegrationResponse>;
 }
 
 const INTEGRATION_TYPE_MAP: Readonly<Record<string, IntegrationType>> = {
@@ -67,6 +79,33 @@ function toIntegrationDto(row: {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function assertValidProviderCredentials(
+  provider: string,
+  credentials: Record<string, unknown>,
+): void {
+  const normalized = provider.trim().toUpperCase();
+  if (normalized === CoreIntegrationProvider.ALLEGRO) {
+    const result = validateAllegroCredentials(credentials);
+    if (!result.valid) {
+      const fields = result.errors.map((issue) => issue.field).join(", ");
+      throw new UnprocessableEntityError(
+        `Invalid ALLEGRO credentials (${fields}).`,
+      );
+    }
+    return;
+  }
+
+  if (normalized === CoreIntegrationProvider.INPOST) {
+    const result = validateInPostCredentials(credentials);
+    if (!result.valid) {
+      const fields = result.errors.map((issue) => issue.field).join(", ");
+      throw new UnprocessableEntityError(
+        `Invalid INPOST credentials (${fields}).`,
+      );
+    }
+  }
 }
 
 export function createDrizzleIntegrationsService(
@@ -129,9 +168,18 @@ export function createDrizzleIntegrationsService(
       auth: AuthContext,
       input: CreateIntegrationRequest,
     ): Promise<Integration> {
+      const normalizedProvider = input.provider.trim().toUpperCase();
+      const expectedType =
+        getExpectedIntegrationTypeForProvider(normalizedProvider);
+      if (expectedType && input.type !== expectedType) {
+        throw new UnprocessableEntityError(
+          `Provider '${normalizedProvider}' requires integration type '${expectedType}'.`,
+        );
+      }
+      assertValidProviderCredentials(normalizedProvider, input.credentials);
+
       const vault = getVault();
       const encrypted = vault.encrypt(input.credentials);
-      const normalizedProvider = input.provider.trim().toUpperCase();
 
       const created = await db.transaction(async (tx) => {
         const [inserted] = await tx
@@ -176,6 +224,20 @@ export function createDrizzleIntegrationsService(
           },
         });
 
+        if (inserted.type === IntegrationType.MARKETPLACE) {
+          await tx.insert(outboxEvents).values({
+            accountId: auth.accountId,
+            eventType: "syncOrdersWorkflow",
+            aggregateType: "integration",
+            aggregateId: inserted.id,
+            deduplicationKey: `sync-orders:initial:${inserted.id}`,
+            payload: {
+              workflowType: "syncOrdersWorkflow",
+              args: [{ integrationId: inserted.id }],
+            },
+          });
+        }
+
         return inserted;
       });
 
@@ -191,6 +253,7 @@ export function createDrizzleIntegrationsService(
         const [existing] = await tx
           .select({
             id: integrations.id,
+            provider: integrations.provider,
           })
           .from(integrations)
           .where(
@@ -203,6 +266,10 @@ export function createDrizzleIntegrationsService(
 
         if (!existing) {
           throw new NotFoundError(`Integration '${id}' was not found.`);
+        }
+
+        if (input.credentials) {
+          assertValidProviderCredentials(existing.provider, input.credentials);
         }
 
         const encryptedCredentials = input.credentials
@@ -328,6 +395,84 @@ export function createDrizzleIntegrationsService(
             newStatus: "INACTIVE",
           },
         });
+      });
+    },
+
+    async triggerOrderSync(
+      auth: AuthContext,
+      id: string,
+    ): Promise<SyncIntegrationResponse> {
+      return db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({
+            id: integrations.id,
+            type: integrations.type,
+            status: integrations.status,
+            provider: integrations.provider,
+          })
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, id),
+              eq(integrations.accountId, auth.accountId),
+            ),
+          )
+          .limit(1);
+
+        if (!existing) {
+          throw new NotFoundError(`Integration '${id}' was not found.`);
+        }
+
+        if (existing.type !== IntegrationType.MARKETPLACE) {
+          throw new UnprocessableEntityError(
+            `Integration '${id}' is of type '${existing.type}'; only MARKETPLACE integrations support order sync.`,
+          );
+        }
+
+        if (existing.status !== IntegrationStatus.ACTIVE) {
+          throw new UnprocessableEntityError(
+            `Integration '${id}' is not active.`,
+          );
+        }
+
+        const now = new Date();
+        const [outboxRow] = await tx
+          .insert(outboxEvents)
+          .values({
+            accountId: auth.accountId,
+            eventType: "syncOrdersWorkflow",
+            aggregateType: "integration",
+            aggregateId: existing.id,
+            deduplicationKey: `sync-orders:manual:${existing.id}:${now.getTime()}`,
+            payload: {
+              workflowType: "syncOrdersWorkflow",
+              args: [{ integrationId: existing.id }],
+            },
+          })
+          .returning({ id: outboxEvents.id });
+
+        if (!outboxRow) {
+          throw new Error("Failed to enqueue order sync outbox event.");
+        }
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "INTEGRATION_SYNC_TRIGGERED",
+          resource: "integration",
+          resourceId: existing.id,
+          changes: {
+            provider: existing.provider,
+            outboxEventId: outboxRow.id,
+          },
+        });
+
+        return {
+          outboxEventId: outboxRow.id,
+          integrationId: existing.id,
+          status: "PENDING",
+        };
       });
     },
   };

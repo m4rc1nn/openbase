@@ -28,6 +28,7 @@ export const PROBLEM_TYPES = {
   VALIDATION_ERROR: "urn:problem-type:validation-error",
   UNAUTHORIZED: "urn:problem-type:unauthorized",
   FORBIDDEN: "urn:problem-type:forbidden",
+  USER_IDENTITY_REQUIRED: "urn:problem-type:user-identity-required",
   NOT_FOUND: "urn:problem-type:not-found",
   METHOD_NOT_ALLOWED: "urn:problem-type:method-not-allowed",
   CONFLICT: "urn:problem-type:conflict",
