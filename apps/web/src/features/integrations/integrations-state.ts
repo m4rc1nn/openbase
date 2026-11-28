@@ -129,6 +129,14 @@ export function createInitialIntegrationFormValues(
       : undefined;
   const readSenderString = (key: string, fallback = ""): string =>
     rawSender && typeof rawSender[key] === "string" ? rawSender[key] : fallback;
+  const rawSender =
+    isRecord(integration.config) && isRecord(integration.config["senderAddress"])
+      ? integration.config["senderAddress"]
+      : undefined;
+  const readSenderString = (key: string, fallback = ""): string =>
+    rawSender && typeof rawSender[key] === "string"
+      ? rawSender[key]
+      : fallback;
 
   let customConfigJson: string;
   try {
