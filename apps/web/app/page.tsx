@@ -30,7 +30,7 @@ export default async function OverviewPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
           {tOverview("heading")}
         </h1>
         <p className="text-sm text-muted-foreground">{tOverview("subtitle")}</p>

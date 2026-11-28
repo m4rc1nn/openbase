@@ -1,3 +1,7 @@
+import {
+  CoreIntegrationProvider,
+  PROVIDER_BASE_URLS,
+} from "@openbase/contracts";
 import { RateLimiter } from "@openbase/integrations-core";
 
 export interface AllegroClientConfig {
@@ -15,7 +19,9 @@ export class AllegroBaseClient {
   private readonly ownsRateLimiter: boolean;
 
   constructor(config: AllegroClientConfig) {
-    this.baseUrl = config.baseUrl || "https://api.allegro.pl";
+    this.baseUrl =
+      config.baseUrl ||
+      PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].production;
     this.accessToken = config.accessToken;
     this.fetcher = config.fetcher || fetch;
     if (config.rateLimiter) {

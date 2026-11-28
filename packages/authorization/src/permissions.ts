@@ -34,6 +34,43 @@ export function parsePermissions(
   return parsed;
 }
 
+export const ROLE_SCOPE_PRESETS: Readonly<Record<Role, readonly Permission[]>> =
+  {
+    admin: [...PERMISSIONS],
+    manager: [
+      "orders:read",
+      "orders:write",
+      "shipments:read",
+      "shipments:create",
+      "shipments:cancel",
+      "integrations:read",
+      "integrations:write",
+      "webhooks:read",
+    ],
+    warehouse_picker: [
+      "orders:read",
+      "orders:write",
+      "shipments:read",
+      "shipments:create",
+    ],
+  };
+
+export const ROLE_ALLOWED_SCOPES: Readonly<
+  Record<Role, ReadonlySet<Permission>>
+> = {
+  admin: new Set(ROLE_SCOPE_PRESETS.admin),
+  manager: new Set(ROLE_SCOPE_PRESETS.manager),
+  warehouse_picker: new Set(ROLE_SCOPE_PRESETS.warehouse_picker),
+};
+
+export function getDisallowedScopesForRole(
+  role: Role,
+  scopes: readonly Permission[],
+): Permission[] {
+  const allowed = ROLE_ALLOWED_SCOPES[role];
+  return scopes.filter((scope) => !allowed.has(scope));
+}
+
 export interface AuthContext {
   actorId: string;
   accountId: string;

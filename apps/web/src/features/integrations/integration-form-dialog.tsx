@@ -8,8 +8,8 @@ import {
   type Integration,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
-import { LockKeyhole, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -30,7 +30,11 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import { isApiProblemError } from "@/lib/api/errors";
+import {
+  InPostSenderFieldset,
+  IntegrationCredentialsFieldset,
+  IntegrationFormField,
+} from "./integration-form-fields";
 import {
   createInitialIntegrationFormValues,
   defaultTypeForProviderMode,
@@ -59,22 +63,34 @@ export interface IntegrationFormDialogProps {
 const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   name: "integration-name",
   customProvider: "integration-custom-provider",
-  clientId: "integration-client-id",
-  clientSecret: "integration-client-secret",
+  accessToken: "integration-access-token",
   organizationId: "integration-organization-id",
   apiToken: "integration-api-token",
+  baseUrl: "integration-base-url",
   webhookSecret: "integration-webhook-secret",
   customCredentialsJson: "integration-custom-credentials",
   customConfigJson: "integration-custom-config",
+  senderName: "integration-sender-name",
+  senderStreet: "integration-sender-street",
+  senderBuildingNumber: "integration-sender-building",
+  senderPostalCode: "integration-sender-postal",
+  senderCity: "integration-sender-city",
+  senderCountryCode: "integration-sender-country",
 };
 
 const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
   "name",
   "customProvider",
-  "clientId",
-  "clientSecret",
+  "senderName",
+  "senderStreet",
+  "senderBuildingNumber",
+  "senderPostalCode",
+  "senderCity",
+  "senderCountryCode",
+  "accessToken",
   "organizationId",
   "apiToken",
+  "baseUrl",
   "webhookSecret",
   "customCredentialsJson",
   "customConfigJson",
@@ -125,6 +141,13 @@ function IntegrationFormInner({
     return result.valid ? {} : result.errors;
   };
 
+  const handleFieldChange = <K extends keyof IntegrationFormValues>(
+    field: K,
+    value: IntegrationFormValues[K],
+  ) => {
+    setValues((prev) => ({ ...prev, [field]: value }));
+  };
+
   const handleFieldBlur = (field: CredentialFieldKey) => {
     const allErrors = runValidation(values);
     setFieldErrors((prev) => ({
@@ -146,10 +169,10 @@ function IntegrationFormInner({
       ...prev,
       providerMode: mode,
       type: defaultTypeForProviderMode(mode),
-      clientId: "",
-      clientSecret: "",
+      accessToken: "",
       organizationId: "",
       apiToken: "",
+      baseUrl: "",
       webhookSecret: "",
       customCredentialsJson: mode === "CUSTOM" ? '{\n  "apiKey": ""\n}' : "",
     }));
@@ -183,23 +206,32 @@ function IntegrationFormInner({
       ...(checked
         ? {}
         : {
-            clientId: "",
-            clientSecret: "",
-            organizationId: "",
-            apiToken: "",
-            webhookSecret: "",
-            customCredentialsJson: "",
-          }),
+          accessToken: "",
+          organizationId: "",
+          apiToken: "",
+          baseUrl: "",
+          webhookSecret: "",
+          customCredentialsJson: "",
+        }),
     }));
     setFieldErrors((prev) => ({
       ...prev,
-      clientId: undefined,
-      clientSecret: undefined,
+      accessToken: undefined,
       organizationId: undefined,
       apiToken: undefined,
+      baseUrl: undefined,
       webhookSecret: undefined,
       customCredentialsJson: undefined,
     }));
+  };
+
+  const focusFirstInvalidField = (errors: IntegrationFieldErrors) => {
+    const firstKey = VALIDATION_FIELD_ORDER.find(
+      (key) => errors[key] !== undefined,
+    );
+    if (firstKey) {
+      document.getElementById(VALIDATION_FIELD_ELEMENT_IDS[firstKey])?.focus();
+    }
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -215,14 +247,7 @@ function IntegrationFormInner({
       );
       if (!result.valid) {
         setFieldErrors(result.errors);
-        const firstKey = VALIDATION_FIELD_ORDER.find(
-          (key) => result.errors[key] !== undefined,
-        );
-        if (firstKey) {
-          document
-            .getElementById(VALIDATION_FIELD_ELEMENT_IDS[firstKey])
-            ?.focus();
-        }
+        focusFirstInvalidField(result.errors);
         return;
       }
       setFieldErrors({});
@@ -233,14 +258,7 @@ function IntegrationFormInner({
     const result = validateAndBuildCreateIntegrationPayload(values);
     if (!result.valid) {
       setFieldErrors(result.errors);
-      const firstKey = VALIDATION_FIELD_ORDER.find(
-        (key) => result.errors[key] !== undefined,
-      );
-      if (firstKey) {
-        document
-          .getElementById(VALIDATION_FIELD_ELEMENT_IDS[firstKey])
-          ?.focus();
-      }
+      focusFirstInvalidField(result.errors);
       return;
     }
 
@@ -248,26 +266,23 @@ function IntegrationFormInner({
     onCreate(result.payload);
   };
 
-  const showCredentialInputs = !isEditMode || values.rotateCredentials;
-
   return (
     <form noValidate onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-3">
-        <div>
-          <label
-            htmlFor="integration-name"
-            className="mb-1 block text-xs font-medium text-foreground"
-          >
-            {t("form.nameLabel")}
-          </label>
+        <IntegrationFormField
+          htmlFor="integration-name"
+          label={t("form.nameLabel")}
+          errorId="integration-name-error"
+          errorText={resolveErrorText(fieldErrors.name)}
+        >
           <Input
             id="integration-name"
+            name="name"
             value={values.name}
-            onChange={(event) =>
-              setValues((prev) => ({ ...prev, name: event.target.value }))
-            }
+            onChange={(event) => handleFieldChange("name", event.target.value)}
             onBlur={() => handleFieldBlur("name")}
             placeholder={t("form.namePlaceholder")}
+            autoComplete="off"
             aria-invalid={Boolean(fieldErrors.name)}
             aria-describedby={
               fieldErrors.name ? "integration-name-error" : undefined
@@ -276,15 +291,7 @@ function IntegrationFormInner({
             autoFocus
             required
           />
-          {fieldErrors.name ? (
-            <p
-              id="integration-name-error"
-              className="mt-1 text-xs text-destructive"
-            >
-              {resolveErrorText(fieldErrors.name)}
-            </p>
-          ) : null}
-        </div>
+        </IntegrationFormField>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -334,10 +341,13 @@ function IntegrationFormInner({
             >
               {t("form.typeLabel")}
             </label>
-            {isEditMode ? (
+            {isEditMode || values.providerMode !== "CUSTOM" ? (
               <Input
                 id="integration-type"
-                value={t(`types.${integration.type}`)}
+                name="type"
+                value={t(
+                  `types.${isEditMode ? integration.type : values.type}`,
+                )}
                 readOnly
                 disabled
               />
@@ -363,24 +373,23 @@ function IntegrationFormInner({
         </div>
 
         {!isEditMode && values.providerMode === "CUSTOM" ? (
-          <div>
-            <label
-              htmlFor="integration-custom-provider"
-              className="mb-1 block text-xs font-medium text-foreground"
-            >
-              {t("form.customProviderLabel")}
-            </label>
+          <IntegrationFormField
+            htmlFor="integration-custom-provider"
+            label={t("form.customProviderLabel")}
+            errorId="integration-custom-provider-error"
+            errorText={resolveErrorText(fieldErrors.customProvider)}
+          >
             <Input
               id="integration-custom-provider"
+              name="customProvider"
               value={values.customProvider}
               onChange={(event) =>
-                setValues((prev) => ({
-                  ...prev,
-                  customProvider: event.target.value,
-                }))
+                handleFieldChange("customProvider", event.target.value)
               }
               onBlur={() => handleFieldBlur("customProvider")}
               placeholder={t("form.customProviderPlaceholder")}
+              autoComplete="off"
+              spellCheck={false}
               className="font-mono text-xs"
               aria-invalid={Boolean(fieldErrors.customProvider)}
               aria-describedby={
@@ -391,15 +400,7 @@ function IntegrationFormInner({
               maxLength={64}
               required
             />
-            {fieldErrors.customProvider ? (
-              <p
-                id="integration-custom-provider-error"
-                className="mt-1 text-xs text-destructive"
-              >
-                {resolveErrorText(fieldErrors.customProvider)}
-              </p>
-            ) : null}
-          </div>
+          </IntegrationFormField>
         ) : null}
 
         {isEditMode ? (
@@ -430,23 +431,21 @@ function IntegrationFormInner({
         ) : null}
 
         {values.providerMode === "CUSTOM" ? (
-          <div>
-            <label
-              htmlFor="integration-custom-config"
-              className="mb-1 block text-xs font-medium text-foreground"
-            >
-              {t("form.customConfigLabel")}
-            </label>
+          <IntegrationFormField
+            htmlFor="integration-custom-config"
+            label={t("form.customConfigLabel")}
+            errorId="integration-custom-config-error"
+            errorText={resolveErrorText(fieldErrors.customConfigJson)}
+          >
             <Textarea
               id="integration-custom-config"
+              name="customConfigJson"
               value={values.customConfigJson}
               onChange={(event) =>
-                setValues((prev) => ({
-                  ...prev,
-                  customConfigJson: event.target.value,
-                }))
+                handleFieldChange("customConfigJson", event.target.value)
               }
               onBlur={() => handleFieldBlur("customConfigJson")}
+              spellCheck={false}
               className="min-h-20 font-mono text-xs"
               aria-invalid={Boolean(fieldErrors.customConfigJson)}
               aria-describedby={
@@ -455,311 +454,50 @@ function IntegrationFormInner({
                   : undefined
               }
             />
-            {fieldErrors.customConfigJson ? (
-              <p
-                id="integration-custom-config-error"
-                className="mt-1 text-xs text-destructive"
-              >
-                {resolveErrorText(fieldErrors.customConfigJson)}
-              </p>
-            ) : null}
-          </div>
+          </IntegrationFormField>
         ) : (
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-2.5">
-            <Checkbox
-              id="integration-sandbox"
-              checked={values.sandbox}
-              onCheckedChange={(checked) =>
-                setValues((prev) => ({ ...prev, sandbox: Boolean(checked) }))
-              }
-            />
+          <div className="space-y-3">
             <label
               htmlFor="integration-sandbox"
-              className="text-xs font-medium text-foreground select-none"
+              className="flex cursor-pointer items-center gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs font-medium text-foreground select-none"
             >
-              {t("form.sandboxLabel")}
+              <Checkbox
+                id="integration-sandbox"
+                checked={values.sandbox}
+                onCheckedChange={(checked) =>
+                  handleFieldChange("sandbox", Boolean(checked))
+                }
+              />
+              <span>{t("form.sandboxLabel")}</span>
             </label>
+
+            {values.providerMode === "INPOST" ? (
+              <InPostSenderFieldset
+                values={values}
+                fieldErrors={fieldErrors}
+                onChangeField={handleFieldChange}
+                onBlurField={handleFieldBlur}
+                resolveErrorText={resolveErrorText}
+              />
+            ) : null}
           </div>
         )}
       </div>
 
       <Separator />
 
-      <fieldset className="space-y-3">
-        <legend className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-          {isEditMode ? (
-            <RefreshCw aria-hidden="true" className="size-3.5" />
-          ) : (
-            <LockKeyhole aria-hidden="true" className="size-3.5" />
-          )}
-          <span>
-            {isEditMode
-              ? t("form.credentialRotationTitle")
-              : t("form.credentialsTitle")}
-          </span>
-        </legend>
-
-        <p className="text-xs text-muted-foreground">
-          {isEditMode
-            ? t("form.credentialEditNotice")
-            : t("form.credentialCreateNotice")}
-        </p>
-
-        {isEditMode ? (
-          <div className="flex items-center gap-2 rounded-lg border border-dashed p-2.5">
-            <Checkbox
-              id="integration-rotate-credentials"
-              checked={values.rotateCredentials}
-              onCheckedChange={(checked) =>
-                handleRotateToggle(Boolean(checked))
-              }
-            />
-            <label
-              htmlFor="integration-rotate-credentials"
-              className="text-xs font-medium text-foreground select-none"
-            >
-              {t("form.rotateCredentialsCheckbox")}
-            </label>
-          </div>
-        ) : null}
-
-        {showCredentialInputs ? (
-          <div className="space-y-3">
-            {values.providerMode === "ALLEGRO" ? (
-              <>
-                <div>
-                  <label
-                    htmlFor="integration-client-id"
-                    className="mb-1 block text-xs font-medium text-foreground"
-                  >
-                    {t("form.allegro.clientId")}
-                  </label>
-                  <Input
-                    id="integration-client-id"
-                    value={values.clientId}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        clientId: event.target.value,
-                      }))
-                    }
-                    onBlur={() => handleFieldBlur("clientId")}
-                    autoComplete="off"
-                    aria-invalid={Boolean(fieldErrors.clientId)}
-                    aria-describedby={
-                      fieldErrors.clientId
-                        ? "integration-client-id-error"
-                        : undefined
-                    }
-                    required
-                  />
-                  {fieldErrors.clientId ? (
-                    <p
-                      id="integration-client-id-error"
-                      className="mt-1 text-xs text-destructive"
-                    >
-                      {resolveErrorText(fieldErrors.clientId)}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="integration-client-secret"
-                    className="mb-1 block text-xs font-medium text-foreground"
-                  >
-                    {t("form.allegro.clientSecret")}
-                  </label>
-                  <Input
-                    id="integration-client-secret"
-                    type="password"
-                    value={values.clientSecret}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        clientSecret: event.target.value,
-                      }))
-                    }
-                    onBlur={() => handleFieldBlur("clientSecret")}
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(fieldErrors.clientSecret)}
-                    aria-describedby={
-                      fieldErrors.clientSecret
-                        ? "integration-client-secret-error"
-                        : undefined
-                    }
-                    required
-                  />
-                  {fieldErrors.clientSecret ? (
-                    <p
-                      id="integration-client-secret-error"
-                      className="mt-1 text-xs text-destructive"
-                    >
-                      {resolveErrorText(fieldErrors.clientSecret)}
-                    </p>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
-
-            {values.providerMode === "INPOST" ? (
-              <>
-                <div>
-                  <label
-                    htmlFor="integration-organization-id"
-                    className="mb-1 block text-xs font-medium text-foreground"
-                  >
-                    {t("form.inpost.organizationId")}
-                  </label>
-                  <Input
-                    id="integration-organization-id"
-                    value={values.organizationId}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        organizationId: event.target.value,
-                      }))
-                    }
-                    onBlur={() => handleFieldBlur("organizationId")}
-                    autoComplete="off"
-                    aria-invalid={Boolean(fieldErrors.organizationId)}
-                    aria-describedby={
-                      fieldErrors.organizationId
-                        ? "integration-organization-id-error"
-                        : undefined
-                    }
-                    required
-                  />
-                  {fieldErrors.organizationId ? (
-                    <p
-                      id="integration-organization-id-error"
-                      className="mt-1 text-xs text-destructive"
-                    >
-                      {resolveErrorText(fieldErrors.organizationId)}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="integration-api-token"
-                    className="mb-1 block text-xs font-medium text-foreground"
-                  >
-                    {t("form.inpost.apiToken")}
-                  </label>
-                  <Input
-                    id="integration-api-token"
-                    type="password"
-                    value={values.apiToken}
-                    onChange={(event) =>
-                      setValues((prev) => ({
-                        ...prev,
-                        apiToken: event.target.value,
-                      }))
-                    }
-                    onBlur={() => handleFieldBlur("apiToken")}
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(fieldErrors.apiToken)}
-                    aria-describedby={
-                      fieldErrors.apiToken
-                        ? "integration-api-token-error"
-                        : undefined
-                    }
-                    required
-                  />
-                  {fieldErrors.apiToken ? (
-                    <p
-                      id="integration-api-token-error"
-                      className="mt-1 text-xs text-destructive"
-                    >
-                      {resolveErrorText(fieldErrors.apiToken)}
-                    </p>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
-
-            {values.providerMode === "ALLEGRO" ||
-            values.providerMode === "INPOST" ? (
-              <div>
-                <label
-                  htmlFor="integration-webhook-secret"
-                  className="mb-1 block text-xs font-medium text-foreground"
-                >
-                  {t("form.webhookSecretLabel")}
-                </label>
-                <Input
-                  id="integration-webhook-secret"
-                  type="password"
-                  value={values.webhookSecret}
-                  onChange={(event) =>
-                    setValues((prev) => ({
-                      ...prev,
-                      webhookSecret: event.target.value,
-                    }))
-                  }
-                  autoComplete="new-password"
-                  placeholder={t("form.webhookSecretPlaceholder")}
-                />
-              </div>
-            ) : (
-              <div>
-                <label
-                  htmlFor="integration-custom-credentials"
-                  className="mb-1 block text-xs font-medium text-foreground"
-                >
-                  {t("form.customCredentialsLabel")}
-                </label>
-                <Textarea
-                  id="integration-custom-credentials"
-                  value={values.customCredentialsJson}
-                  onChange={(event) =>
-                    setValues((prev) => ({
-                      ...prev,
-                      customCredentialsJson: event.target.value,
-                    }))
-                  }
-                  onBlur={() => handleFieldBlur("customCredentialsJson")}
-                  className="min-h-24 font-mono text-xs"
-                  aria-invalid={Boolean(fieldErrors.customCredentialsJson)}
-                  aria-describedby={
-                    fieldErrors.customCredentialsJson
-                      ? "integration-custom-credentials-error"
-                      : undefined
-                  }
-                  required
-                />
-                {fieldErrors.customCredentialsJson ? (
-                  <p
-                    id="integration-custom-credentials-error"
-                    className="mt-1 text-xs text-destructive"
-                  >
-                    {resolveErrorText(fieldErrors.customCredentialsJson)}
-                  </p>
-                ) : null}
-              </div>
-            )}
-          </div>
-        ) : null}
-      </fieldset>
+      <IntegrationCredentialsFieldset
+        isEditMode={isEditMode}
+        values={values}
+        fieldErrors={fieldErrors}
+        onToggleRotate={handleRotateToggle}
+        onChangeField={handleFieldChange}
+        onBlurField={handleFieldBlur}
+        resolveErrorText={resolveErrorText}
+      />
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-        >
-          <p className="font-medium">{t("form.submitErrorTitle")}</p>
-          <p className="mt-1">
-            {isApiProblemError(error)
-              ? (error.detail ?? error.title)
-              : error.message}
-          </p>
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="mt-1 font-mono opacity-80">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </div>
+        <ProblemAlert error={error} title={t("form.submitErrorTitle")} />
       ) : null}
 
       <DialogFooter>

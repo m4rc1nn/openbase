@@ -186,12 +186,12 @@ describe("IntegrationsManager", () => {
     });
     fireEvent.click(emptyAddBtn);
 
-    // Submitting empty ALLEGRO form validates required name + clientId + clientSecret
+    // Submitting empty ALLEGRO form validates required name + accessToken
     fireEvent.click(
       screen.getByRole("button", { name: /create integration/i }),
     );
     expect(await screen.findAllByText(/this field is required/i)).toHaveLength(
-      3,
+      2,
     );
     expect(createBodies).toHaveLength(0);
 
@@ -389,24 +389,22 @@ describe("IntegrationsManager", () => {
       }),
     );
     // Stored secrets are never pre-populated
-    const clientIdInput = screen.getByLabelText(
-      /client id/i,
+    const accessTokenInput = screen.getByLabelText(
+      /access token/i,
     ) as HTMLInputElement;
-    const clientSecretInput = screen.getByLabelText(
-      /client secret/i,
-    ) as HTMLInputElement;
-    expect(clientIdInput.value).toBe("");
-    expect(clientSecretInput.value).toBe("");
+    expect(accessTokenInput.value).toBe("");
 
     // Attempting save with rotation toggled ON and blank fields fails validation
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
     expect(await screen.findAllByText(/this field is required/i)).toHaveLength(
-      2,
+      1,
     );
 
-    fireEvent.change(clientIdInput, { target: { value: "new-client-id" } });
-    fireEvent.change(clientSecretInput, {
-      target: { value: "new-client-secret" },
+    fireEvent.change(accessTokenInput, {
+      target: { value: "new-allegro-access-token" },
+    });
+    fireEvent.change(screen.getByLabelText(/api base url override/i), {
+      target: { value: "https://api.allegro.pl.allegrosandbox.pl" },
     });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
@@ -414,8 +412,8 @@ describe("IntegrationsManager", () => {
       expect(patchBodies).toHaveLength(2);
     });
     expect(patchBodies[1]?.["credentials"]).toEqual({
-      clientId: "new-client-id",
-      clientSecret: "new-client-secret",
+      accessToken: "new-allegro-access-token",
+      baseUrl: "https://api.allegro.pl.allegrosandbox.pl",
     });
   });
 
@@ -506,5 +504,240 @@ describe("IntegrationsManager", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: queryKeys.orders.all(),
     });
+  });
+
+  it("queues order synchronization for active marketplace integrations", async () => {
+    const syncCalls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/integrations") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            data: [
+              makeIntegration(),
+              makeIntegration({
+                id: INT_INPOST_ID,
+                name: "InPost ShipX",
+                type: IntegrationType.COURIER,
+                provider: "INPOST",
+              }),
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
+        method === "POST"
+      ) {
+        syncCalls.push(INT_ALLEGRO_ID);
+        return new Response(
+          JSON.stringify({
+            outboxEventId: "01900000-0000-7000-8000-000000000999",
+            integrationId: INT_ALLEGRO_ID,
+            status: "PENDING",
+          }),
+          { status: 202, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    const syncBtn = await screen.findByRole("button", {
+      name: /sync orders for main allegro/i,
+    });
+    expect(
+      screen.queryByRole("button", { name: /sync orders for inpost shipx/i }),
+    ).toBeNull();
+
+    fireEvent.click(syncBtn);
+
+    expect(
+      await screen.findByText(
+        /order synchronization queued for “main allegro”/i,
+      ),
+    ).toBeDefined();
+    expect(syncCalls).toEqual([INT_ALLEGRO_ID]);
+  });
+
+  it("shows visible inline validation error for invalid baseUrl override", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /add integration/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/integration name/i), {
+      target: { value: "Main Allegro" },
+    });
+    fireEvent.change(screen.getByLabelText(/access token/i), {
+      target: { value: "allegro-token" },
+    });
+    const baseUrlInput = screen.getByLabelText(/api base url override/i);
+    fireEvent.change(baseUrlInput, {
+      target: { value: "not-a-valid-url" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /create integration/i }),
+    );
+
+    const urlError = await screen.findByText(
+      /enter a valid http or https url/i,
+    );
+    expect(urlError).toBeDefined();
+    expect(baseUrlInput.getAttribute("aria-invalid")).toBe("true");
+    expect(baseUrlInput.getAttribute("aria-describedby")).toBe(
+      "integration-base-url-error",
+    );
+  });
+
+  it("surfaces background sync failure and completion from sync status polling", async () => {
+    const outboxIdFail = "01900000-0000-7000-8000-000000000991";
+    const outboxIdSuccess = "01900000-0000-7000-8000-000000000992";
+    let syncAttempt = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/v1/integrations") && method === "GET") {
+        return new Response(JSON.stringify({ data: [makeIntegration()] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (
+        url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
+        method === "POST"
+      ) {
+        syncAttempt += 1;
+        return new Response(
+          JSON.stringify({
+            outboxEventId: syncAttempt === 1 ? outboxIdFail : outboxIdSuccess,
+            integrationId: INT_ALLEGRO_ID,
+            status: "PENDING",
+          }),
+          { status: 202, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        url.endsWith(
+          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${outboxIdFail}`,
+        ) &&
+        method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({
+            outboxEventId: outboxIdFail,
+            integrationId: INT_ALLEGRO_ID,
+            status: "FAILED",
+            lastError: "Allegro OAuth token expired (401).",
+            processedAt: "2026-11-28T16:45:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        url.endsWith(
+          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${outboxIdSuccess}`,
+        ) &&
+        method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({
+            outboxEventId: outboxIdSuccess,
+            integrationId: INT_ALLEGRO_ID,
+            status: "PROCESSED",
+            lastError: null,
+            processedAt: "2026-11-28T16:46:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    const syncBtn = await screen.findByRole("button", {
+      name: /sync orders for main allegro/i,
+    });
+
+    // First sync transitions to FAILED -> alert displays lastError
+    fireEvent.click(syncBtn);
+    expect(
+      await screen.findByText(/allegro oauth token expired \(401\)/i),
+    ).toBeDefined();
+    expect(screen.queryByText(/order synchronization queued/i)).toBeNull();
+
+    // Second sync transitions to PROCESSED -> completed notice appears
+    fireEvent.click(syncBtn);
+    expect(
+      await screen.findByText(
+        /order synchronization completed for “main allegro”/i,
+      ),
+    ).toBeDefined();
+  });
+
+  it("wires InPost sender address error descriptions and Polish ICU integration count", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            makeIntegration(),
+            makeIntegration({
+              id: INT_INPOST_ID,
+              name: "InPost ShipX",
+              type: IntegrationType.COURIER,
+              provider: "INPOST",
+            }),
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "pl" }),
+    });
+
+    expect(await screen.findByText("2 podłączone integracje")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /dodaj integrację/i }));
+    await selectOption(/dostawca/i, /inpost/i);
+
+    fireEvent.change(await screen.findByLabelText(/ulica/i), {
+      target: { value: "Prosta" },
+    });
+    const senderNameInput = screen.getByLabelText(/nazwa nadawcy/i);
+    fireEvent.blur(senderNameInput);
+
+    expect(senderNameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(senderNameInput.getAttribute("aria-describedby")).toBe(
+      "integration-sender-name-error",
+    );
   });
 });

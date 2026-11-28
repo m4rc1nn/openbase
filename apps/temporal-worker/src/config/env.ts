@@ -20,6 +20,16 @@ export const EnvSchema = Type.Object({
   S3_BUCKET: Type.String({ default: "openbase-storage" }),
   S3_ACCESS_KEY: Type.Optional(Type.String()),
   S3_SECRET_KEY: Type.Optional(Type.String()),
+  ORDER_SYNC_INTERVAL_MINUTES: Type.Number({
+    minimum: 1,
+    maximum: 1440,
+    default: 5,
+  }),
+  ORDER_SYNC_INITIAL_LOOKBACK_DAYS: Type.Number({
+    minimum: 1,
+    maximum: 365,
+    default: 30,
+  }),
   LOG_LEVEL: Type.Union(
     [
       Type.Literal("trace"),
@@ -34,11 +44,39 @@ export const EnvSchema = Type.Object({
 
 export type Env = Static<typeof EnvSchema>;
 
+function parseOptionalInt(value: unknown): unknown {
+  if (typeof value === "number") {
+    return value;
+  }
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Number(value.trim());
+    return Number.isInteger(parsed) ? parsed : value;
+  }
+  return undefined;
+}
+
 export function loadEnv(overrides: Record<string, unknown> = {}): Env {
-  const raw = {
+  const raw: Record<string, unknown> = {
     ...process.env,
     ...overrides,
   };
+
+  if ("ORDER_SYNC_INTERVAL_MINUTES" in raw) {
+    const parsed = parseOptionalInt(raw["ORDER_SYNC_INTERVAL_MINUTES"]);
+    if (parsed === undefined) {
+      delete raw["ORDER_SYNC_INTERVAL_MINUTES"];
+    } else {
+      raw["ORDER_SYNC_INTERVAL_MINUTES"] = parsed;
+    }
+  }
+  if ("ORDER_SYNC_INITIAL_LOOKBACK_DAYS" in raw) {
+    const parsed = parseOptionalInt(raw["ORDER_SYNC_INITIAL_LOOKBACK_DAYS"]);
+    if (parsed === undefined) {
+      delete raw["ORDER_SYNC_INITIAL_LOOKBACK_DAYS"];
+    } else {
+      raw["ORDER_SYNC_INITIAL_LOOKBACK_DAYS"] = parsed;
+    }
+  }
 
   const defaulted = Value.Default(EnvSchema, raw);
   if (!Value.Check(EnvSchema, defaulted)) {

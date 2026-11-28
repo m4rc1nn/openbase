@@ -9,6 +9,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShipmentDispatchPanel } from "@/features/packing/shipment-dispatch-panel";
+import * as soundModule from "@/features/packing/sound-feedback";
 import { createTestWrapper } from "./test-utils";
 
 const ORDER_ID = "01900000-0000-7000-8000-000000000001";
@@ -107,7 +108,7 @@ describe("ShipmentDispatchPanel", () => {
     render(
       <ShipmentDispatchPanel
         detail={makeDetail(OrderStatus.PACKED)}
-        isPackingComplete={true}
+        soundEnabled={true}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
@@ -195,18 +196,26 @@ describe("ShipmentDispatchPanel", () => {
     render(
       <ShipmentDispatchPanel
         detail={makeDetail(OrderStatus.PACKED)}
-        isPackingComplete={true}
+        soundEnabled={true}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
     await screen.findByText("InPost ShipX (INPOST)");
 
+    const confirmSoundSpy = vi
+      .spyOn(soundModule, "playPackingConfirmSound")
+      .mockReturnValue(true);
+    const errorSoundSpy = vi
+      .spyOn(soundModule, "playPackingErrorSound")
+      .mockReturnValue(true);
+
     // First submit fails at network layer
     fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
     const retryBtn = await screen.findByRole("button", {
       name: /retry failed request/i,
     });
+    expect(errorSoundSpy).toHaveBeenCalledWith(true);
 
     // Retry reuses the exact same Idempotency-Key
     fireEvent.click(retryBtn);
@@ -214,6 +223,7 @@ describe("ShipmentDispatchPanel", () => {
     expect(
       await screen.findByText(/tracking number: INP-TRACK-999/i),
     ).toBeDefined();
+    expect(confirmSoundSpy).toHaveBeenCalledWith(true);
     expect(postIdempotencyKeys).toHaveLength(2);
     expect(postIdempotencyKeys[0]).toBe(postIdempotencyKeys[1]);
 
@@ -282,7 +292,7 @@ describe("ShipmentDispatchPanel", () => {
     render(
       <ShipmentDispatchPanel
         detail={makeDetail(OrderStatus.PACKED)}
-        isPackingComplete={true}
+        soundEnabled={true}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );

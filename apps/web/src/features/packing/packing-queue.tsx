@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { OrderStatus, type OrderSummary } from "@openbase/contracts";
-import { AlertCircle, Package, RefreshCw, Search, X } from "lucide-react";
+import { Package, RefreshCw, Search, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,7 +19,7 @@ import {
   StatusBadge,
   mapOrderStatusTone,
 } from "@/components/openbase/status-badge";
-import { formatMoney, formatTimestamp } from "@/features/orders/formatters";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { getOrderDetail, listOrders } from "@/lib/api";
 import { isApiProblemError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
@@ -149,7 +150,7 @@ export function PackingQueue({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             onClick={() => {
               void queueQuery.refetch();
             }}
@@ -189,6 +190,7 @@ export function PackingQueue({
                   value={lookupInput}
                   onChange={(event) => setLookupInput(event.target.value)}
                   placeholder={tPacking("queue.lookupPlaceholder")}
+                  autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -204,16 +206,16 @@ export function PackingQueue({
               lookupNotFoundQuery ||
               lookupNoticeOrder ||
               lookupError) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={handleClearLookup}
-              >
-                <X aria-hidden="true" className="size-3" />
-                <span>{tPacking("queue.lookupReset")}</span>
-              </Button>
-            )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleClearLookup}
+                >
+                  <X aria-hidden="true" className="size-3" />
+                  <span>{tPacking("queue.lookupReset")}</span>
+                </Button>
+              )}
           </form>
         </search>
 
@@ -249,16 +251,7 @@ export function PackingQueue({
           </div>
         ) : null}
 
-        {lookupError ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            {isApiProblemError(lookupError)
-              ? (lookupError.detail ?? lookupError.title)
-              : lookupError.message}
-          </div>
-        ) : null}
+        {lookupError ? <ProblemAlert error={lookupError} /> : null}
 
         {queueQuery.isPending ? (
           <div aria-busy="true" className="space-y-2">
@@ -268,35 +261,23 @@ export function PackingQueue({
             <Skeleton className="h-16 w-full rounded-lg" />
           </div>
         ) : queueQuery.error ? (
-          <div
-            role="alert"
-            className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            <div className="flex items-start gap-2">
-              <AlertCircle
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0"
-              />
-              <div>
-                <p className="font-medium">{tPacking("queue.errorTitle")}</p>
-                <p className="mt-0.5">
-                  {isApiProblemError(queueQuery.error)
-                    ? (queueQuery.error.detail ?? queueQuery.error.title)
-                    : queueQuery.error.message}
-                </p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                void queueQuery.refetch();
-              }}
-            >
-              {tCommon("retry")}
-            </Button>
-          </div>
+          <ProblemAlert
+            error={queueQuery.error}
+            showIcon
+            title={tPacking("queue.errorTitle")}
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  void queueQuery.refetch();
+                }}
+              >
+                {tCommon("retry")}
+              </Button>
+            }
+          />
         ) : queueQuery.orders.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-8 text-center">
             <Package
@@ -332,7 +313,10 @@ export function PackingQueue({
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-sm font-medium text-foreground">
+                      <span
+                        translate="no"
+                        className="truncate font-mono text-sm font-medium text-foreground"
+                      >
                         {order.externalOrderId}
                       </span>
                       <StatusBadge
@@ -365,6 +349,22 @@ export function PackingQueue({
             })}
           </ul>
         )}
+        {queueQuery.hasMore ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full"
+            disabled={queueQuery.isFetchingNextPage}
+            onClick={() => {
+              void queueQuery.loadMore();
+            }}
+          >
+            {queueQuery.isFetchingNextPage
+              ? tPacking("queue.loadingMore")
+              : tPacking("queue.loadMore")}
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   );

@@ -1,10 +1,15 @@
 import {
-  PERMISSIONS,
+  getDisallowedScopesForRole,
+  ROLE_SCOPE_PRESETS,
   ROLES,
   type Permission,
   type Role,
 } from "@openbase/authorization";
-import type { ApiKeySummary, CreateApiKeyRequest } from "@openbase/contracts";
+import {
+  PROBLEM_TYPES,
+  type ApiKeySummary,
+  type CreateApiKeyRequest,
+} from "@openbase/contracts";
 import type { StatusTone } from "@/components/openbase/status-badge";
 import { isApiProblemError } from "@/lib/api/errors";
 
@@ -12,32 +17,6 @@ export type ApiKeyLifecycleStatus = "active" | "revoked" | "expired";
 
 export type ApiKeysErrorClassification =
   "none" | "machine_identity_forbidden" | "permission_denied" | "error";
-
-export const ROLE_SCOPE_PRESETS: Record<Role, readonly Permission[]> = {
-  admin: [...PERMISSIONS],
-  manager: [
-    "orders:read",
-    "orders:write",
-    "shipments:read",
-    "shipments:create",
-    "shipments:cancel",
-    "integrations:read",
-    "integrations:write",
-    "webhooks:read",
-  ],
-  warehouse_picker: [
-    "orders:read",
-    "orders:write",
-    "shipments:read",
-    "shipments:create",
-  ],
-};
-
-const ROLE_ALLOWED_SCOPES: Record<Role, ReadonlySet<Permission>> = {
-  admin: new Set(ROLE_SCOPE_PRESETS.admin),
-  manager: new Set(ROLE_SCOPE_PRESETS.manager),
-  warehouse_picker: new Set(ROLE_SCOPE_PRESETS.warehouse_picker),
-};
 
 export function resolveApiKeyStatus(
   apiKey: Pick<ApiKeySummary, "revokedAt" | "expiresAt">,
@@ -66,14 +45,6 @@ export function mapApiKeyStatusTone(status: ApiKeyLifecycleStatus): StatusTone {
     case "expired":
       return "warning";
   }
-}
-
-export function getDisallowedScopesForRole(
-  role: Role,
-  scopes: readonly Permission[],
-): Permission[] {
-  const allowed = ROLE_ALLOWED_SCOPES[role];
-  return scopes.filter((scope) => !allowed.has(scope));
 }
 
 export type ApiKeyFieldKey = "name" | "role" | "scopes" | "expiresAt";
@@ -175,6 +146,9 @@ export function classifyApiKeysError(
   }
 
   if (isApiProblemError(error) && error.status === 403) {
+    if (error.type === PROBLEM_TYPES.USER_IDENTITY_REQUIRED) {
+      return "machine_identity_forbidden";
+    }
     const text = `${error.title} ${error.detail ?? ""}`.toLowerCase();
     const isMachineActorGuard =
       text.includes("only authenticated user identities") ||

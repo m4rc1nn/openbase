@@ -1,4 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 
 export enum IntegrationType {
   MARKETPLACE = "MARKETPLACE",
@@ -15,6 +16,65 @@ export enum IntegrationStatus {
 export enum CoreIntegrationProvider {
   ALLEGRO = "ALLEGRO",
   INPOST = "INPOST",
+}
+
+export const PROVIDER_BASE_URLS: Readonly<
+  Record<
+    CoreIntegrationProvider,
+    { readonly production: string; readonly sandbox: string }
+  >
+> = {
+  [CoreIntegrationProvider.ALLEGRO]: {
+    production: "https://api.allegro.pl",
+    sandbox: "https://api.allegro.pl.allegrosandbox.pl",
+  },
+  [CoreIntegrationProvider.INPOST]: {
+    production: "https://api-shipx-pl.easypack24.net",
+    sandbox: "https://sandbox-api-shipx-pl.easypack24.net",
+  },
+};
+
+export const CORE_PROVIDER_TYPES: Readonly<
+  Record<CoreIntegrationProvider, IntegrationType>
+> = {
+  [CoreIntegrationProvider.ALLEGRO]: IntegrationType.MARKETPLACE,
+  [CoreIntegrationProvider.INPOST]: IntegrationType.COURIER,
+};
+
+export function getExpectedIntegrationTypeForProvider(
+  provider: string,
+): IntegrationType | undefined {
+  const normalized = provider.trim().toUpperCase();
+  if (normalized === CoreIntegrationProvider.ALLEGRO) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ALLEGRO];
+  }
+  if (normalized === CoreIntegrationProvider.INPOST) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.INPOST];
+  }
+  return undefined;
+}
+
+export function resolveIntegrationBaseUrl(
+  provider: string,
+  credentials: Readonly<Record<string, unknown>>,
+  config?: Readonly<Record<string, unknown>> | null,
+): string | undefined {
+  const explicit = credentials["baseUrl"];
+  if (typeof explicit === "string" && explicit.trim().length > 0) {
+    return explicit.trim();
+  }
+
+  if (config?.["sandbox"] === true) {
+    const normalized = provider.trim().toUpperCase();
+    if (normalized === CoreIntegrationProvider.ALLEGRO) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].sandbox;
+    }
+    if (normalized === CoreIntegrationProvider.INPOST) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox;
+    }
+  }
+
+  return undefined;
 }
 
 export type IntegrationProviderId = CoreIntegrationProvider | (string & {});
@@ -97,3 +157,171 @@ export const ListIntegrationsResponseSchema = Type.Object(
 export type ListIntegrationsResponse = Static<
   typeof ListIntegrationsResponseSchema
 >;
+
+export const SyncIntegrationResponseSchema = Type.Object(
+  {
+    outboxEventId: Type.String({ format: "uuid" }),
+    integrationId: Type.String({ format: "uuid" }),
+    status: Type.Literal("PENDING"),
+  },
+  { additionalProperties: false },
+);
+export type SyncIntegrationResponse = Static<
+  typeof SyncIntegrationResponseSchema
+>;
+
+export const SyncIntegrationStatusResponseSchema = Type.Object(
+  {
+    outboxEventId: Type.String({ format: "uuid" }),
+    integrationId: Type.String({ format: "uuid" }),
+    status: Type.Union([
+      Type.Literal("PENDING"),
+      Type.Literal("PROCESSING"),
+      Type.Literal("PROCESSED"),
+      Type.Literal("FAILED"),
+    ]),
+    lastError: Type.Union([Type.String(), Type.Null()]),
+    processedAt: Type.Union([
+      Type.String({ format: "date-time" }),
+      Type.Null(),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type SyncIntegrationStatusResponse = Static<
+  typeof SyncIntegrationStatusResponseSchema
+>;
+
+export const AllegroCredentialsSchema = Type.Object({
+  accessToken: Type.String({ minLength: 1 }),
+  refreshToken: Type.Optional(Type.String({ minLength: 1 })),
+  clientId: Type.Optional(Type.String({ minLength: 1 })),
+  clientSecret: Type.Optional(Type.String({ minLength: 1 })),
+  tokenExpiresAt: Type.Optional(
+    Type.Union([Type.Number(), Type.String({ minLength: 1 })]),
+  ),
+  webhookSecret: Type.Optional(Type.String({ minLength: 1 })),
+  baseUrl: Type.Optional(Type.String({ minLength: 1 })),
+  accountId: Type.Optional(Type.String()),
+  integrationId: Type.Optional(Type.String()),
+});
+export type AllegroCredentials = Static<typeof AllegroCredentialsSchema>;
+
+export const InPostCredentialsSchema = Type.Object({
+  token: Type.String({ minLength: 1 }),
+  organizationId: Type.String({ minLength: 1 }),
+  webhookSecret: Type.Optional(Type.String({ minLength: 1 })),
+  baseUrl: Type.Optional(Type.String({ minLength: 1 })),
+});
+export type InPostCredentials = Static<typeof InPostCredentialsSchema>;
+
+export type AllegroCredentialField =
+  | "accessToken"
+  | "refreshToken"
+  | "clientId"
+  | "clientSecret"
+  | "tokenExpiresAt"
+  | "webhookSecret"
+  | "baseUrl"
+  | "accountId"
+  | "integrationId"
+  | "root";
+
+export type InPostCredentialField =
+  "token" | "organizationId" | "webhookSecret" | "baseUrl" | "root";
+
+export interface CredentialValidationIssue<TField extends string> {
+  readonly field: TField;
+  readonly message: string;
+}
+
+export type CredentialValidationResult<TValue, TField extends string> =
+  | { readonly valid: true; readonly value: TValue }
+  | {
+    readonly valid: false;
+    readonly errors: readonly CredentialValidationIssue<TField>[];
+  };
+
+function toAllegroCredentialField(path: string): AllegroCredentialField {
+  switch (path) {
+    case "/accessToken":
+      return "accessToken";
+    case "/refreshToken":
+      return "refreshToken";
+    case "/clientId":
+      return "clientId";
+    case "/clientSecret":
+      return "clientSecret";
+    case "/tokenExpiresAt":
+      return "tokenExpiresAt";
+    case "/webhookSecret":
+      return "webhookSecret";
+    case "/baseUrl":
+      return "baseUrl";
+    case "/accountId":
+      return "accountId";
+    case "/integrationId":
+      return "integrationId";
+    default:
+      return "root";
+  }
+}
+
+function toInPostCredentialField(path: string): InPostCredentialField {
+  switch (path) {
+    case "/token":
+      return "token";
+    case "/organizationId":
+      return "organizationId";
+    case "/webhookSecret":
+      return "webhookSecret";
+    case "/baseUrl":
+      return "baseUrl";
+    default:
+      return "root";
+  }
+}
+
+export function validateAllegroCredentials(
+  candidate: unknown,
+): CredentialValidationResult<AllegroCredentials, AllegroCredentialField> {
+  if (Value.Check(AllegroCredentialsSchema, candidate)) {
+    return { valid: true, value: candidate };
+  }
+
+  const rawErrors = [...Value.Errors(AllegroCredentialsSchema, candidate)];
+  const seen = new Set<AllegroCredentialField>();
+  const errors: CredentialValidationIssue<AllegroCredentialField>[] = [];
+
+  for (const err of rawErrors) {
+    const field = toAllegroCredentialField(err.path);
+    if (!seen.has(field)) {
+      seen.add(field);
+      errors.push({ field, message: err.message });
+    }
+  }
+
+  return { valid: false, errors };
+}
+
+export function validateInPostCredentials(
+  candidate: unknown,
+): CredentialValidationResult<InPostCredentials, InPostCredentialField> {
+  if (Value.Check(InPostCredentialsSchema, candidate)) {
+    return { valid: true, value: candidate };
+  }
+
+  const rawErrors = [...Value.Errors(InPostCredentialsSchema, candidate)];
+  const seen = new Set<InPostCredentialField>();
+  const errors: CredentialValidationIssue<InPostCredentialField>[] = [];
+
+  for (const err of rawErrors) {
+    const field = toInPostCredentialField(err.path);
+    if (!seen.has(field)) {
+      seen.add(field);
+      errors.push({ field, message: err.message });
+    }
+  }
+
+  return { valid: false, errors };
+}

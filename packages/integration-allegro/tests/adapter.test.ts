@@ -1,7 +1,19 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
-import { isRecord } from "@openbase/integrations-core";
+import { InMemoryRefreshLock, isRecord } from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "../src/adapter";
+import {
+  ensureFreshAllegroCredentials,
+  resolveAllegroAuthBaseUrl,
+} from "../src/client/oauth";
+import {
+  mapCheckoutFormToOrder,
+  parsePolishStreetLine,
+} from "../src/mappers/order-mapper";
+import {
+  mapAllegroToOrderStatus,
+  mapOrderStatusToAllegro,
+} from "../src/mappers/status-mapper";
 import checkoutFormsFixture from "./fixtures/checkout-forms.json" with { type: "json" };
 
 describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
@@ -150,5 +162,263 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       { offerId: "offer-100", quantity: 15 },
       { offerId: "offer-200", quantity: 0 },
     ]);
+  });
+
+  it("parses street, buildingNumber, and apartmentNumber and guards invoice fallback", () => {
+    expect(parsePolishStreetLine("Marszałkowska 12A/4")).toEqual({
+      street: "Marszałkowska",
+      buildingNumber: "12A",
+      apartmentNumber: "4",
+    });
+    expect(parsePolishStreetLine("ul. Jana Pawła II 45b m. 10")).toEqual({
+      street: "ul. Jana Pawła II",
+      buildingNumber: "45b",
+      apartmentNumber: "10",
+    });
+    expect(parsePolishStreetLine("Prosta 20")).toEqual({
+      street: "Prosta",
+      buildingNumber: "20",
+    });
+    expect(parsePolishStreetLine("Rynek Glowny")).toEqual({
+      street: "Rynek Glowny",
+      buildingNumber: "1",
+    });
+
+    const mapped = mapCheckoutFormToOrder(credentials, {
+      id: "allegro-order-no-person",
+      status: "READY_FOR_PROCESSING",
+      buyer: {
+        id: "b-1",
+        email: "buyer@example.com",
+        login: "buyer_login",
+        firstName: "Anna",
+        lastName: "Nowak",
+      },
+      delivery: {
+        address: {
+          firstName: "Anna",
+          lastName: "Nowak",
+          street: "Długa 18B/7",
+          city: "Kraków",
+          zipCode: "31-147",
+          countryCode: "PL",
+        },
+      },
+      invoice: {
+        required: true,
+        address: {
+          street: "Krótka 9",
+          city: "Kraków",
+          zipCode: "31-147",
+          countryCode: "PL",
+          company: null,
+          naturalPerson: null,
+        },
+      },
+      lineItems: [],
+      summary: { totalToPay: { amount: "50.00", currency: "PLN" } },
+      updatedAt: "2026-11-28T10:00:00.000Z",
+    });
+
+    expect(mapped.deliveryAddress.street).toBe("Długa");
+    expect(mapped.deliveryAddress.buildingNumber).toBe("18B");
+    expect(mapped.deliveryAddress.apartmentNumber).toBe("7");
+    expect(mapped.invoiceAddress?.name).toBe("Anna Nowak");
+    expect(mapped.invoiceAddress?.buildingNumber).toBe("9");
+  });
+
+  it("refreshes expiring Allegro OAuth2 credentials under lock and notifies callback", async () => {
+    expect(
+      resolveAllegroAuthBaseUrl("https://api.allegro.pl.allegrosandbox.pl"),
+    ).toBe("https://allegro.pl.allegrosandbox.pl");
+    expect(resolveAllegroAuthBaseUrl("https://api.allegro.pl")).toBe(
+      "https://allegro.pl",
+    );
+
+    const onTokenRefreshed = vi.fn();
+    const mockFetcher: typeof fetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: "fresh-access-token",
+          refresh_token: "fresh-refresh-token",
+          expires_in: 43200,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const lock = new InMemoryRefreshLock();
+    const updated = await ensureFreshAllegroCredentials({
+      credentials: {
+        ...credentials,
+        refreshToken: "old-refresh-token",
+        clientId: "client-id",
+        clientSecret: "client-secret",
+        tokenExpiresAt: Date.now() + 60_000,
+      },
+      lock,
+      fetcher: mockFetcher,
+      onTokenRefreshed,
+    });
+
+    expect(updated.accessToken).toBe("fresh-access-token");
+    expect(updated.refreshToken).toBe("fresh-refresh-token");
+    expect(onTokenRefreshed).toHaveBeenCalledWith(updated);
+    expect(
+      lock.isLocked(
+        "lock:token-refresh:allegro:018d4d7a-1234-7000-8000-000000000002",
+      ),
+    ).toBe(false);
+  });
+
+  it("separates inbound and outbound Allegro status mappings and skips RETURNED", () => {
+    expect(
+      mapAllegroToOrderStatus("READY_FOR_PROCESSING", "READY_FOR_PICKUP"),
+    ).toBe(OrderStatus.PACKED);
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "SENT")).toBe(
+      OrderStatus.DISPATCHED,
+    );
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "PICKED_UP")).toBe(
+      OrderStatus.DISPATCHED,
+    );
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "RETURNED")).toBe(
+      OrderStatus.RETURNED,
+    );
+    expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "SUSPENDED")).toBe(
+      OrderStatus.PAID,
+    );
+    expect(
+      mapAllegroToOrderStatus("READY_FOR_PROCESSING", "FUTURE_UNKNOWN_STATUS"),
+    ).toBe(OrderStatus.PAID);
+
+    expect(mapOrderStatusToAllegro(OrderStatus.NEW).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.RETURNED).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.CANCELLED).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.PACKED)).toEqual({
+      type: "UPDATE",
+      status: "READY_FOR_SHIPMENT",
+    });
+    expect(mapOrderStatusToAllegro(OrderStatus.DISPATCHED)).toEqual({
+      type: "UPDATE",
+      status: "SENT",
+    });
+  });
+
+  it("attaches tracking idempotently using /order/carriers and updates fulfillment separately", async () => {
+    const attachedShipments: Array<{
+      carrierId: string;
+      waybill: string;
+      carrierName?: string;
+    }> = [];
+    let fulfillmentStatus = "READY_FOR_SHIPMENT";
+    let failFirstPut = true;
+
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const urlStr = url.toString();
+      if (urlStr.endsWith("/order/carriers")) {
+        return new Response(
+          JSON.stringify({
+            carriers: [
+              { id: "ALLEGRO", name: "Allegro" },
+              { id: "INPOST", name: "InPost" },
+              { id: "OTHER", name: "Other" },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (urlStr.endsWith("/order/checkout-forms/order-trk-1/shipments")) {
+        if (init?.method === "GET") {
+          return new Response(
+            JSON.stringify({ shipments: attachedShipments }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        if (init?.method === "POST" && typeof init.body === "string") {
+          const parsed = JSON.parse(init.body) as {
+            carrierId: string;
+            waybill: string;
+            carrierName?: string;
+          };
+          attachedShipments.push(parsed);
+          return new Response(JSON.stringify({ id: "ship-1" }), {
+            status: 201,
+          });
+        }
+      }
+
+      if (urlStr.endsWith("/order/checkout-forms/order-trk-1")) {
+        return new Response(
+          JSON.stringify({
+            ...checkoutFormsFixture.checkoutForms[0],
+            id: "order-trk-1",
+            fulfillment: { status: fulfillmentStatus },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (urlStr.endsWith("/order/checkout-forms/order-trk-1/fulfillment")) {
+        if (failFirstPut) {
+          failFirstPut = false;
+          return new Response("Upstream error", { status: 503 });
+        }
+        if (typeof init?.body === "string") {
+          const body = JSON.parse(init.body) as { status: string };
+          fulfillmentStatus = body.status;
+        }
+        return new Response(JSON.stringify({ status: fulfillmentStatus }), {
+          status: 200,
+        });
+      }
+
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const adapter = new AllegroMarketplaceAdapter({ fetcher: mockFetcher });
+
+    await expect(
+      adapter.updateOrderStatus(
+        credentials,
+        "order-trk-1",
+        OrderStatus.DISPATCHED,
+        "6123456789",
+        "INPOST",
+      ),
+    ).rejects.toThrow("503");
+
+    expect(attachedShipments).toHaveLength(1);
+    expect(attachedShipments[0]).toEqual({
+      carrierId: "INPOST",
+      waybill: "6123456789",
+    });
+
+    await adapter.updateOrderStatus(
+      credentials,
+      "order-trk-1",
+      OrderStatus.DISPATCHED,
+      "6123456789",
+      "INPOST",
+    );
+
+    expect(attachedShipments).toHaveLength(1);
+    expect(fulfillmentStatus).toBe("SENT");
+
+    await adapter.updateOrderStatus(
+      credentials,
+      "order-trk-1",
+      OrderStatus.DISPATCHED,
+      "999888777",
+      "ALLEGRO",
+    );
+    expect(attachedShipments[1]).toEqual({
+      carrierId: "OTHER",
+      waybill: "999888777",
+      carrierName: "Courier",
+    });
   });
 });

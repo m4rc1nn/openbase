@@ -1,7 +1,170 @@
 import { ApplicationFailure } from "@temporalio/activity";
-import type { CreateOrderRequest } from "@openbase/contracts";
-import { eq, integrations, orders, orderItems } from "@openbase/database";
+import { OrderStatus, type CreateOrderRequest } from "@openbase/contracts";
+import {
+  and,
+  eq,
+  integrations,
+  orderItems,
+  orders,
+  orderStatusHistory,
+} from "@openbase/database";
+import { isRecord } from "@openbase/integrations-core";
+import { loadEnv } from "../config/env";
+import { registerOrderSyncSchedule } from "../scheduler";
 import { getActivityContext, type ActivityContext } from "./context";
+import { resolveIntegrationRuntimeCredentials } from "./credentials";
+
+const OVERLAP_BUFFER_MS = 5 * 60 * 1000;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const OMS_PROTECTED_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  OrderStatus.PACKED,
+  OrderStatus.DISPATCHED,
+  OrderStatus.RETURNED,
+]);
+
+const ORDER_STATUS_BY_KEY: Readonly<Record<string, OrderStatus>> = {
+  [OrderStatus.NEW]: OrderStatus.NEW,
+  [OrderStatus.PAID]: OrderStatus.PAID,
+  [OrderStatus.PACKED]: OrderStatus.PACKED,
+  [OrderStatus.DISPATCHED]: OrderStatus.DISPATCHED,
+  [OrderStatus.CANCELLED]: OrderStatus.CANCELLED,
+  [OrderStatus.RETURNED]: OrderStatus.RETURNED,
+};
+
+export interface MarketplaceConflictWarning {
+  readonly type: "MARKETPLACE_CANCELLATION_CONFLICT";
+  readonly existingStatus: string;
+  readonly incomingStatus: OrderStatus;
+  readonly detectedAt: string;
+}
+
+export interface InboundStatusResolution {
+  readonly status: OrderStatus;
+  readonly changed: boolean;
+  readonly conflict?: MarketplaceConflictWarning;
+}
+
+/**
+ * Pure policy function resolving inbound marketplace status updates against
+ * OpenBase's OMS-owned fulfillment state.
+ *
+ * - Payment confirmation can progress NEW -> PAID.
+ * - Buyer cancellation can progress NEW or PAID -> CANCELLED.
+ * - Warehouse/shipment progress (PACKED, DISPATCHED, RETURNED) is never
+ *   overwritten by inbound sync; if the marketplace reports CANCELLED, a
+ *   structured conflict warning is returned for operator review.
+ */
+export function resolveInboundOrderStatus(
+  existingStatus: string,
+  incomingStatus: OrderStatus,
+  nowIso: string = new Date().toISOString(),
+): InboundStatusResolution {
+  const normalizedKey = existingStatus.trim().toUpperCase();
+  const existing = ORDER_STATUS_BY_KEY[normalizedKey];
+
+  if (!existing) {
+    return { status: incomingStatus, changed: true };
+  }
+
+  if (existing === incomingStatus) {
+    return { status: incomingStatus, changed: false };
+  }
+
+  if (OMS_PROTECTED_STATUSES.has(existing)) {
+    if (incomingStatus === OrderStatus.CANCELLED) {
+      return {
+        status: existing,
+        changed: false,
+        conflict: {
+          type: "MARKETPLACE_CANCELLATION_CONFLICT",
+          existingStatus: existing,
+          incomingStatus,
+          detectedAt: nowIso,
+        },
+      };
+    }
+    return { status: existing, changed: false };
+  }
+
+  if (existing === OrderStatus.CANCELLED) {
+    return { status: OrderStatus.CANCELLED, changed: false };
+  }
+
+  if (
+    existing === OrderStatus.NEW &&
+    (incomingStatus === OrderStatus.PAID ||
+      incomingStatus === OrderStatus.PACKED ||
+      incomingStatus === OrderStatus.DISPATCHED ||
+      incomingStatus === OrderStatus.CANCELLED)
+  ) {
+    return { status: incomingStatus, changed: true };
+  }
+
+  if (
+    existing === OrderStatus.PAID &&
+    (incomingStatus === OrderStatus.PACKED ||
+      incomingStatus === OrderStatus.DISPATCHED ||
+      incomingStatus === OrderStatus.CANCELLED)
+  ) {
+    return { status: incomingStatus, changed: true };
+  }
+
+  return { status: existing, changed: false };
+}
+
+export function resolveOrderSyncSince(options: {
+  readonly explicitSinceIso?: string;
+  readonly lastSyncAt?: Date | null;
+  readonly initialLookbackDays?: number;
+  readonly now?: Date;
+}): Date {
+  if (options.explicitSinceIso) {
+    const parsed = new Date(options.explicitSinceIso);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+
+  const nowMs = (options.now ?? new Date()).getTime();
+  if (options.lastSyncAt && !Number.isNaN(options.lastSyncAt.getTime())) {
+    return new Date(options.lastSyncAt.getTime() - OVERLAP_BUFFER_MS);
+  }
+
+  const lookbackDays = options.initialLookbackDays ?? 30;
+  return new Date(nowMs - lookbackDays * MS_PER_DAY);
+}
+
+function mergeOrderMetadataWithConflict(
+  existingMetadata: unknown,
+  incomingMetadata: unknown,
+  conflict?: MarketplaceConflictWarning,
+): Record<string, unknown> {
+  const base = isRecord(existingMetadata) ? { ...existingMetadata } : {};
+  const incoming = isRecord(incomingMetadata) ? incomingMetadata : {};
+  const merged: Record<string, unknown> = {
+    ...base,
+    ...incoming,
+  };
+
+  if (!conflict) {
+    return merged;
+  }
+
+  const existingConflict = base["marketplaceConflict"];
+  if (
+    isRecord(existingConflict) &&
+    existingConflict["type"] === conflict.type &&
+    existingConflict["existingStatus"] === conflict.existingStatus &&
+    existingConflict["incomingStatus"] === conflict.incomingStatus
+  ) {
+    merged["marketplaceConflict"] = existingConflict;
+    return merged;
+  }
+
+  merged["marketplaceConflict"] = conflict;
+  return merged;
+}
 
 export interface FetchMarketplaceOrdersActivityInput {
   integrationId: string;
@@ -22,6 +185,15 @@ export interface PersistOrdersActivityInput {
 export interface PersistOrdersActivityOutput {
   persistedCount: number;
   insertedIds: string[];
+}
+
+export interface MarkIntegrationSyncedActivityInput {
+  integrationId: string;
+  syncedAtIso?: string;
+}
+
+export interface EnsureOrderSyncScheduleActivityInput {
+  integrationId: string;
 }
 
 export async function fetchMarketplaceOrders(
@@ -70,9 +242,7 @@ export async function fetchMarketplaceOrders(
     );
   }
 
-  const decrypted = vault.decrypt(integration.encryptedCredentials);
-  decrypted.accountId = integration.accountId;
-  decrypted.integrationId = integration.id;
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
 
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
@@ -82,9 +252,12 @@ export async function fetchMarketplaceOrders(
     );
   }
 
-  const since = input.sinceIso
-    ? new Date(input.sinceIso)
-    : new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const env = loadEnv();
+  const since = resolveOrderSyncSince({
+    explicitSinceIso: input.sinceIso,
+    lastSyncAt: integration.lastSyncAt,
+    initialLookbackDays: env.ORDER_SYNC_INITIAL_LOOKBACK_DAYS,
+  });
 
   const result = await adapter.fetchOrders(decrypted, since, input.cursor);
 
@@ -112,34 +285,35 @@ export async function persistOrders(
   }
 
   const insertedIds: string[] = [];
+  const now = new Date();
+  const nowIso = now.toISOString();
 
   await db.transaction(async (tx) => {
     for (const order of input.orders) {
-      const [upserted] = await tx
-        .insert(orders)
-        .values({
-          accountId: order.accountId,
-          integrationId: order.integrationId,
-          externalOrderId: order.externalOrderId,
-          status: order.status,
-          paymentStatus: order.paymentStatus,
-          customerName: order.customerName,
-          customerEmail: order.customerEmail,
-          customerPhone: order.customerPhone || null,
-          deliveryAddress: order.deliveryAddress,
-          invoiceAddress: order.invoiceAddress || null,
-          pickupPointId: order.pickupPointId || null,
-          totalGross: String(order.totalGross),
-          currency: order.currency || "PLN",
-          metadata: order.metadata || {},
-          externalCreatedAt: order.externalCreatedAt
-            ? new Date(order.externalCreatedAt)
-            : null,
-          updatedAt: new Date(),
+      const existingRows = await tx
+        .select({
+          id: orders.id,
+          status: orders.status,
+          metadata: orders.metadata,
         })
-        .onConflictDoUpdate({
-          target: [orders.integrationId, orders.externalOrderId],
-          set: {
+        .from(orders)
+        .where(
+          and(
+            eq(orders.integrationId, order.integrationId),
+            eq(orders.externalOrderId, order.externalOrderId),
+          ),
+        )
+        .limit(1);
+
+      const existing = existingRows[0];
+
+      if (!existing) {
+        const [inserted] = await tx
+          .insert(orders)
+          .values({
+            accountId: order.accountId,
+            integrationId: order.integrationId,
+            externalOrderId: order.externalOrderId,
             status: order.status,
             paymentStatus: order.paymentStatus,
             customerName: order.customerName,
@@ -151,23 +325,85 @@ export async function persistOrders(
             totalGross: String(order.totalGross),
             currency: order.currency || "PLN",
             metadata: order.metadata || {},
-            updatedAt: new Date(),
-          },
-        })
-        .returning({ id: orders.id });
+            externalCreatedAt: order.externalCreatedAt
+              ? new Date(order.externalCreatedAt)
+              : null,
+            updatedAt: now,
+          })
+          .returning({ id: orders.id });
 
-      if (!upserted) {
+        if (!inserted) {
+          continue;
+        }
+
+        insertedIds.push(inserted.id);
+
+        if (order.items && order.items.length > 0) {
+          await tx.insert(orderItems).values(
+            order.items.map((item) => ({
+              orderId: inserted.id,
+              sku: item.sku,
+              ean: item.ean || null,
+              name: item.name,
+              quantity: item.quantity,
+              unitPriceGross: String(item.unitPriceGross),
+              vatRate: String(item.vatRate ?? "23.00"),
+              metadata: item.metadata || {},
+            })),
+          );
+        }
         continue;
       }
 
-      insertedIds.push(upserted.id);
+      const resolution = resolveInboundOrderStatus(
+        existing.status,
+        order.status,
+        nowIso,
+      );
+      const mergedMetadata = mergeOrderMetadataWithConflict(
+        existing.metadata,
+        order.metadata,
+        resolution.conflict,
+      );
 
-      await tx.delete(orderItems).where(eq(orderItems.orderId, upserted.id));
+      await tx
+        .update(orders)
+        .set({
+          status: resolution.status,
+          paymentStatus: order.paymentStatus,
+          customerName: order.customerName,
+          customerEmail: order.customerEmail,
+          customerPhone: order.customerPhone || null,
+          deliveryAddress: order.deliveryAddress,
+          invoiceAddress: order.invoiceAddress || null,
+          pickupPointId: order.pickupPointId || null,
+          totalGross: String(order.totalGross),
+          currency: order.currency || "PLN",
+          metadata: mergedMetadata,
+          updatedAt: now,
+        })
+        .where(eq(orders.id, existing.id));
+
+      if (resolution.changed) {
+        await tx.insert(orderStatusHistory).values({
+          orderId: existing.id,
+          accountId: order.accountId,
+          previousStatus: existing.status,
+          newStatus: resolution.status,
+          actorId: "sync-orders",
+          actorType: "WORKFLOW",
+          reason: `Inbound marketplace sync updated status from ${existing.status} to ${resolution.status}.`,
+        });
+      }
+
+      insertedIds.push(existing.id);
+
+      await tx.delete(orderItems).where(eq(orderItems.orderId, existing.id));
 
       if (order.items && order.items.length > 0) {
         await tx.insert(orderItems).values(
           order.items.map((item) => ({
-            orderId: upserted.id,
+            orderId: existing.id,
             sku: item.sku,
             ean: item.ean || null,
             name: item.name,
@@ -187,6 +423,46 @@ export async function persistOrders(
   };
 }
 
+export async function markIntegrationSynced(
+  context: ActivityContext,
+  input: MarkIntegrationSyncedActivityInput,
+): Promise<void> {
+  const { db } = context;
+  if (!db) {
+    throw ApplicationFailure.nonRetryable(
+      "Database client is not available in activity context.",
+      "DatabaseUnavailableError",
+    );
+  }
+
+  const syncedAt = input.syncedAtIso ? new Date(input.syncedAtIso) : new Date();
+  await db
+    .update(integrations)
+    .set({
+      lastSyncAt: syncedAt,
+      updatedAt: syncedAt,
+    })
+    .where(eq(integrations.id, input.integrationId));
+}
+
+export async function ensureOrderSyncSchedule(
+  context: ActivityContext,
+  input: EnsureOrderSyncScheduleActivityInput,
+): Promise<void> {
+  if (!context.getTemporalClient) {
+    return;
+  }
+
+  const env = loadEnv();
+  const client = await context.getTemporalClient();
+  await registerOrderSyncSchedule({
+    client,
+    integrationId: input.integrationId,
+    intervalMinutes: env.ORDER_SYNC_INTERVAL_MINUTES,
+    taskQueue: env.TEMPORAL_TASK_QUEUE,
+  });
+}
+
 export async function fetchMarketplaceOrdersActivity(
   input: FetchMarketplaceOrdersActivityInput,
 ): Promise<FetchMarketplaceOrdersActivityOutput> {
@@ -199,4 +475,18 @@ export async function persistOrdersActivity(
 ): Promise<PersistOrdersActivityOutput> {
   const context = getActivityContext();
   return persistOrders(context, input);
+}
+
+export async function markIntegrationSyncedActivity(
+  input: MarkIntegrationSyncedActivityInput,
+): Promise<void> {
+  const context = getActivityContext();
+  return markIntegrationSynced(context, input);
+}
+
+export async function ensureOrderSyncScheduleActivity(
+  input: EnsureOrderSyncScheduleActivityInput,
+): Promise<void> {
+  const context = getActivityContext();
+  return ensureOrderSyncSchedule(context, input);
 }

@@ -45,7 +45,7 @@ export function LocaleSwitcher() {
       <SelectTrigger
         size="sm"
         aria-label={t("switchLanguage")}
-        className="w-28 gap-1.5"
+        className="w-auto min-w-22 gap-1.5 sm:w-28"
       >
         <Languages
           aria-hidden="true"

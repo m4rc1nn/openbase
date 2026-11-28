@@ -34,6 +34,7 @@ services:
   temporal:
     image: temporalio/temporal:1.10.1
     container_name: openbase-temporal
+    user: "0:0"
     restart: unless-stopped
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-port", "8233", "--db-filename", "/data/temporal.db"]
     ports:

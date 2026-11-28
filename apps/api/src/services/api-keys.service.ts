@@ -2,17 +2,23 @@ import { and, desc, eq } from "drizzle-orm";
 import { apiKeys, auditLogs, type DbClient } from "@openbase/database";
 import { generateApiKey } from "@openbase/security";
 import {
+  getDisallowedScopesForRole,
   hasAllScopes,
   isRole,
   parsePermissions,
   type AuthContext,
 } from "@openbase/authorization";
-import type {
-  ApiKeySummary,
-  CreateApiKeyRequest,
-  CreateApiKeyResponse,
+import {
+  PROBLEM_TYPES,
+  type ApiKeySummary,
+  type CreateApiKeyRequest,
+  type CreateApiKeyResponse,
 } from "@openbase/contracts";
-import { ForbiddenError, NotFoundError } from "../lib/errors/domain-errors";
+import {
+  ForbiddenError,
+  NotFoundError,
+  UnprocessableEntityError,
+} from "../lib/errors/domain-errors";
 
 export interface ApiKeysService {
   listApiKeys(auth: AuthContext): Promise<ApiKeySummary[]>;
@@ -27,6 +33,7 @@ function assertUserActor(auth: AuthContext): void {
   if (auth.actorType !== "user") {
     throw new ForbiddenError(
       "Only authenticated user identities may manage API keys.",
+      PROBLEM_TYPES.USER_IDENTITY_REQUIRED,
     );
   }
 }
@@ -86,6 +93,16 @@ export function createDrizzleApiKeysService(db: DbClient): ApiKeysService {
       input: CreateApiKeyRequest,
     ): Promise<CreateApiKeyResponse> {
       assertUserActor(auth);
+
+      const disallowedScopes = getDisallowedScopesForRole(
+        input.role,
+        input.scopes,
+      );
+      if (disallowedScopes.length > 0) {
+        throw new UnprocessableEntityError(
+          `Role '${input.role}' does not permit scopes: ${disallowedScopes.join(", ")}.`,
+        );
+      }
 
       if (!hasAllScopes(auth, input.scopes)) {
         throw new ForbiddenError(

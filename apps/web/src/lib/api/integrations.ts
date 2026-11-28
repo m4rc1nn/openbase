@@ -2,6 +2,8 @@ import type {
   CreateIntegrationRequest,
   Integration,
   ListIntegrationsResponse,
+  SyncIntegrationResponse,
+  SyncIntegrationStatusResponse,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { apiRequest } from "./client";
@@ -55,4 +57,29 @@ export function deactivateIntegration(integrationId: string): Promise<void> {
     method: "DELETE",
     parseAs: "void",
   });
+}
+
+export function syncIntegrationOrders(
+  integrationId: string,
+): Promise<SyncIntegrationResponse> {
+  return apiRequest<SyncIntegrationResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/sync`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export function getIntegrationSyncStatus(
+  integrationId: string,
+  outboxEventId: string,
+  signal?: AbortSignal,
+): Promise<SyncIntegrationStatusResponse> {
+  return apiRequest<SyncIntegrationStatusResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/sync/${encodeURIComponent(outboxEventId)}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
 }

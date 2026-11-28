@@ -2,20 +2,20 @@
 
 import { useState } from "react";
 import { OrderStatus } from "@openbase/contracts";
-import { AlertCircle, PackageCheck, Volume2, VolumeX } from "lucide-react";
+import { PackageCheck, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { EmptyState } from "@/components/openbase/empty-state";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/openbase/empty-state";
-import { isApiProblemError } from "@/lib/api/errors";
 import { useUiStore } from "@/stores/ui-store";
 import { PackingQueue } from "./packing-queue";
-import {
-  computePackingProgress,
-  type PackedQuantitiesMap,
-} from "./packing-state";
 import { PackingWorkspace } from "./packing-workspace";
 import { ShipmentDispatchPanel } from "./shipment-dispatch-panel";
+import {
+  playPackingConfirmSound,
+  playPackingErrorSound,
+} from "./sound-feedback";
 import {
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
@@ -27,61 +27,37 @@ export function PackingStation() {
   const toggleSoundEnabled = useUiStore((state) => state.toggleSoundEnabled);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [packedByOrderId, setPackedByOrderId] = useState<
-    Readonly<Record<string, PackedQuantitiesMap>>
-  >({});
 
   const detailQuery = useOrderDetailQuery(selectedOrderId);
   const statusMutation = useUpdateOrderStatusMutation();
-
-  const currentPackedMap: PackedQuantitiesMap = selectedOrderId
-    ? (packedByOrderId[selectedOrderId] ?? {})
-    : {};
 
   const handleSelectOrder = (orderId: string) => {
     statusMutation.reset();
     setSelectedOrderId(orderId);
   };
 
-  const handleUpdateItemQuantity = (itemId: string, nextQuantity: number) => {
-    if (!selectedOrderId) {
-      return;
-    }
-    setPackedByOrderId((prev) => ({
-      ...prev,
-      [selectedOrderId]: {
-        ...(prev[selectedOrderId] ?? {}),
-        [itemId]: nextQuantity,
-      },
-    }));
-  };
-
-  const handleResetAllQuantities = () => {
-    if (!selectedOrderId) {
-      return;
-    }
-    setPackedByOrderId((prev) => ({
-      ...prev,
-      [selectedOrderId]: {},
-    }));
-  };
-
   const handleMarkAsPacked = () => {
     if (!selectedOrderId) {
       return;
     }
-    statusMutation.mutate({
-      orderId: selectedOrderId,
-      payload: {
-        status: OrderStatus.PACKED,
-        reason: "Verified all line items at packing station",
+    statusMutation.mutate(
+      {
+        orderId: selectedOrderId,
+        payload: {
+          status: OrderStatus.PACKED,
+          reason: "Packed at warehouse packing station",
+        },
       },
-    });
+      {
+        onSuccess: () => {
+          playPackingConfirmSound(soundEnabled);
+        },
+        onError: () => {
+          playPackingErrorSound(soundEnabled);
+        },
+      },
+    );
   };
-
-  const progress = detailQuery.data
-    ? computePackingProgress(detailQuery.data.items, currentPackedMap)
-    : null;
 
   return (
     <div className="space-y-4">
@@ -126,41 +102,25 @@ export function PackingStation() {
               <Skeleton className="h-48 w-full rounded-xl" />
             </div>
           ) : detailQuery.error ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
-            >
-              <AlertCircle
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0"
-              />
-              <div>
-                <p className="font-medium">{t("workspace.orderErrorTitle")}</p>
-                <p className="mt-1 text-xs">
-                  {isApiProblemError(detailQuery.error)
-                    ? (detailQuery.error.detail ?? detailQuery.error.title)
-                    : detailQuery.error.message}
-                </p>
-              </div>
-            </div>
+            <ProblemAlert
+              error={detailQuery.error}
+              title={t("workspace.orderErrorTitle")}
+              className="rounded-xl p-4"
+            />
           ) : detailQuery.data ? (
             <>
               <PackingWorkspace
                 key={detailQuery.data.order.id}
                 detail={detailQuery.data}
-                packedByItemId={currentPackedMap}
-                soundEnabled={soundEnabled}
                 isMarkingPacked={statusMutation.isPending}
                 markPackedError={statusMutation.error}
-                onUpdateItemQuantity={handleUpdateItemQuantity}
-                onResetAllQuantities={handleResetAllQuantities}
                 onMarkAsPacked={handleMarkAsPacked}
               />
 
               <ShipmentDispatchPanel
                 key={`dispatch-${detailQuery.data.order.id}`}
                 detail={detailQuery.data}
-                isPackingComplete={Boolean(progress?.isComplete)}
+                soundEnabled={soundEnabled}
               />
             </>
           ) : null}

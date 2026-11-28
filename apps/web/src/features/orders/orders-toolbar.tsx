@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   OrderStatus,
   PaymentStatus,
@@ -25,10 +25,16 @@ import {
   type OrdersUrlFilters,
   type OrdersUrlPatch,
 } from "./filters";
-import { getOperatorTimeZone } from "./formatters";
+import { getOperatorTimeZone } from "@/lib/formatters";
 
 const ALL_VALUE = "__all__";
 const SEARCH_DEBOUNCE_MS = 300;
+
+const emptySubscribe = (): (() => void) => () => { };
+
+function useOperatorTimeZone(): string | null {
+  return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
+}
 
 const ORDER_STATUS_OPTIONS: readonly OrderStatus[] = [
   OrderStatus.NEW,
@@ -65,15 +71,17 @@ export function OrdersToolbar({
   onClearFilters,
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
-  const [searchDraft, setSearchDraft] = useState(filters.search ?? "");
-  const [prevUrlSearch, setPrevUrlSearch] = useState(filters.search ?? "");
+  const currentUrlSearch = filters.search ?? "";
+  const [draftState, setDraftState] = useState<{
+    readonly urlSearch: string;
+    readonly value: string;
+  }>({ urlSearch: currentUrlSearch, value: currentUrlSearch });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const currentUrlSearch = filters.search ?? "";
-  if (currentUrlSearch !== prevUrlSearch) {
-    setPrevUrlSearch(currentUrlSearch);
-    setSearchDraft(currentUrlSearch);
-  }
+  const searchDraft =
+    draftState.urlSearch === currentUrlSearch
+      ? draftState.value
+      : currentUrlSearch;
 
   useEffect(() => {
     return () => {
@@ -84,7 +92,7 @@ export function OrdersToolbar({
   }, []);
 
   const handleSearchChange = (value: string) => {
-    setSearchDraft(value);
+    setDraftState({ urlSearch: currentUrlSearch, value });
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
     }
@@ -101,7 +109,7 @@ export function OrdersToolbar({
     Boolean(integrationsError) && !isIntegrationsForbidden;
 
   const activeFilters = hasActiveOrderFilters(filters);
-  const timeZone = getOperatorTimeZone();
+  const timeZone = useOperatorTimeZone();
 
   const statusLabel = filters.status
     ? t(`status.${filters.status}`)
@@ -126,12 +134,33 @@ export function OrdersToolbar({
           />
           <Input
             type="search"
+            name="search"
             value={searchDraft}
             onChange={(event) => handleSearchChange(event.target.value)}
             placeholder={t("toolbar.searchPlaceholder")}
             aria-label={t("toolbar.searchAriaLabel")}
-            className="pl-8"
+            autoComplete="off"
+            spellCheck={false}
+            className={searchDraft.length > 0 ? "pr-8 pl-8" : "pl-8"}
           />
+          {searchDraft.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("toolbar.clearSearchAriaLabel")}
+              onClick={() => {
+                if (debounceRef.current) {
+                  clearTimeout(debounceRef.current);
+                }
+                setDraftState({ urlSearch: currentUrlSearch, value: "" });
+                onFilterChange({ search: null }, "replace");
+              }}
+              className="absolute top-1/2 right-1.5 -translate-y-1/2"
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </Button>
+          ) : null}
         </div>
 
         <Select
@@ -230,9 +259,11 @@ export function OrdersToolbar({
           </Button>
         ) : null}
 
-        <span className="ml-auto text-xs text-muted-foreground">
-          {t("toolbar.timesInZone", { timeZone })}
-        </span>
+        {timeZone ? (
+          <span className="ml-auto text-xs text-muted-foreground">
+            {t("toolbar.timesInZone", { timeZone })}
+          </span>
+        ) : null}
       </div>
 
       {showIntegrationsError ? (

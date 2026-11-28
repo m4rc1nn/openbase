@@ -16,10 +16,16 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailSheet } from "@/features/orders/order-detail-sheet";
+import { OrdersTable } from "@/features/orders/orders-table";
+import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { ApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { createTestWrapper } from "./test-utils";
 
@@ -248,6 +254,231 @@ describe("OrderDetailSheet", () => {
 
     expect(await screen.findByText(/label not available/i)).toBeDefined();
     expect(screen.queryByRole("link", { name: /download label/i })).toBeNull();
+  });
+
+  it("localizes shipment status in EN and PL and renders duplicate address lines without key warnings", async () => {
+    const baseOrder = makeOrder("ord-dup", OrderStatus.DISPATCHED, "EXT-DUP-1");
+    const order: OrderSummary = {
+      ...baseOrder,
+      deliveryAddress: {
+        name: "Acme Sp. z o.o.",
+        company: "Acme Sp. z o.o.",
+        street: "Prosta",
+        buildingNumber: "20",
+        postalCode: "00-850",
+        city: "Warszawa",
+        countryCode: "PL",
+      },
+    };
+
+    const detail: OrderDetailResponse = {
+      order,
+      items: [],
+      statusHistory: [],
+      shipment: {
+        id: "ship-dup",
+        carrier: "INPOST",
+        trackingNumber: "INPOST-TRACK-99",
+        trackingUrl: null,
+        status: "IN_TRANSIT",
+        labelFormat: null,
+        hasLabel: false,
+      },
+    };
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify(detail), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    const { unmount } = render(
+      <OrderDetailSheet
+        orderId="ord-dup"
+        onClose={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(await screen.findByText("In transit")).toBeDefined();
+    expect(
+      screen.getAllByText("Acme Sp. z o.o.").length,
+    ).toBeGreaterThanOrEqual(2);
+    const duplicateKeyCalls = consoleErrorSpy.mock.calls.filter((args) =>
+      args.some((arg) => String(arg).includes("same key")),
+    );
+    expect(duplicateKeyCalls).toHaveLength(0);
+    unmount();
+
+    render(
+      <OrderDetailSheet
+        orderId="ord-dup"
+        onClose={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "pl" }) },
+    );
+
+    expect(await screen.findByText("W drodze")).toBeDefined();
+  });
+});
+
+describe("OrdersToolbar SSR hydration safety", () => {
+  it("hydrates cleanly without mismatch even when server and client time zones differ", async () => {
+    const Wrapper = createTestWrapper({ locale: "en" });
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    let currentTimeZone = "UTC";
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation((...args) => {
+      const instance = new OriginalDateTimeFormat(...args);
+      const originalResolved = instance.resolvedOptions.bind(instance);
+      instance.resolvedOptions = () => ({
+        ...originalResolved(),
+        timeZone: currentTimeZone,
+      });
+      return instance;
+    });
+
+    const element = (
+      <Wrapper>
+        <OrdersToolbar
+          filters={{}}
+          integrations={[]}
+          integrationsError={null}
+          onFilterChange={vi.fn()}
+          onClearFilters={vi.fn()}
+        />
+      </Wrapper>
+    );
+
+    const ssrHtml = renderToString(element);
+    expect(ssrHtml.includes("Times in UTC")).toBe(false);
+
+    currentTimeZone = "Europe/Warsaw";
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    await act(async () => {
+      root = hydrateRoot(container, element);
+    });
+
+    expect(container.textContent).toContain("Times in Europe/Warsaw");
+    const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
+      args.some((arg) => String(arg).toLowerCase().includes("hydrat")),
+    );
+    expect(hydrationErrors).toHaveLength(0);
+
+    await act(async () => {
+      root?.unmount();
+    });
+    container.remove();
+  });
+
+  it("clears search via inline clear button and places keyboard region focus on scrollable table container", () => {
+    const onFilterChange = vi.fn();
+
+    render(
+      <div>
+        <OrdersToolbar
+          filters={{ search: "ALG-99" }}
+          integrations={[]}
+          integrationsError={null}
+          onFilterChange={onFilterChange}
+          onClearFilters={vi.fn()}
+        />
+        <OrdersTable
+          orders={[makeOrder("ord-kbd", OrderStatus.NEW, "EXT-KBD-1")]}
+          integrationNames={new Map()}
+          rowSelection={{}}
+          onRowSelectionChange={vi.fn()}
+          hasNextPage={false}
+          isFetchingNextPage={false}
+          onLoadMore={vi.fn()}
+          onOpenOrder={vi.fn()}
+          onRequestStatusTransition={vi.fn()}
+        />
+      </div>,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /clear search/i }));
+    expect(onFilterChange).toHaveBeenCalledWith({ search: null }, "replace");
+
+    const tableRegion = screen.getByRole("region", {
+      name: /multi-channel orders inbox/i,
+    });
+    expect(tableRegion.getAttribute("data-slot")).toBe("table-container");
+    expect(tableRegion.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("syncs OrdersToolbar search draft when URL search prop resets externally", () => {
+    const Wrapper = createTestWrapper({ locale: "en" });
+    const { rerender } = render(
+      <OrdersToolbar
+        filters={{ search: "ALG-100" }}
+        integrations={[]}
+        integrationsError={null}
+        onFilterChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: /search orders/i,
+    }) as HTMLInputElement;
+    expect(searchInput.value).toBe("ALG-100");
+
+    // External URL filter reset updates input value cleanly
+    rerender(
+      <OrdersToolbar
+        filters={{}}
+        integrations={[]}
+        integrationsError={null}
+        onFilterChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+    );
+    expect(searchInput.value).toBe("");
+  });
+
+  it("renders shared ProblemAlert with optional icon, hint, correlationId, and action", () => {
+    const err = new ApiProblemError({
+      type: "urn:problem-type:unauthorized",
+      title: "Unauthorized",
+      status: 401,
+      detail: "Missing API key.",
+      correlationId: "corr-401",
+    });
+
+    render(
+      <ProblemAlert
+        error={err}
+        showIcon
+        title="Authentication required"
+        hint="Set OPENBASE_DEV_API_KEY in .env.local."
+        action={<button type="button">Retry</button>}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Authentication required");
+    expect(alert.textContent).toContain("Missing API key.");
+    expect(alert.textContent).toContain("OPENBASE_DEV_API_KEY");
+    expect(alert.textContent).toContain("corr-401");
+    expect(screen.getByRole("button", { name: /^retry$/i })).toBeDefined();
   });
 });
 

@@ -18,6 +18,7 @@ import {
 import { createSchemaValidator, isRecord } from "@openbase/integrations-core";
 import { buildShipmentLabelObjectKey } from "@openbase/storage";
 import { getActivityContext, type ActivityContext } from "./context";
+import { resolveIntegrationRuntimeCredentials } from "./credentials";
 
 export interface CourierDimensions {
   lengthMm: number;
@@ -31,6 +32,7 @@ export interface CreateCourierShipmentActivityInput {
   packageIndex?: number;
   idempotencyKey: string;
   dimensions: CourierDimensions;
+  courierIntegrationId?: string;
   courierProvider?: string;
 }
 
@@ -60,6 +62,7 @@ export interface CancelCourierShipmentActivityInput {
   orderId: string;
   shipmentId: string;
   reason?: string;
+  courierIntegrationId?: string;
   courierProvider?: string;
 }
 
@@ -101,11 +104,20 @@ const FALLBACK_SENDER_ADDRESS: Address = {
   email: "warehouse@openbase.local",
 };
 
-function resolveSenderAddress(config: Record<string, unknown>): Address {
+export function resolveSenderAddress(
+  config: Record<string, unknown>,
+  isProduction: boolean = process.env.NODE_ENV === "production",
+): Address {
   if (addressValidator.check(config.senderAddress)) {
     return config.senderAddress;
   }
-  return FALLBACK_SENDER_ADDRESS;
+  if (config.sandbox === true || !isProduction) {
+    return FALLBACK_SENDER_ADDRESS;
+  }
+  throw ApplicationFailure.nonRetryable(
+    "Courier integration is missing a valid config.senderAddress for production shipments.",
+    "MissingSenderAddressError",
+  );
 }
 
 export async function createCourierShipment(
@@ -158,28 +170,41 @@ export async function createCourierShipment(
     };
   }
 
-  const provider = (input.courierProvider || "INPOST").toUpperCase();
+  const fallbackProvider = (input.courierProvider || "INPOST").toUpperCase();
   const [courierIntegration] = await db
     .select()
     .from(integrations)
     .where(
-      and(
-        eq(integrations.accountId, order.accountId),
-        eq(integrations.provider, provider),
-        eq(integrations.status, "ACTIVE"),
-      ),
+      input.courierIntegrationId
+        ? and(
+            eq(integrations.id, input.courierIntegrationId),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.type, "COURIER"),
+            eq(integrations.status, "ACTIVE"),
+          )
+        : and(
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, fallbackProvider),
+            eq(integrations.status, "ACTIVE"),
+          ),
     );
 
   if (!courierIntegration) {
     throw ApplicationFailure.nonRetryable(
-      `Active courier integration for provider '${provider}' was not found for account '${order.accountId}'.`,
+      input.courierIntegrationId
+        ? `Active courier integration '${input.courierIntegrationId}' was not found for account '${order.accountId}'.`
+        : `Active courier integration for provider '${fallbackProvider}' was not found for account '${order.accountId}'.`,
       "CourierNotFoundError",
     );
   }
 
-  const decrypted = vault.decrypt(courierIntegration.encryptedCredentials);
-  decrypted.accountId = courierIntegration.accountId;
-  decrypted.integrationId = courierIntegration.id;
+  const provider = (
+    courierIntegration.provider || fallbackProvider
+  ).toUpperCase();
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, {
+    ...courierIntegration,
+    provider,
+  });
 
   const adapter = registry.getCourier(provider);
   if (!adapter) {
@@ -310,23 +335,25 @@ export async function persistShipmentDetails(
   }
 
   await db.transaction(async (tx) => {
-    await tx
-      .update(orders)
-      .set({
-        status: "PACKED",
-        updatedAt: new Date(),
-      })
-      .where(eq(orders.id, order.id));
+    if (order.status !== "PACKED") {
+      await tx
+        .update(orders)
+        .set({
+          status: "PACKED",
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, order.id));
 
-    await tx.insert(orderStatusHistory).values({
-      orderId: order.id,
-      accountId: order.accountId,
-      previousStatus: order.status,
-      newStatus: "PACKED",
-      actorId: "temporal-worker",
-      actorType: "WORKFLOW",
-      reason: `Shipment ${input.shipment.shipmentId} created via ${input.shipment.carrier}`,
-    });
+      await tx.insert(orderStatusHistory).values({
+        orderId: order.id,
+        accountId: order.accountId,
+        previousStatus: order.status,
+        newStatus: "PACKED",
+        actorId: "temporal-worker",
+        actorType: "WORKFLOW",
+        reason: `Shipment ${input.shipment.shipmentId} created via ${input.shipment.carrier}`,
+      });
+    }
 
     await tx.insert(auditLogs).values({
       accountId: order.accountId,
@@ -388,9 +415,7 @@ export async function updateMarketplaceFulfillment(
     );
   }
 
-  const decrypted = vault.decrypt(integration.encryptedCredentials);
-  decrypted.accountId = integration.accountId;
-  decrypted.integrationId = integration.id;
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
 
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
@@ -404,6 +429,8 @@ export async function updateMarketplaceFulfillment(
     decrypted,
     order.externalOrderId,
     OrderStatus.DISPATCHED,
+    input.trackingNumber,
+    input.carrier,
   );
 
   await db.transaction(async (tx) => {
@@ -449,25 +476,35 @@ export async function cancelCourierShipment(
     return;
   }
 
-  const provider = (input.courierProvider || "INPOST").toUpperCase();
+  const fallbackProvider = (input.courierProvider || "INPOST").toUpperCase();
   const [courierIntegration] = await db
     .select()
     .from(integrations)
     .where(
-      and(
-        eq(integrations.accountId, order.accountId),
-        eq(integrations.provider, provider),
-        eq(integrations.status, "ACTIVE"),
-      ),
+      input.courierIntegrationId
+        ? and(
+            eq(integrations.id, input.courierIntegrationId),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.type, "COURIER"),
+          )
+        : and(
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, fallbackProvider),
+            eq(integrations.type, "COURIER"),
+          ),
     );
 
   if (!courierIntegration) {
     return;
   }
 
-  const decrypted = vault.decrypt(courierIntegration.encryptedCredentials);
-  decrypted.accountId = courierIntegration.accountId;
-  decrypted.integrationId = courierIntegration.id;
+  const provider = (
+    courierIntegration.provider || fallbackProvider
+  ).toUpperCase();
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, {
+    ...courierIntegration,
+    provider,
+  });
 
   const adapter = registry.getCourier(provider);
   if (!adapter) {

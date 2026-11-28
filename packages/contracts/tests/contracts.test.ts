@@ -17,6 +17,12 @@ import {
   IntegrationStatus,
   CoreIntegrationProvider,
   IntegrationSchema,
+  PROBLEM_TYPES,
+  PROVIDER_BASE_URLS,
+  getExpectedIntegrationTypeForProvider,
+  resolveIntegrationBaseUrl,
+  validateAllegroCredentials,
+  validateInPostCredentials,
 } from "../src/index";
 
 describe("OpenBase Contracts & DTOs Validation", () => {
@@ -271,6 +277,64 @@ describe("OpenBase Contracts & DTOs Validation", () => {
       };
 
       expect(Value.Check(IntegrationSchema, customIntegration)).toBe(true);
+    });
+
+    it("resolves sandbox URLs with explicit baseUrl override and validates core credentials", () => {
+      expect(
+        resolveIntegrationBaseUrl(
+          CoreIntegrationProvider.ALLEGRO,
+          { accessToken: "tok" },
+          { sandbox: true },
+        ),
+      ).toBe(PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].sandbox);
+
+      expect(
+        resolveIntegrationBaseUrl(
+          CoreIntegrationProvider.INPOST,
+          { token: "tok", organizationId: "org-1" },
+          { sandbox: true },
+        ),
+      ).toBe(PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox);
+
+      expect(
+        resolveIntegrationBaseUrl(
+          CoreIntegrationProvider.ALLEGRO,
+          { accessToken: "tok", baseUrl: "https://custom.allegro.local" },
+          { sandbox: true },
+        ),
+      ).toBe("https://custom.allegro.local");
+
+      expect(
+        resolveIntegrationBaseUrl(
+          CoreIntegrationProvider.ALLEGRO,
+          { accessToken: "tok" },
+          { sandbox: false },
+        ),
+      ).toBeUndefined();
+
+      expect(getExpectedIntegrationTypeForProvider("allegro")).toBe(
+        IntegrationType.MARKETPLACE,
+      );
+      expect(getExpectedIntegrationTypeForProvider("INPOST")).toBe(
+        IntegrationType.COURIER,
+      );
+      expect(
+        getExpectedIntegrationTypeForProvider("CUSTOM_ERP"),
+      ).toBeUndefined();
+
+      expect(validateAllegroCredentials({ accessToken: "tok-1" }).valid).toBe(
+        true,
+      );
+      expect(validateAllegroCredentials({ accessToken: "" }).valid).toBe(false);
+
+      expect(
+        validateInPostCredentials({ token: "tok-1", organizationId: "org-1" })
+          .valid,
+      ).toBe(true);
+      expect(validateInPostCredentials({ token: "tok-1" }).valid).toBe(false);
+      expect(PROBLEM_TYPES.USER_IDENTITY_REQUIRED).toBe(
+        "urn:problem-type:user-identity-required",
+      );
     });
   });
 });

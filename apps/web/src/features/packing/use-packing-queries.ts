@@ -1,6 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   OrderStatus,
   type DispatchShipmentRequest,
@@ -21,6 +27,7 @@ import { mergePackableOrders } from "./packing-state";
 
 export const PACKABLE_QUEUE_LIMIT = 50;
 const DISPATCH_POLL_INTERVAL_MS = 2000;
+const SHIPMENT_AWAIT_TIMEOUT_MS = 60_000;
 
 export {
   useIntegrationsListQuery,
@@ -29,51 +36,94 @@ export {
 };
 
 export function usePackableOrdersQuery(search?: string) {
-  const paidQuery = useQuery({
+  const paidQuery = useInfiniteQuery({
     queryKey: queryKeys.orders.list({
       status: OrderStatus.PAID,
       limit: PACKABLE_QUEUE_LIMIT,
       ...(search ? { search } : {}),
     }),
-    queryFn: ({ signal }) =>
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
       listOrders(
         {
           status: OrderStatus.PAID,
           limit: PACKABLE_QUEUE_LIMIT,
+          ...(pageParam.length > 0 ? { cursor: pageParam } : {}),
           ...(search ? { search } : {}),
         },
         signal,
       ),
+    getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
   });
 
-  const packedQuery = useQuery({
+  const packedQuery = useInfiniteQuery({
     queryKey: queryKeys.orders.list({
       status: OrderStatus.PACKED,
       limit: PACKABLE_QUEUE_LIMIT,
       ...(search ? { search } : {}),
     }),
-    queryFn: ({ signal }) =>
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
       listOrders(
         {
           status: OrderStatus.PACKED,
           limit: PACKABLE_QUEUE_LIMIT,
+          ...(pageParam.length > 0 ? { cursor: pageParam } : {}),
           ...(search ? { search } : {}),
         },
         signal,
       ),
+    getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
   });
 
-  const orders = mergePackableOrders(
-    paidQuery.data?.data ?? [],
-    packedQuery.data?.data ?? [],
+  const paidOrders = useMemo(
+    () => paidQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [paidQuery.data],
+  );
+  const packedOrders = useMemo(
+    () => packedQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [packedQuery.data],
+  );
+  const orders = useMemo(
+    () => mergePackableOrders(paidOrders, packedOrders),
+    [paidOrders, packedOrders],
+  );
+
+  const {
+    refetch: refetchPaid,
+    fetchNextPage: fetchNextPaid,
+    hasNextPage: hasNextPaid,
+  } = paidQuery;
+  const {
+    refetch: refetchPacked,
+    fetchNextPage: fetchNextPacked,
+    hasNextPage: hasNextPacked,
+  } = packedQuery;
+
+  const refetch = useCallback(
+    () => Promise.all([refetchPaid(), refetchPacked()]),
+    [refetchPaid, refetchPacked],
+  );
+
+  const loadMore = useCallback(
+    () =>
+      Promise.all([
+        hasNextPaid ? fetchNextPaid() : undefined,
+        hasNextPacked ? fetchNextPacked() : undefined,
+      ]),
+    [fetchNextPacked, fetchNextPaid, hasNextPacked, hasNextPaid],
   );
 
   return {
     orders,
     isPending: paidQuery.isPending || packedQuery.isPending,
     isFetching: paidQuery.isFetching || packedQuery.isFetching,
+    hasMore: Boolean(hasNextPaid || hasNextPacked),
+    isFetchingNextPage:
+      paidQuery.isFetchingNextPage || packedQuery.isFetchingNextPage,
     error: paidQuery.error ?? packedQuery.error,
-    refetch: () => Promise.all([paidQuery.refetch(), packedQuery.refetch()]),
+    refetch,
+    loadMore,
   };
 }
 
@@ -111,9 +161,26 @@ export function useShipmentDispatchStatusQuery(dispatchId: string | null) {
     },
     enabled: Boolean(dispatchId),
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (status === "PROCESSED" || status === "FAILED") {
+      const data = query.state.data;
+      if (!data) {
+        return DISPATCH_POLL_INTERVAL_MS;
+      }
+      if (data.status === "FAILED") {
         return false;
+      }
+      if (data.status === "PROCESSED") {
+        if (data.shipment !== null) {
+          return false;
+        }
+        const processedMs = data.processedAt
+          ? new Date(data.processedAt).getTime()
+          : Number.NaN;
+        if (
+          Number.isFinite(processedMs) &&
+          Date.now() - processedMs >= SHIPMENT_AWAIT_TIMEOUT_MS
+        ) {
+          return false;
+        }
       }
       return DISPATCH_POLL_INTERVAL_MS;
     },

@@ -76,16 +76,31 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     credentials: Record<string, unknown>,
     externalOrderId: string,
     status: OrderStatus,
+    trackingNumber?: string,
+    carrier?: string,
   ): Promise<void> {
     const validated = allegroCredentialsValidator.parse(
       credentials,
       "Allegro credentials",
     );
     const client = this.pool.get(validated);
-    const allegroStatus = mapOrderStatusToAllegro(status);
+
+    if (trackingNumber) {
+      await client.fulfillment.attachTrackingIfMissing(
+        externalOrderId,
+        trackingNumber,
+        carrier,
+      );
+    }
+
+    const mapping = mapOrderStatusToAllegro(status);
+    if (mapping.type === "SKIP") {
+      return;
+    }
+
     await client.fulfillment.updateFulfillmentStatus(
       externalOrderId,
-      allegroStatus,
+      mapping.status,
     );
   }
 

@@ -9,6 +9,7 @@ export interface FulfillOrderInput {
   orderId: string;
   packageIndex?: number;
   dimensions: CourierDimensions;
+  courierIntegrationId?: string;
   courierProvider?: string;
 }
 
@@ -59,6 +60,7 @@ export async function fulfillOrderWorkflow(
       packageIndex,
       idempotencyKey,
       dimensions: input.dimensions,
+      courierIntegrationId: input.courierIntegrationId,
       courierProvider: input.courierProvider,
     });
 
@@ -89,6 +91,7 @@ export async function fulfillOrderWorkflow(
           shipmentId: createdShipment.shipmentId,
           reason:
             "Downstream fulfillment failure: order persistence or marketplace status update failed.",
+          courierIntegrationId: input.courierIntegrationId,
           courierProvider: input.courierProvider,
         });
       } catch (compensationError) {

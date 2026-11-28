@@ -5,6 +5,8 @@ import {
   IntegrationSchema,
   ListIntegrationsResponseSchema,
   ProblemDetailsSchema,
+  SyncIntegrationResponseSchema,
+  SyncIntegrationStatusResponseSchema,
   UpdateIntegrationRequestSchema,
   UuidParamSchema,
 } from "@openbase/contracts";
@@ -97,6 +99,7 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
         },
       },
     },
@@ -130,6 +133,7 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
           404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
         },
       },
     },
@@ -171,6 +175,79 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       }
       await getService().deactivateIntegration(request.auth, request.params.id);
       return reply.code(204).send(null);
+    },
+  );
+
+  fastify.post(
+    "/integrations/:id/sync",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["integrations:write"]),
+      ],
+      schema: {
+        tags: ["Integrations"],
+        summary:
+          "Enqueue an asynchronous marketplace order synchronization workflow",
+        params: UuidParamSchema,
+        response: {
+          202: SyncIntegrationResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const queued = await getService().triggerOrderSync(
+        request.auth,
+        request.params.id,
+      );
+      return reply.code(202).send(queued);
+    },
+  );
+
+  fastify.get(
+    "/integrations/:id/sync/:outboxEventId",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["integrations:read"]),
+      ],
+      schema: {
+        tags: ["Integrations"],
+        summary: "Get status of an enqueued integration order sync job",
+        params: Type.Object(
+          {
+            id: Type.String({ format: "uuid" }),
+            outboxEventId: Type.String({ format: "uuid" }),
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          200: SyncIntegrationStatusResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const status = await getService().getOrderSyncStatus(
+        request.auth,
+        request.params.id,
+        request.params.outboxEventId,
+      );
+      return reply.code(200).send(status);
     },
   );
 };

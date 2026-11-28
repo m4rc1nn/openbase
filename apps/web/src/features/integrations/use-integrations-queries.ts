@@ -1,18 +1,23 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateIntegrationRequest,
   Integration,
+  SyncIntegrationResponse,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { useIntegrationsListQuery } from "@/hooks/use-order-queries";
 import {
   createIntegration,
   deactivateIntegration,
+  getIntegrationSyncStatus,
+  syncIntegrationOrders,
   updateIntegration,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+
+const SYNC_POLL_INTERVAL_MS = 2000;
 
 export { useIntegrationsListQuery };
 
@@ -60,6 +65,45 @@ export function useDeactivateIntegrationMutation() {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.orders.all(),
       });
+    },
+  });
+}
+
+export function useSyncIntegrationMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<SyncIntegrationResponse, Error, string>({
+    mutationFn: (integrationId) => syncIntegrationOrders(integrationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.integrations.all(),
+      });
+    },
+  });
+}
+
+export function useIntegrationSyncStatusQuery(
+  integrationId: string | null,
+  outboxEventId: string | null,
+) {
+  return useQuery({
+    queryKey: queryKeys.integrations.syncStatus(
+      integrationId ?? "__none__",
+      outboxEventId ?? "__none__",
+    ),
+    queryFn: ({ signal }) => {
+      if (!integrationId || !outboxEventId) {
+        throw new Error("Integration ID and outboxEventId are required.");
+      }
+      return getIntegrationSyncStatus(integrationId, outboxEventId, signal);
+    },
+    enabled: Boolean(integrationId && outboxEventId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (status === "PROCESSED" || status === "FAILED") {
+        return false;
+      }
+      return SYNC_POLL_INTERVAL_MS;
     },
   });
 }

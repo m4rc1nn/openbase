@@ -2,6 +2,7 @@ import { ApplicationFailure, Context } from "@temporalio/activity";
 import { eq, integrations } from "@openbase/database";
 import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "./context";
+import { resolveIntegrationRuntimeCredentials } from "./credentials";
 
 export interface InventoryStockItem {
   sku: string;
@@ -67,9 +68,7 @@ export async function pushInventoryStock(
     );
   }
 
-  const decrypted = vault.decrypt(integration.encryptedCredentials);
-  decrypted.accountId = integration.accountId;
-  decrypted.integrationId = integration.id;
+  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
 
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {

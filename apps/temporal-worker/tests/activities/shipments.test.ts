@@ -2,12 +2,18 @@ import { describe, it, expect, vi } from "vitest";
 import {
   createCourierShipment,
   cancelCourierShipment,
+  persistShipmentDetails,
   recordCompensationFailure,
+  resolveSenderAddress,
 } from "../../src/activities/shipments";
 import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/security";
 import { InMemoryObjectStorage } from "@openbase/storage";
-import { LabelFormat } from "@openbase/contracts";
+import {
+  CoreIntegrationProvider,
+  LabelFormat,
+  PROVIDER_BASE_URLS,
+} from "@openbase/contracts";
 
 describe("shipments activities", () => {
   const secretKey =
@@ -100,7 +106,8 @@ describe("shipments activities", () => {
               {
                 id: "courier-int-1",
                 accountId: "acc-1",
-                config: {},
+                provider: "INPOST",
+                config: { sandbox: true },
                 encryptedCredentials: vault.encrypt({ token: "inpost-token" }),
               },
             ]),
@@ -185,7 +192,8 @@ describe("shipments activities", () => {
               {
                 id: "courier-int-1",
                 accountId: "acc-1",
-                config: {},
+                provider: "INPOST",
+                config: { sandbox: true },
                 encryptedCredentials: vault.encrypt({ token: "inpost-token" }),
               },
             ]),
@@ -236,6 +244,67 @@ describe("shipments activities", () => {
     expect(result.labelSizeBytes).toBe(8);
     expect(storage.has(result.labelObjectKey ?? "")).toBe(true);
     expect(mockDbInsert).toHaveBeenCalled();
+    expect(mockCourierAdapter.createShipment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseUrl: PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox,
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("skips redundant PACKED -> PACKED order status update in persistShipmentDetails", async () => {
+    const mockTxUpdate = vi.fn().mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+    });
+    const mockTxInsert = vi.fn().mockReturnValue({
+      values: vi.fn().mockResolvedValue([]),
+    });
+
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([
+            {
+              id: "order-packed-1",
+              accountId: "acc-1",
+              status: "PACKED",
+            },
+          ]),
+        }),
+      }),
+      transaction: vi.fn().mockImplementation(async (callback) => {
+        return callback({
+          update: mockTxUpdate,
+          insert: mockTxInsert,
+        });
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const context: ActivityContext = {
+      db: mockDb,
+      storage: new InMemoryObjectStorage(),
+      registry: {} as unknown as ActivityContext["registry"],
+    };
+
+    await persistShipmentDetails(context, {
+      orderId: "order-packed-1",
+      shipment: {
+        shipmentRecordId: "ship-1",
+        shipmentId: "ext-ship-1",
+        trackingNumber: "TRK-1",
+        trackingUrl: "https://inpost.pl/TRK-1",
+        carrier: "INPOST",
+        labelObjectKey: null,
+        labelFormat: null,
+        labelSizeBytes: null,
+      },
+    });
+
+    expect(mockTxUpdate).not.toHaveBeenCalled();
+    // Only auditLogs insert runs; orderStatusHistory is skipped when already PACKED
+    expect(mockTxInsert).toHaveBeenCalledTimes(1);
   });
 
   it("handles idempotent cancelCourierShipment safely when courier returns 404", async () => {
@@ -330,5 +399,79 @@ describe("shipments activities", () => {
 
     expect(mockDb.transaction).toHaveBeenCalled();
     expect(mockTx.insert).toHaveBeenCalled();
+  });
+
+  it("enforces senderAddress in production non-sandbox mode and allows fallback in sandbox/dev", () => {
+    const validSender = {
+      name: "Warehouse PL",
+      street: "Logistyczna",
+      buildingNumber: "7",
+      postalCode: "30-001",
+      city: "Krakow",
+      countryCode: "PL",
+    };
+
+    expect(resolveSenderAddress({ senderAddress: validSender }, true)).toEqual(
+      validSender,
+    );
+    expect(resolveSenderAddress({ sandbox: true }, true).city).toBe("Warszawa");
+    expect(resolveSenderAddress({}, false).city).toBe("Warszawa");
+    expect(() => resolveSenderAddress({}, true)).toThrow(
+      /config\.senderAddress/,
+    );
+  });
+
+  it("cancels courier shipment during compensation even when courier integration is INACTIVE", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi
+            .fn()
+            .mockResolvedValueOnce([{ id: "order-1", accountId: "acc-1" }])
+            .mockResolvedValueOnce([
+              {
+                id: "courier-inactive-1",
+                accountId: "acc-1",
+                provider: "INPOST",
+                status: "INACTIVE",
+                config: { sandbox: true },
+                encryptedCredentials: vault.encrypt({ token: "tok" }),
+              },
+            ]),
+        }),
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const mockAdapter = {
+      cancelShipment: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const context: ActivityContext = {
+      db: mockDb,
+      vault,
+      storage: new InMemoryObjectStorage(),
+      registry: {
+        getCourier: vi.fn().mockReturnValue(mockAdapter),
+      } as unknown as ActivityContext["registry"],
+    };
+
+    await cancelCourierShipment(context, {
+      orderId: "order-1",
+      shipmentId: "ship-999",
+      courierIntegrationId: "courier-inactive-1",
+    });
+
+    expect(mockAdapter.cancelShipment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "tok",
+        baseUrl: PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox,
+      }),
+      "ship-999",
+    );
   });
 });

@@ -12,14 +12,14 @@ export interface GetCheckoutFormsParams {
 }
 
 export class AllegroOrdersClient {
-  constructor(private readonly baseClient: AllegroBaseClient) {}
+  constructor(private readonly baseClient: AllegroBaseClient) { }
 
   async getCheckoutForms(
     params?: GetCheckoutFormsParams,
   ): Promise<AllegroCheckoutFormsResponse> {
     const url = new URL(`${this.baseClient.baseUrl}/order/checkout-forms`);
     if (params?.boughtAtFrom) {
-      url.searchParams.set("lineItems.boughtAt.gte", params.boughtAtFrom);
+      url.searchParams.set("updatedAt.gte", params.boughtAtFrom);
     }
     if (params?.status) {
       url.searchParams.set("status", params.status);

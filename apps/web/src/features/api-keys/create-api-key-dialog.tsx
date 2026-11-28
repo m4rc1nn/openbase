@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   isRole,
   PERMISSIONS,
+  ROLE_SCOPE_PRESETS,
   ROLES,
   type Permission,
   type Role,
@@ -14,6 +15,7 @@ import type {
 } from "@openbase/contracts";
 import { AlertTriangle, Check, Copy, KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -32,11 +34,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isApiProblemError } from "@/lib/api/errors";
 import {
   classifyApiKeysError,
   createInitialApiKeyFormValues,
-  ROLE_SCOPE_PRESETS,
   validateCreateApiKeyForm,
   type ApiKeyFieldErrors,
   type ApiKeyFieldKey,
@@ -53,10 +53,12 @@ export interface CreateApiKeyDialogProps {
   readonly onCreate: (payload: CreateApiKeyRequest) => void;
 }
 
+const FIRST_SCOPE_ID = `api-key-scope-${(PERMISSIONS[0] ?? "orders:read").replace(":", "-")}`;
+
 const VALIDATION_ELEMENT_IDS: Record<ApiKeyFieldKey, string> = {
   name: "api-key-name",
   role: "api-key-role",
-  scopes: "api-key-scopes-legend",
+  scopes: FIRST_SCOPE_ID,
   expiresAt: "api-key-expires-at",
 };
 
@@ -69,10 +71,18 @@ const VALIDATION_FIELD_ORDER: readonly ApiKeyFieldKey[] = [
 
 function SecretRevealView({
   createdResult,
+  confirmCloseWithoutCopy,
+  onCopied,
   onDone,
+  onCancelDiscard,
+  onConfirmDiscard,
 }: {
   readonly createdResult: CreateApiKeyResponse;
+  readonly confirmCloseWithoutCopy: boolean;
+  readonly onCopied: () => void;
   readonly onDone: () => void;
+  readonly onCancelDiscard: () => void;
+  readonly onConfirmDiscard: () => void;
 }) {
   const t = useTranslations("apiKeys");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">(
@@ -115,6 +125,7 @@ function SecretRevealView({
         return;
       }
       await navigator.clipboard.writeText(createdResult.plaintextKey);
+      onCopied();
       announce(t("reveal.copied"), "copied");
     } catch {
       announce(t("reveal.copyFailed"), "failed");
@@ -182,11 +193,42 @@ function SecretRevealView({
         </div>
       </div>
 
-      <DialogFooter>
-        <Button type="button" autoFocus onClick={onDone}>
-          {t("reveal.doneButton")}
-        </Button>
-      </DialogFooter>
+      {confirmCloseWithoutCopy ? (
+        <div
+          role="alert"
+          className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+        >
+          <div className="space-y-1">
+            <p className="font-medium">{t("reveal.closeWarningTitle")}</p>
+            <p>{t("reveal.closeWarningDescription")}</p>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              autoFocus
+              onClick={onCancelDiscard}
+            >
+              {t("reveal.keepOpenButton")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={onConfirmDiscard}
+            >
+              {t("reveal.confirmCloseButton")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <DialogFooter>
+          <Button type="button" autoFocus onClick={onDone}>
+            {t("reveal.doneButton")}
+          </Button>
+        </DialogFooter>
+      )}
     </div>
   );
 }
@@ -325,12 +367,14 @@ function CreateApiKeyFormInner({
           </label>
           <Input
             id="api-key-name"
+            name="name"
             value={values.name}
             onChange={(event) =>
               setValues((prev) => ({ ...prev, name: event.target.value }))
             }
             onBlur={() => handleFieldBlur("name")}
             placeholder={t("form.namePlaceholder")}
+            autoComplete="off"
             maxLength={120}
             autoFocus
             required
@@ -380,7 +424,9 @@ function CreateApiKeyFormInner({
             </label>
             <Input
               id="api-key-expires-at"
+              name="expiresAt"
               type="datetime-local"
+              autoComplete="off"
               value={values.expiresAtInput}
               onChange={(event) =>
                 setValues((prev) => ({
@@ -428,13 +474,17 @@ function CreateApiKeyFormInner({
             {t("form.scopesHint")}
           </p>
 
-          <div className="grid gap-2 pt-1 sm:grid-cols-2">
+          <div className="grid gap-1.5 pt-1 sm:grid-cols-2">
             {PERMISSIONS.map((permission) => {
               const checked = values.scopes.includes(permission);
               const checkboxId = `api-key-scope-${permission.replace(":", "-")}`;
 
               return (
-                <div key={permission} className="flex items-center gap-2">
+                <label
+                  key={permission}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 font-mono text-xs text-foreground select-none hover:bg-muted/50"
+                >
                   <Checkbox
                     id={checkboxId}
                     checked={checked}
@@ -442,13 +492,8 @@ function CreateApiKeyFormInner({
                       handleToggleScope(permission, Boolean(nextChecked))
                     }
                   />
-                  <label
-                    htmlFor={checkboxId}
-                    className="font-mono text-xs text-foreground select-none"
-                  >
-                    {permission}
-                  </label>
-                </div>
+                  <span translate="no">{permission}</span>
+                </label>
               );
             })}
           </div>
@@ -462,28 +507,19 @@ function CreateApiKeyFormInner({
       </div>
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-        >
-          <p className="font-medium">
-            {errorKind === "machine_identity_forbidden"
+        <ProblemAlert
+          error={error}
+          title={
+            errorKind === "machine_identity_forbidden"
               ? t("authNotice.title")
-              : t("form.submitErrorTitle")}
-          </p>
-          <p className="mt-1">
-            {errorKind === "machine_identity_forbidden"
+              : t("form.submitErrorTitle")
+          }
+          detailOverride={
+            errorKind === "machine_identity_forbidden"
               ? t("authNotice.description")
-              : isApiProblemError(error)
-                ? (error.detail ?? error.title)
-                : error.message}
-          </p>
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="mt-1 font-mono opacity-80">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </div>
+              : undefined
+          }
+        />
       ) : null}
 
       <DialogFooter>
@@ -512,11 +548,26 @@ export function CreateApiKeyDialog({
   onCreate,
 }: CreateApiKeyDialogProps) {
   const t = useTranslations("apiKeys");
+  const [hasCopiedSecret, setHasCopiedSecret] = useState(false);
+  const [confirmCloseWithoutCopy, setConfirmCloseWithoutCopy] = useState(false);
+
+  const forceClose = () => {
+    setHasCopiedSecret(false);
+    setConfirmCloseWithoutCopy(false);
+    onOpenChange(false);
+  };
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!isPending) {
-      onOpenChange(nextOpen);
+    if (isPending) {
+      return;
     }
+    if (!nextOpen && createdResult && !hasCopiedSecret) {
+      setConfirmCloseWithoutCopy(true);
+      return;
+    }
+    setHasCopiedSecret(false);
+    setConfirmCloseWithoutCopy(false);
+    onOpenChange(nextOpen);
   };
 
   return (
@@ -539,8 +590,16 @@ export function CreateApiKeyDialog({
         {open ? (
           createdResult ? (
             <SecretRevealView
+              key={createdResult.apiKey.id}
               createdResult={createdResult}
+              confirmCloseWithoutCopy={confirmCloseWithoutCopy}
+              onCopied={() => {
+                setHasCopiedSecret(true);
+                setConfirmCloseWithoutCopy(false);
+              }}
               onDone={() => handleOpenChange(false)}
+              onCancelDiscard={() => setConfirmCloseWithoutCopy(false)}
+              onConfirmDiscard={forceClose}
             />
           ) : (
             <CreateApiKeyFormInner

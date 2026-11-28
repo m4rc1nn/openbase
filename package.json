@@ -13,6 +13,7 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
     "docker:status": "docker compose ps",
+    "allegro:token": "node scripts/allegro-token.mjs",
     "skills:list": "npx skills list",
     "skills:find": "npx skills find",
     "skills:add": "npx skills add"

@@ -56,7 +56,7 @@
   },
   "health": {
     "checkingApi": "Sprawdzanie API",
-    "checkingApiTooltip": "Sprawdzanie gotowości OpenBase API...",
+    "checkingApiTooltip": "Sprawdzanie gotowości OpenBase API…",
     "apiUnreachable": "API nieosiągalne",
     "apiUnreachableTooltip": "Brak połączenia z OpenBase API przez proxy BFF.",
     "systemReady": "System gotowy",
@@ -95,26 +95,6 @@
     "apiNotRespondingTitle": "OpenBase API nie odpowiada",
     "apiNotRespondingHint": "Upewnij się, że apps/api jest uruchomione oraz że OPENBASE_API_URL wskazuje jego wewnętrzny adres."
   },
-  "placeholders": {
-    "packing": {
-      "title": "Stanowisko pakowania",
-      "subtitle": "Skanowanie kodów kreskowych z klawiatury, nadawanie przesyłek i pobieranie etykiet.",
-      "emptyTitle": "Fundament stanowiska pakowania gotowy",
-      "emptyDescription": "Idempotentne nadawanie przesyłek, sprawdzanie statusu i strumieniowe pobieranie etykiet są podpięte przez proxy BFF. Interfejs stanowiska pakowania powstanie w Fazie 7 Etapie 3."
-    },
-    "integrations": {
-      "title": "Integracje",
-      "subtitle": "Konfiguruj konektory marketplace, kurierskie i księgowe z szyfrowanymi danymi dostępowymi.",
-      "emptyTitle": "Fundament modułu integracji gotowy",
-      "emptyDescription": "Typowany klient integracji i endpointy BFF są połączone. Kreator dodawania i dezaktywacji konektorów powstanie w Fazie 7 Etapie 3."
-    },
-    "apiKeys": {
-      "title": "Klucze API",
-      "subtitle": "Wydawaj klucze API o ograniczonym zakresie i unieważniaj skompromitowane poświadczenia.",
-      "emptyTitle": "Fundament zarządzania kluczami API gotowy",
-      "emptyDescription": "Typowany klient zarządzania kluczami API jest połączony przez proxy BFF. Interfejs tworzenia i unieważniania kluczy powstanie w Fazie 7 Etapie 3."
-    }
-  },
   "orders": {
     "pageTitle": "Zamówienia",
     "pageSubtitle": "Wielokanałowa lista zamówień, paginacja kursorowa i atomowe zmiany statusów.",
@@ -133,8 +113,9 @@
       "PARTIALLY_REFUNDED": "Częściowo zwrócone"
     },
     "toolbar": {
-      "searchPlaceholder": "Szukaj ID zamówienia, klienta, e-maila...",
+      "searchPlaceholder": "Szukaj ID zamówienia, klienta, e-maila…",
       "searchAriaLabel": "Szukaj zamówień",
+      "clearSearchAriaLabel": "Wyczyść wyszukiwanie",
       "statusAriaLabel": "Filtruj po statusie zamówienia",
       "allStatuses": "Wszystkie statusy",
       "paymentAriaLabel": "Filtruj po statusie płatności",
@@ -164,7 +145,7 @@
       "markStatus": "Oznacz jako {status}",
       "showingLoaded": "{count, plural, one {Wyświetlono # wczytane zamówienie} few {Wyświetlono # wczytane zamówienia} many {Wyświetlono # wczytanych zamówień} other {Wyświetlono # wczytanego zamówienia}}",
       "loadMore": "Wczytaj więcej zamówień",
-      "loadingMore": "Wczytywanie...",
+      "loadingMore": "Wczytywanie…",
       "endOfResults": "Koniec wyników"
     },
     "batch": {
@@ -186,10 +167,10 @@
       "reasonLabel": "Powód",
       "reasonRecommended": "zalecane do historii audytu",
       "reasonOptional": "opcjonalne",
-      "reasonPlaceholderDestructive": "Wyjaśnij, dlaczego zamówienie jest anulowane lub zwracane...",
-      "reasonPlaceholderStandard": "Opcjonalna notatka operatora do historii statusów...",
+      "reasonPlaceholderDestructive": "Wyjaśnij, dlaczego zamówienie jest anulowane lub zwracane…",
+      "reasonPlaceholderStandard": "Opcjonalna notatka operatora do historii statusów…",
       "errorTitle": "Aktualizacja statusu nie powiodła się",
-      "updating": "Aktualizowanie...",
+      "updating": "Aktualizowanie…",
       "confirm": "Potwierdź: {status}"
     },
     "detail": {
@@ -202,6 +183,12 @@
       "notFoundTitle": "Nie znaleziono zamówienia",
       "loadErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
       "shipmentHeading": "Przesyłka",
+      "shipmentStatus": {
+        "CREATED": "Utworzona",
+        "IN_TRANSIT": "W drodze",
+        "DELIVERED": "Doręczona",
+        "CANCELLED": "Anulowana"
+      },
       "trackingLabel": "Numer śledzenia: {trackingNumber}",
       "trackAction": "Śledź",
       "downloadLabel": "Pobierz etykietę",
@@ -240,7 +227,7 @@
   },
   "packing": {
     "pageTitle": "Stanowisko pakowania",
-    "pageSubtitle": "Ręczna weryfikacja produktów, potwierdzanie spakowania i nadawanie przesyłek kurierskich.",
+    "pageSubtitle": "Przeglądaj pozycje zamówienia, oznaczaj jako Spakowane i nadawaj przesyłki kurierskie.",
     "soundOn": "Dźwięk: Włączony",
     "soundOff": "Dźwięk: Wyłączony",
     "toggleSound": "Przełącz sygnały dźwiękowe",
@@ -251,49 +238,37 @@
       "lookupPlaceholder": "Wpisz UUID zamówienia lub zewnętrzne ID (np. ALG-2026-1002)",
       "lookupButton": "Szukaj",
       "lookupReset": "Wyczyść szukanie",
-      "searching": "Wyszukiwanie zamówienia...",
+      "searching": "Wyszukiwanie zamówienia…",
       "notFoundTitle": "Nie znaleziono zamówienia",
-      "notFoundDescription": "Brak zamówienia pasującego do \"{query}\". Sprawdź UUID lub zewnętrzne ID zamówienia.",
+      "notFoundDescription": "Brak zamówienia pasującego do „{query}”. Sprawdź UUID lub zewnętrzne ID zamówienia.",
       "notPackableNotice": "Zamówienie {externalOrderId} ma status {status}. Pakować i nadawać można tylko zamówienia Opłacone lub Spakowane.",
       "refresh": "Odśwież kolejkę",
-      "loading": "Wczytywanie kolejki pakowania...",
+      "loading": "Wczytywanie kolejki pakowania…",
       "emptyTitle": "Brak zamówień oczekujących na pakowanie",
       "emptyDescription": "Zamówienia ze statusem Opłacone lub Spakowane pojawią się tutaj.",
       "errorTitle": "Nie udało się wczytać kolejki pakowania",
-      "selectedBadge": "Wybrane"
+      "selectedBadge": "Wybrane",
+      "loadMore": "Wczytaj więcej zamówień",
+      "loadingMore": "Wczytywanie…"
     },
     "workspace": {
       "noOrderTitle": "Wybierz zamówienie, aby rozpocząć pakowanie",
       "noOrderDescription": "Wybierz zamówienie z kolejki po lewej stronie lub wyszukaj po UUID albo zewnętrznym ID.",
-      "loadingOrder": "Wczytywanie szczegółów zamówienia...",
+      "loadingOrder": "Wczytywanie szczegółów zamówienia…",
       "orderErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
-      "progressLabel": "Postęp pakowania",
-      "progressUnits": "Zweryfikowano {packed} / {required} szt.",
-      "progressItems": "Ukończono {completed} / {total} pozycji",
-      "completeBadge": "Wszystkie pozycje zweryfikowane",
-      "incompleteBadge": "Trwa weryfikacja",
-      "resetAll": "Wyzeruj wszystko",
-      "resetItem": "Resetuj",
-      "decrementItem": "Zmniejsz spakowaną ilość dla {name}",
-      "incrementItem": "Zwiększ spakowaną ilość dla {name}",
-      "quantityInputLabel": "Spakowana ilość dla {name}",
-      "requiredUnits": "z {required}",
-      "itemComplete": "Gotowe",
-      "itemIncomplete": "Pozostało: {remaining}",
-      "invalidIntegerError": "Wpisz liczbę całkowitą większą lub równą 0.",
-      "overPackError": "Nie można przekroczyć wymaganej ilości ({required}).",
+      "itemsSummary": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}, {units, plural, one {# sztuka} few {# sztuki} many {# sztuk} other {# sztuki}}",
+      "quantityBadge": "Ilość: {quantity}",
       "markPackedButton": "Oznacz jako Spakowane",
-      "markingPacked": "Oznaczanie jako Spakowane...",
-      "markPackedHint": "Zweryfikuj wszystkie wymagane ilości produktów przed oznaczeniem jako Spakowane.",
+      "markingPacked": "Oznaczanie jako Spakowane…",
+      "markPackedHint": "Sprawdź powyższe pozycje i oznacz zamówienie jako Spakowane, gdy będzie gotowe do nadania.",
       "alreadyPackedHint": "Zamówienie jest spakowane i gotowe do nadania przesyłki.",
       "alreadyDispatchedHint": "Zamówienie zostało już wysłane.",
-      "noItems": "To zamówienie nie ma pozycji do weryfikacji."
+      "noItems": "To zamówienie nie ma zapisanych pozycji."
     },
     "dispatch": {
       "heading": "Nadanie przesyłki",
       "subtitle": "Utwórz etykietę kurierską asynchronicznie przez outbox i monitoruj status.",
-      "requiresPacked": "Ukończ weryfikację produktów i oznacz zamówienie jako Spakowane przed nadaniem przesyłki.",
-      "requiresVerification": "Zweryfikuj wszystkie ilości pozycji powyżej, aby odblokować nadanie przesyłki.",
+      "requiresPacked": "Oznacz zamówienie jako Spakowane przed nadaniem przesyłki.",
       "alreadyDispatched": "Nadanie przesyłki ukończone — zamówienie ma status Wysłane.",
       "noCouriersTitle": "Brak aktywnych integracji kurierskich",
       "noCouriersDescription": "Skonfiguruj i aktywuj integrację kurierską (np. InPost) przed nadaniem przesyłek.",
@@ -310,11 +285,12 @@
       "packageErrorWeight": "Waga musi mieścić się w zakresie od 0,05 do 1000 kg.",
       "packageErrorDimension": "Wymiar musi mieścić się w zakresie od 1 do 5000 mm.",
       "submitDispatch": "Nadaj przesyłkę",
-      "submittingDispatch": "Wysyłanie zlecenia...",
+      "submittingDispatch": "Wysyłanie zlecenia…",
       "retryNetworkDispatch": "Ponów nieudane żądanie",
       "retryNewDispatch": "Rozpocznij nową próbę nadania",
-      "dispatchAccepted": "Zlecenie przyjęte ({status}). Oczekiwanie na etykietę kuriera...",
-      "dispatchProcessing": "Przetwarzanie przesyłki ({status}, próby: {retryCount})...",
+      "dispatchAccepted": "Zlecenie przyjęte ({status}). Oczekiwanie na etykietę kuriera…",
+      "dispatchProcessing": "Przetwarzanie przesyłki ({status}, próby: {retryCount})…",
+      "awaitingCourierLabel": "Przepływ uruchomiony. Oczekiwanie na numer śledzenia i etykietę kuriera…",
       "dispatchProcessed": "Przesyłka utworzona pomyślnie",
       "dispatchFailed": "Nadanie przesyłki nie powiodło się",
       "unknownDispatchError": "Kurier zwrócił błąd bez szczegółowego komunikatu.",
@@ -331,11 +307,21 @@
     "actions": {
       "addIntegration": "Dodaj integrację",
       "refresh": "Odśwież",
+      "sync": "Synchronizuj zamówienia",
+      "syncing": "Synchronizowanie…",
+      "syncAria": "Synchronizuj zamówienia dla {name}",
       "edit": "Edytuj",
       "editAria": "Edytuj {name}",
       "deactivate": "Dezaktywuj",
-      "deactivateAria": "Dezaktywuj {name}"
+      "deactivateAria": "Dezaktywuj {name}",
+      "dismissSyncNotice": "Zamknij powiadomienie o synchronizacji"
     },
+    "syncQueuedNotice": "Zakolejkowano synchronizację zamówień dla „{name}”. Pobrane zamówienia pojawią się wkrótce w zakładce Zamówienia.",
+    "syncProcessingNotice": "Trwa synchronizacja zamówień dla „{name}”…",
+    "syncCompletedNotice": "Synchronizacja zamówień dla „{name}” zakończona.",
+    "syncFailedTitle": "Synchronizacja zamówień dla „{name}” nie powiodła się",
+    "syncFailedFallback": "Przepływ synchronizacji w tle zakończył się błędem bez szczegółowego komunikatu.",
+    "syncErrorTitle": "Nie udało się uruchomić synchronizacji zamówień",
     "types": {
       "MARKETPLACE": "Marketplace",
       "COURIER": "Kurier",
@@ -348,7 +334,7 @@
     },
     "list": {
       "heading": "Skonfigurowane integracje",
-      "countLabel": "Połączonych integracji: {count}",
+      "countLabel": "{count, plural, one {# podłączona integracja} few {# podłączone integracje} many {# podłączonych integracji} other {# podłączonej integracji}}",
       "loadingLabel": "Ładowanie skonfigurowanych integracji",
       "neverSynced": "Nigdy",
       "emptyTitle": "Brak skonfigurowanych integracji",
@@ -384,6 +370,18 @@
       "customProviderPlaceholder": "np. BASELINKER_BRIDGE",
       "statusLabel": "Status",
       "sandboxLabel": "Użyj środowiska testowego (sandbox)",
+      "senderAddress": {
+        "title": "Adres nadawcy (wymagany dla przesyłek produkcyjnych)",
+        "description": "Używany jako adres nadawcy i zwrotu na etykietach kurierskich. Opcjonalny w trybie sandbox.",
+        "name": "Nazwa nadawcy / magazynu",
+        "street": "Ulica",
+        "buildingNumber": "Numer budynku",
+        "postalCode": "Kod pocztowy",
+        "city": "Miasto",
+        "countryCode": "Kod kraju",
+        "phoneNumber": "Telefon (opcjonalnie)",
+        "email": "Email (opcjonalnie)"
+      },
       "customConfigLabel": "Konfiguracja JSON (opcjonalnie)",
       "credentialsTitle": "Poświadczenia dostawcy",
       "credentialRotationTitle": "Rotacja poświadczeń",
@@ -391,35 +389,37 @@
       "credentialEditNotice": "Zapisane poświadczenia są zaszyfrowane i niewidoczne w interfejsie. Pozostaw rotację wyłączoną, aby je zachować.",
       "rotateCredentialsCheckbox": "Zmień (rotuj) zaszyfrowane poświadczenia",
       "allegro": {
-        "clientId": "Client ID",
-        "clientSecret": "Client secret"
+        "accessToken": "Token dostępu (Access token)"
       },
       "inpost": {
         "organizationId": "ID organizacji",
         "apiToken": "Token API"
       },
+      "baseUrlLabel": "Niestandardowy adres URL API (opcjonalnie)",
+      "baseUrlPlaceholder": "Pozostaw puste, aby użyć domyślnego adresu dostawcy",
       "webhookSecretLabel": "Sekret webhooka (opcjonalnie)",
       "webhookSecretPlaceholder": "Pozostaw puste, jeśli webhooki nie są podpisane",
       "customCredentialsLabel": "Poświadczenia JSON",
       "submitErrorTitle": "Nie udało się zapisać integracji",
-      "saving": "Zapisywanie...",
+      "saving": "Zapisywanie…",
       "saveChanges": "Zapisz zmiany",
       "createSubmit": "Utwórz integrację"
     },
     "validation": {
       "required": "To pole jest wymagane.",
       "providerRequired": "Wprowadź identyfikator niestandardowego dostawcy.",
+      "invalidUrl": "Wprowadź poprawny adres URL HTTP lub HTTPS (np. https://api.allegro.pl).",
       "invalidJson": "Wprowadź poprawną składnię JSON.",
       "jsonNotObject": "Wartość JSON musi być obiektem klucz-wartość.",
       "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole."
     },
     "deactivateDialog": {
       "title": "Dezaktywować integrację?",
-      "description": "Integracja \"{name}\" zostanie oznaczona jako Nieaktywna, a jej harmonogramy zostaną wyłączone.",
+      "description": "Integracja „{name}” zostanie oznaczona jako Nieaktywna, a jej harmonogramy zostaną wyłączone.",
       "scheduledNote": "Zaplanowane przepływy synchronizacji Temporal dla tej integracji zostaną zatrzymane.",
       "inflightNote": "Bieżące przepływy synchronizacji w trakcie realizacji zostaną ukończone bezpiecznie.",
       "errorTitle": "Nie udało się dezaktywować integracji",
-      "submitting": "Dezaktywowanie...",
+      "submitting": "Dezaktywowanie…",
       "confirm": "Dezaktywuj integrację"
     }
   },
@@ -449,7 +449,7 @@
     },
     "table": {
       "heading": "Wydane klucze API",
-      "countLabel": "Klucze API na tym koncie: {count}",
+      "countLabel": "{count, plural, one {# klucz API na tym koncie} few {# klucze API na tym koncie} many {# kluczy API na tym koncie} other {# klucza API na tym koncie}}",
       "loadingLabel": "Ładowanie kluczy API",
       "permissionDeniedTitle": "Brak uprawnień do zarządzania kluczami API",
       "permissionDeniedDescription": "Twoje konto użytkownika nie posiada wymaganego uprawnienia api_keys:read lub api_keys:write.",
@@ -480,13 +480,13 @@
       "applyPreset": "Zastosuj preset roli",
       "scopesHint": "Dostosuj poszczególne uprawnienia. Walidacja po stronie backendu pozostaje nadrzędna.",
       "submitErrorTitle": "Nie udało się utworzyć klucza API",
-      "submitting": "Tworzenie klucza...",
+      "submitting": "Tworzenie klucza…",
       "submitButton": "Utwórz klucz API"
     },
     "validation": {
       "nameRequired": "Wprowadź nazwę dla tego klucza API.",
       "scopesRequired": "Wybierz co najmniej jeden zakres uprawnień.",
-      "disallowedScopesForRole": "Rola \"{role}\" nie dopuszcza zakresów: {scopes}.",
+      "disallowedScopesForRole": "Rola „{role}” nie dopuszcza zakresów: {scopes}.",
       "invalidExpiration": "Wprowadź poprawną datę i godzinę wygaśnięcia.",
       "pastExpiration": "Data wygaśnięcia musi być w przyszłości."
     },
@@ -494,18 +494,22 @@
       "title": "Zapisz nowy klucz API",
       "description": "Skopiuj klucz jawny teraz i przechowuj go bezpiecznie.",
       "oneTimeWarning": "Ten sekretny klucz jest wyświetlany tylko raz i nie będzie można go odzyskać po zamknięciu okna.",
-      "keyLabel": "Tajny klucz dla \"{name}\"",
+      "keyLabel": "Tajny klucz dla „{name}”",
       "copyButton": "Kopiuj",
       "copyAria": "Kopiuj tajny klucz API do schowka",
       "copied": "Skopiowano",
       "copyFailed": "Błąd kopiowania",
-      "doneButton": "Gotowe"
+      "doneButton": "Gotowe",
+      "closeWarningTitle": "Zamknąć bez skopiowania sekretu?",
+      "closeWarningDescription": "Nie skopiowano jeszcze tego klucza API. Po zamknięciu nie będzie można go odzyskać.",
+      "keepOpenButton": "Wróć",
+      "confirmCloseButton": "Zamknij bez kopiowania"
     },
     "revokeDialog": {
       "title": "Unieważnić klucz API?",
-      "description": "Klucz \"{name}\" ({prefix}) natychmiast straci dostęp do API. Tej operacji nie można cofnąć.",
+      "description": "Klucz „{name}” ({prefix}) natychmiast straci dostęp do API. Tej operacji nie można cofnąć.",
       "errorTitle": "Nie udało się unieważnić klucza API",
-      "submitting": "Unieważnianie...",
+      "submitting": "Unieważnianie…",
       "confirm": "Unieważnij klucz API"
     }
   }

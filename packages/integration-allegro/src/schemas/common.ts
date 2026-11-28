@@ -1,5 +1,9 @@
 import { Type, type Static } from "@sinclair/typebox";
 
+const NullableOptionalString = Type.Optional(
+  Type.Union([Type.String(), Type.Null()]),
+);
+
 export const AllegroAddressSchema = Type.Object({
   firstName: Type.String(),
   lastName: Type.String(),
@@ -7,8 +11,8 @@ export const AllegroAddressSchema = Type.Object({
   city: Type.String(),
   zipCode: Type.String(),
   countryCode: Type.String(),
-  companyName: Type.Optional(Type.String()),
-  phoneNumber: Type.Optional(Type.String()),
+  companyName: NullableOptionalString,
+  phoneNumber: NullableOptionalString,
 });
 export type AllegroAddress = Static<typeof AllegroAddressSchema>;
 
@@ -18,9 +22,9 @@ export const AllegroBuyerSchema = Type.Object({
   login: Type.String(),
   firstName: Type.String(),
   lastName: Type.String(),
-  companyName: Type.Optional(Type.String()),
-  phoneNumber: Type.Optional(Type.String()),
-  personalIdentity: Type.Optional(Type.String()),
+  companyName: NullableOptionalString,
+  phoneNumber: NullableOptionalString,
+  personalIdentity: NullableOptionalString,
 });
 export type AllegroBuyer = Static<typeof AllegroBuyerSchema>;
 

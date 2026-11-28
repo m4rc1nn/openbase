@@ -68,6 +68,7 @@ export const apiKeysRoutes: FastifyPluginAsyncTypebox<
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
         },
       },
     },

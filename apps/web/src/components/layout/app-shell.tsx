@@ -150,15 +150,15 @@ export function AppShell({ children }: AppShellProps) {
       </Sidebar>
 
       <div className="relative flex min-h-svh min-w-0 flex-1 flex-col bg-background">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
-            <SidebarTrigger className="min-h-8 min-w-8" />
+            <SidebarTrigger className="min-h-8 min-w-8 shrink-0" />
             <Separator orientation="vertical" className="h-5" />
             <span className="truncate text-sm font-medium text-foreground">
               {tNav(`${activeItem.key}.label`)}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <HealthIndicator />
             <LocaleSwitcher />
             <ThemeToggle />

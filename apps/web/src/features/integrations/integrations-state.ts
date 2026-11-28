@@ -2,6 +2,8 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  validateAllegroCredentials,
+  validateInPostCredentials,
   type CreateIntegrationRequest,
   type Integration,
   type UpdateIntegrationRequest,
@@ -13,17 +15,24 @@ export type ProviderPresetMode = "ALLEGRO" | "INPOST" | "CUSTOM";
 export type CredentialFieldKey =
   | "name"
   | "customProvider"
-  | "clientId"
-  | "clientSecret"
+  | "accessToken"
   | "organizationId"
   | "apiToken"
+  | "baseUrl"
   | "webhookSecret"
   | "customCredentialsJson"
-  | "customConfigJson";
+  | "customConfigJson"
+  | "senderName"
+  | "senderStreet"
+  | "senderBuildingNumber"
+  | "senderPostalCode"
+  | "senderCity"
+  | "senderCountryCode";
 
 export type IntegrationValidationCode =
   | "required"
   | "providerRequired"
+  | "invalidUrl"
   | "invalidJson"
   | "jsonNotObject"
   | "jsonEmptyObject";
@@ -39,14 +48,22 @@ export interface IntegrationFormValues {
   readonly customProvider: string;
   readonly status: IntegrationStatus;
   readonly rotateCredentials: boolean;
-  readonly clientId: string;
-  readonly clientSecret: string;
+  readonly accessToken: string;
   readonly organizationId: string;
   readonly apiToken: string;
+  readonly baseUrl: string;
   readonly webhookSecret: string;
   readonly customCredentialsJson: string;
   readonly sandbox: boolean;
   readonly customConfigJson: string;
+  readonly senderName: string;
+  readonly senderStreet: string;
+  readonly senderBuildingNumber: string;
+  readonly senderPostalCode: string;
+  readonly senderCity: string;
+  readonly senderCountryCode: string;
+  readonly senderPhoneNumber: string;
+  readonly senderEmail: string;
 }
 
 export function resolveProviderMode(provider: string): ProviderPresetMode {
@@ -84,20 +101,35 @@ export function createInitialIntegrationFormValues(
       customProvider: "",
       status: IntegrationStatus.ACTIVE,
       rotateCredentials: true,
-      clientId: "",
-      clientSecret: "",
+      accessToken: "",
       organizationId: "",
       apiToken: "",
+      baseUrl: "",
       webhookSecret: "",
       customCredentialsJson: '{\n  "apiKey": ""\n}',
       sandbox: false,
       customConfigJson: "{}",
+      senderName: "",
+      senderStreet: "",
+      senderBuildingNumber: "",
+      senderPostalCode: "",
+      senderCity: "",
+      senderCountryCode: "PL",
+      senderPhoneNumber: "",
+      senderEmail: "",
     };
   }
 
   const providerMode = resolveProviderMode(integration.provider);
   const sandboxValue =
     isRecord(integration.config) && integration.config["sandbox"] === true;
+  const rawSender =
+    isRecord(integration.config) &&
+    isRecord(integration.config["senderAddress"])
+      ? integration.config["senderAddress"]
+      : undefined;
+  const readSenderString = (key: string, fallback = ""): string =>
+    rawSender && typeof rawSender[key] === "string" ? rawSender[key] : fallback;
 
   let customConfigJson: string;
   try {
@@ -113,14 +145,22 @@ export function createInitialIntegrationFormValues(
     customProvider: providerMode === "CUSTOM" ? integration.provider : "",
     status: integration.status,
     rotateCredentials: false,
-    clientId: "",
-    clientSecret: "",
+    accessToken: "",
     organizationId: "",
     apiToken: "",
+    baseUrl: "",
     webhookSecret: "",
     customCredentialsJson: "",
     sandbox: sandboxValue,
     customConfigJson,
+    senderName: readSenderString("name"),
+    senderStreet: readSenderString("street"),
+    senderBuildingNumber: readSenderString("buildingNumber"),
+    senderPostalCode: readSenderString("postalCode"),
+    senderCity: readSenderString("city"),
+    senderCountryCode: readSenderString("countryCode", "PL"),
+    senderPhoneNumber: readSenderString("phoneNumber"),
+    senderEmail: readSenderString("email"),
   };
 }
 
@@ -153,13 +193,22 @@ export function parseJsonObject(
 
 export function hasAnyCredentialInput(values: IntegrationFormValues): boolean {
   return (
-    values.clientId.trim().length > 0 ||
-    values.clientSecret.trim().length > 0 ||
+    values.accessToken.trim().length > 0 ||
     values.organizationId.trim().length > 0 ||
     values.apiToken.trim().length > 0 ||
+    values.baseUrl.trim().length > 0 ||
     values.webhookSecret.trim().length > 0 ||
     values.customCredentialsJson.trim().length > 0
   );
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 export function buildCredentialsPayload(values: IntegrationFormValues):
@@ -171,55 +220,79 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
       readonly valid: false;
       readonly errors: IntegrationFieldErrors;
     } {
-  const errors: IntegrationFieldErrors = {};
-
   if (values.providerMode === "ALLEGRO") {
-    const clientId = values.clientId.trim();
-    const clientSecret = values.clientSecret.trim();
+    const accessToken = values.accessToken.trim();
     const webhookSecret = values.webhookSecret.trim();
+    const baseUrl = values.baseUrl.trim();
 
-    if (clientId.length === 0) {
-      errors.clientId = "required";
+    if (baseUrl.length > 0 && !isValidHttpUrl(baseUrl)) {
+      return { valid: false, errors: { baseUrl: "invalidUrl" } };
     }
-    if (clientSecret.length === 0) {
-      errors.clientSecret = "required";
-    }
-    if (Object.keys(errors).length > 0) {
+
+    const candidate = {
+      accessToken,
+      ...(webhookSecret.length > 0 ? { webhookSecret } : {}),
+      ...(baseUrl.length > 0 ? { baseUrl } : {}),
+    };
+
+    const validation = validateAllegroCredentials(candidate);
+    if (!validation.valid) {
+      const errors: IntegrationFieldErrors = {};
+      for (const issue of validation.errors) {
+        if (issue.field === "accessToken") {
+          errors.accessToken = "required";
+        } else if (issue.field === "webhookSecret") {
+          errors.webhookSecret = "required";
+        } else if (issue.field === "baseUrl") {
+          errors.baseUrl = "invalidUrl";
+        }
+      }
       return { valid: false, errors };
     }
 
     return {
       valid: true,
-      credentials: {
-        clientId,
-        clientSecret,
-        ...(webhookSecret.length > 0 ? { webhookSecret } : {}),
-      },
+      credentials: { ...validation.value },
     };
   }
 
   if (values.providerMode === "INPOST") {
     const organizationId = values.organizationId.trim();
-    const apiToken = values.apiToken.trim();
+    const token = values.apiToken.trim();
     const webhookSecret = values.webhookSecret.trim();
+    const baseUrl = values.baseUrl.trim();
 
-    if (organizationId.length === 0) {
-      errors.organizationId = "required";
+    if (baseUrl.length > 0 && !isValidHttpUrl(baseUrl)) {
+      return { valid: false, errors: { baseUrl: "invalidUrl" } };
     }
-    if (apiToken.length === 0) {
-      errors.apiToken = "required";
-    }
-    if (Object.keys(errors).length > 0) {
+
+    const candidate = {
+      organizationId,
+      token,
+      ...(webhookSecret.length > 0 ? { webhookSecret } : {}),
+      ...(baseUrl.length > 0 ? { baseUrl } : {}),
+    };
+
+    const validation = validateInPostCredentials(candidate);
+    if (!validation.valid) {
+      const errors: IntegrationFieldErrors = {};
+      for (const issue of validation.errors) {
+        if (issue.field === "organizationId") {
+          errors.organizationId = "required";
+        } else if (issue.field === "token") {
+          errors.apiToken = "required";
+        } else if (issue.field === "webhookSecret") {
+          errors.webhookSecret = "required";
+        } else if (issue.field === "baseUrl") {
+          errors.baseUrl = "invalidUrl";
+        }
+      }
       return { valid: false, errors };
     }
 
     return {
       valid: true,
-      credentials: {
-        organizationId,
-        token: apiToken,
-        ...(webhookSecret.length > 0 ? { webhookSecret } : {}),
-      },
+      credentials: { ...validation.value },
     };
   }
 
@@ -264,6 +337,63 @@ export function buildIntegrationConfig(
   }
 
   const baseConfig = isRecord(existingConfig) ? existingConfig : {};
+  if (values.providerMode === "INPOST") {
+    const senderName = values.senderName.trim();
+    const senderStreet = values.senderStreet.trim();
+    const senderBuildingNumber = values.senderBuildingNumber.trim();
+    const senderPostalCode = values.senderPostalCode.trim();
+    const senderCity = values.senderCity.trim();
+    const senderCountryCode = values.senderCountryCode.trim().toUpperCase();
+    const senderPhoneNumber = values.senderPhoneNumber.trim();
+    const senderEmail = values.senderEmail.trim();
+
+    const hasAnySenderInput =
+      senderName.length > 0 ||
+      senderStreet.length > 0 ||
+      senderBuildingNumber.length > 0 ||
+      senderPostalCode.length > 0 ||
+      senderCity.length > 0 ||
+      senderPhoneNumber.length > 0 ||
+      senderEmail.length > 0;
+
+    if (hasAnySenderInput) {
+      const senderErrors: IntegrationFieldErrors = {};
+      if (senderName.length === 0) senderErrors.senderName = "required";
+      if (senderStreet.length === 0) senderErrors.senderStreet = "required";
+      if (senderBuildingNumber.length === 0)
+        senderErrors.senderBuildingNumber = "required";
+      if (senderPostalCode.length === 0)
+        senderErrors.senderPostalCode = "required";
+      if (senderCity.length === 0) senderErrors.senderCity = "required";
+      if (senderCountryCode.length !== 2)
+        senderErrors.senderCountryCode = "required";
+
+      if (Object.keys(senderErrors).length > 0) {
+        return { valid: false, errors: senderErrors };
+      }
+
+      return {
+        valid: true,
+        config: {
+          ...baseConfig,
+          sandbox: values.sandbox,
+          senderAddress: {
+            name: senderName,
+            street: senderStreet,
+            buildingNumber: senderBuildingNumber,
+            postalCode: senderPostalCode,
+            city: senderCity,
+            countryCode: senderCountryCode,
+            ...(senderPhoneNumber.length > 0
+              ? { phoneNumber: senderPhoneNumber }
+              : {}),
+            ...(senderEmail.length > 0 ? { email: senderEmail } : {}),
+          },
+        },
+      };
+    }
+  }
+
   return {
     valid: true,
     config: {
@@ -311,11 +441,16 @@ export function validateAndBuildCreateIntegrationPayload(
     return { valid: false, errors };
   }
 
+  const resolvedType =
+    values.providerMode === "CUSTOM"
+      ? values.type
+      : defaultTypeForProviderMode(values.providerMode);
+
   return {
     valid: true,
     payload: {
       name: trimmedName,
-      type: values.type,
+      type: resolvedType,
       provider,
       credentials: credsResult.credentials,
       config: configResult.config,
