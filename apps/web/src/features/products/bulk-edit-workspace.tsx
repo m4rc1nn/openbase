@@ -429,12 +429,16 @@ export function BulkEditWorkspace() {
         },
       };
     });
-    setRowResults((prev) => (prev[variantId] ? omitKey(prev, variantId) : prev));
+    setRowResults((prev) =>
+      prev[variantId] ? omitKey(prev, variantId) : prev,
+    );
   };
 
   const revertRow = (variantId: string) => {
     setDrafts((prev) => omitKey(prev, variantId));
-    setRowResults((prev) => (prev[variantId] ? omitKey(prev, variantId) : prev));
+    setRowResults((prev) =>
+      prev[variantId] ? omitKey(prev, variantId) : prev,
+    );
   };
 
   const revertAll = () => {
@@ -454,7 +458,11 @@ export function BulkEditWorkspace() {
         title={t("emptySelectionTitle")}
         description={t("emptySelectionDescription")}
         action={
-          <Button variant="outline" render={<Link href="/products" />}>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/products" />}
+          >
             <ArrowLeft aria-hidden="true" className="size-4" />
             <span>{t("backToProducts")}</span>
           </Button>
@@ -470,6 +478,7 @@ export function BulkEditWorkspace() {
           <Button
             variant="outline"
             size="sm"
+            nativeButton={false}
             render={<Link href="/products" />}
           >
             <ArrowLeft aria-hidden="true" className="size-3.5" />
@@ -558,7 +567,7 @@ export function BulkEditWorkspace() {
         <ProblemAlert
           title={
             isApiProblemError(previewQuery.error) &&
-              previewQuery.error.status === 403
+            previewQuery.error.status === 403
               ? tErrors("permissionDeniedTitle")
               : tErrors("loadFailedTitle")
           }
@@ -581,7 +590,7 @@ export function BulkEditWorkspace() {
         <ProblemAlert
           title={
             isApiProblemError(saveMutation.error) &&
-              saveMutation.error.status === 403
+            saveMutation.error.status === 403
               ? tErrors("permissionDeniedTitle")
               : t("saveFailedTitle")
           }
@@ -638,8 +647,8 @@ export function BulkEditWorkspace() {
                 const parsedStock = Number(draft.stockQuantity.trim());
                 const stockDelta =
                   row.stockOnHand !== null &&
-                    draft.stockQuantity.trim().length > 0 &&
-                    Number.isInteger(parsedStock)
+                  draft.stockQuantity.trim().length > 0 &&
+                  Number.isInteger(parsedStock)
                     ? parsedStock - row.stockOnHand
                     : null;
 
@@ -680,7 +689,7 @@ export function BulkEditWorkspace() {
                         className={cn(
                           "h-8 font-mono text-xs",
                           isFieldDirty("sku", draft, row) &&
-                          "border-amber-500/60 bg-amber-500/10",
+                            "border-amber-500/60 bg-amber-500/10",
                           rowErr?.sku && "border-destructive bg-destructive/10",
                         )}
                       />
@@ -703,7 +712,7 @@ export function BulkEditWorkspace() {
                         className={cn(
                           "h-8 font-mono text-xs",
                           isFieldDirty("ean", draft, row) &&
-                          "border-amber-500/60 bg-amber-500/10",
+                            "border-amber-500/60 bg-amber-500/10",
                         )}
                       />
                     </TableCell>
@@ -726,9 +735,9 @@ export function BulkEditWorkspace() {
                         className={cn(
                           "h-8 text-right text-xs tabular-nums",
                           isFieldDirty("priceGross", draft, row) &&
-                          "border-amber-500/60 bg-amber-500/10",
+                            "border-amber-500/60 bg-amber-500/10",
                           rowErr?.priceGross &&
-                          "border-destructive bg-destructive/10",
+                            "border-destructive bg-destructive/10",
                         )}
                       />
                       {rowErr?.priceGross ? (
@@ -754,9 +763,9 @@ export function BulkEditWorkspace() {
                         className={cn(
                           "h-8 font-mono text-xs uppercase",
                           isFieldDirty("currency", draft, row) &&
-                          "border-amber-500/60 bg-amber-500/10",
+                            "border-amber-500/60 bg-amber-500/10",
                           rowErr?.currency &&
-                          "border-destructive bg-destructive/10",
+                            "border-destructive bg-destructive/10",
                         )}
                       />
                       {rowErr?.currency ? (
@@ -791,14 +800,14 @@ export function BulkEditWorkspace() {
                               className={cn(
                                 "h-8 w-24 text-right text-xs tabular-nums",
                                 stockDirty &&
-                                "border-amber-500/60 bg-amber-500/10",
+                                  "border-amber-500/60 bg-amber-500/10",
                                 rowErr?.stockQuantity &&
-                                "border-destructive bg-destructive/10",
+                                  "border-destructive bg-destructive/10",
                               )}
                             />
                             {stockDirty &&
-                              stockDelta !== null &&
-                              stockDelta !== 0 ? (
+                            stockDelta !== null &&
+                            stockDelta !== 0 ? (
                               <Badge
                                 variant="outline"
                                 className={cn(

@@ -415,6 +415,7 @@ export function ProductsCatalog() {
             <Button
               size="sm"
               variant="default"
+              nativeButton={false}
               render={
                 <Link
                   href={`/products/bulk-edit?ids=${encodeURIComponent(
