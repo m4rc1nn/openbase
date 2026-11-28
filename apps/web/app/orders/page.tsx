@@ -25,12 +25,12 @@ export default async function OrdersPage() {
   const t = await getTranslations("orders");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <Suspense fallback={<OrdersInboxFallback />}>
-          <OrdersInbox />
-        </Suspense>
-      </div>
-      );
+      <Suspense fallback={<OrdersInboxFallback />}>
+        <OrdersInbox />
+      </Suspense>
+    </div>
+  );
 }

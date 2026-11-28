@@ -190,6 +190,13 @@ export const TriggerInventorySyncRequestSchema = Type.Object(
         uniqueItems: true,
       }),
     ),
+    listingIds: Type.Optional(
+      Type.Array(Type.String({ format: "uuid" }), {
+        minItems: 1,
+        maxItems: 100,
+        uniqueItems: true,
+      }),
+    ),
   },
   { additionalProperties: false },
 );

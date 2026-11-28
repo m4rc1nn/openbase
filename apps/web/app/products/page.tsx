@@ -25,12 +25,12 @@ export default async function ProductsPage() {
   const t = await getTranslations("products");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <Suspense fallback={<ProductsCatalogFallback />}>
-          <ProductsCatalog />
-        </Suspense>
-      </div>
-      );
+      <Suspense fallback={<ProductsCatalogFallback />}>
+        <ProductsCatalog />
+      </Suspense>
+    </div>
+  );
 }

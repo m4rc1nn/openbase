@@ -77,7 +77,12 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   },
   {
     pattern: /^v1\/integrations\/[^/]+\/marketplace-offers\/sync$/,
-    methods: ["POST"],
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/[^/]+\/marketplace-offers\/sync\/[^/]+$/,
+    methods: ["GET"],
     upstreamPrefix: "/api",
   },
   {
@@ -88,6 +93,16 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   {
     pattern: /^v1\/marketplace-offers\/auto-pair$/,
     methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/marketplace-offers\/bulk-unpair$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/marketplace-offers\/[^/]+$/,
+    methods: ["GET"],
     upstreamPrefix: "/api",
   },
   {

@@ -671,10 +671,111 @@
     "unpairButton": "Odepnij",
     "columns": {
       "offer": "Oferta",
+      "status": "Status",
       "externalSku": "Sygnatura (SKU)",
       "stock": "Stan na kanale",
       "price": "Cena",
-      "linkedVariant": "Wariant OpenBase"
+      "linkedVariant": "Produkt OpenBase"
+    },
+    "toolbar": {
+      "allIntegrations": "Wszystkie integracje",
+      "integrationAriaLabel": "Filtruj po integracji",
+      "allSyncStatuses": "Wszystkie statusy synchronizacji",
+      "syncStatusAriaLabel": "Filtruj po statusie synchronizacji",
+      "allPublicationStatuses": "Wszystkie statusy publikacji",
+      "publicationStatusAriaLabel": "Filtruj po statusie publikacji",
+      "syncPendingPill": "Oczekuje na synchronizację",
+      "syncFailedPill": "Błędy synchronizacji",
+      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace"
+    },
+    "syncStatus": {
+      "SYNCED": "Zsynchronizowana",
+      "PENDING": "Oczekuje",
+      "FAILED": "Błąd synchronizacji",
+      "DISABLED": "Synchronizacja wył."
+    },
+    "publicationStatus": {
+      "ACTIVE": "Aktywna",
+      "INACTIVE": "Nieaktywna",
+      "ACTIVATING": "Aktywacja",
+      "ENDED": "Zakończona"
+    },
+    "table": {
+      "caption": "Tabela ofert marketplace",
+      "notLinked": "Niepowiązana",
+      "syncedStock": "Zsynch.: {stock}"
+    },
+    "actions": {
+      "linkToProduct": "Powiąż z produktem",
+      "changeLinkedProduct": "Zmień powiązany produkt",
+      "syncStockNow": "Synchronizuj stan teraz",
+      "viewDetails": "Szczegóły oferty",
+      "viewLinkedProduct": "Przejdź do produktu",
+      "openOnMarketplace": "Otwórz na marketplace",
+      "unlinkOffer": "Odepnij ofertę",
+      "disabledNotLinked": "Najpierw powiąż ofertę z produktem",
+      "disabledSyncOff": "Synchronizacja stanu jest wyłączona"
+    },
+    "bulk": {
+      "groupPairing": "Parowanie i eksport",
+      "autoPairSelected": "Paruj zaznaczone",
+      "createProductsSelected": "Utwórz produkty dla niepowiązanych",
+      "syncStockSelected": "Synchronizuj zaznaczone oferty",
+      "unlinkSelected": "Odepnij zaznaczone ({count})",
+      "noUnlinkedSelected": "Zaznacz co najmniej jedną niepowiązaną ofertę",
+      "noLinkedSelected": "Zaznacz co najmniej jedną powiązaną ofertę",
+      "noSyncableSelected": "Zaznacz powiązane oferty z włączoną synchronizacją"
+    },
+    "detail": {
+      "fallbackTitle": "Szczegóły oferty",
+      "fallbackDescription": "Ładowanie szczegółów oferty marketplace…",
+      "loadErrorTitle": "Nie udało się załadować szczegółów oferty",
+      "lastFetched": "Ostatnie pobranie",
+      "linkedVariantHeading": "Powiązany wariant OpenBase i diagnostyka synchronizacji",
+      "lastSyncedStock": "Ostatni zsynchronizowany stan",
+      "syncVersion": "Wersja",
+      "lastSyncedAt": "Ostatnia synchronizacja",
+      "notLinkedHint": "Ta oferta nie jest jeszcze powiązana z żadnym wariantem w katalogu OpenBase.",
+      "rawPayloadLabel": "Surowe dane z marketplace"
+    },
+    "syncProgress": {
+      "startedTitle": "Rozpoczęto pobieranie ofert",
+      "startedDescription": "Pobieranie aktywnych ofert z {integration}…",
+      "completedTitle": "Pobieranie ofert zakończone",
+      "completedDescription": "Odświeżono {count} ofert z marketplace.",
+      "failedTitle": "Błąd pobierania ofert",
+      "counters": "Pobrano: {fetched} · Przetworzono: {processed} · Błędy: {failed}",
+      "status": {
+        "PENDING": "Pobieranie ofert w kolejce…",
+        "RUNNING": "Pobieranie ofert z marketplace…",
+        "COMPLETED": "Pobieranie ofert zakończone",
+        "FAILED": "Błąd pobierania ofert"
+      }
+    },
+    "unpairConfirm": {
+      "singleTitle": "Odpiąć ofertę marketplace?",
+      "singleDescription": "Oferta #{offerId} zostanie odpięta od wariantu OpenBase. Stany magazynowe nie ulegną zmianie.",
+      "bulkTitle": "Odpiąć {count} zaznaczonych ofert?",
+      "bulkDescription": "{count} powiązanych ofert zostanie odpiętych od wariantów OpenBase. Stany magazynowe nie ulegną zmianie.",
+      "confirm": "Odepnij",
+      "pending": "Odpinanie…",
+      "errorTitle": "Nie udało się odpiąć oferty"
+    },
+    "toasts": {
+      "stockSyncEnqueuedTitle": "Zlecono synchronizację stanu",
+      "stockSyncEnqueuedDescription": "Zakolejkowano synchronizację stanu dla {count} zaznaczonych ofert.",
+      "stockSyncFailedTitle": "Błąd synchronizacji stanu",
+      "unpairedTitle": "Oferta została odpięta",
+      "bulkUnpairedTitle": "Oferty zostały odpięte",
+      "bulkUnpairedDescription": "Odpięto {unpaired}, pominięto {skipped}.",
+      "autoPairCompletedTitle": "Automatyczne parowanie zakończone",
+      "autoPairCompletedDescription": "Powiązano lub utworzono {linked}, konflikty: {conflicts}.",
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych ofert."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Brak uprawnień",
+      "loadFailedTitle": "Nie udało się pobrać listy ofert marketplace"
     },
     "pairDialog": {
       "title": "Powiąż ofertę z wariantem katalogu",
@@ -686,10 +787,16 @@
     "autoPairDialog": {
       "title": "Automatyczne parowanie ofert",
       "description": "Dopasuj niepowiązane oferty do wariantów OpenBase na podstawie jednoznacznych reguł 1:1.",
+      "scopeSelected": "Zaznaczone: {count}",
+      "scopeAllUnlinked": "Wszystkie niepowiązane",
       "matchBySku": "Dopasuj dokładne SKU (externalSku = variant.sku)",
       "matchByEan": "Dopasuj jednoznaczne 1:1 EAN",
       "createMissing": "Utwórz brakujące produkty dla niedopasowanych ofert (stan 0)",
       "syncStock": "Włącz automatyczną synchronizację stanów dla powiązanych ofert",
+      "resultCreated": "Utworzono",
+      "resultSkipped": "Pominięto",
+      "resultUnmatched": "Niedopasowane",
+      "resultConflicts": "Konflikty",
       "run": "Uruchom parowanie",
       "running": "Parowanie…"
     }

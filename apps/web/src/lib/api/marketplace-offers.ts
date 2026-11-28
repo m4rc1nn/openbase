@@ -1,8 +1,13 @@
 import type {
   AutoPairMarketplaceOffersRequest,
   AutoPairMarketplaceOffersResponse,
+  BulkUnpairMarketplaceOffersRequest,
+  BulkUnpairMarketplaceOffersResponse,
   ListMarketplaceOffersResponse,
+  ListMarketplaceOfferSyncRunsResponse,
+  MarketplaceOfferDetail,
   MarketplaceOffersQuery,
+  MarketplaceOfferSyncRun,
   PairMarketplaceOfferRequest,
   SyncMarketplaceOffersResponse,
 } from "@openbase/contracts";
@@ -19,10 +24,25 @@ export function listMarketplaceOffers(
       limit: query.limit,
       integrationId: query.integrationId,
       linkStatus: query.linkStatus,
+      syncStatus: query.syncStatus,
+      publicationStatus: query.publicationStatus,
       search: query.search,
     },
     signal,
   });
+}
+
+export function getMarketplaceOfferDetail(
+  offerId: string,
+  signal?: AbortSignal,
+): Promise<MarketplaceOfferDetail> {
+  return apiRequest<MarketplaceOfferDetail>(
+    `/v1/marketplace-offers/${encodeURIComponent(offerId)}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
 }
 
 export function syncMarketplaceOffers(
@@ -32,6 +52,33 @@ export function syncMarketplaceOffers(
     `/v1/integrations/${encodeURIComponent(integrationId)}/marketplace-offers/sync`,
     {
       method: "POST",
+    },
+  );
+}
+
+export function listMarketplaceOfferSyncRuns(
+  integrationId: string,
+  signal?: AbortSignal,
+): Promise<ListMarketplaceOfferSyncRunsResponse> {
+  return apiRequest<ListMarketplaceOfferSyncRunsResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/marketplace-offers/sync`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
+export function getMarketplaceOfferSyncRun(
+  integrationId: string,
+  syncId: string,
+  signal?: AbortSignal,
+): Promise<MarketplaceOfferSyncRun> {
+  return apiRequest<MarketplaceOfferSyncRun>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/marketplace-offers/sync/${encodeURIComponent(syncId)}`,
+    {
+      method: "GET",
+      signal,
     },
   );
 }
@@ -67,6 +114,18 @@ export function unpairMarketplaceOffer(offerId: string): Promise<void> {
     {
       method: "DELETE",
       parseAs: "void",
+    },
+  );
+}
+
+export function bulkUnpairMarketplaceOffers(
+  payload: BulkUnpairMarketplaceOffersRequest,
+): Promise<BulkUnpairMarketplaceOffersResponse> {
+  return apiRequest<BulkUnpairMarketplaceOffersResponse>(
+    "/v1/marketplace-offers/bulk-unpair",
+    {
+      method: "POST",
+      body: payload,
     },
   );
 }

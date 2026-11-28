@@ -1,0 +1,193 @@
+import {
+  IntegrationStatus,
+  IntegrationType,
+  OfferLinkFilter,
+  OfferSyncStatus,
+  type MarketplaceOfferSummary,
+} from "@openbase/contracts";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildMarketplaceOffersUrl,
+  countActiveOfferFilters,
+  parseMarketplaceOffersSearchParams,
+} from "@/features/marketplace-offers/filters";
+import { MarketplaceOffersTable } from "@/features/marketplace-offers/marketplace-offers-table";
+import { MarketplaceOffersToolbar } from "@/features/marketplace-offers/marketplace-offers-toolbar";
+import { createTestWrapper } from "./test-utils";
+
+function makeOffer(
+  overrides: Partial<MarketplaceOfferSummary> = {},
+): MarketplaceOfferSummary {
+  return {
+    id: "offer-1",
+    accountId: "acc-1",
+    integrationId: "int-1",
+    integrationName: "Allegro Sandbox",
+    integrationProvider: "ALLEGRO",
+    externalOfferId: "7782606620",
+    externalUrl: "https://allegro.pl.allegrosandbox.pl/oferta/7782606620",
+    name: "Apple iPhone 17 Pro 256GB",
+    externalSku: "SKU-IP17",
+    ean: "5901234567890",
+    priceGross: "9990.00",
+    currency: "PLN",
+    availableStock: 10,
+    publicationStatus: "ACTIVE",
+    lastFetchedAt: "2026-11-28T12:00:00.000Z",
+    linkedVariant: {
+      listingId: "listing-1",
+      variantId: "var-1",
+      productId: "prod-1",
+      productName: "Apple iPhone 17 Pro",
+      variantName: "256GB Silver",
+      sku: "SKU-IP17",
+      ean: "5901234567890",
+      syncStockEnabled: true,
+      requestedVersion: 2,
+      lastSyncedStock: 10,
+      lastSyncedVersion: 2,
+      lastSyncedAt: "2026-11-28T12:00:00.000Z",
+      lastSyncError: null,
+      syncStatus: OfferSyncStatus.SYNCED,
+    },
+    ...overrides,
+  };
+}
+
+describe("Marketplace Offers URL filters", () => {
+  it("parses and builds Saved-Views-compatible URL query params", () => {
+    const params = new URLSearchParams(
+      "linkStatus=LINKED&syncStatus=FAILED&publicationStatus=ACTIVE&search=iphone&offerId=offer-1",
+    );
+    const parsed = parseMarketplaceOffersSearchParams(params);
+    expect(parsed.offerId).toBe("offer-1");
+    expect(parsed.filters).toEqual({
+      linkStatus: OfferLinkFilter.LINKED,
+      syncStatus: OfferSyncStatus.FAILED,
+      publicationStatus: "ACTIVE",
+      search: "iphone",
+    });
+    expect(countActiveOfferFilters(parsed.filters)).toBe(4);
+
+    const cleared = buildMarketplaceOffersUrl("/marketplace-offers", params, {
+      syncStatus: null,
+      search: null,
+    });
+    expect(cleared).toBe(
+      "/marketplace-offers?linkStatus=LINKED&publicationStatus=ACTIVE&offerId=offer-1",
+    );
+  });
+});
+
+describe("MarketplaceOffersToolbar", () => {
+  it("renders compact filter pills with inline counts and triggers filter changes", () => {
+    const onFilterChange = vi.fn();
+    const onTriggerSync = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <MarketplaceOffersToolbar
+        filters={{}}
+        summary={{
+          total: 10,
+          linked: 7,
+          unlinked: 3,
+          syncPending: 2,
+          syncFailed: 1,
+        }}
+        marketplaceIntegrations={[]}
+        activeSyncIntegration={{
+          id: "int-1",
+          accountId: "acc-1",
+          name: "Allegro Sandbox",
+          type: IntegrationType.MARKETPLACE,
+          provider: "ALLEGRO",
+          status: IntegrationStatus.ACTIVE,
+          config: {},
+          createdAt: "2026-11-28T12:00:00.000Z",
+          updatedAt: "2026-11-28T12:00:00.000Z",
+        }}
+        isSyncRunning={false}
+        isTriggeringSync={false}
+        onFilterChange={onFilterChange}
+        onClearFilters={vi.fn()}
+        onTriggerSync={onTriggerSync}
+        onOpenAutoPairAll={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /sync errors/i }));
+    expect(onFilterChange).toHaveBeenCalledWith(
+      {
+        linkStatus: OfferLinkFilter.LINKED,
+        syncStatus: OfferSyncStatus.FAILED,
+      },
+      "push",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /fetch offers/i }));
+    expect(onTriggerSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MarketplaceOffersTable", () => {
+  it("renders stacked offer metadata, product cross-link, and right-edge Operations menu", () => {
+    const onOpenDetail = vi.fn();
+    const onSyncListingStock = vi.fn();
+    const onRequestUnpair = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    const linkedOffer = makeOffer();
+    const unlinkedOffer = makeOffer({
+      id: "offer-2",
+      externalOfferId: "9988776655",
+      name: "USB-C Cable 2m",
+      linkedVariant: null,
+    });
+
+    render(
+      <MarketplaceOffersTable
+        offers={[linkedOffer, unlinkedOffer]}
+        totalCount={2}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        onOpenDetail={onOpenDetail}
+        onPairOffer={vi.fn()}
+        onRequestUnpair={onRequestUnpair}
+        onSyncListingStock={onSyncListingStock}
+        isSyncingStock={false}
+      />,
+      { wrapper },
+    );
+
+    // Clicking offer title opens detail sheet
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
+    );
+    expect(onOpenDetail).toHaveBeenCalledWith("offer-1");
+
+    // Linked product cross-links to /products?productId=prod-1
+    const productLink = screen.getByRole("link", {
+      name: "Apple iPhone 17 Pro",
+    });
+    expect(productLink.getAttribute("href")).toBe("/products?productId=prod-1");
+
+    // Operations menu exposes Sync stock now, Open on marketplace, and Unlink
+    fireEvent.click(
+      screen.getByRole("button", { name: "Operations for 7782606620" }),
+    );
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Open on marketplace" })
+        .getAttribute("href"),
+    ).toBe("https://allegro.pl.allegrosandbox.pl/oferta/7782606620");
+
+    fireEvent.click(screen.getByText("Sync stock now"));
+    expect(onSyncListingStock).toHaveBeenCalledWith(linkedOffer);
+  });
+});

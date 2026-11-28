@@ -14,10 +14,10 @@ export default async function IntegrationsPage() {
   const t = await getTranslations("integrations");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <IntegrationsManager />
-      </div>
-      );
+      <IntegrationsManager />
+    </div>
+  );
 }

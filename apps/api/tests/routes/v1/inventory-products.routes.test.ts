@@ -268,6 +268,31 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
     });
     expect(mismatchRes.statusCode).toBe(422);
 
+    const listingId = "550e8400-e29b-41d4-a716-446655440091";
+    const integrationId = "550e8400-e29b-41d4-a716-446655440010";
+    vi.mocked(inventoryService.triggerInventorySync).mockResolvedValueOnce({
+      integrationId,
+      enqueuedListings: 1,
+    });
+
+    const syncRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/sync",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        integrationId,
+        listingIds: [listingId],
+      },
+    });
+    expect(syncRes.statusCode).toBe(202);
+    expect(inventoryService.triggerInventorySync).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        integrationId,
+        listingIds: [listingId],
+      }),
+    );
+
     await app.close();
   });
 });

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { AutoPairMarketplaceOffersResponse } from "@openbase/contracts";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -20,12 +21,18 @@ export interface AutoPairDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly integrationId?: string;
+  readonly selectedOfferIds?: readonly string[];
+  readonly defaultCreateMissing?: boolean;
+  readonly onCompleted?: (result: AutoPairMarketplaceOffersResponse) => void;
 }
 
 export function AutoPairDialog({
   open,
   onOpenChange,
   integrationId,
+  selectedOfferIds,
+  defaultCreateMissing = false,
+  onCompleted,
 }: AutoPairDialogProps) {
   const t = useTranslations("marketplaceOffers.autoPairDialog");
   const tCommon = useTranslations("common");
@@ -33,21 +40,28 @@ export function AutoPairDialog({
 
   const [matchBySku, setMatchBySku] = useState(true);
   const [matchByEan, setMatchByEan] = useState(true);
-  const [createMissingProducts, setCreateMissingProducts] = useState(false);
+  const [createMissingProducts, setCreateMissingProducts] =
+    useState(defaultCreateMissing);
   const [syncStockEnabled, setSyncStockEnabled] = useState(true);
   const [result, setResult] =
     useState<AutoPairMarketplaceOffersResponse | null>(null);
 
+  const isScopedToSelection = Boolean(
+    selectedOfferIds && selectedOfferIds.length > 0,
+  );
+
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await autoPairMutation.mutateAsync({
-      integrationId,
+      integrationId: isScopedToSelection ? undefined : integrationId,
+      offerIds: isScopedToSelection ? [...(selectedOfferIds ?? [])] : undefined,
       matchBySku,
       matchByEan,
       createMissingProducts,
       syncStockEnabled,
     });
     setResult(res);
+    onCompleted?.(res);
   };
 
   const handleClose = (nextOpen: boolean) => {
@@ -62,7 +76,14 @@ export function AutoPairDialog({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            <span>{t("title")}</span>
+            <Badge variant="secondary" className="tabular-nums">
+              {isScopedToSelection
+                ? t("scopeSelected", { count: selectedOfferIds?.length ?? 0 })
+                : t("scopeAllUnlinked")}
+            </Badge>
+          </DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
 
@@ -121,28 +142,40 @@ export function AutoPairDialog({
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2 rounded-lg border p-3 text-xs sm:grid-cols-3">
               <div>
-                SKU: <span className="font-semibold">{result.pairedBySku}</span>
+                SKU:{" "}
+                <span className="font-semibold tabular-nums">
+                  {result.pairedBySku}
+                </span>
               </div>
               <div>
-                EAN: <span className="font-semibold">{result.pairedByEan}</span>
+                EAN:{" "}
+                <span className="font-semibold tabular-nums">
+                  {result.pairedByEan}
+                </span>
               </div>
               <div>
-                Created:{" "}
-                <span className="font-semibold">{result.createdProducts}</span>
+                {t("resultCreated")}:{" "}
+                <span className="font-semibold tabular-nums">
+                  {result.createdProducts}
+                </span>
               </div>
               <div>
-                Skipped:{" "}
-                <span className="font-semibold">
+                {t("resultSkipped")}:{" "}
+                <span className="font-semibold tabular-nums">
                   {result.skippedAlreadyLinked}
                 </span>
               </div>
               <div>
-                Unmatched:{" "}
-                <span className="font-semibold">{result.unmatchedCount}</span>
+                {t("resultUnmatched")}:{" "}
+                <span className="font-semibold tabular-nums">
+                  {result.unmatchedCount}
+                </span>
               </div>
               <div>
-                Conflicts:{" "}
-                <span className="font-semibold">{result.conflictCount}</span>
+                {t("resultConflicts")}:{" "}
+                <span className="font-semibold tabular-nums">
+                  {result.conflictCount}
+                </span>
               </div>
             </div>
 
@@ -153,7 +186,9 @@ export function AutoPairDialog({
                     key={c.offerId}
                     className="border-b pb-1 last:border-b-0"
                   >
-                    <span className="font-semibold">{c.externalOfferId}:</span>{" "}
+                    <span translate="no" className="font-mono font-semibold">
+                      {c.externalOfferId}:
+                    </span>{" "}
                     {c.reason}
                   </div>
                 ))}

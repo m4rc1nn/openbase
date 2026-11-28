@@ -6,6 +6,7 @@ import {
   importRuns,
   integrations,
   marketplaceOffers,
+  marketplaceOfferSyncRuns,
   persistImportedOfferInTx,
   reconcileImportRunStock,
   sql,
@@ -324,6 +325,7 @@ export async function failImportRunActivity(
 
 export interface SyncMarketplaceOffersPageInput {
   integrationId: string;
+  syncRunId?: string;
   offset: number;
 }
 
@@ -333,10 +335,20 @@ export interface SyncMarketplaceOffersPageOutput {
   fetchedCount: number;
 }
 
+export interface CompleteMarketplaceOfferSyncRunInput {
+  syncRunId: string;
+}
+
+export interface FailMarketplaceOfferSyncRunInput {
+  syncRunId: string;
+  error: string;
+}
+
 /**
  * Fetches one page of marketplace offers and upserts them into
  * `marketplace_offers` without creating products or removing existing
- * `product_listings` links.
+ * `product_listings` links. Updates durable `marketplace_offer_sync_runs`
+ * progress when `syncRunId` is provided.
  */
 export async function syncMarketplaceOffersPage(
   context: ActivityContext,
@@ -379,11 +391,34 @@ export async function syncMarketplaceOffersPage(
     );
   }
 
+  const startTime = new Date();
+  if (input.syncRunId) {
+    await db
+      .update(marketplaceOfferSyncRuns)
+      .set({
+        status: "RUNNING",
+        startedAt: sql`COALESCE(${marketplaceOfferSyncRuns.startedAt}, ${startTime})`,
+        updatedAt: startTime,
+      })
+      .where(
+        and(
+          eq(marketplaceOfferSyncRuns.id, input.syncRunId),
+          eq(marketplaceOfferSyncRuns.integrationId, integration.id),
+        ),
+      );
+  }
+
   const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
   const page = await adapter.fetchOffers(decrypted, String(input.offset));
   const now = new Date();
 
   if (page.offers.length > 0) {
+    try {
+      Context.current().heartbeat(input.offset + page.offers.length);
+    } catch {
+      // Heartbeat throws outside Temporal runtime.
+    }
+
     await db
       .insert(marketplaceOffers)
       .values(
@@ -416,6 +451,7 @@ export async function syncMarketplaceOffersPage(
           currency: sql`excluded.currency`,
           availableStock: sql`excluded.available_stock`,
           publicationStatus: sql`excluded.publication_status`,
+          rawData: sql`excluded.raw_data`,
           lastFetchedAt: now,
           updatedAt: now,
         },
@@ -426,6 +462,23 @@ export async function syncMarketplaceOffersPage(
     ? Number.parseInt(page.nextCursor, 10)
     : input.offset + page.offers.length;
 
+  if (input.syncRunId) {
+    await db
+      .update(marketplaceOfferSyncRuns)
+      .set({
+        fetchedCount: sql`${marketplaceOfferSyncRuns.fetchedCount} + ${page.offers.length}`,
+        processedCount: sql`${marketplaceOfferSyncRuns.processedCount} + ${page.offers.length}`,
+        lastProcessedCursor: page.nextCursor ?? String(nextOffset),
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(marketplaceOfferSyncRuns.id, input.syncRunId),
+          eq(marketplaceOfferSyncRuns.integrationId, integration.id),
+        ),
+      );
+  }
+
   return {
     hasMore: Boolean(page.nextCursor),
     nextOffset,
@@ -433,8 +486,57 @@ export async function syncMarketplaceOffersPage(
   };
 }
 
+export async function completeMarketplaceOfferSyncRun(
+  context: ActivityContext,
+  input: CompleteMarketplaceOfferSyncRunInput,
+): Promise<void> {
+  const { db } = context;
+  if (!db) return;
+
+  const now = new Date();
+  await db
+    .update(marketplaceOfferSyncRuns)
+    .set({
+      status: "COMPLETED",
+      completedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(marketplaceOfferSyncRuns.id, input.syncRunId));
+}
+
+export async function failMarketplaceOfferSyncRun(
+  context: ActivityContext,
+  input: FailMarketplaceOfferSyncRunInput,
+): Promise<void> {
+  const { db } = context;
+  if (!db) return;
+
+  const now = new Date();
+  await db
+    .update(marketplaceOfferSyncRuns)
+    .set({
+      status: "FAILED",
+      error: input.error,
+      completedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(marketplaceOfferSyncRuns.id, input.syncRunId));
+}
+
 export async function syncMarketplaceOffersPageActivity(
   input: SyncMarketplaceOffersPageInput,
 ): Promise<SyncMarketplaceOffersPageOutput> {
   return syncMarketplaceOffersPage(getActivityContext(), input);
+}
+
+export async function completeMarketplaceOfferSyncRunActivity(
+  input: CompleteMarketplaceOfferSyncRunInput,
+): Promise<void> {
+  return completeMarketplaceOfferSyncRun(getActivityContext(), input);
+}
+
+export async function failMarketplaceOfferSyncRunActivity(
+  input: FailMarketplaceOfferSyncRunInput,
+): Promise<void> {
+  return failMarketplaceOfferSyncRun(getActivityContext(), input);
 }

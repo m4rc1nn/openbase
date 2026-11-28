@@ -120,5 +120,28 @@ export const queryKeys = {
       "list",
       filters,
     ],
+    detail: (
+      offerId: string,
+    ): readonly ["marketplaceOffers", "detail", string] => [
+      "marketplaceOffers",
+      "detail",
+      offerId,
+    ],
+    syncRuns: (
+      integrationId: string,
+    ): readonly ["marketplaceOffers", "syncRuns", string] => [
+      "marketplaceOffers",
+      "syncRuns",
+      integrationId,
+    ],
+    syncRun: (
+      integrationId: string,
+      syncRunId: string,
+    ): readonly ["marketplaceOffers", "syncRun", string, string] => [
+      "marketplaceOffers",
+      "syncRun",
+      integrationId,
+      syncRunId,
+    ],
   },
 };

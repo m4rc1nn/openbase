@@ -25,12 +25,12 @@ export default async function InventoryPage() {
   const t = await getTranslations("inventory");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <Suspense fallback={<InventoryWorkspaceFallback />}>
-          <InventoryWorkspace />
-        </Suspense>
-      </div>
-      );
+      <Suspense fallback={<InventoryWorkspaceFallback />}>
+        <InventoryWorkspace />
+      </Suspense>
+    </div>
+  );
 }

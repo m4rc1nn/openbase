@@ -671,10 +671,111 @@
     "unpairButton": "Unpair",
     "columns": {
       "offer": "Offer",
+      "status": "Status",
       "externalSku": "External SKU",
       "stock": "Channel Stock",
       "price": "Price",
-      "linkedVariant": "OpenBase Variant"
+      "linkedVariant": "OpenBase Product"
+    },
+    "toolbar": {
+      "allIntegrations": "All integrations",
+      "integrationAriaLabel": "Filter by integration",
+      "allSyncStatuses": "All sync statuses",
+      "syncStatusAriaLabel": "Filter by sync status",
+      "allPublicationStatuses": "All publication statuses",
+      "publicationStatusAriaLabel": "Filter by publication status",
+      "syncPendingPill": "Sync pending",
+      "syncFailedPill": "Sync errors",
+      "noActiveMarketplaceHint": "Connect an active marketplace integration first"
+    },
+    "syncStatus": {
+      "SYNCED": "Synced",
+      "PENDING": "Sync pending",
+      "FAILED": "Sync failed",
+      "DISABLED": "Sync off"
+    },
+    "publicationStatus": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Inactive",
+      "ACTIVATING": "Activating",
+      "ENDED": "Ended"
+    },
+    "table": {
+      "caption": "Marketplace offers table",
+      "notLinked": "Not linked",
+      "syncedStock": "Synced: {stock}"
+    },
+    "actions": {
+      "linkToProduct": "Link to product",
+      "changeLinkedProduct": "Change linked product",
+      "syncStockNow": "Sync stock now",
+      "viewDetails": "View offer details",
+      "viewLinkedProduct": "View linked product",
+      "openOnMarketplace": "Open on marketplace",
+      "unlinkOffer": "Unlink offer",
+      "disabledNotLinked": "Link offer to a product first",
+      "disabledSyncOff": "Stock sync is disabled on this listing"
+    },
+    "bulk": {
+      "groupPairing": "Pairing & Export",
+      "autoPairSelected": "Auto-pair selected",
+      "createProductsSelected": "Create products for unlinked",
+      "syncStockSelected": "Sync selected listings",
+      "unlinkSelected": "Unlink selected ({count})",
+      "noUnlinkedSelected": "Select at least one unlinked offer",
+      "noLinkedSelected": "Select at least one linked offer",
+      "noSyncableSelected": "Select linked offers with stock sync enabled"
+    },
+    "detail": {
+      "fallbackTitle": "Offer details",
+      "fallbackDescription": "Loading marketplace offer details…",
+      "loadErrorTitle": "Failed to load offer details",
+      "lastFetched": "Last fetched",
+      "linkedVariantHeading": "Linked OpenBase Variant & Sync Diagnostics",
+      "lastSyncedStock": "Last synced stock",
+      "syncVersion": "Version",
+      "lastSyncedAt": "Last synced",
+      "notLinkedHint": "This offer is not linked to any OpenBase catalog variant yet.",
+      "rawPayloadLabel": "Raw marketplace payload"
+    },
+    "syncProgress": {
+      "startedTitle": "Offer sync started",
+      "startedDescription": "Fetching active offers from {integration}…",
+      "completedTitle": "Offer sync completed",
+      "completedDescription": "Refreshed {count} offers from marketplace.",
+      "failedTitle": "Offer sync failed",
+      "counters": "Fetched: {fetched} · Processed: {processed} · Failed: {failed}",
+      "status": {
+        "PENDING": "Offer sync queued…",
+        "RUNNING": "Fetching marketplace offers…",
+        "COMPLETED": "Offer sync completed",
+        "FAILED": "Offer sync failed"
+      }
+    },
+    "unpairConfirm": {
+      "singleTitle": "Unlink marketplace offer?",
+      "singleDescription": "Offer #{offerId} will be detached from its OpenBase product variant. Stock levels will not be changed.",
+      "bulkTitle": "Unlink {count} selected offers?",
+      "bulkDescription": "{count} linked offers will be detached from their OpenBase product variants. Stock levels will not be changed.",
+      "confirm": "Unlink",
+      "pending": "Unlinking…",
+      "errorTitle": "Failed to unlink offer"
+    },
+    "toasts": {
+      "stockSyncEnqueuedTitle": "Stock sync enqueued",
+      "stockSyncEnqueuedDescription": "Queued outbound stock sync for {count} selected listing(s).",
+      "stockSyncFailedTitle": "Stock sync failed",
+      "unpairedTitle": "Offer unlinked",
+      "bulkUnpairedTitle": "Offers unlinked",
+      "bulkUnpairedDescription": "Unlinked {unpaired} offer(s), skipped {skipped}.",
+      "autoPairCompletedTitle": "Auto-pairing finished",
+      "autoPairCompletedDescription": "Linked or created {linked} offer(s), conflicts: {conflicts}.",
+      "exportedTitle": "CSV exported",
+      "exportedDescription": "Exported {count} selected offer(s)."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Access denied",
+      "loadFailedTitle": "Unable to load marketplace offers"
     },
     "pairDialog": {
       "title": "Pair Offer with Catalog Variant",
@@ -684,12 +785,18 @@
       "pairing": "Pairing…"
     },
     "autoPairDialog": {
-      "title": "Auto-Pair Unlinked Offers",
+      "title": "Auto-Pair Offers",
       "description": "Match unlinked marketplace offers to OpenBase catalog variants using exact 1:1 rules.",
+      "scopeSelected": "{count} selected",
+      "scopeAllUnlinked": "All unlinked",
       "matchBySku": "Match exact SKU (externalSku = variant.sku)",
       "matchByEan": "Match exact 1:1 EAN",
       "createMissing": "Create new catalog products for unmatched offers (0 initial stock)",
       "syncStock": "Enable automatic stock synchronization for paired offers",
+      "resultCreated": "Created",
+      "resultSkipped": "Skipped",
+      "resultUnmatched": "Unmatched",
+      "resultConflicts": "Conflicts",
       "run": "Run Auto-Pair",
       "running": "Pairing…"
     }

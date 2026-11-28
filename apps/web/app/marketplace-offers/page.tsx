@@ -25,12 +25,12 @@ export default async function MarketplaceOffersPage() {
   const t = await getTranslations("marketplaceOffers");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <Suspense fallback={<MarketplaceOffersFallback />}>
-          <MarketplaceOffersWorkspace />
-        </Suspense>
-      </div>
-      );
+      <Suspense fallback={<MarketplaceOffersFallback />}>
+        <MarketplaceOffersWorkspace />
+      </Suspense>
+    </div>
+  );
 }

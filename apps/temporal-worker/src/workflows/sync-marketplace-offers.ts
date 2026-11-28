@@ -3,14 +3,17 @@ import type * as activities from "../activities/index";
 
 export interface SyncMarketplaceOffersInput {
   integrationId: string;
+  syncRunId?: string;
   offset?: number;
 }
 
 const MAX_PAGES_PER_EXECUTION = 10;
 
-const { syncMarketplaceOffersPageActivity } = proxyActivities<
-  typeof activities
->({
+const {
+  syncMarketplaceOffersPageActivity,
+  completeMarketplaceOfferSyncRunActivity,
+  failMarketplaceOfferSyncRunActivity,
+} = proxyActivities<typeof activities>({
   startToCloseTimeout: "5 minutes",
   heartbeatTimeout: "30 seconds",
   retry: {
@@ -35,20 +38,41 @@ export async function syncMarketplaceOffersWorkflow(
   let pagesProcessed = 0;
   let hasMore = true;
 
-  while (hasMore && pagesProcessed < MAX_PAGES_PER_EXECUTION) {
-    const result = await syncMarketplaceOffersPageActivity({
-      integrationId: input.integrationId,
-      offset,
-    });
-    hasMore = result.hasMore;
-    offset = result.nextOffset;
-    pagesProcessed += 1;
-  }
+  try {
+    while (hasMore && pagesProcessed < MAX_PAGES_PER_EXECUTION) {
+      const result = await syncMarketplaceOffersPageActivity({
+        integrationId: input.integrationId,
+        syncRunId: input.syncRunId,
+        offset,
+      });
+      hasMore = result.hasMore;
+      offset = result.nextOffset;
+      pagesProcessed += 1;
+    }
 
-  if (hasMore) {
-    await continueAsNew<typeof syncMarketplaceOffersWorkflow>({
-      integrationId: input.integrationId,
-      offset,
-    });
+    if (hasMore) {
+      await continueAsNew<typeof syncMarketplaceOffersWorkflow>({
+        integrationId: input.integrationId,
+        syncRunId: input.syncRunId,
+        offset,
+      });
+      return;
+    }
+
+    if (input.syncRunId) {
+      await completeMarketplaceOfferSyncRunActivity({
+        syncRunId: input.syncRunId,
+      });
+    }
+  } catch (err: unknown) {
+    if (input.syncRunId) {
+      const message =
+        err instanceof Error ? err.message : "Marketplace offer sync failed.";
+      await failMarketplaceOfferSyncRunActivity({
+        syncRunId: input.syncRunId,
+        error: message,
+      });
+    }
+    throw err;
   }
 }

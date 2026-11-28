@@ -1,9 +1,11 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import {
   ProductStatus,
   type AutoPairConflict,
   type AutoPairMarketplaceOffersRequest,
   type AutoPairMarketplaceOffersResponse,
+  type BulkUnpairMarketplaceOffersResponse,
+  type BulkUnpairOfferResult,
 } from "@openbase/contracts";
 import { integrations } from "../schema/integrations";
 import {
@@ -244,17 +246,20 @@ export async function autoPairMarketplaceOffersInTx(
   const createMissingProducts = input.createMissingProducts ?? false;
   const syncStockEnabled = input.syncStockEnabled ?? true;
 
+  const offerConditions: SQL[] = [eq(marketplaceOffers.accountId, accountId)];
+  if (input.integrationId) {
+    offerConditions.push(
+      eq(marketplaceOffers.integrationId, input.integrationId),
+    );
+  }
+  if (input.offerIds && input.offerIds.length > 0) {
+    offerConditions.push(inArray(marketplaceOffers.id, input.offerIds));
+  }
+
   const offers = await tx
     .select()
     .from(marketplaceOffers)
-    .where(
-      input.integrationId
-        ? and(
-            eq(marketplaceOffers.accountId, accountId),
-            eq(marketplaceOffers.integrationId, input.integrationId),
-          )
-        : eq(marketplaceOffers.accountId, accountId),
-    );
+    .where(and(...offerConditions));
 
   let pairedBySku = 0;
   let pairedByEan = 0;
@@ -457,5 +462,76 @@ export async function autoPairMarketplaceOffersInTx(
     unmatchedCount,
     conflictCount: conflicts.length,
     conflicts,
+  };
+}
+
+/**
+ * Unlinks a specific set of marketplace offers in a single transaction,
+ * reporting per-offer outcomes so callers get deterministic feedback without
+ * failing the batch if some selected offers were already unlinked.
+ */
+export async function bulkUnpairMarketplaceOffersInTx(
+  tx: DbExecutor,
+  params: {
+    accountId: string;
+    offerIds: readonly string[];
+  },
+): Promise<BulkUnpairMarketplaceOffersResponse> {
+  const { accountId, offerIds } = params;
+  if (offerIds.length === 0) {
+    return { unpairedCount: 0, skippedCount: 0, results: [] };
+  }
+
+  const foundOffers = await tx
+    .select({
+      id: marketplaceOffers.id,
+      integrationId: marketplaceOffers.integrationId,
+      externalOfferId: marketplaceOffers.externalOfferId,
+    })
+    .from(marketplaceOffers)
+    .where(
+      and(
+        eq(marketplaceOffers.accountId, accountId),
+        inArray(marketplaceOffers.id, [...offerIds]),
+      ),
+    );
+
+  const offerMap = new Map(foundOffers.map((row) => [row.id, row]));
+  const results: BulkUnpairOfferResult[] = [];
+  let unpairedCount = 0;
+  let skippedCount = 0;
+
+  for (const offerId of offerIds) {
+    const offer = offerMap.get(offerId);
+    if (!offer) {
+      skippedCount += 1;
+      results.push({ offerId, status: "NOT_FOUND" });
+      continue;
+    }
+
+    const deleted = await tx
+      .delete(productListings)
+      .where(
+        and(
+          eq(productListings.accountId, accountId),
+          eq(productListings.integrationId, offer.integrationId),
+          eq(productListings.externalOfferId, offer.externalOfferId),
+        ),
+      )
+      .returning({ id: productListings.id });
+
+    if (deleted.length > 0) {
+      unpairedCount += 1;
+      results.push({ offerId, status: "UNPAIRED" });
+    } else {
+      skippedCount += 1;
+      results.push({ offerId, status: "NOT_LINKED" });
+    }
+  }
+
+  return {
+    unpairedCount,
+    skippedCount,
+    results,
   };
 }

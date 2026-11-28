@@ -14,10 +14,10 @@ export default async function ApiKeysPage() {
   const t = await getTranslations("apiKeys");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <ApiKeysManager />
-      </div>
-      );
+      <ApiKeysManager />
+    </div>
+  );
 }

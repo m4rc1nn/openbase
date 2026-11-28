@@ -14,10 +14,10 @@ export default async function PackingPage() {
   const t = await getTranslations("packing");
 
   return (
-      <div className="space-y-4">
-        <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
+    <div className="space-y-4">
+      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-        <PackingStation />
-      </div>
-      );
+      <PackingStation />
+    </div>
+  );
 }

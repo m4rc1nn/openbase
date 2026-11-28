@@ -392,6 +392,14 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           );
         }
 
+        if (input.listingIds && input.listingIds.length > 0) {
+          listingConditions.push(inArray(productListings.id, input.listingIds));
+        }
+
+        if (input.listingIds && input.listingIds.length > 0) {
+          listingConditions.push(inArray(productListings.id, input.listingIds));
+        }
+
         const listings = await tx
           .select({
             listingId: productListings.id,
