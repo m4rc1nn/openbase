@@ -241,5 +241,8 @@ packages/integration-<provider>/src/
 
 3. **Shared Provider Credentials & Sandbox URL Resolution (`@openbase/contracts`):**
    - Core provider credential schemas (`AllegroCredentialsSchema`, `InPostCredentialsSchema`), validation helpers (`validateAllegroCredentials`, `validateInPostCredentials`), expected provider types (`getExpectedIntegrationTypeForProvider`), and endpoint resolution (`PROVIDER_BASE_URLS`, `resolveIntegrationBaseUrl`) live in `@openbase/contracts` and are enforced at both the UI form and `apps/api` boundaries.
+   - `credentials.baseUrl` overrides are validated against SSRF at the API boundary (`assertSafeIntegrationBaseUrl` requires HTTPS and blocks loopback, private, and link-local hosts in production).
    - Runtime credential decryption in `apps/api` and `apps/temporal-worker` resolves `baseUrl` via `resolveIntegrationBaseUrl(provider, decryptedCredentials, integration.config)` so explicit `credentials.baseUrl` overrides take precedence, `config.sandbox: true` routes to the official provider sandbox URL, and unset values fall back to production defaults.
+   - Courier shipments in `apps/temporal-worker` require a valid `config.senderAddress` in production non-sandbox mode (`MissingSenderAddressError`), while saga cancellation (`cancelCourierShipment`) still looks up deactivated (`INACTIVE`) couriers to prevent orphaned shipments.
+   - `packages/integration-allegro` parses combined Polish street lines (`parsePolishStreetLine`) into `street`, `buildingNumber`, and `apartmentNumber`, and provides locked OAuth2 token renewal helpers (`ensureFreshAllegroCredentials`, `refreshAllegroOAuthToken`).
 ```

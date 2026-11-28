@@ -54,9 +54,9 @@ It must satisfy three distinct user personas:
 ## 3. WMS & Packing Station Standards
 
 1. **Packing Station (`/packing`, Stage 3a):**
-   - Packable order queue (`PAID` and `PACKED`) with manual order lookup by internal UUID (`getOrderDetail`) or external order ID (`listOrders`).
+   - Cursor-paginated packable order queue (`PAID` and `PACKED` via `useInfiniteQuery` with explicit "Load more") and manual order lookup by internal UUID (`getOrderDetail`) or external order ID (`listOrders`).
    - Read-only line-items workspace displaying product name, SKU, optional EAN, and required quantities with a direct `PAID -> PACKED` transition action (`Mark order as Packed`).
-   - Package validation reuses `validateDispatchShipmentPackage` (`DispatchShipmentPackageSchema`) from `@openbase/contracts`.
+   - Package validation reuses `validateDispatchShipmentPackage` (`DispatchShipmentPackageSchema`) from `@openbase/contracts`, with the dispatch workflow decomposed into `shipment-dispatch-panel.tsx`, `shipment-dispatch-form.tsx`, and `shipment-dispatch-status.tsx`.
    - Shipment dispatch generates a logical `Idempotency-Key` (`crypto.randomUUID()`), reuses it across retries of the identical payload on transient failures, rotates it if package/courier inputs change after an error, polls `/api/proxy/v1/shipments/dispatches/:dispatchId` until `FAILED` or `PROCESSED` with a persisted `shipment` record (bounded 60s wait after outbox processing), and exposes `/api/proxy/v1/shipments/:orderId/label` only when a label is available.
 2. **Acoustic Feedback:**
    - Synthesizes confirmation and error tones via Web Audio API gated by `useUiStore((s) => s.soundEnabled)` (`sound-feedback.ts`) on Packed and Shipment Dispatch outcomes, failing gracefully when `AudioContext` is unavailable or restricted.
@@ -69,7 +69,7 @@ It must satisfy three distinct user personas:
 
 1. **Integrations Management (`/integrations`):**
    - Connector overview table (`integrations-list.tsx`) using shared `QueryLoadingCard`, `QueryNoticeCard`, and `QueryErrorCard` states.
-   - Guided provider dialogs (`integration-form-dialog.tsx`) for `ALLEGRO` (`accessToken`, optional `baseUrl`, `webhookSecret`), `INPOST` (`organizationId`, `token`, optional `baseUrl`, `webhookSecret`), and custom JSON providers, validating credentials via shared TypeBox helpers (`validateAllegroCredentials`, `validateInPostCredentials`) from `@openbase/contracts`, locking `type` for core providers (`ALLEGRO -> MARKETPLACE`, `INPOST -> COURIER`), and persisting `config.sandbox` resolved consistently at runtime via `resolveIntegrationBaseUrl`; edit mode separates general configuration/status updates from explicit credential rotation so leaving credentials blank/unrotated preserves encrypted vault secrets at rest.
+   - Guided provider dialogs (`integration-form-dialog.tsx`) for `ALLEGRO` (`accessToken`, optional `baseUrl`, `webhookSecret`), `INPOST` (`organizationId`, `token`, optional `baseUrl`, `webhookSecret`, and optional `config.senderAddress` for production shipments), and custom JSON providers, validating credentials via shared TypeBox helpers (`validateAllegroCredentials`, `validateInPostCredentials`) from `@openbase/contracts`, locking `type` for core providers (`ALLEGRO -> MARKETPLACE`, `INPOST -> COURIER`), and persisting `config.sandbox` resolved consistently at runtime via `resolveIntegrationBaseUrl`; edit mode separates general configuration/status updates from explicit credential rotation so leaving credentials blank/unrotated preserves encrypted vault secrets at rest.
    - Confirmation dialog (`deactivate-integration-dialog.tsx`) composed on `ConfirmActionDialog` calling `DELETE /api/proxy/v1/integrations/:id` and invalidating both `queryKeys.integrations.all()` and `queryKeys.orders.all()`.
    - On-demand order synchronization (`POST /api/proxy/v1/integrations/:id/sync`) available on active `MARKETPLACE` connectors (in addition to automatic initial `syncOrdersWorkflow` outbox enqueue on marketplace creation).
 2. **API Keys Management (`/api-keys`):**
