@@ -94,9 +94,8 @@ export function mapCheckoutFormToOrder(
   const parsedDeliveryStreet = parsePolishStreetLine(rawDeliveryAddress?.street);
   const deliveryAddress: Address = {
     name:
-      `${rawDeliveryAddress?.firstName || form.buyer.firstName} ${
-        rawDeliveryAddress?.lastName || form.buyer.lastName
-      }`.trim() || buyerFullName,
+      `${rawDeliveryAddress?.firstName || form.buyer.firstName} ${rawDeliveryAddress?.lastName || form.buyer.lastName
+        }`.trim() || buyerFullName,
     company:
       rawDeliveryAddress?.companyName || form.buyer.companyName || undefined,
     street: parsedDeliveryStreet.street,
