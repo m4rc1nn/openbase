@@ -144,6 +144,8 @@
       "allPayments": "Wszystkie płatności",
       "integrationAriaLabel": "Filtruj po integracji",
       "allIntegrations": "Wszystkie integracje",
+      "createdFromAriaLabel": "Data utworzenia od",
+      "createdToAriaLabel": "Data utworzenia do",
       "clearFilters": "Wyczyść filtry",
       "timesInZone": "Strefa czasowa: {timeZone}",
       "integrationsUnavailable": "Filtr integracji jest tymczasowo niedostępny: {reason}"
@@ -157,12 +159,16 @@
         "customer": "Klient",
         "status": "Status",
         "payment": "Płatność",
+        "shipment": "Przesyłka",
         "total": "Suma",
         "created": "Utworzono",
         "actions": "Akcje"
       },
+      "noShipment": "—",
       "actionsForOrder": "Akcje dla zamówienia {externalOrderId}",
       "viewDetails": "Zobacz szczegóły",
+      "goToPacking": "Przejdź do pakowania",
+      "trackShipment": "Śledź przesyłkę",
       "changeStatus": "Zmień status",
       "markStatus": "Oznacz jako {status}",
       "showingLoaded": "{count, plural, one {Wyświetlono # wczytane zamówienie} few {Wyświetlono # wczytane zamówienia} many {Wyświetlono # wczytanych zamówień} other {Wyświetlono # wczytanego zamówienia}}",
@@ -233,6 +239,10 @@
       "actorLine": "Wykonawca: {actorType} ({actorId})",
       "reasonLine": "Powód: {reason}",
       "correlationLine": "Korelacja: {correlationId}"
+    },
+    "toasts": {
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych zamówień."
     },
     "errors": {
       "authRequiredTitle": "Wymagane uwierzytelnienie",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { OrderStatus } from "@openbase/contracts";
 import { PackageCheck, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -25,8 +26,12 @@ export function PackingStation() {
   const t = useTranslations("packing");
   const soundEnabled = useUiStore((state) => state.soundEnabled);
   const toggleSoundEnabled = useUiStore((state) => state.toggleSoundEnabled);
+  const searchParams = useSearchParams();
+  const initialOrderId = searchParams?.get("orderId")?.trim() || null;
 
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
+    initialOrderId,
+  );
 
   const detailQuery = useOrderDetailQuery(selectedOrderId);
   const statusMutation = useUpdateOrderStatusMutation();

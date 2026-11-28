@@ -3,10 +3,12 @@ import {
   asc,
   desc,
   eq,
+  gte,
   ilike,
   inArray,
   isNull,
   lt,
+  lte,
   or,
   type SQL,
 } from "drizzle-orm";
@@ -30,6 +32,7 @@ import {
   type ListOrdersResponse,
   type OrderDetailResponse,
   type OrderListQuery,
+  type OrderShipmentSummary,
   type OrderSummary,
   type UpdateOrderStatusRequest,
 } from "@openbase/contracts";
@@ -118,7 +121,10 @@ export function decodeOrdersCursor(cursor: string): DecodedCursor {
   }
 }
 
-function toOrderSummary(row: typeof orders.$inferSelect): OrderSummary {
+function toOrderSummary(
+  row: typeof orders.$inferSelect,
+  shipment: OrderShipmentSummary | null = null,
+): OrderSummary {
   return {
     id: row.id,
     accountId: row.accountId,
@@ -139,9 +145,24 @@ function toOrderSummary(row: typeof orders.$inferSelect): OrderSummary {
     externalCreatedAt: row.externalCreatedAt
       ? row.externalCreatedAt.toISOString()
       : null,
+    shipment,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function parseDateBoundary(value: string, boundary: "start" | "end"): Date {
+  const iso =
+    /^\d{4}-\d{2}-\d{2}$/.test(value) && boundary === "end"
+      ? `${value}T23:59:59.999Z`
+      : /^\d{4}-\d{2}-\d{2}$/.test(value) && boundary === "start"
+        ? `${value}T00:00:00.000Z`
+        : value;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new BadRequestError(`Invalid date filter '${value}'.`);
+  }
+  return parsed;
 }
 
 export function createDrizzleOrdersService(db: DbClient): OrdersService {
@@ -176,6 +197,16 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           conditions.push(searchCondition);
         }
       }
+      if (query.createdFrom) {
+        conditions.push(
+          gte(orders.createdAt, parseDateBoundary(query.createdFrom, "start")),
+        );
+      }
+      if (query.createdTo) {
+        conditions.push(
+          lte(orders.createdAt, parseDateBoundary(query.createdTo, "end")),
+        );
+      }
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
         const cursorCondition = or(
@@ -205,8 +236,41 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           ? encodeOrdersCursor(lastRow.createdAt, lastRow.id)
           : null;
 
+      const orderIds = pageRows.map((row) => row.id);
+      const shipmentRows =
+        orderIds.length > 0
+          ? await db
+              .select()
+              .from(shipments)
+              .where(
+                and(
+                  eq(shipments.accountId, auth.accountId),
+                  inArray(shipments.orderId, orderIds),
+                  isNull(shipments.cancelledAt),
+                ),
+              )
+              .orderBy(desc(shipments.createdAt))
+          : [];
+
+      const shipmentByOrderId = new Map<string, OrderShipmentSummary>();
+      for (const s of shipmentRows) {
+        if (!shipmentByOrderId.has(s.orderId)) {
+          shipmentByOrderId.set(s.orderId, {
+            id: s.id,
+            carrier: s.carrier,
+            trackingNumber: s.trackingNumber,
+            trackingUrl: s.trackingUrl,
+            status: s.status,
+            labelFormat: s.labelFormat,
+            hasLabel: Boolean(s.labelObjectKey),
+          });
+        }
+      }
+
       return {
-        data: pageRows.map(toOrderSummary),
+        data: pageRows.map((row) =>
+          toOrderSummary(row, shipmentByOrderId.get(row.id) ?? null),
+        ),
         pageInfo: {
           nextCursor,
           hasMore,
@@ -558,7 +622,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
 
         return {
           updatedCount: updatedRows.length,
-          orders: updatedRows.map(toOrderSummary),
+          orders: updatedRows.map((row) => toOrderSummary(row)),
         };
       } catch (err) {
         mapInventoryDomainError(err);

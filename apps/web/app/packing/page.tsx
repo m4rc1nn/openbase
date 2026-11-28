@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/openbase/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PackingStation } from "@/features/packing/packing-station";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,7 +19,9 @@ export default async function PackingPage() {
     <div className="space-y-4">
       <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
 
-      <PackingStation />
+      <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+        <PackingStation />
+      </Suspense>
     </div>
   );
 }

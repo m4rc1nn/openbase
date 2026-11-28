@@ -144,6 +144,8 @@
       "allPayments": "All payments",
       "integrationAriaLabel": "Filter by integration",
       "allIntegrations": "All integrations",
+      "createdFromAriaLabel": "Created from date",
+      "createdToAriaLabel": "Created to date",
       "clearFilters": "Clear filters",
       "timesInZone": "Times in {timeZone}",
       "integrationsUnavailable": "Integration filter is temporarily unavailable: {reason}"
@@ -157,12 +159,16 @@
         "customer": "Customer",
         "status": "Status",
         "payment": "Payment",
+        "shipment": "Shipment",
         "total": "Total",
         "created": "Created",
         "actions": "Actions"
       },
+      "noShipment": "—",
       "actionsForOrder": "Actions for order {externalOrderId}",
       "viewDetails": "View details",
+      "goToPacking": "Go to Packing",
+      "trackShipment": "Track shipment",
       "changeStatus": "Change status",
       "markStatus": "Mark {status}",
       "showingLoaded": "{count, plural, one {Showing # loaded order} other {Showing # loaded orders}}",
@@ -233,6 +239,10 @@
       "actorLine": "Actor: {actorType} ({actorId})",
       "reasonLine": "Reason: {reason}",
       "correlationLine": "Correlation: {correlationId}"
+    },
+    "toasts": {
+      "exportedTitle": "CSV exported",
+      "exportedDescription": "Exported {count} selected order(s)."
     },
     "errors": {
       "authRequiredTitle": "Authentication required",

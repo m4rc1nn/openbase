@@ -5,6 +5,8 @@ export interface OrdersUrlFilters {
   readonly paymentStatus?: PaymentStatus;
   readonly integrationId?: string;
   readonly search?: string;
+  readonly createdFrom?: string;
+  readonly createdTo?: string;
 }
 
 export interface OrdersUrlState {
@@ -17,6 +19,8 @@ export interface OrdersUrlPatch {
   readonly paymentStatus?: PaymentStatus | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
+  readonly createdFrom?: string | null;
+  readonly createdTo?: string | null;
   readonly orderId?: string | null;
 }
 
@@ -71,6 +75,12 @@ export function parseOrdersSearchParams(
       : undefined;
   const rawSearch = params.get("search")?.trim();
   const search = rawSearch && rawSearch.length > 0 ? rawSearch : undefined;
+  const rawCreatedFrom = params.get("createdFrom")?.trim();
+  const createdFrom =
+    rawCreatedFrom && rawCreatedFrom.length > 0 ? rawCreatedFrom : undefined;
+  const rawCreatedTo = params.get("createdTo")?.trim();
+  const createdTo =
+    rawCreatedTo && rawCreatedTo.length > 0 ? rawCreatedTo : undefined;
   const rawOrderId = params.get("orderId")?.trim();
   const orderId = rawOrderId && rawOrderId.length > 0 ? rawOrderId : null;
 
@@ -80,6 +90,8 @@ export function parseOrdersSearchParams(
       ...(paymentStatus ? { paymentStatus } : {}),
       ...(integrationId ? { integrationId } : {}),
       ...(search ? { search } : {}),
+      ...(createdFrom ? { createdFrom } : {}),
+      ...(createdTo ? { createdTo } : {}),
     },
     orderId,
   };
@@ -107,19 +119,27 @@ export function buildOrdersUrl(
   applyField("paymentStatus", patch.paymentStatus);
   applyField("integrationId", patch.integrationId);
   applyField("search", patch.search);
+  applyField("createdFrom", patch.createdFrom);
+  applyField("createdTo", patch.createdTo);
   applyField("orderId", patch.orderId);
 
   const query = next.toString();
   return query.length > 0 ? `${pathname}?${query}` : pathname;
 }
 
+export function countActiveOrderFilters(filters: OrdersUrlFilters): number {
+  let count = 0;
+  if (filters.status) count += 1;
+  if (filters.paymentStatus) count += 1;
+  if (filters.integrationId) count += 1;
+  if (filters.search) count += 1;
+  if (filters.createdFrom) count += 1;
+  if (filters.createdTo) count += 1;
+  return count;
+}
+
 export function hasActiveOrderFilters(filters: OrdersUrlFilters): boolean {
-  return Boolean(
-    filters.status ||
-    filters.paymentStatus ||
-    filters.integrationId ||
-    filters.search,
-  );
+  return countActiveOrderFilters(filters) > 0;
 }
 
 export function serializeOrderFiltersKey(filters: OrdersUrlFilters): string {
@@ -128,5 +148,7 @@ export function serializeOrderFiltersKey(filters: OrdersUrlFilters): string {
     paymentStatus: filters.paymentStatus ?? null,
     integrationId: filters.integrationId ?? null,
     search: filters.search ?? null,
+    createdFrom: filters.createdFrom ?? null,
+    createdTo: filters.createdTo ?? null,
   });
 }

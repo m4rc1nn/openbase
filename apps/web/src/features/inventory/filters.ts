@@ -154,4 +154,3 @@ export function serializeInventoryFiltersKey(
     movementType: filters.movementType ?? null,
   });
 }
-
