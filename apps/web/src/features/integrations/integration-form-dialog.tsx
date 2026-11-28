@@ -10,6 +10,7 @@ import {
 } from "@openbase/contracts";
 import { LockKeyhole, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -30,7 +31,6 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import { isApiProblemError } from "@/lib/api/errors";
 import {
   createInitialIntegrationFormValues,
   defaultTypeForProviderMode,
@@ -59,10 +59,11 @@ export interface IntegrationFormDialogProps {
 const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   name: "integration-name",
   customProvider: "integration-custom-provider",
-  clientId: "integration-client-id",
-  clientSecret: "integration-client-secret",
+  accessToken: "integration-access-token",
+  accountId: "integration-account-id",
   organizationId: "integration-organization-id",
   apiToken: "integration-api-token",
+  baseUrl: "integration-base-url",
   webhookSecret: "integration-webhook-secret",
   customCredentialsJson: "integration-custom-credentials",
   customConfigJson: "integration-custom-config",
@@ -71,10 +72,11 @@ const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
 const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
   "name",
   "customProvider",
-  "clientId",
-  "clientSecret",
+  "accessToken",
+  "accountId",
   "organizationId",
   "apiToken",
+  "baseUrl",
   "webhookSecret",
   "customCredentialsJson",
   "customConfigJson",
@@ -146,10 +148,11 @@ function IntegrationFormInner({
       ...prev,
       providerMode: mode,
       type: defaultTypeForProviderMode(mode),
-      clientId: "",
-      clientSecret: "",
+      accessToken: "",
+      accountId: "",
       organizationId: "",
       apiToken: "",
+      baseUrl: "",
       webhookSecret: "",
       customCredentialsJson: mode === "CUSTOM" ? '{\n  "apiKey": ""\n}' : "",
     }));
@@ -183,20 +186,22 @@ function IntegrationFormInner({
       ...(checked
         ? {}
         : {
-            clientId: "",
-            clientSecret: "",
+            accessToken: "",
+            accountId: "",
             organizationId: "",
             apiToken: "",
+            baseUrl: "",
             webhookSecret: "",
             customCredentialsJson: "",
           }),
     }));
     setFieldErrors((prev) => ({
       ...prev,
-      clientId: undefined,
-      clientSecret: undefined,
+      accessToken: undefined,
+      accountId: undefined,
       organizationId: undefined,
       apiToken: undefined,
+      baseUrl: undefined,
       webhookSecret: undefined,
       customCredentialsJson: undefined,
     }));
@@ -529,75 +534,60 @@ function IntegrationFormInner({
               <>
                 <div>
                   <label
-                    htmlFor="integration-client-id"
+                    htmlFor="integration-access-token"
                     className="mb-1 block text-xs font-medium text-foreground"
                   >
-                    {t("form.allegro.clientId")}
+                    {t("form.allegro.accessToken")}
                   </label>
                   <Input
-                    id="integration-client-id"
-                    value={values.clientId}
+                    id="integration-access-token"
+                    type="password"
+                    value={values.accessToken}
                     onChange={(event) =>
                       setValues((prev) => ({
                         ...prev,
-                        clientId: event.target.value,
+                        accessToken: event.target.value,
                       }))
                     }
-                    onBlur={() => handleFieldBlur("clientId")}
-                    autoComplete="off"
-                    aria-invalid={Boolean(fieldErrors.clientId)}
+                    onBlur={() => handleFieldBlur("accessToken")}
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.accessToken)}
                     aria-describedby={
-                      fieldErrors.clientId
-                        ? "integration-client-id-error"
+                      fieldErrors.accessToken
+                        ? "integration-access-token-error"
                         : undefined
                     }
                     required
                   />
-                  {fieldErrors.clientId ? (
+                  {fieldErrors.accessToken ? (
                     <p
-                      id="integration-client-id-error"
+                      id="integration-access-token-error"
                       className="mt-1 text-xs text-destructive"
                     >
-                      {resolveErrorText(fieldErrors.clientId)}
+                      {resolveErrorText(fieldErrors.accessToken)}
                     </p>
                   ) : null}
                 </div>
 
                 <div>
                   <label
-                    htmlFor="integration-client-secret"
+                    htmlFor="integration-account-id"
                     className="mb-1 block text-xs font-medium text-foreground"
                   >
-                    {t("form.allegro.clientSecret")}
+                    {t("form.allegro.accountId")}
                   </label>
                   <Input
-                    id="integration-client-secret"
-                    type="password"
-                    value={values.clientSecret}
+                    id="integration-account-id"
+                    value={values.accountId}
                     onChange={(event) =>
                       setValues((prev) => ({
                         ...prev,
-                        clientSecret: event.target.value,
+                        accountId: event.target.value,
                       }))
                     }
-                    onBlur={() => handleFieldBlur("clientSecret")}
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(fieldErrors.clientSecret)}
-                    aria-describedby={
-                      fieldErrors.clientSecret
-                        ? "integration-client-secret-error"
-                        : undefined
-                    }
-                    required
+                    autoComplete="off"
+                    placeholder={t("form.allegro.accountIdPlaceholder")}
                   />
-                  {fieldErrors.clientSecret ? (
-                    <p
-                      id="integration-client-secret-error"
-                      className="mt-1 text-xs text-destructive"
-                    >
-                      {resolveErrorText(fieldErrors.clientSecret)}
-                    </p>
-                  ) : null}
                 </div>
               </>
             ) : null}
@@ -681,27 +671,51 @@ function IntegrationFormInner({
 
             {values.providerMode === "ALLEGRO" ||
             values.providerMode === "INPOST" ? (
-              <div>
-                <label
-                  htmlFor="integration-webhook-secret"
-                  className="mb-1 block text-xs font-medium text-foreground"
-                >
-                  {t("form.webhookSecretLabel")}
-                </label>
-                <Input
-                  id="integration-webhook-secret"
-                  type="password"
-                  value={values.webhookSecret}
-                  onChange={(event) =>
-                    setValues((prev) => ({
-                      ...prev,
-                      webhookSecret: event.target.value,
-                    }))
-                  }
-                  autoComplete="new-password"
-                  placeholder={t("form.webhookSecretPlaceholder")}
-                />
-              </div>
+              <>
+                <div>
+                  <label
+                    htmlFor="integration-base-url"
+                    className="mb-1 block text-xs font-medium text-foreground"
+                  >
+                    {t("form.baseUrlLabel")}
+                  </label>
+                  <Input
+                    id="integration-base-url"
+                    type="url"
+                    value={values.baseUrl}
+                    onChange={(event) =>
+                      setValues((prev) => ({
+                        ...prev,
+                        baseUrl: event.target.value,
+                      }))
+                    }
+                    autoComplete="off"
+                    placeholder={t("form.baseUrlPlaceholder")}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="integration-webhook-secret"
+                    className="mb-1 block text-xs font-medium text-foreground"
+                  >
+                    {t("form.webhookSecretLabel")}
+                  </label>
+                  <Input
+                    id="integration-webhook-secret"
+                    type="password"
+                    value={values.webhookSecret}
+                    onChange={(event) =>
+                      setValues((prev) => ({
+                        ...prev,
+                        webhookSecret: event.target.value,
+                      }))
+                    }
+                    autoComplete="new-password"
+                    placeholder={t("form.webhookSecretPlaceholder")}
+                  />
+                </div>
+              </>
             ) : (
               <div>
                 <label
@@ -744,22 +758,7 @@ function IntegrationFormInner({
       </fieldset>
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-        >
-          <p className="font-medium">{t("form.submitErrorTitle")}</p>
-          <p className="mt-1">
-            {isApiProblemError(error)
-              ? (error.detail ?? error.title)
-              : error.message}
-          </p>
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="mt-1 font-mono opacity-80">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </div>
+        <ProblemAlert error={error} title={t("form.submitErrorTitle")} />
       ) : null}
 
       <DialogFooter>

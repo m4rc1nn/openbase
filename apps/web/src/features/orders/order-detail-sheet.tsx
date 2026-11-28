@@ -40,7 +40,7 @@ import {
 } from "@/components/openbase/status-badge";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { isApiProblemError } from "@/lib/api/errors";
-import { formatMoney, formatTimestamp } from "./formatters";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { useOrderDetailQuery } from "./use-orders-queries";
 
 export interface OrderDetailSheetProps {

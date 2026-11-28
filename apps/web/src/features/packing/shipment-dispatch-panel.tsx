@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   OrderStatus,
   validateDispatchShipmentPackage,
@@ -18,6 +18,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,6 +43,10 @@ import {
   filterActiveCourierIntegrations,
 } from "./packing-state";
 import {
+  playPackingConfirmSound,
+  playPackingErrorSound,
+} from "./sound-feedback";
+import {
   useDispatchShipmentMutation,
   useIntegrationsListQuery,
   useShipmentDispatchStatusQuery,
@@ -49,7 +54,7 @@ import {
 
 export interface ShipmentDispatchPanelProps {
   readonly detail: OrderDetailResponse;
-  readonly isPackingComplete: boolean;
+  readonly soundEnabled?: boolean;
 }
 
 interface PackageFieldErrors {
@@ -82,7 +87,7 @@ function pickFieldError(
 
 export function ShipmentDispatchPanel({
   detail,
-  isPackingComplete,
+  soundEnabled = false,
 }: ShipmentDispatchPanelProps) {
   const t = useTranslations("packing.dispatch");
   const queryClient = useQueryClient();
@@ -115,12 +120,26 @@ export function ShipmentDispatchPanel({
 
   const dispatchStatusQuery = useShipmentDispatchStatusQuery(activeDispatchId);
   const dispatchStatus = dispatchStatusQuery.data;
+  const lastSoundedStatusRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (dispatchStatus?.status === "PROCESSED") {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all() });
+    if (!activeDispatchId || !dispatchStatus) {
+      return;
     }
-  }, [dispatchStatus?.status, queryClient]);
+    const statusKey = `${activeDispatchId}:${dispatchStatus.status}`;
+    if (dispatchStatus.status === "PROCESSED") {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all() });
+      if (lastSoundedStatusRef.current !== statusKey) {
+        lastSoundedStatusRef.current = statusKey;
+        playPackingConfirmSound(soundEnabled);
+      }
+    } else if (dispatchStatus.status === "FAILED") {
+      if (lastSoundedStatusRef.current !== statusKey) {
+        lastSoundedStatusRef.current = statusKey;
+        playPackingErrorSound(soundEnabled);
+      }
+    }
+  }, [activeDispatchId, dispatchStatus, queryClient, soundEnabled]);
 
   const validateForm = (
     onlyField?: DispatchPackageField | "courier",
@@ -172,9 +191,7 @@ export function ShipmentDispatchPanel({
   };
 
   const canAttemptDispatch =
-    detail.order.status === OrderStatus.PACKED &&
-    isPackingComplete &&
-    activeCouriers.length > 0;
+    detail.order.status === OrderStatus.PACKED && activeCouriers.length > 0;
 
   const isInFlight =
     dispatchMutation.isPending ||
@@ -233,6 +250,9 @@ export function ShipmentDispatchPanel({
       {
         onSuccess: (accepted) => {
           setActiveDispatchId(accepted.dispatchId);
+        },
+        onError: () => {
+          playPackingErrorSound(soundEnabled);
         },
       },
     );
@@ -312,10 +332,6 @@ export function ShipmentDispatchPanel({
           <p role="status" className="text-xs text-muted-foreground">
             {t("requiresPacked")}
           </p>
-        ) : !isPackingComplete ? (
-          <p role="status" className="text-xs text-muted-foreground">
-            {t("requiresVerification")}
-          </p>
         ) : null}
 
         {integrationsQuery.error ? (
@@ -342,7 +358,6 @@ export function ShipmentDispatchPanel({
         ) : null}
 
         {detail.order.status === OrderStatus.PACKED &&
-        isPackingComplete &&
         activeCouriers.length > 0 ? (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1.5">
@@ -546,25 +561,19 @@ export function ShipmentDispatchPanel({
             </div>
 
             {dispatchMutation.error ? (
-              <div
-                role="alert"
-                className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-              >
-                <p>
-                  {isApiProblemError(dispatchMutation.error)
-                    ? (dispatchMutation.error.detail ??
-                      dispatchMutation.error.title)
-                    : dispatchMutation.error.message}
-                </p>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="xs"
-                  disabled={isInFlight}
-                >
-                  {t("retryNetworkDispatch")}
-                </Button>
-              </div>
+              <ProblemAlert
+                error={dispatchMutation.error}
+                action={
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    size="xs"
+                    disabled={isInFlight}
+                  >
+                    {t("retryNetworkDispatch")}
+                  </Button>
+                }
+              />
             ) : null}
 
             {!activeDispatchId ? (

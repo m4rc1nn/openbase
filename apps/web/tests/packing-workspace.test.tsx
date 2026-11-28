@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   OrderStatus,
   PaymentStatus,
@@ -7,8 +6,7 @@ import {
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PackingWorkspace } from "@/features/packing/packing-workspace";
-import * as soundModule from "@/features/packing/sound-feedback";
-import type { PackedQuantitiesMap } from "@/features/packing/packing-state";
+import { ApiProblemError } from "@/lib/api/errors";
 import { createTestWrapper } from "./test-utils";
 
 function makeDetail(
@@ -65,81 +63,75 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("PackingWorkspace manual verification", () => {
-  it("tracks manual quantity updates, rejects over-packing, plays sound feedback, and unlocks Mark Packed only when complete", () => {
-    const confirmSpy = vi
-      .spyOn(soundModule, "playPackingConfirmSound")
-      .mockReturnValue(true);
-    const errorSpy = vi
-      .spyOn(soundModule, "playPackingErrorSound")
-      .mockReturnValue(true);
+describe("PackingWorkspace", () => {
+  it("renders read-only line items with SKU, EAN, quantity, and direct Mark order as Packed action", () => {
     const onMarkAsPacked = vi.fn();
 
-    function Harness() {
-      const [packed, setPacked] = useState<PackedQuantitiesMap>({});
-      return (
-        <PackingWorkspace
-          detail={makeDetail(OrderStatus.PAID)}
-          packedByItemId={packed}
-          soundEnabled={true}
-          isMarkingPacked={false}
-          markPackedError={null}
-          onUpdateItemQuantity={(itemId, qty) =>
-            setPacked((prev) => ({ ...prev, [itemId]: qty }))
-          }
-          onResetAllQuantities={() => setPacked({})}
-          onMarkAsPacked={onMarkAsPacked}
-        />
-      );
-    }
+    render(
+      <PackingWorkspace
+        detail={makeDetail(OrderStatus.PAID)}
+        isMarkingPacked={false}
+        markPackedError={null}
+        onMarkAsPacked={onMarkAsPacked}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
 
-    render(<Harness />, { wrapper: createTestWrapper({ locale: "en" }) });
+    expect(screen.getByText("ALG-PACK-1")).toBeDefined();
+    expect(screen.getByText("WAW22M")).toBeDefined();
+    expect(screen.getByText("Mechanical Keyboard")).toBeDefined();
+    expect(screen.getByText("SKU: KB-01")).toBeDefined();
+    expect(screen.getByText("EAN: 5900000000011")).toBeDefined();
+    expect(screen.getByText("Qty: 2")).toBeDefined();
+    expect(screen.getByText("1 item(s), 2 unit(s)")).toBeDefined();
 
     const markPackedBtn = screen.getByRole("button", {
       name: /mark order as packed/i,
     }) as HTMLButtonElement;
-    expect(markPackedBtn.disabled).toBe(true);
-
-    const incBtn = screen.getByRole("button", {
-      name: /increase packed quantity for mechanical keyboard/i,
-    });
-    const decBtn = screen.getByRole("button", {
-      name: /decrease packed quantity for mechanical keyboard/i,
-    });
-
-    // Cannot go below 0
-    fireEvent.click(decBtn);
-    expect(screen.getByText(/enter a whole number/i)).toBeDefined();
-    expect(errorSpy).toHaveBeenCalledWith(true);
-
-    // Increment twice to reach 2/2
-    fireEvent.click(incBtn);
-    expect(confirmSpy).toHaveBeenCalledWith(true);
-    expect(markPackedBtn.disabled).toBe(true);
-
-    fireEvent.click(incBtn);
-    expect(screen.getByText(/all items verified/i)).toBeDefined();
-    expect(markPackedBtn.disabled).toBe(false);
-
-    // Attempt over-packing via +1
-    fireEvent.click(incBtn);
-    expect(
-      screen.getByText(/cannot exceed required quantity \(2\)/i),
-    ).toBeDefined();
-    expect(errorSpy).toHaveBeenCalledTimes(2);
-
-    // Manual reset clears back to 0 and disables Mark Packed again
-    fireEvent.click(screen.getByRole("button", { name: /^reset$/i }));
-    expect(markPackedBtn.disabled).toBe(true);
-
-    // Complete via direct manual input
-    const qtyInput = screen.getByLabelText(
-      /^packed quantity for mechanical keyboard$/i,
-    );
-    fireEvent.change(qtyInput, { target: { value: "2" } });
     expect(markPackedBtn.disabled).toBe(false);
 
     fireEvent.click(markPackedBtn);
     expect(onMarkAsPacked).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders ProblemAlert when marking packed fails and hides action when already PACKED", () => {
+    const error = new ApiProblemError({
+      type: "urn:problem-type:conflict",
+      title: "Conflict",
+      status: 409,
+      detail: "Order status changed concurrently.",
+      correlationId: "corr-pack-409",
+    });
+
+    const { rerender } = render(
+      <PackingWorkspace
+        detail={makeDetail(OrderStatus.PAID)}
+        isMarkingPacked={false}
+        markPackedError={error}
+        onMarkAsPacked={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Order status changed concurrently.",
+    );
+    expect(screen.getByText(/corr-pack-409/i)).toBeDefined();
+
+    rerender(
+      <PackingWorkspace
+        detail={makeDetail(OrderStatus.PACKED)}
+        isMarkingPacked={false}
+        markPackedError={null}
+        onMarkAsPacked={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /mark order as packed/i }),
+    ).toBeNull();
+    expect(
+      screen.getByText(/order is packed and ready for courier shipment/i),
+    ).toBeDefined();
   });
 });

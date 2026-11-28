@@ -18,7 +18,7 @@ import {
   StatusBadge,
   mapOrderStatusTone,
 } from "@/components/openbase/status-badge";
-import { formatMoney, formatTimestamp } from "@/features/orders/formatters";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { getOrderDetail, listOrders } from "@/lib/api";
 import { isApiProblemError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";

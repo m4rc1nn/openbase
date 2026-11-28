@@ -2,7 +2,6 @@
 
 import type { ApiKeySummary } from "@openbase/contracts";
 import {
-  AlertCircle,
   KeyRound,
   RefreshCw,
   ShieldAlert,
@@ -11,6 +10,11 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EmptyState } from "@/components/openbase/empty-state";
+import {
+  QueryErrorCard,
+  QueryLoadingCard,
+  QueryNoticeCard,
+} from "@/components/openbase/query-state-cards";
 import { StatusBadge } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +25,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -30,8 +33,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatTimestamp } from "@/features/orders/formatters";
 import { isApiProblemError } from "@/lib/api/errors";
+import { formatTimestamp } from "@/lib/formatters";
 import {
   classifyApiKeysError,
   mapApiKeyStatusTone,
@@ -59,109 +62,58 @@ export function ApiKeysTable({
 }: ApiKeysTableProps) {
   const locale = useLocale();
   const t = useTranslations("apiKeys");
-  const tCommon = useTranslations("common");
 
   if (isPending) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-4 w-72" />
-        </CardHeader>
-        <CardContent aria-busy="true" className="space-y-3">
-          <span className="sr-only">{t("table.loadingLabel")}</span>
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-12 w-full rounded-lg" />
-          ))}
-        </CardContent>
-      </Card>
-    );
+    return <QueryLoadingCard loadingLabel={t("table.loadingLabel")} />;
   }
 
   const errorKind = classifyApiKeysError(error);
 
   if (error && errorKind === "machine_identity_forbidden") {
     return (
-      <Card className="border-amber-500/40 bg-amber-500/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <UserCheck
-              aria-hidden="true"
-              className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
-            />
-            <span>{t("authNotice.title")}</span>
-          </CardTitle>
-          <CardDescription>{t("authNotice.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2 text-xs text-muted-foreground">
-          <p>{t("authNotice.explanation")}</p>
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="font-mono">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+      <QueryNoticeCard
+        icon={
+          <UserCheck
+            aria-hidden="true"
+            className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+          />
+        }
+        title={t("authNotice.title")}
+        description={t("authNotice.description")}
+        correlationId={isApiProblemError(error) ? error.correlationId : null}
+      >
+        <p>{t("authNotice.explanation")}</p>
+      </QueryNoticeCard>
     );
   }
 
   if (error && errorKind === "permission_denied") {
     return (
-      <Card className="border-amber-500/40 bg-amber-500/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldAlert
-              aria-hidden="true"
-              className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
-            />
-            <span>{t("table.permissionDeniedTitle")}</span>
-          </CardTitle>
-          <CardDescription>
-            {t("table.permissionDeniedDescription")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2 text-xs text-muted-foreground">
-          {isApiProblemError(error) && error.detail ? (
-            <p>{error.detail}</p>
-          ) : null}
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="font-mono">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+      <QueryNoticeCard
+        icon={
+          <ShieldAlert
+            aria-hidden="true"
+            className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+          />
+        }
+        title={t("table.permissionDeniedTitle")}
+        description={t("table.permissionDeniedDescription")}
+        correlationId={isApiProblemError(error) ? error.correlationId : null}
+      >
+        {isApiProblemError(error) && error.detail ? (
+          <p>{error.detail}</p>
+        ) : null}
+      </QueryNoticeCard>
     );
   }
 
   if (error) {
     return (
-      <Card className="border-destructive/40 bg-destructive/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base text-destructive">
-            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            <span>{t("table.errorTitle")}</span>
-          </CardTitle>
-          <CardDescription>
-            {isApiProblemError(error)
-              ? (error.detail ?? error.title)
-              : error.message}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex items-center justify-between gap-4">
-          {isApiProblemError(error) && error.correlationId ? (
-            <span className="font-mono text-xs text-muted-foreground">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </span>
-          ) : (
-            <span />
-          )}
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-            <RefreshCw aria-hidden="true" className="size-3.5" />
-            <span>{tCommon("retry")}</span>
-          </Button>
-        </CardContent>
-      </Card>
+      <QueryErrorCard
+        title={t("table.errorTitle")}
+        error={error}
+        onRetry={onRetry}
+      />
     );
   }
 

@@ -1,16 +1,14 @@
 "use client";
 
 import { IntegrationStatus, type Integration } from "@openbase/contracts";
-import {
-  AlertCircle,
-  Pencil,
-  Plug,
-  PowerOff,
-  RefreshCw,
-  ShieldAlert,
-} from "lucide-react";
+import { Pencil, Plug, PowerOff, RefreshCw, ShieldAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EmptyState } from "@/components/openbase/empty-state";
+import {
+  QueryErrorCard,
+  QueryLoadingCard,
+  QueryNoticeCard,
+} from "@/components/openbase/query-state-cards";
 import {
   mapIntegrationStatusTone,
   StatusBadge,
@@ -24,7 +22,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -33,8 +30,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatTimestamp } from "@/features/orders/formatters";
 import { isApiProblemError } from "@/lib/api/errors";
+import { formatTimestamp } from "@/lib/formatters";
 import { isIntegrationsPermissionDenied } from "./integrations-state";
 
 export interface IntegrationsListProps {
@@ -60,82 +57,38 @@ export function IntegrationsList({
 }: IntegrationsListProps) {
   const locale = useLocale();
   const t = useTranslations("integrations");
-  const tCommon = useTranslations("common");
 
   if (isPending) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-4 w-72" />
-        </CardHeader>
-        <CardContent aria-busy="true" className="space-y-3">
-          <span className="sr-only">{t("list.loadingLabel")}</span>
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-12 w-full rounded-lg" />
-          ))}
-        </CardContent>
-      </Card>
-    );
+    return <QueryLoadingCard loadingLabel={t("list.loadingLabel")} />;
   }
 
   if (error && isIntegrationsPermissionDenied(error)) {
     return (
-      <Card className="border-amber-500/40 bg-amber-500/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldAlert
-              aria-hidden="true"
-              className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
-            />
-            <span>{t("list.permissionDeniedTitle")}</span>
-          </CardTitle>
-          <CardDescription>
-            {t("list.permissionDeniedDescription")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2 text-xs text-muted-foreground">
-          {isApiProblemError(error) && error.detail ? (
-            <p>{error.detail}</p>
-          ) : null}
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="font-mono">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+      <QueryNoticeCard
+        icon={
+          <ShieldAlert
+            aria-hidden="true"
+            className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+          />
+        }
+        title={t("list.permissionDeniedTitle")}
+        description={t("list.permissionDeniedDescription")}
+        correlationId={isApiProblemError(error) ? error.correlationId : null}
+      >
+        {isApiProblemError(error) && error.detail ? (
+          <p>{error.detail}</p>
+        ) : null}
+      </QueryNoticeCard>
     );
   }
 
   if (error) {
     return (
-      <Card className="border-destructive/40 bg-destructive/5">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base text-destructive">
-            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            <span>{t("list.errorTitle")}</span>
-          </CardTitle>
-          <CardDescription>
-            {isApiProblemError(error)
-              ? (error.detail ?? error.title)
-              : error.message}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex items-center justify-between gap-4">
-          {isApiProblemError(error) && error.correlationId ? (
-            <span className="font-mono text-xs text-muted-foreground">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </span>
-          ) : (
-            <span />
-          )}
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-            <RefreshCw aria-hidden="true" className="size-3.5" />
-            <span>{tCommon("retry")}</span>
-          </Button>
-        </CardContent>
-      </Card>
+      <QueryErrorCard
+        title={t("list.errorTitle")}
+        error={error}
+        onRetry={onRetry}
+      />
     );
   }
 

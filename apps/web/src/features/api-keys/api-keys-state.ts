@@ -1,5 +1,6 @@
 import {
-  PERMISSIONS,
+  getDisallowedScopesForRole,
+  ROLE_SCOPE_PRESETS,
   ROLES,
   type Permission,
   type Role,
@@ -12,32 +13,6 @@ export type ApiKeyLifecycleStatus = "active" | "revoked" | "expired";
 
 export type ApiKeysErrorClassification =
   "none" | "machine_identity_forbidden" | "permission_denied" | "error";
-
-export const ROLE_SCOPE_PRESETS: Record<Role, readonly Permission[]> = {
-  admin: [...PERMISSIONS],
-  manager: [
-    "orders:read",
-    "orders:write",
-    "shipments:read",
-    "shipments:create",
-    "shipments:cancel",
-    "integrations:read",
-    "integrations:write",
-    "webhooks:read",
-  ],
-  warehouse_picker: [
-    "orders:read",
-    "orders:write",
-    "shipments:read",
-    "shipments:create",
-  ],
-};
-
-const ROLE_ALLOWED_SCOPES: Record<Role, ReadonlySet<Permission>> = {
-  admin: new Set(ROLE_SCOPE_PRESETS.admin),
-  manager: new Set(ROLE_SCOPE_PRESETS.manager),
-  warehouse_picker: new Set(ROLE_SCOPE_PRESETS.warehouse_picker),
-};
 
 export function resolveApiKeyStatus(
   apiKey: Pick<ApiKeySummary, "revokedAt" | "expiresAt">,
@@ -66,14 +41,6 @@ export function mapApiKeyStatusTone(status: ApiKeyLifecycleStatus): StatusTone {
     case "expired":
       return "warning";
   }
-}
-
-export function getDisallowedScopesForRole(
-  role: Role,
-  scopes: readonly Permission[],
-): Permission[] {
-  const allowed = ROLE_ALLOWED_SCOPES[role];
-  return scopes.filter((scope) => !allowed.has(scope));
 }
 
 export type ApiKeyFieldKey = "name" | "role" | "scopes" | "expiresAt";

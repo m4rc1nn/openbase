@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   isRole,
   PERMISSIONS,
+  ROLE_SCOPE_PRESETS,
   ROLES,
   type Permission,
   type Role,
@@ -14,6 +15,7 @@ import type {
 } from "@openbase/contracts";
 import { AlertTriangle, Check, Copy, KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -32,11 +34,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isApiProblemError } from "@/lib/api/errors";
 import {
   classifyApiKeysError,
   createInitialApiKeyFormValues,
-  ROLE_SCOPE_PRESETS,
   validateCreateApiKeyForm,
   type ApiKeyFieldErrors,
   type ApiKeyFieldKey,
@@ -462,28 +462,19 @@ function CreateApiKeyFormInner({
       </div>
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-        >
-          <p className="font-medium">
-            {errorKind === "machine_identity_forbidden"
+        <ProblemAlert
+          error={error}
+          title={
+            errorKind === "machine_identity_forbidden"
               ? t("authNotice.title")
-              : t("form.submitErrorTitle")}
-          </p>
-          <p className="mt-1">
-            {errorKind === "machine_identity_forbidden"
+              : t("form.submitErrorTitle")
+          }
+          detailOverride={
+            errorKind === "machine_identity_forbidden"
               ? t("authNotice.description")
-              : isApiProblemError(error)
-                ? (error.detail ?? error.title)
-                : error.message}
-          </p>
-          {isApiProblemError(error) && error.correlationId ? (
-            <p className="mt-1 font-mono opacity-80">
-              {tCommon("correlationId", { id: error.correlationId })}
-            </p>
-          ) : null}
-        </div>
+              : undefined
+          }
+        />
       ) : null}
 
       <DialogFooter>

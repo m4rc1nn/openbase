@@ -41,7 +41,7 @@ import {
   mapOrderStatusTone,
   mapPaymentStatusTone,
 } from "@/components/openbase/status-badge";
-import { formatMoney, formatTimestamp } from "./formatters";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
 
 const columnHelper = createColumnHelper<OrderSummary>();
 

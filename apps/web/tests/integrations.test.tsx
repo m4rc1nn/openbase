@@ -186,12 +186,12 @@ describe("IntegrationsManager", () => {
     });
     fireEvent.click(emptyAddBtn);
 
-    // Submitting empty ALLEGRO form validates required name + clientId + clientSecret
+    // Submitting empty ALLEGRO form validates required name + accessToken
     fireEvent.click(
       screen.getByRole("button", { name: /create integration/i }),
     );
     expect(await screen.findAllByText(/this field is required/i)).toHaveLength(
-      3,
+      2,
     );
     expect(createBodies).toHaveLength(0);
 
@@ -389,24 +389,22 @@ describe("IntegrationsManager", () => {
       }),
     );
     // Stored secrets are never pre-populated
-    const clientIdInput = screen.getByLabelText(
-      /client id/i,
+    const accessTokenInput = screen.getByLabelText(
+      /access token/i,
     ) as HTMLInputElement;
-    const clientSecretInput = screen.getByLabelText(
-      /client secret/i,
-    ) as HTMLInputElement;
-    expect(clientIdInput.value).toBe("");
-    expect(clientSecretInput.value).toBe("");
+    expect(accessTokenInput.value).toBe("");
 
     // Attempting save with rotation toggled ON and blank fields fails validation
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
     expect(await screen.findAllByText(/this field is required/i)).toHaveLength(
-      2,
+      1,
     );
 
-    fireEvent.change(clientIdInput, { target: { value: "new-client-id" } });
-    fireEvent.change(clientSecretInput, {
-      target: { value: "new-client-secret" },
+    fireEvent.change(accessTokenInput, {
+      target: { value: "new-allegro-access-token" },
+    });
+    fireEvent.change(screen.getByLabelText(/allegro account id/i), {
+      target: { value: "seller-42" },
     });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
@@ -414,8 +412,8 @@ describe("IntegrationsManager", () => {
       expect(patchBodies).toHaveLength(2);
     });
     expect(patchBodies[1]?.["credentials"]).toEqual({
-      clientId: "new-client-id",
-      clientSecret: "new-client-secret",
+      accessToken: "new-allegro-access-token",
+      accountId: "seller-42",
     });
   });
 

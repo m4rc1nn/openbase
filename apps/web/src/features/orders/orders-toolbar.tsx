@@ -25,7 +25,7 @@ import {
   type OrdersUrlFilters,
   type OrdersUrlPatch,
 } from "./filters";
-import { getOperatorTimeZone } from "./formatters";
+import { getOperatorTimeZone } from "@/lib/formatters";
 
 const ALL_VALUE = "__all__";
 const SEARCH_DEBOUNCE_MS = 300;

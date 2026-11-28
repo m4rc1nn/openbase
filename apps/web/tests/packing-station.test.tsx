@@ -7,6 +7,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackingStation } from "@/features/packing/packing-station";
+import * as soundModule from "@/features/packing/sound-feedback";
 import { useUiStore } from "@/stores/ui-store";
 import { createTestWrapper } from "./test-utils";
 
@@ -188,12 +189,17 @@ describe("PackingStation integration", () => {
     expect(await screen.findByText("ALG-1001")).toBeDefined();
     expect(screen.getByText("ALG-1002")).toBeDefined();
 
-    // Toggle sound preference via Zustand
+    // Toggle sound preference via Zustand and re-enable to verify chimes
+    const confirmSoundSpy = vi
+      .spyOn(soundModule, "playPackingConfirmSound")
+      .mockReturnValue(true);
     const soundBtn = screen.getByRole("button", {
       name: /toggle sound feedback/i,
     });
     fireEvent.click(soundBtn);
     expect(useUiStore.getState().soundEnabled).toBe(false);
+    fireEvent.click(soundBtn);
+    expect(useUiStore.getState().soundEnabled).toBe(true);
 
     // Lookup unknown UUID shows not-found notice
     const lookupInput = screen.getByLabelText(/order lookup/i);
@@ -209,13 +215,7 @@ describe("PackingStation integration", () => {
 
     expect(await screen.findByText("Wireless Mouse")).toBeDefined();
 
-    // Pack the 1 unit and transition PAID -> PACKED
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /increase packed quantity for wireless mouse/i,
-      }),
-    );
-
+    // Transition PAID -> PACKED directly and trigger confirmation chime
     const markPackedBtn = screen.getByRole("button", {
       name: /mark order as packed/i,
     }) as HTMLButtonElement;
@@ -227,5 +227,6 @@ describe("PackingStation integration", () => {
         screen.getByText(/order is packed and ready for courier shipment/i),
       ).toBeDefined();
     });
+    expect(confirmSoundSpy).toHaveBeenCalledWith(true);
   });
 });

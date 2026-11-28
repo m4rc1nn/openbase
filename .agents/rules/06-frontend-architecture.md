@@ -25,7 +25,7 @@ It must satisfy three distinct user personas:
 ### UI Component System & Theming:
 
 - **Tailwind CSS v4 + shadcn/ui (`components/ui/`):** Semantic CSS-variable design tokens (`app/globals.css`), incremental component installation via `shadcn`, and React 19 native composition (`render` props, no `forwardRef`).
-- **OpenBase Domain Components (`src/components/openbase/`):** Domain-specific wrappers (`StatusBadge`, `EmptyState`, `HealthIndicator`, `ThemeToggle`, `OperationsOverview`) built on top of `shadcn/ui` primitives.
+- **OpenBase Domain Components (`src/components/openbase/`):** Domain-specific wrappers (`StatusBadge`, `EmptyState`, `HealthIndicator`, `ThemeToggle`, `OperationsOverview`, `ProblemAlert`, `ConfirmActionDialog`, `QueryLoadingCard`, `QueryNoticeCard`, `QueryErrorCard`) built on top of `shadcn/ui` primitives, with shared locale-aware formatting in `src/lib/formatters.ts`.
 - **Theme Handling (`next-themes`):** Managed exclusively via `next-themes` with `attribute="class"`, `defaultTheme="system"`, `enableSystem`, `enableColorScheme`, `<meta name="color-scheme" content="light dark">`, and `:root { color-scheme: light dark; }`. Do not duplicate theme state in Zustand.
 - **Internationalization (`next-intl`):** Cookie-driven (`NEXT_LOCALE`) with `Accept-Language` negotiation supporting `en` (default) and `pl` via type-safe catalogs (`messages/en.json`, `messages/pl.json`), ICU pluralization, dynamic `<html lang={locale}>`, and a Server Action `LocaleSwitcher` that preserves clean URLs.
 - **Icons:** `lucide-react` with `aria-hidden="true"` on decorative icons.
@@ -55,11 +55,11 @@ It must satisfy three distinct user personas:
 
 1. **Packing Station (`/packing`, Stage 3a):**
    - Packable order queue (`PAID` and `PACKED`) with manual order lookup by internal UUID (`getOrderDetail`) or external order ID (`listOrders`).
-   - Manual line-item verification with non-negative integer and over-packing guards (`0 <= packed <= required`); `PAID -> PACKED` transitions are blocked until all line items are verified.
+   - Read-only line-items workspace displaying product name, SKU, optional EAN, and required quantities with a direct `PAID -> PACKED` transition action (`Mark order as Packed`).
    - Package validation reuses `validateDispatchShipmentPackage` (`DispatchShipmentPackageSchema`) from `@openbase/contracts`.
    - Shipment dispatch generates a logical `Idempotency-Key` (`crypto.randomUUID()`), reuses it across retries on transient failures, polls `/api/proxy/v1/shipments/dispatches/:dispatchId` until `PROCESSED` or `FAILED`, and exposes `/api/proxy/v1/shipments/:orderId/label` only when a label is available.
 2. **Acoustic Feedback:**
-   - Synthesizes confirmation and error tones via Web Audio API gated by `useUiStore((s) => s.soundEnabled)` (`sound-feedback.ts`), failing gracefully when `AudioContext` is unavailable or restricted.
+   - Synthesizes confirmation and error tones via Web Audio API gated by `useUiStore((s) => s.soundEnabled)` (`sound-feedback.ts`) on Packed and Shipment Dispatch outcomes, failing gracefully when `AudioContext` is unavailable or restricted.
 3. **Thermal Label Print Automation:**
    - Seamless printing/downloading for local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) streamed exclusively through the same-origin BFF endpoint `/api/proxy/v1/shipments/:orderId/label`.
 
@@ -68,11 +68,11 @@ It must satisfy three distinct user personas:
 ## 4. Integrations & API Keys Administration (Stage 3b)
 
 1. **Integrations Management (`/integrations`):**
-   - Connector overview table (`integrations-list.tsx`) handling loading, empty, permission-denied (`403`), and generic error states.
-   - Guided provider dialogs (`integration-form-dialog.tsx`) for `ALLEGRO`, `INPOST`, and custom JSON providers; edit mode separates general configuration/status updates from explicit credential rotation so leaving credentials blank/unrotated preserves encrypted vault secrets at rest.
-   - Confirmation dialog (`deactivate-integration-dialog.tsx`) calling `DELETE /api/proxy/v1/integrations/:id` and invalidating both `queryKeys.integrations.all()` and `queryKeys.orders.all()`.
+   - Connector overview table (`integrations-list.tsx`) using shared `QueryLoadingCard`, `QueryNoticeCard`, and `QueryErrorCard` states.
+   - Guided provider dialogs (`integration-form-dialog.tsx`) for `ALLEGRO` (`accessToken`, optional `accountId`, `baseUrl`, `webhookSecret`), `INPOST` (`organizationId`, `token`, optional `baseUrl`, `webhookSecret`), and custom JSON providers, validating credentials via shared TypeBox helpers (`validateAllegroCredentials`, `validateInPostCredentials`) from `@openbase/contracts`; edit mode separates general configuration/status updates from explicit credential rotation so leaving credentials blank/unrotated preserves encrypted vault secrets at rest.
+   - Confirmation dialog (`deactivate-integration-dialog.tsx`) composed on `ConfirmActionDialog` calling `DELETE /api/proxy/v1/integrations/:id` and invalidating both `queryKeys.integrations.all()` and `queryKeys.orders.all()`.
 2. **API Keys Management (`/api-keys`):**
-   - Key table (`api-keys-table.tsx`) displaying prefix, role, scopes, timestamps, and computed lifecycle status (`active`, `revoked`, `expired`) without exposing plaintext secrets.
+   - Key table (`api-keys-table.tsx`) displaying prefix, role, scopes, timestamps, and computed lifecycle status (`active`, `revoked`, `expired`) without exposing plaintext secrets, using shared `QueryLoadingCard`, `QueryNoticeCard`, and `QueryErrorCard` states.
    - Explicit distinction (`classifyApiKeysError`) between machine-identity `403` (`actorType !== "user"`, e.g. `OPENBASE_DEV_API_KEY`), permission-related `403` (`requireScopes`), and unrelated API/network failures.
-   - Role presets and scope validation reusing `ROLES` and `PERMISSIONS` from `@openbase/authorization`, with backend validation remaining authoritative.
-   - Ephemeral one-time `plaintextKey` reveal (`create-api-key-dialog.tsx`) never persisted to browser storage or Query cache, cleared on close, with accessible `aria-live="polite"` clipboard feedback and destructive revoke confirmation (`revoke-api-key-dialog.tsx`).
+   - Role presets and scope validation reusing `ROLES`, `PERMISSIONS`, `ROLE_SCOPE_PRESETS`, and `getDisallowedScopesForRole` from `@openbase/authorization`, with backend validation remaining authoritative.
+   - Ephemeral one-time `plaintextKey` reveal (`create-api-key-dialog.tsx`) never persisted to browser storage or Query cache, cleared on close, with accessible `aria-live="polite"` clipboard feedback and destructive revoke confirmation (`revoke-api-key-dialog.tsx`) composed on `ConfirmActionDialog`.

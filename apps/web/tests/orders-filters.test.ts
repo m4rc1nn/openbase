@@ -6,7 +6,7 @@ import {
   parseOrdersSearchParams,
   serializeOrderFiltersKey,
 } from "@/features/orders/filters";
-import { formatMoney } from "@/features/orders/formatters";
+import { formatMoney } from "@/lib/formatters";
 
 describe("Orders URL filters and formatters", () => {
   it("parses valid URL params and ignores unknown enum values", () => {

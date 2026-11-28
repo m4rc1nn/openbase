@@ -1,15 +1,13 @@
-import { Type, type Static } from "@sinclair/typebox";
+import {
+  InPostCredentialsSchema,
+  type InPostCredentials,
+} from "@openbase/contracts";
 import {
   createSchemaValidator,
   type SchemaValidator,
 } from "@openbase/integrations-core";
 
-export const InPostCredentialsSchema = Type.Object({
-  token: Type.String({ minLength: 1 }),
-  organizationId: Type.String({ minLength: 1 }),
-  baseUrl: Type.Optional(Type.String({ minLength: 1 })),
-});
-export type InPostCredentials = Static<typeof InPostCredentialsSchema>;
+export { InPostCredentialsSchema, type InPostCredentials };
 
 export const inPostCredentialsValidator: SchemaValidator<
   typeof InPostCredentialsSchema
