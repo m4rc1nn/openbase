@@ -544,6 +544,86 @@
     "allStatuses": "Wszystkie statusy",
     "statusActive": "Aktywny",
     "statusArchived": "Zarchiwizowany",
+    "status": {
+      "ACTIVE": "Aktywny",
+      "ARCHIVED": "Zarchiwizowany"
+    },
+    "stockStatus": {
+      "IN_STOCK": "Dostępne",
+      "LOW_STOCK": "Niski stan",
+      "OUT_OF_STOCK": "Brak na stanie"
+    },
+    "toolbar": {
+      "pillAll": "Wszystkie",
+      "allStock": "Wszystkie stany",
+      "allWarehouses": "Wszystkie magazyny",
+      "allChannels": "Wszystkie kanały",
+      "statusAriaLabel": "Filtruj po statusie produktu",
+      "stockStatusAriaLabel": "Filtruj po dostępności magazynowej",
+      "warehouseAriaLabel": "Filtruj po magazynie",
+      "channelAriaLabel": "Filtruj po kanale sprzedaży"
+    },
+    "table": {
+      "caption": "Tabela katalogu produktów",
+      "moreVariants": "+{count} więcej"
+    },
+    "actions": {
+      "viewEdit": "Podgląd / edycja produktu",
+      "adjustStock": "Koryguj stan",
+      "linkOffer": "Powiąż ofertę marketplace",
+      "viewInventory": "Pokaż w Magazynie",
+      "viewMarketplaceOffers": "Pokaż w Ofertach",
+      "duplicate": "Duplikuj produkt",
+      "archive": "Archiwizuj produkt",
+      "restore": "Przywróć produkt",
+      "delete": "Usuń produkt"
+    },
+    "bulk": {
+      "groupCatalog": "Katalog i eksport",
+      "archiveSelected": "Archiwizuj zaznaczone",
+      "restoreSelected": "Przywróć zaznaczone",
+      "noActiveSelected": "Brak zaznaczonych aktywnych produktów",
+      "noArchivedSelected": "Brak zaznaczonych zarchiwizowanych produktów"
+    },
+    "deleteConfirm": {
+      "title": "Usunąć produkt?",
+      "description": "Produkt „{name}” zostanie oznaczony jako usunięty. Produkty z aktywnymi rezerwacjami lub powiązanymi ofertami należy zarchiwizować.",
+      "confirm": "Usuń",
+      "pending": "Usuwanie…",
+      "errorTitle": "Nie udało się usunąć produktu"
+    },
+    "bulkConfirm": {
+      "archiveTitle": "Zarchiwizować {count} zaznaczonych produktów?",
+      "archiveDescription": "Zarchiwizowane produkty pozostają w historii i można je przywrócić w dowolnym momencie.",
+      "restoreTitle": "Przywrócić {count} zaznaczonych produktów?",
+      "restoreDescription": "Przywrócone produkty otrzymają status Aktywny.",
+      "pending": "Zapisywanie…",
+      "errorTitle": "Nie udało się zaktualizować statusu produktów"
+    },
+    "toasts": {
+      "updatedTitle": "Produkt zaktualizowany",
+      "variantUpdatedTitle": "Wariant zaktualizowany",
+      "listingLinkedTitle": "Powiązano ofertę marketplace",
+      "duplicatedTitle": "Produkt zduplikowany",
+      "duplicatedDescription": "Utworzono „{name}” z unikalnym SKU kopii i stanem 0.",
+      "duplicateFailedTitle": "Nie udało się zduplikować produktu",
+      "archivedSingleTitle": "Produkt zarchiwizowany",
+      "restoredSingleTitle": "Produkt przywrócony",
+      "statusUpdateFailedTitle": "Nie udało się zmienić statusu produktu",
+      "deletedTitle": "Produkt usunięty",
+      "bulkArchivedTitle": "Produkty zarchiwizowane",
+      "bulkRestoredTitle": "Produkty przywrócone",
+      "bulkStatusDescription": "Zaktualizowano {count} produkt(ów).",
+      "noWarehouseLevelTitle": "Brak rekordu magazynowego",
+      "noWarehouseLevelDescription": "Otwórz moduł Magazyn lub wybierz magazyn z zainicjowanym stanem.",
+      "stockLoadFailedTitle": "Nie udało się pobrać stanu magazynowego",
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych produktów."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Brak uprawnień",
+      "loadFailedTitle": "Nie udało się pobrać katalogu produktów"
+    },
     "lowStockOnly": "Tylko niskie / zerowe stany",
     "loadMore": "Załaduj więcej",
     "emptyTitle": "Brak produktów",
@@ -581,7 +661,13 @@
       "linkSubmit": "Powiąż ofertę",
       "noListings": "Brak powiązanych ofert.",
       "syncNow": "Synchronizuj stan",
-      "unlink": "Odepnij"
+      "unlink": "Odepnij",
+      "editProduct": "Edytuj",
+      "editProductHeading": "Edycja danych produktu",
+      "editVariantHeading": "Edycja wariantu",
+      "editVariantButton": "Edytuj wariant {sku}",
+      "save": "Zapisz zmiany",
+      "saving": "Zapisywanie…"
     },
     "importDialog": {
       "title": "Importuj aktywne oferty z Allegro",

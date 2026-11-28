@@ -1,4 +1,6 @@
 import type {
+  BulkUpdateProductStatusRequest,
+  BulkUpdateProductStatusResponse,
   CreateProductListingRequest,
   CreateProductRequest,
   CreateProductVariantInput,
@@ -29,6 +31,9 @@ export function listProducts(
       status: query.status,
       search: query.search,
       hasLowStock: query.hasLowStock,
+      stockStatus: query.stockStatus,
+      warehouseId: query.warehouseId,
+      integrationId: query.integrationId,
     },
     signal,
   });
@@ -74,6 +79,27 @@ export function deleteProduct(productId: string): Promise<void> {
     method: "DELETE",
     parseAs: "void",
   });
+}
+
+export function duplicateProduct(productId: string): Promise<ProductSummary> {
+  return apiRequest<ProductSummary>(
+    `/v1/products/${encodeURIComponent(productId)}/duplicate`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export function bulkUpdateProductStatus(
+  payload: BulkUpdateProductStatusRequest,
+): Promise<BulkUpdateProductStatusResponse> {
+  return apiRequest<BulkUpdateProductStatusResponse>(
+    "/v1/products/bulk-status",
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
 }
 
 export function createProductVariant(

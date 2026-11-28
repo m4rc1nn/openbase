@@ -7,21 +7,29 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  BulkUpdateProductStatusRequest,
   CreateProductListingRequest,
   CreateProductRequest,
   ProductListQuery,
   StartImportOffersRequest,
   TriggerInventorySyncRequest,
+  UpdateProductRequest,
+  UpdateProductVariantRequest,
 } from "@openbase/contracts";
 import {
+  bulkUpdateProductStatus,
   createProduct,
   createProductListing,
+  deleteProduct,
   deleteProductListing,
+  duplicateProduct,
   getImportRun,
   getProductDetail,
   listProducts,
   startImportOffers,
   triggerInventorySync,
+  updateProduct,
+  updateProductVariant,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -74,6 +82,89 @@ export function useCreateProductMutation() {
   });
 }
 
+export function useUpdateProductMutation(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateProductRequest) =>
+      updateProduct(productId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.detail(productId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+    },
+  });
+}
+
+export function useUpdateVariantMutation(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      variantId,
+      payload,
+    }: {
+      variantId: string;
+      payload: UpdateProductVariantRequest;
+    }) => updateProductVariant(productId, variantId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.detail(productId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+    },
+  });
+}
+
+export function useDuplicateProductMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (productId: string) => duplicateProduct(productId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+    },
+  });
+}
+
+export function useDeleteProductMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (productId: string) => deleteProduct(productId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+    },
+  });
+}
+
+export function useBulkUpdateProductStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: BulkUpdateProductStatusRequest) =>
+      bulkUpdateProductStatus(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+    },
+  });
+}
+
 export function useCreateListingMutation(productId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -90,6 +181,9 @@ export function useCreateListingMutation(productId: string) {
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
       });
     },
   });
@@ -111,6 +205,9 @@ export function useDeleteListingMutation(productId: string) {
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
       });
     },
   });

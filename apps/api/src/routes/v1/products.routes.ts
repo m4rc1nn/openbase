@@ -1,6 +1,8 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "@sinclair/typebox";
 import {
+  BulkUpdateProductStatusRequestSchema,
+  BulkUpdateProductStatusResponseSchema,
   CreateProductListingRequestSchema,
   CreateProductRequestSchema,
   CreateProductVariantInputSchema,
@@ -113,6 +115,68 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
         request.auth,
         request.body,
         request.id,
+      );
+      return reply.status(201).send(created);
+    },
+  );
+
+  fastify.post(
+    "/products/bulk-status",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:write"]),
+      ],
+      schema: {
+        tags: ["Products"],
+        summary: "Bulk archive or restore products",
+        body: BulkUpdateProductStatusRequestSchema,
+        response: {
+          200: BulkUpdateProductStatusResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().bulkUpdateProductStatus(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
+    "/products/:id/duplicate",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:write"]),
+      ],
+      schema: {
+        tags: ["Products"],
+        summary:
+          "Duplicate a product and its variants with race-safe unique SKUs",
+        params: UuidParamSchema,
+        response: {
+          201: ProductSummarySchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const created = await getService().duplicateProduct(
+        request.auth,
+        request.params.id,
       );
       return reply.status(201).send(created);
     },

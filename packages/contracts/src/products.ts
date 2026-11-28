@@ -7,6 +7,25 @@ export enum ProductStatus {
 }
 export const ProductStatusSchema = Type.Enum(ProductStatus);
 
+export enum ProductStockStatus {
+  IN_STOCK = "IN_STOCK",
+  LOW_STOCK = "LOW_STOCK",
+  OUT_OF_STOCK = "OUT_OF_STOCK",
+}
+export const ProductStockStatusSchema = Type.Enum(ProductStockStatus);
+
+export const ProductLinkedIntegrationSummarySchema = Type.Object(
+  {
+    integrationId: Type.String({ format: "uuid" }),
+    name: Type.String(),
+    provider: Type.String(),
+  },
+  { additionalProperties: false },
+);
+export type ProductLinkedIntegrationSummary = Static<
+  typeof ProductLinkedIntegrationSummarySchema
+>;
+
 export const ProductListingSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
@@ -155,6 +174,9 @@ export const ProductSummarySchema = Type.Object(
     status: ProductStatusSchema,
     metadata: Type.Record(Type.String(), Type.Unknown()),
     variants: Type.Array(ProductVariantSchema),
+    linkedIntegrations: Type.Optional(
+      Type.Array(ProductLinkedIntegrationSummarySchema),
+    ),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
   },
@@ -203,10 +225,39 @@ export const ProductListQuerySchema = Type.Object(
     status: Type.Optional(ProductStatusSchema),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     hasLowStock: Type.Optional(Type.Boolean()),
+    stockStatus: Type.Optional(ProductStockStatusSchema),
+    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
+    integrationId: Type.Optional(Type.String({ format: "uuid" })),
   },
   { additionalProperties: false },
 );
 export type ProductListQuery = Static<typeof ProductListQuerySchema>;
+
+export const BulkUpdateProductStatusRequestSchema = Type.Object(
+  {
+    productIds: Type.Array(Type.String({ format: "uuid" }), {
+      minItems: 1,
+      maxItems: 100,
+      uniqueItems: true,
+    }),
+    status: ProductStatusSchema,
+  },
+  { additionalProperties: false },
+);
+export type BulkUpdateProductStatusRequest = Static<
+  typeof BulkUpdateProductStatusRequestSchema
+>;
+
+export const BulkUpdateProductStatusResponseSchema = Type.Object(
+  {
+    updatedCount: Type.Integer(),
+    products: Type.Array(ProductSummarySchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkUpdateProductStatusResponse = Static<
+  typeof BulkUpdateProductStatusResponseSchema
+>;
 
 export const ListProductsResponseSchema = Type.Object(
   {

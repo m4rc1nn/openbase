@@ -544,6 +544,86 @@
     "allStatuses": "All statuses",
     "statusActive": "Active",
     "statusArchived": "Archived",
+    "status": {
+      "ACTIVE": "Active",
+      "ARCHIVED": "Archived"
+    },
+    "stockStatus": {
+      "IN_STOCK": "In stock",
+      "LOW_STOCK": "Low stock",
+      "OUT_OF_STOCK": "Out of stock"
+    },
+    "toolbar": {
+      "pillAll": "All",
+      "allStock": "All stock levels",
+      "allWarehouses": "All warehouses",
+      "allChannels": "All channels",
+      "statusAriaLabel": "Filter by product status",
+      "stockStatusAriaLabel": "Filter by stock availability",
+      "warehouseAriaLabel": "Filter by warehouse",
+      "channelAriaLabel": "Filter by marketplace channel"
+    },
+    "table": {
+      "caption": "Products catalog table",
+      "moreVariants": "+{count} more"
+    },
+    "actions": {
+      "viewEdit": "View / edit product",
+      "adjustStock": "Adjust stock",
+      "linkOffer": "Link marketplace offer",
+      "viewInventory": "View in Inventory",
+      "viewMarketplaceOffers": "View Marketplace Offers",
+      "duplicate": "Duplicate product",
+      "archive": "Archive product",
+      "restore": "Restore product",
+      "delete": "Delete product"
+    },
+    "bulk": {
+      "groupCatalog": "Catalog & Export",
+      "archiveSelected": "Archive selected",
+      "restoreSelected": "Restore selected",
+      "noActiveSelected": "No active products selected",
+      "noArchivedSelected": "No archived products selected"
+    },
+    "deleteConfirm": {
+      "title": "Delete product?",
+      "description": "Product “{name}” will be soft-deleted. Products with active reservations or linked listings cannot be deleted and must be archived instead.",
+      "confirm": "Delete",
+      "pending": "Deleting…",
+      "errorTitle": "Failed to delete product"
+    },
+    "bulkConfirm": {
+      "archiveTitle": "Archive {count} selected products?",
+      "archiveDescription": "Archived products remain in historical records and can be restored anytime.",
+      "restoreTitle": "Restore {count} selected products?",
+      "restoreDescription": "Restored products will return to Active status.",
+      "pending": "Updating…",
+      "errorTitle": "Failed to update product status"
+    },
+    "toasts": {
+      "updatedTitle": "Product updated",
+      "variantUpdatedTitle": "Variant updated",
+      "listingLinkedTitle": "Marketplace offer linked",
+      "duplicatedTitle": "Product duplicated",
+      "duplicatedDescription": "Created “{name}” with unique copy SKU(s) and 0 stock.",
+      "duplicateFailedTitle": "Failed to duplicate product",
+      "archivedSingleTitle": "Product archived",
+      "restoredSingleTitle": "Product restored",
+      "statusUpdateFailedTitle": "Failed to update product status",
+      "deletedTitle": "Product deleted",
+      "bulkArchivedTitle": "Products archived",
+      "bulkRestoredTitle": "Products restored",
+      "bulkStatusDescription": "Updated {count} product(s).",
+      "noWarehouseLevelTitle": "No warehouse stock record",
+      "noWarehouseLevelDescription": "Open Inventory or select a warehouse with an initialized stock record.",
+      "stockLoadFailedTitle": "Unable to load stock level",
+      "exportedTitle": "CSV exported",
+      "exportedDescription": "Exported {count} selected product(s)."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Access denied",
+      "loadFailedTitle": "Unable to load products"
+    },
     "lowStockOnly": "Low / zero stock only",
     "loadMore": "Load more",
     "emptyTitle": "No products yet",
@@ -581,7 +661,13 @@
       "linkSubmit": "Link Offer",
       "noListings": "No marketplace offers linked yet.",
       "syncNow": "Sync Stock",
-      "unlink": "Unlink"
+      "unlink": "Unlink",
+      "editProduct": "Edit",
+      "editProductHeading": "Edit product metadata",
+      "editVariantHeading": "Edit variant",
+      "editVariantButton": "Edit variant {sku}",
+      "save": "Save changes",
+      "saving": "Saving…"
     },
     "importDialog": {
       "title": "Import Active Offers from Allegro",

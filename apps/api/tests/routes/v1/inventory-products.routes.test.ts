@@ -3,6 +3,7 @@ import {
   InventoryMovementType,
   InventoryReferenceType,
   ProductStatus,
+  ProductStockStatus,
 } from "@openbase/contracts";
 import type { WarehousesService } from "../../../src/services/warehouses.service";
 import type { ProductsService } from "../../../src/services/products.service";
@@ -76,6 +77,7 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
             status: ProductStatus.ACTIVE,
             metadata: {},
             variants: [variant],
+            linkedIntegrations: [],
             createdAt: "2026-11-28T12:00:00.000Z",
             updatedAt: "2026-11-28T12:00:00.000Z",
           },
@@ -85,6 +87,37 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       getProductDetail: vi.fn(),
       createProduct: vi.fn(),
       updateProduct: vi.fn(),
+      bulkUpdateProductStatus: vi.fn().mockResolvedValue({
+        updatedCount: 1,
+        products: [
+          {
+            id: PRODUCT_ID,
+            accountId: ACCOUNT_ID,
+            name: "Widget",
+            description: null,
+            category: null,
+            status: ProductStatus.ARCHIVED,
+            metadata: {},
+            variants: [variant],
+            linkedIntegrations: [],
+            createdAt: "2026-11-28T12:00:00.000Z",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+          },
+        ],
+      }),
+      duplicateProduct: vi.fn().mockResolvedValue({
+        id: "550e8400-e29b-41d4-a716-446655440049",
+        accountId: ACCOUNT_ID,
+        name: "Widget (Copy)",
+        description: null,
+        category: null,
+        status: ProductStatus.ACTIVE,
+        metadata: {},
+        variants: [{ ...variant, sku: "SKU-001-COPY", ean: null }],
+        linkedIntegrations: [],
+        createdAt: "2026-11-28T12:05:00.000Z",
+        updatedAt: "2026-11-28T12:05:00.000Z",
+      }),
       deleteProduct: vi.fn(),
       createVariant: vi.fn(),
       updateVariant: vi.fn(),
@@ -187,11 +220,38 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
 
     const prodRes = await app.inject({
       method: "GET",
-      url: "/api/v1/products",
+      url: `/api/v1/products?warehouseId=${WAREHOUSE_ID}&stockStatus=${ProductStockStatus.LOW_STOCK}`,
       headers: { authorization: `Bearer ${token}` },
     });
     expect(prodRes.statusCode).toBe(200);
     expect(prodRes.json().data[0].variants[0].sku).toBe("SKU-001");
+    expect(productsService.listProducts).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        warehouseId: WAREHOUSE_ID,
+        stockStatus: ProductStockStatus.LOW_STOCK,
+      }),
+    );
+
+    const dupRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/products/${PRODUCT_ID}/duplicate`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(dupRes.statusCode).toBe(201);
+    expect(dupRes.json().variants[0].sku).toBe("SKU-001-COPY");
+
+    const bulkStatusRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/products/bulk-status",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        productIds: [PRODUCT_ID],
+        status: ProductStatus.ARCHIVED,
+      },
+    });
+    expect(bulkStatusRes.statusCode).toBe(200);
+    expect(bulkStatusRes.json().updatedCount).toBe(1);
 
     const adjRes = await app.inject({
       method: "POST",
