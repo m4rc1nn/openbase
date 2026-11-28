@@ -161,6 +161,16 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/products\/bulk-edit\/preview$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/products\/bulk-edit$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/products\/[^/]+\/duplicate$/,
     methods: ["POST"],
     upstreamPrefix: "/api",

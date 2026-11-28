@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   foreignKey,
 } from "drizzle-orm/pg-core";
+import type { BulkEditProductsResponse } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
@@ -102,5 +103,29 @@ export const productVariants = pgTable(
       .on(table.accountId, table.ean)
       .where(sql`${table.deletedAt} IS NULL`),
     index("product_variants_product_idx").on(table.productId),
+  ],
+);
+
+export const productBulkEdits = pgTable(
+  "product_bulk_edits",
+  {
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    responsePayload: jsonb("response_payload")
+      .$type<BulkEditProductsResponse>()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("product_bulk_edits_account_idempotency_uidx").on(
+      table.accountId,
+      table.idempotencyKey,
+    ),
   ],
 );

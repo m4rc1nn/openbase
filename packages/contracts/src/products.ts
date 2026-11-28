@@ -276,3 +276,140 @@ export const ProductDetailResponseSchema = Type.Object(
   { additionalProperties: false },
 );
 export type ProductDetailResponse = Static<typeof ProductDetailResponseSchema>;
+
+export const BulkEditProductsPreviewRequestSchema = Type.Object(
+  {
+    productIds: Type.Array(Type.String({ format: "uuid" }), {
+      minItems: 1,
+      maxItems: 100,
+      uniqueItems: true,
+    }),
+    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductsPreviewRequest = Static<
+  typeof BulkEditProductsPreviewRequestSchema
+>;
+
+export const BulkEditProductPreviewRowSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    productName: Type.String(),
+    productStatus: ProductStatusSchema,
+    variantId: Type.String({ format: "uuid" }),
+    variantName: Type.String(),
+    sku: Type.String(),
+    ean: Type.Union([Type.String(), Type.Null()]),
+    priceGross: Type.String(),
+    currency: Type.String({ minLength: 3, maxLength: 3 }),
+    updatedAt: Type.String({ format: "date-time" }),
+    stockOnHand: Type.Union([Type.Integer(), Type.Null()]),
+    stockReserved: Type.Union([Type.Integer(), Type.Null()]),
+    stockVersion: Type.Union([Type.Integer(), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductPreviewRow = Static<
+  typeof BulkEditProductPreviewRowSchema
+>;
+
+export const BulkEditProductsPreviewResponseSchema = Type.Object(
+  {
+    warehouseId: Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    warehouseName: Type.Union([Type.String(), Type.Null()]),
+    canEditCatalog: Type.Boolean(),
+    canEditStock: Type.Boolean(),
+    rows: Type.Array(BulkEditProductPreviewRowSchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductsPreviewResponse = Static<
+  typeof BulkEditProductsPreviewResponseSchema
+>;
+
+export const BulkEditProductRowInputSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    variantId: Type.String({ format: "uuid" }),
+    expectedUpdatedAt: Type.String({ format: "date-time" }),
+    sku: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+    ean: Type.Optional(
+      Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()]),
+    ),
+    priceGross: Type.Optional(Type.Number({ minimum: 0 })),
+    currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
+    stockQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
+    expectedStockVersion: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductRowInput = Static<
+  typeof BulkEditProductRowInputSchema
+>;
+
+export const BulkEditProductsRequestSchema = Type.Object(
+  {
+    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
+    reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
+    rows: Type.Array(BulkEditProductRowInputSchema, {
+      minItems: 1,
+      maxItems: 100,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductsRequest = Static<
+  typeof BulkEditProductsRequestSchema
+>;
+
+export const BulkEditProductLatestValuesSchema = Type.Object(
+  {
+    sku: Type.String(),
+    ean: Type.Union([Type.String(), Type.Null()]),
+    priceGross: Type.String(),
+    currency: Type.String(),
+    updatedAt: Type.String({ format: "date-time" }),
+    stockOnHand: Type.Union([Type.Integer(), Type.Null()]),
+    stockVersion: Type.Union([Type.Integer(), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductLatestValues = Static<
+  typeof BulkEditProductLatestValuesSchema
+>;
+
+export const BulkEditProductRowResultSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    variantId: Type.String({ format: "uuid" }),
+    status: Type.Union([
+      Type.Literal("UPDATED"),
+      Type.Literal("CONFLICT"),
+      Type.Literal("VALIDATION_ERROR"),
+    ]),
+    conflictFields: Type.Optional(
+      Type.Array(Type.Union([Type.Literal("CATALOG"), Type.Literal("STOCK")])),
+    ),
+    error: Type.Optional(Type.String()),
+    latestValues: Type.Optional(BulkEditProductLatestValuesSchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductRowResult = Static<
+  typeof BulkEditProductRowResultSchema
+>;
+
+export const BulkEditProductsResponseSchema = Type.Object(
+  {
+    replayed: Type.Boolean(),
+    updatedCount: Type.Integer(),
+    conflictCount: Type.Integer(),
+    errorCount: Type.Integer(),
+    results: Type.Array(BulkEditProductRowResultSchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditProductsResponse = Static<
+  typeof BulkEditProductsResponseSchema
+>;

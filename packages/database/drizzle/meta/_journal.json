@@ -71,6 +71,13 @@
       "when": 1795901922685,
       "tag": "0009_zippy_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795902939833,
+      "tag": "0010_tan_onslaught",
+      "breakpoints": true
     }
   ]
 }

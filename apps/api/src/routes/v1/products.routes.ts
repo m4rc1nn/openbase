@@ -1,6 +1,10 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "@sinclair/typebox";
 import {
+  BulkEditProductsPreviewRequestSchema,
+  BulkEditProductsPreviewResponseSchema,
+  BulkEditProductsRequestSchema,
+  BulkEditProductsResponseSchema,
   BulkUpdateProductStatusRequestSchema,
   BulkUpdateProductStatusResponseSchema,
   CreateProductListingRequestSchema,
@@ -144,6 +148,70 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       return getService().bulkUpdateProductStatus(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
+    "/products/bulk-edit/preview",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:read"]),
+      ],
+      schema: {
+        tags: ["Products"],
+        summary:
+          "Load product variants and warehouse stock versions for bulk editing",
+        body: BulkEditProductsPreviewRequestSchema,
+        response: {
+          200: BulkEditProductsPreviewResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().previewBulkEditProducts(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
+    "/products/bulk-edit",
+    {
+      onRequest: [fastify.authenticate],
+      schema: {
+        tags: ["Products"],
+        summary:
+          "Bulk edit product variants and warehouse stock with optimistic concurrency",
+        headers: Type.Object({
+          "idempotency-key": Type.Optional(
+            Type.String({ minLength: 1, maxLength: 128 }),
+          ),
+        }),
+        body: BulkEditProductsRequestSchema,
+        response: {
+          200: BulkEditProductsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().bulkEditProducts(
+        request.auth,
+        request.body,
+        request.headers["idempotency-key"],
+      );
     },
   );
 

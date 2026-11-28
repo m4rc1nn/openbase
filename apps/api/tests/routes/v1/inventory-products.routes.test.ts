@@ -118,6 +118,51 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         createdAt: "2026-11-28T12:05:00.000Z",
         updatedAt: "2026-11-28T12:05:00.000Z",
       }),
+      previewBulkEditProducts: vi.fn().mockResolvedValue({
+        warehouseId: WAREHOUSE_ID,
+        warehouseName: "Main Warehouse",
+        canEditCatalog: true,
+        canEditStock: true,
+        rows: [
+          {
+            productId: PRODUCT_ID,
+            productName: "Widget",
+            productStatus: ProductStatus.ACTIVE,
+            variantId: VARIANT_ID,
+            variantName: "Default",
+            sku: "SKU-001",
+            ean: "5901234567890",
+            priceGross: "19.99",
+            currency: "PLN",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+            stockOnHand: 10,
+            stockReserved: 0,
+            stockVersion: 1,
+          },
+        ],
+      }),
+      bulkEditProducts: vi.fn().mockResolvedValue({
+        replayed: false,
+        updatedCount: 1,
+        conflictCount: 0,
+        errorCount: 0,
+        results: [
+          {
+            productId: PRODUCT_ID,
+            variantId: VARIANT_ID,
+            status: "UPDATED",
+            latestValues: {
+              sku: "SKU-001-NEW",
+              ean: "5901234567890",
+              priceGross: "24.99",
+              currency: "PLN",
+              updatedAt: "2026-11-28T12:10:00.000Z",
+              stockOnHand: 15,
+              stockVersion: 2,
+            },
+          },
+        ],
+      }),
       deleteProduct: vi.fn(),
       createVariant: vi.fn(),
       updateVariant: vi.fn(),
@@ -322,6 +367,53 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
     expect(bulkAdjRes.statusCode).toBe(200);
     expect(bulkAdjRes.json().appliedCount).toBe(1);
     expect(bulkAdjRes.json().conflictCount).toBe(1);
+
+    const previewRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/products/bulk-edit/preview",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        productIds: [PRODUCT_ID],
+        warehouseId: WAREHOUSE_ID,
+      },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    expect(previewRes.json().rows).toHaveLength(1);
+    expect(previewRes.json().canEditCatalog).toBe(true);
+    expect(previewRes.json().canEditStock).toBe(true);
+
+    const bulkEditRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/products/bulk-edit",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "bulk-edit-key-1",
+      },
+      payload: {
+        warehouseId: WAREHOUSE_ID,
+        reason: "Price & stock update",
+        rows: [
+          {
+            productId: PRODUCT_ID,
+            variantId: VARIANT_ID,
+            expectedUpdatedAt: "2026-11-28T12:00:00.000Z",
+            sku: "SKU-001-NEW",
+            priceGross: 24.99,
+            stockQuantity: 15,
+            expectedStockVersion: 1,
+          },
+        ],
+      },
+    });
+    expect(bulkEditRes.statusCode).toBe(200);
+    expect(bulkEditRes.json().updatedCount).toBe(1);
+    expect(productsService.bulkEditProducts).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        warehouseId: WAREHOUSE_ID,
+      }),
+      "bulk-edit-key-1",
+    );
 
     await app.close();
   });

@@ -1,4 +1,8 @@
 import type {
+  BulkEditProductsPreviewRequest,
+  BulkEditProductsPreviewResponse,
+  BulkEditProductsRequest,
+  BulkEditProductsResponse,
   BulkUpdateProductStatusRequest,
   BulkUpdateProductStatusResponse,
   CreateProductListingRequest,
@@ -209,4 +213,29 @@ export function listImportRuns(
       signal,
     },
   );
+}
+
+export function previewBulkEditProducts(
+  payload: BulkEditProductsPreviewRequest,
+  signal?: AbortSignal,
+): Promise<BulkEditProductsPreviewResponse> {
+  return apiRequest<BulkEditProductsPreviewResponse>(
+    "/v1/products/bulk-edit/preview",
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function bulkEditProducts(
+  payload: BulkEditProductsRequest,
+  idempotencyKey?: string,
+): Promise<BulkEditProductsResponse> {
+  return apiRequest<BulkEditProductsResponse>("/v1/products/bulk-edit", {
+    method: "POST",
+    body: payload,
+    idempotencyKey,
+  });
 }

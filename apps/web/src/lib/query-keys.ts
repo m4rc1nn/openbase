@@ -93,6 +93,15 @@ export const queryKeys = {
       integrationId,
       runId,
     ],
+    bulkEditPreview: (
+      productIds: readonly string[],
+      warehouseId?: string,
+    ): readonly [
+      "products",
+      "bulkEditPreview",
+      readonly string[],
+      string | undefined,
+    ] => ["products", "bulkEditPreview", productIds, warehouseId],
   },
   inventory: {
     all: (): readonly ["inventory"] => ["inventory"],

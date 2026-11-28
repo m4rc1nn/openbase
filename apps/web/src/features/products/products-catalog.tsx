@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ProductStatus,
@@ -14,6 +15,7 @@ import {
   Package,
   Plus,
   RefreshCw,
+  TableProperties,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -410,6 +412,25 @@ export function ProductsCatalog() {
         onClearSelection={selection.clearSelection}
         primaryActions={
           <>
+            <Button
+              size="sm"
+              variant="default"
+              render={
+                <Link
+                  href={`/products/bulk-edit?ids=${encodeURIComponent(
+                    selectedProducts.map((p) => p.id).join(","),
+                  )}${
+                    filters.warehouseId
+                      ? `&warehouseId=${encodeURIComponent(filters.warehouseId)}`
+                      : ""
+                  }`}
+                />
+              }
+            >
+              <TableProperties aria-hidden="true" className="size-3.5" />
+              <span>{t("bulk.editSelected")}</span>
+            </Button>
+
             <Button
               type="button"
               size="sm"
