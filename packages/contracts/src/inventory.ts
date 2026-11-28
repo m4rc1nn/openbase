@@ -55,7 +55,9 @@ export const InventoryLevelsQuerySchema = Type.Object(
     warehouseId: Type.Optional(Type.String({ format: "uuid" })),
     variantId: Type.Optional(Type.String({ format: "uuid" })),
     sku: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+    search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     hasLowStock: Type.Optional(Type.Boolean()),
+    hasShortage: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -122,6 +124,8 @@ export const InventoryMovementSchema = Type.Object(
     warehouseId: Type.String({ format: "uuid" }),
     warehouseCode: Type.Optional(Type.String()),
     variantId: Type.String({ format: "uuid" }),
+    productId: Type.Optional(Type.String({ format: "uuid" })),
+    productName: Type.Optional(Type.String()),
     sku: Type.Optional(Type.String()),
     type: InventoryMovementTypeSchema,
     deltaOnHand: Type.Integer(),
@@ -151,6 +155,51 @@ export const StockAdjustmentResponseSchema = Type.Object(
 );
 export type StockAdjustmentResponse = Static<
   typeof StockAdjustmentResponseSchema
+>;
+
+export const BulkStockAdjustmentRequestSchema = Type.Object(
+  {
+    items: Type.Array(StockAdjustmentRequestSchema, {
+      minItems: 1,
+      maxItems: 100,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type BulkStockAdjustmentRequest = Static<
+  typeof BulkStockAdjustmentRequestSchema
+>;
+
+export const BulkStockAdjustmentItemResultSchema = Type.Object(
+  {
+    warehouseId: Type.String({ format: "uuid" }),
+    variantId: Type.String({ format: "uuid" }),
+    status: Type.Union([
+      Type.Literal("APPLIED"),
+      Type.Literal("CONFLICT"),
+      Type.Literal("ERROR"),
+    ]),
+    level: Type.Optional(InventoryLevelSchema),
+    error: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+export type BulkStockAdjustmentItemResult = Static<
+  typeof BulkStockAdjustmentItemResultSchema
+>;
+
+export const BulkStockAdjustmentResponseSchema = Type.Object(
+  {
+    replayed: Type.Boolean(),
+    appliedCount: Type.Integer(),
+    conflictCount: Type.Integer(),
+    errorCount: Type.Integer(),
+    results: Type.Array(BulkStockAdjustmentItemResultSchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkStockAdjustmentResponse = Static<
+  typeof BulkStockAdjustmentResponseSchema
 >;
 
 export const InventoryMovementsQuerySchema = Type.Object(

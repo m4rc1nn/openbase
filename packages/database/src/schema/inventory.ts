@@ -5,12 +5,14 @@ import {
   timestamp,
   uuid,
   integer,
+  jsonb,
   index,
   uniqueIndex,
   primaryKey,
   foreignKey,
   check,
 } from "drizzle-orm/pg-core";
+import type { BulkStockAdjustmentResponse } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { warehouses } from "./warehouses";
 import { productVariants } from "./products";
@@ -240,6 +242,30 @@ export const inventoryReservations = pgTable(
     check(
       "inventory_reservations_quantity_positive_chk",
       sql`${table.quantity} > 0`,
+    ),
+  ],
+);
+
+export const inventoryBulkAdjustments = pgTable(
+  "inventory_bulk_adjustments",
+  {
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    responsePayload: jsonb("response_payload")
+      .$type<BulkStockAdjustmentResponse>()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("inventory_bulk_adjustments_account_idempotency_uidx").on(
+      table.accountId,
+      table.idempotencyKey,
     ),
   ],
 );

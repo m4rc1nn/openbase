@@ -1,329 +1,346 @@
 "use client";
 
-import { useState } from "react";
-import { useTranslations } from "next-intl";
-import { Search, SlidersHorizontal, Warehouse } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { InventoryLevel } from "@openbase/contracts";
-import { Badge } from "@/components/ui/badge";
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  RefreshCw,
+  SlidersHorizontal,
+  Warehouse,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import {
+  DataTableBulkBar,
+  DataTableEmptyState,
+  DataTableSkeleton,
+  useEntitySelection,
+} from "@/components/data-table";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { isApiProblemError } from "@/lib/api/errors";
+import { downloadCsv, serializeCsv } from "@/lib/csv-export";
+import { cn } from "@/lib/utils";
+import { BulkStockDialog, type BulkStockMode } from "./bulk-stock-dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { EmptyState } from "@/components/openbase/empty-state";
-import {
-  QueryErrorCard,
-  QueryLoadingCard,
-} from "@/components/openbase/query-state-cards";
-import { formatTimestamp } from "@/lib/formatters";
+  buildInventoryUrl,
+  countActiveInventoryFilters,
+  parseInventorySearchParams,
+  serializeInventoryFiltersKey,
+  type InventoryUrlPatch,
+} from "./filters";
+import { InventoryLevelsTable } from "./inventory-levels-table";
+import { InventoryMovementsTable } from "./inventory-movements-table";
+import { InventoryToolbar } from "./inventory-toolbar";
+import { StockAdjustmentDialog } from "./stock-adjustment-dialog";
 import {
   useInfiniteInventoryLevels,
   useInfiniteInventoryMovements,
   useWarehouses,
 } from "./use-inventory-queries";
-import { StockAdjustmentDialog } from "./stock-adjustment-dialog";
+import { WarehouseDetailSheet } from "./warehouse-detail-sheet";
 
 export function InventoryWorkspace() {
   const t = useTranslations("inventory");
-  const [activeTab, setActiveTab] = useState<"levels" | "movements">("levels");
-  const [warehouseId, setWarehouseId] = useState<string>("ALL");
-  const [skuSearch, setSkuSearch] = useState("");
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const tTable = useTranslations("dataTable");
+  const tCommon = useTranslations("common");
+  const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname() ?? "/inventory";
+  const searchParams = useSearchParams();
+
+  const filters = useMemo(
+    () => parseInventorySearchParams(searchParams),
+    [searchParams],
+  );
+  const filtersKey = useMemo(
+    () => serializeInventoryFiltersKey(filters),
+    [filters],
+  );
+  const activeFilterCount = useMemo(
+    () => countActiveInventoryFilters(filters),
+    [filters],
+  );
+
+  const selection = useEntitySelection(filtersKey);
   const [adjustingLevel, setAdjustingLevel] = useState<InventoryLevel | null>(
     null,
   );
+  const [bulkMode, setBulkMode] = useState<BulkStockMode | null>(null);
+  const [warehousesSheet, setWarehousesSheet] = useState<{
+    readonly open: boolean;
+    readonly focusedId: string | null;
+  }>({ open: false, focusedId: null });
 
   const warehousesQuery = useWarehouses();
   const levelsQuery = useInfiniteInventoryLevels({
-    warehouseId: warehouseId !== "ALL" ? warehouseId : undefined,
-    sku: skuSearch.trim() || undefined,
-    hasLowStock: lowStockOnly ? true : undefined,
+    warehouseId: filters.warehouseId,
+    variantId: filters.variantId,
+    search: filters.search,
+    hasLowStock: filters.hasLowStock,
+    hasShortage: filters.hasShortage,
   });
   const movementsQuery = useInfiniteInventoryMovements({
-    warehouseId: warehouseId !== "ALL" ? warehouseId : undefined,
+    warehouseId: filters.warehouseId,
+    variantId: filters.variantId,
+    type: filters.movementType,
   });
 
-  const warehouseList = warehousesQuery.data?.data ?? [];
-  const selectedWarehouse = warehouseList.find((w) => w.id === warehouseId);
-  const selectedWarehouseLabel = selectedWarehouse
-    ? `${selectedWarehouse.code} — ${selectedWarehouse.name}`
-    : t("allWarehouses");
-  const levels = levelsQuery.data?.pages.flatMap((p) => p.data) ?? [];
-  const movements = movementsQuery.data?.pages.flatMap((p) => p.data) ?? [];
+  const warehouseList = useMemo(
+    () => warehousesQuery.data?.data ?? [],
+    [warehousesQuery.data],
+  );
+  const loadedLevels = useMemo(
+    () => levelsQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    [levelsQuery.data],
+  );
+  const loadedMovements = useMemo(
+    () => movementsQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    [movementsQuery.data],
+  );
+
+  const selectedLevels = useMemo(
+    () => loadedLevels.filter((lvl) => Boolean(selection.rowSelection[lvl.id])),
+    [loadedLevels, selection.rowSelection],
+  );
+
+  const handleFilterChange = useCallback(
+    (patch: InventoryUrlPatch, mode: "push" | "replace") => {
+      const nextUrl = buildInventoryUrl(pathname, searchParams, patch);
+      if (mode === "push") {
+        router.push(nextUrl, { scroll: false });
+      } else {
+        router.replace(nextUrl, { scroll: false });
+      }
+    },
+    [pathname, router, searchParams],
+  );
+
+  const handleClearFilters = useCallback(() => {
+    const nextUrl = buildInventoryUrl(pathname, searchParams, {
+      warehouseId: null,
+      variantId: null,
+      search: null,
+      hasLowStock: null,
+      hasShortage: null,
+      movementType: null,
+    });
+    router.push(nextUrl, { scroll: false });
+  }, [pathname, router, searchParams]);
+
+  const handleExportSelectedCsv = useCallback(() => {
+    if (selectedLevels.length === 0) return;
+    const csv = serializeCsv(selectedLevels, [
+      { header: "SKU", accessor: (l) => l.sku },
+      { header: "EAN", accessor: (l) => l.ean },
+      { header: "Product", accessor: (l) => l.productName },
+      { header: "Variant", accessor: (l) => l.variantName },
+      { header: "Warehouse", accessor: (l) => l.warehouseCode },
+      { header: "On Hand", accessor: (l) => l.onHand },
+      { header: "Reserved", accessor: (l) => l.reserved },
+      { header: "Unreserved", accessor: (l) => l.unreserved },
+      { header: "Safety Stock", accessor: (l) => l.safetyStock },
+      { header: "Sellable", accessor: (l) => l.sellable },
+      { header: "Stock Version", accessor: (l) => l.stockVersion },
+    ]);
+    downloadCsv("openbase-inventory-levels.csv", csv);
+    toast.success(
+      t("toasts.exportedTitle"),
+      t("toasts.exportedDescription", { count: selectedLevels.length }),
+    );
+  }, [selectedLevels, t, toast]);
+
+  const activeQuery = filters.tab === "levels" ? levelsQuery : movementsQuery;
+  const activeError = activeQuery.error;
+  const isForbiddenError =
+    isApiProblemError(activeError) &&
+    (activeError.status === 401 || activeError.status === 403);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button
-            variant={activeTab === "levels" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("levels")}
-          >
-            {t("levelsTab")}
-          </Button>
-          <Button
-            variant={activeTab === "movements" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("movements")}
-          >
-            {t("movementsTab")}
-          </Button>
-        </div>
+    <div
+      className={cn(
+        "space-y-4",
+        filters.tab === "levels" && selection.selectedCount > 0 && "pb-20",
+      )}
+    >
+      <InventoryToolbar
+        filters={filters}
+        warehouses={warehouseList}
+        onFilterChange={handleFilterChange}
+        onClearFilters={handleClearFilters}
+        onOpenWarehouses={() =>
+          setWarehousesSheet({ open: true, focusedId: null })
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={warehouseId}
-            onValueChange={(val) => val && setWarehouseId(val)}
-          >
-            <SelectTrigger className="w-48">
-              <SelectValue>{selectedWarehouseLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">{t("allWarehouses")}</SelectItem>
-              {warehouseList.map((wh) => (
-                <SelectItem key={wh.id} value={wh.id}>
-                  {wh.code} — {wh.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {activeTab === "levels" ? (
-            <>
-              <div className="relative w-56">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground"
-                />
-                <Input
-                  value={skuSearch}
-                  onChange={(e) => setSkuSearch(e.target.value)}
-                  placeholder={t("skuPlaceholder")}
-                  className="pl-8"
-                />
-              </div>
-
-              <Button
-                variant={lowStockOnly ? "default" : "outline"}
-                size="sm"
-                onClick={() => setLowStockOnly((v) => !v)}
-              >
-                {t("lowStockOnly")}
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
-
-      {activeTab === "levels" ? (
-        levelsQuery.isLoading ? (
-          <QueryLoadingCard loadingLabel={t("levelsTab")} />
-        ) : levelsQuery.isError ? (
-          <QueryErrorCard
-            title={t("levelsTab")}
-            error={levelsQuery.error}
-            onRetry={() => void levelsQuery.refetch()}
-          />
-        ) : levels.length === 0 ? (
-          <EmptyState
-            icon={<Warehouse className="size-8" aria-hidden="true" />}
-            title={t("emptyTitle")}
-            description={t("emptyDescription")}
+      {activeQuery.isPending ? (
+        <DataTableSkeleton
+          loadingLabel={
+            filters.tab === "levels" ? t("levelsTab") : t("movementsTab")
+          }
+        />
+      ) : activeError ? (
+        <ProblemAlert
+          error={activeError}
+          showIcon
+          className="rounded-xl p-4 text-sm"
+          title={
+            isForbiddenError
+              ? t("errors.permissionDeniedTitle")
+              : isApiProblemError(activeError)
+                ? activeError.title
+                : t("errors.loadFailedTitle")
+          }
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void activeQuery.refetch()}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>{tCommon("retry")}</span>
+            </Button>
+          }
+        />
+      ) : filters.tab === "levels" ? (
+        loadedLevels.length === 0 ? (
+          <DataTableEmptyState
+            icon={<Warehouse aria-hidden="true" className="size-5" />}
+            hasActiveFilters={activeFilterCount > 0}
+            initialTitle={t("emptyTitle")}
+            initialDescription={t("emptyDescription")}
+            onClearFilters={handleClearFilters}
           />
         ) : (
-          <div className="rounded-xl border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("columns.sku")}</TableHead>
-                  <TableHead>{t("columns.product")}</TableHead>
-                  <TableHead>{t("columns.warehouse")}</TableHead>
-                  <TableHead className="text-right">
-                    {t("columns.onHand")}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {t("columns.reserved")}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {t("columns.unreserved")}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {t("columns.safetyStock")}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {t("columns.sellable")}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {t("columns.version")}
-                  </TableHead>
-                  <TableHead className="text-right" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {levels.map((lvl) => (
-                  <TableRow key={lvl.id}>
-                    <TableCell className="font-mono text-xs">
-                      {lvl.sku}
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-medium">{lvl.productName}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {lvl.variantName}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{lvl.warehouseCode}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {lvl.onHand}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {lvl.reserved}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {lvl.unreserved < 0 ? (
-                        <Badge variant="destructive">{lvl.unreserved}</Badge>
-                      ) : (
-                        lvl.unreserved
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {lvl.safetyStock}
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
-                      {lvl.sellable}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs">
-                      v{lvl.stockVersion} / r{lvl.aggregateRevision}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setAdjustingLevel(lvl)}
-                      >
-                        <SlidersHorizontal
-                          aria-hidden="true"
-                          className="mr-1.5 size-3.5"
-                        />
-                        {t("adjustButton")}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-
-            {levelsQuery.hasNextPage ? (
-              <div className="border-t p-3 text-center">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={levelsQuery.isFetchingNextPage}
-                  onClick={() => void levelsQuery.fetchNextPage()}
-                >
-                  {t("loadMore")}
-                </Button>
-              </div>
-            ) : null}
-          </div>
+          <InventoryLevelsTable
+            levels={loadedLevels}
+            rowSelection={selection.rowSelection}
+            onRowSelectionChange={selection.onRowSelectionChange}
+            hasNextPage={Boolean(levelsQuery.hasNextPage)}
+            isFetchingNextPage={levelsQuery.isFetchingNextPage}
+            onLoadMore={() => void levelsQuery.fetchNextPage()}
+            onAdjustStock={setAdjustingLevel}
+            onViewMovementHistory={(lvl) =>
+              handleFilterChange(
+                {
+                  tab: "movements",
+                  variantId: lvl.variantId,
+                  warehouseId: lvl.warehouseId,
+                },
+                "push",
+              )
+            }
+            onViewWarehouse={(whId) =>
+              setWarehousesSheet({ open: true, focusedId: whId })
+            }
+          />
         )
-      ) : movementsQuery.isLoading ? (
-        <QueryLoadingCard loadingLabel={t("movementsTab")} />
-      ) : movementsQuery.isError ? (
-        <QueryErrorCard
-          title={t("movementsTab")}
-          error={movementsQuery.error}
-          onRetry={() => void movementsQuery.refetch()}
+      ) : loadedMovements.length === 0 ? (
+        <DataTableEmptyState
+          icon={<Warehouse aria-hidden="true" className="size-5" />}
+          hasActiveFilters={activeFilterCount > 0}
+          initialTitle={t("emptyMovementsTitle")}
+          initialDescription={t("emptyMovementsDescription")}
+          onClearFilters={handleClearFilters}
         />
       ) : (
-        <div className="rounded-xl border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("movements.type")}</TableHead>
-                <TableHead>{t("movements.warehouse")}</TableHead>
-                <TableHead>{t("movements.sku")}</TableHead>
-                <TableHead className="text-right">
-                  {t("movements.deltaOnHand")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("movements.deltaReserved")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("movements.resulting")}
-                </TableHead>
-                <TableHead>{t("movements.reason")}</TableHead>
-                <TableHead>{t("movements.createdAt")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {movements.map((mov) => (
-                <TableRow key={mov.id}>
-                  <TableCell>
-                    <Badge variant="secondary">{mov.type}</Badge>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {mov.warehouseCode ?? mov.warehouseId}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {mov.sku ?? mov.variantId}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {mov.deltaOnHand > 0
-                      ? `+${mov.deltaOnHand}`
-                      : mov.deltaOnHand}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {mov.deltaReserved > 0
-                      ? `+${mov.deltaReserved}`
-                      : mov.deltaReserved}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {mov.resultingOnHand} / {mov.resultingReserved}
-                  </TableCell>
-                  <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
-                    {mov.reason ?? "—"}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {formatTimestamp(mov.createdAt)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-
-          {movementsQuery.hasNextPage ? (
-            <div className="border-t p-3 text-center">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={movementsQuery.isFetchingNextPage}
-                onClick={() => void movementsQuery.fetchNextPage()}
-              >
-                {t("loadMore")}
-              </Button>
-            </div>
-          ) : null}
-        </div>
+        <InventoryMovementsTable
+          movements={loadedMovements}
+          hasNextPage={Boolean(movementsQuery.hasNextPage)}
+          isFetchingNextPage={movementsQuery.isFetchingNextPage}
+          onLoadMore={() => void movementsQuery.fetchNextPage()}
+        />
       )}
+
+      {filters.tab === "levels" ? (
+        <DataTableBulkBar
+          selectedCount={selectedLevels.length}
+          loadedCount={loadedLevels.length}
+          onClearSelection={selection.clearSelection}
+          primaryActions={
+            <>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setBulkMode("INCREASE")}
+              >
+                <ArrowUp aria-hidden="true" className="size-3.5" />
+                <span>{t("bulk.increaseStock")}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setBulkMode("DECREASE")}
+              >
+                <ArrowDown aria-hidden="true" className="size-3.5" />
+                <span>{t("bulk.decreaseStock")}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setBulkMode("SET")}
+              >
+                <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+                <span>{t("bulk.setStock")}</span>
+              </Button>
+            </>
+          }
+          operationGroups={[
+            {
+              id: "inventory",
+              label: t("bulk.groupInventory"),
+              items: [
+                {
+                  id: "export-csv",
+                  label: tTable("exportSelectedCsv"),
+                  icon: <Download aria-hidden="true" className="size-4" />,
+                  onSelect: handleExportSelectedCsv,
+                },
+              ],
+            },
+          ]}
+        />
+      ) : null}
 
       <StockAdjustmentDialog
         level={adjustingLevel}
         onClose={() => setAdjustingLevel(null)}
+      />
+
+      {bulkMode ? (
+        <BulkStockDialog
+          open={Boolean(bulkMode)}
+          mode={bulkMode}
+          levels={selectedLevels}
+          onOpenChange={(open) => {
+            if (!open) setBulkMode(null);
+          }}
+          onCompleted={(res) => {
+            toast.info(
+              t("toasts.bulkCompletedTitle"),
+              t("toasts.bulkCompletedDescription", {
+                applied: res.appliedCount,
+                conflicts: res.conflictCount,
+                errors: res.errorCount,
+              }),
+            );
+            if (res.conflictCount === 0 && res.errorCount === 0) {
+              selection.clearSelection();
+            }
+          }}
+        />
+      ) : null}
+
+      <WarehouseDetailSheet
+        open={warehousesSheet.open}
+        focusedWarehouseId={warehousesSheet.focusedId}
+        onClose={() => setWarehousesSheet({ open: false, focusedId: null })}
       />
     </div>
   );

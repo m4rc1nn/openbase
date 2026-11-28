@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   and,
   applyStockAdjustmentInTx,
@@ -6,6 +7,8 @@ import {
   ilike,
   inArray,
   integrations,
+  inventoryBulkAdjustments,
+  InventoryDomainError,
   inventoryLevels,
   inventoryMovements,
   isNull,
@@ -28,6 +31,9 @@ import {
   InventoryMovementType,
   InventoryReferenceType,
   OUTBOX_WORKFLOW_MAP,
+  type BulkStockAdjustmentItemResult,
+  type BulkStockAdjustmentRequest,
+  type BulkStockAdjustmentResponse,
   type InventoryLevel,
   type InventoryLevelsQuery,
   type InventoryMovement,
@@ -43,7 +49,10 @@ import {
   NotFoundError,
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
-import { mapInventoryDomainError } from "../lib/inventory/errors";
+import {
+  isPgUniqueViolation,
+  mapInventoryDomainError,
+} from "../lib/inventory/errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
 
 export interface InventoryService {
@@ -56,6 +65,11 @@ export interface InventoryService {
     input: StockAdjustmentRequest,
     idempotencyKey?: string,
   ): Promise<StockAdjustmentResponse>;
+  bulkAdjustStock(
+    auth: AuthContext,
+    input: BulkStockAdjustmentRequest,
+    idempotencyKey?: string,
+  ): Promise<BulkStockAdjustmentResponse>;
   listInventoryMovements(
     auth: AuthContext,
     query: InventoryMovementsQuery,
@@ -64,6 +78,10 @@ export interface InventoryService {
     auth: AuthContext,
     input: TriggerInventorySyncRequest,
   ): Promise<TriggerInventorySyncResponse>;
+}
+
+function hashBulkPayload(input: BulkStockAdjustmentRequest): string {
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
 
 function toMovementType(value: string): InventoryMovementType {
@@ -117,9 +135,26 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       if (query.sku) {
         conditions.push(ilike(productVariants.sku, `%${query.sku}%`));
       }
+      if (query.search) {
+        const pattern = `%${query.search}%`;
+        const searchCond = or(
+          ilike(productVariants.sku, pattern),
+          ilike(productVariants.ean, pattern),
+          ilike(productVariants.name, pattern),
+          ilike(products.name, pattern),
+        );
+        if (searchCond) {
+          conditions.push(searchCond);
+        }
+      }
       if (query.hasLowStock) {
         conditions.push(
           sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0`,
+        );
+      }
+      if (query.hasShortage) {
+        conditions.push(
+          sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved}) < 0`,
         );
       }
 
@@ -246,6 +281,123 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       }
     },
 
+    async bulkAdjustStock(
+      auth: AuthContext,
+      input: BulkStockAdjustmentRequest,
+      idempotencyKey?: string,
+    ): Promise<BulkStockAdjustmentResponse> {
+      const requestHash = hashBulkPayload(input);
+
+      if (idempotencyKey) {
+        const [existing] = await db
+          .select()
+          .from(inventoryBulkAdjustments)
+          .where(
+            and(
+              eq(inventoryBulkAdjustments.accountId, auth.accountId),
+              eq(inventoryBulkAdjustments.idempotencyKey, idempotencyKey),
+            ),
+          )
+          .limit(1);
+
+        if (existing) {
+          if (existing.requestHash !== requestHash) {
+            throw new UnprocessableEntityError(
+              "Idempotency-Key has already been used with a different bulk stock adjustment payload.",
+            );
+          }
+          return {
+            ...existing.responsePayload,
+            replayed: true,
+          };
+        }
+      }
+
+      const results: BulkStockAdjustmentItemResult[] = [];
+      let appliedCount = 0;
+      let conflictCount = 0;
+      let errorCount = 0;
+
+      for (const item of input.items) {
+        try {
+          const outcome = await db.transaction(async (tx) =>
+            applyStockAdjustmentInTx(tx, {
+              accountId: auth.accountId,
+              actorId: auth.actorId,
+              actorType: auth.actorType,
+              input: item,
+            }),
+          );
+          appliedCount += 1;
+          results.push({
+            warehouseId: item.warehouseId,
+            variantId: item.variantId,
+            status: "APPLIED",
+            level: outcome.level,
+          });
+        } catch (err) {
+          if (
+            err instanceof InventoryDomainError &&
+            err.code === "STOCK_VERSION_CONFLICT"
+          ) {
+            conflictCount += 1;
+            results.push({
+              warehouseId: item.warehouseId,
+              variantId: item.variantId,
+              status: "CONFLICT",
+              error: err.message,
+            });
+          } else {
+            errorCount += 1;
+            results.push({
+              warehouseId: item.warehouseId,
+              variantId: item.variantId,
+              status: "ERROR",
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      }
+
+      const response: BulkStockAdjustmentResponse = {
+        replayed: false,
+        appliedCount,
+        conflictCount,
+        errorCount,
+        results,
+      };
+
+      if (idempotencyKey) {
+        try {
+          await db.insert(inventoryBulkAdjustments).values({
+            accountId: auth.accountId,
+            idempotencyKey,
+            requestHash,
+            responsePayload: response,
+          });
+        } catch (err) {
+          if (isPgUniqueViolation(err)) {
+            const [concurrent] = await db
+              .select()
+              .from(inventoryBulkAdjustments)
+              .where(
+                and(
+                  eq(inventoryBulkAdjustments.accountId, auth.accountId),
+                  eq(inventoryBulkAdjustments.idempotencyKey, idempotencyKey),
+                ),
+              )
+              .limit(1);
+            if (concurrent && concurrent.requestHash === requestHash) {
+              return { ...concurrent.responsePayload, replayed: true };
+            }
+          }
+          throw err;
+        }
+      }
+
+      return response;
+    },
+
     async listInventoryMovements(
       auth: AuthContext,
       query: InventoryMovementsQuery,
@@ -284,6 +436,8 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           movement: inventoryMovements,
           warehouseCode: warehouses.code,
           sku: productVariants.sku,
+          productId: products.id,
+          productName: products.name,
         })
         .from(inventoryMovements)
         .innerJoin(
@@ -298,6 +452,13 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           and(
             eq(productVariants.id, inventoryMovements.variantId),
             eq(productVariants.accountId, inventoryMovements.accountId),
+          ),
+        )
+        .innerJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.accountId, productVariants.accountId),
           ),
         )
         .where(and(...conditions))
@@ -317,6 +478,8 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         warehouseId: row.movement.warehouseId,
         warehouseCode: row.warehouseCode,
         variantId: row.movement.variantId,
+        productId: row.productId,
+        productName: row.productName,
         sku: row.sku,
         type: toMovementType(row.movement.type),
         deltaOnHand: row.movement.deltaOnHand,

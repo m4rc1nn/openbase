@@ -173,66 +173,66 @@ async function hydrateProductSummaries(
   const revisions =
     variantIds.length > 0
       ? await dbOrTx
-        .select()
-        .from(variantInventoryRevisions)
-        .where(
-          and(
-            eq(variantInventoryRevisions.accountId, accountId),
-            inArray(variantInventoryRevisions.variantId, variantIds),
-          ),
-        )
+          .select()
+          .from(variantInventoryRevisions)
+          .where(
+            and(
+              eq(variantInventoryRevisions.accountId, accountId),
+              inArray(variantInventoryRevisions.variantId, variantIds),
+            ),
+          )
       : [];
 
   const levels =
     variantIds.length > 0
       ? await dbOrTx
-        .select({
-          variantId: inventoryLevels.variantId,
-          onHand: inventoryLevels.onHand,
-          reserved: inventoryLevels.reserved,
-          safetyStock: inventoryLevels.safetyStock,
-        })
-        .from(inventoryLevels)
-        .innerJoin(
-          warehouses,
-          and(
-            eq(warehouses.id, inventoryLevels.warehouseId),
-            eq(warehouses.accountId, inventoryLevels.accountId),
-          ),
-        )
-        .where(
-          and(
-            eq(inventoryLevels.accountId, accountId),
-            inArray(inventoryLevels.variantId, variantIds),
-            eq(warehouses.isActive, true),
-            isNull(warehouses.deletedAt),
-          ),
-        )
+          .select({
+            variantId: inventoryLevels.variantId,
+            onHand: inventoryLevels.onHand,
+            reserved: inventoryLevels.reserved,
+            safetyStock: inventoryLevels.safetyStock,
+          })
+          .from(inventoryLevels)
+          .innerJoin(
+            warehouses,
+            and(
+              eq(warehouses.id, inventoryLevels.warehouseId),
+              eq(warehouses.accountId, inventoryLevels.accountId),
+            ),
+          )
+          .where(
+            and(
+              eq(inventoryLevels.accountId, accountId),
+              inArray(inventoryLevels.variantId, variantIds),
+              eq(warehouses.isActive, true),
+              isNull(warehouses.deletedAt),
+            ),
+          )
       : [];
 
   const listingIntegrations =
     variantIds.length > 0
       ? await dbOrTx
-        .select({
-          variantId: productListings.variantId,
-          integrationId: integrations.id,
-          integrationName: integrations.name,
-          integrationProvider: integrations.provider,
-        })
-        .from(productListings)
-        .innerJoin(
-          integrations,
-          and(
-            eq(integrations.id, productListings.integrationId),
-            eq(integrations.accountId, productListings.accountId),
-          ),
-        )
-        .where(
-          and(
-            eq(productListings.accountId, accountId),
-            inArray(productListings.variantId, variantIds),
-          ),
-        )
+          .select({
+            variantId: productListings.variantId,
+            integrationId: integrations.id,
+            integrationName: integrations.name,
+            integrationProvider: integrations.provider,
+          })
+          .from(productListings)
+          .innerJoin(
+            integrations,
+            and(
+              eq(integrations.id, productListings.integrationId),
+              eq(integrations.accountId, productListings.accountId),
+            ),
+          )
+          .where(
+            and(
+              eq(productListings.accountId, accountId),
+              inArray(productListings.variantId, variantIds),
+            ),
+          )
       : [];
 
   const revMap = new Map(revisions.map((r) => [r.variantId, r.revision]));
@@ -538,26 +538,26 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       const listingRows =
         variantIds.length > 0
           ? await db
-            .select({
-              listing: productListings,
-              integrationName: integrations.name,
-              integrationProvider: integrations.provider,
-            })
-            .from(productListings)
-            .innerJoin(
-              integrations,
-              and(
-                eq(integrations.id, productListings.integrationId),
-                eq(integrations.accountId, productListings.accountId),
-              ),
-            )
-            .where(
-              and(
-                eq(productListings.accountId, auth.accountId),
-                inArray(productListings.variantId, variantIds),
-              ),
-            )
-            .orderBy(asc(productListings.createdAt))
+              .select({
+                listing: productListings,
+                integrationName: integrations.name,
+                integrationProvider: integrations.provider,
+              })
+              .from(productListings)
+              .innerJoin(
+                integrations,
+                and(
+                  eq(integrations.id, productListings.integrationId),
+                  eq(integrations.accountId, productListings.accountId),
+                ),
+              )
+              .where(
+                and(
+                  eq(productListings.accountId, auth.accountId),
+                  inArray(productListings.variantId, variantIds),
+                ),
+              )
+              .orderBy(asc(productListings.createdAt))
           : [];
 
       return {
@@ -613,7 +613,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 currency: variantInput.currency ?? "PLN",
                 vatRate:
                   variantInput.vatRate !== undefined &&
-                    variantInput.vatRate !== null
+                  variantInput.vatRate !== null
                     ? variantInput.vatRate.toFixed(2)
                     : null,
                 weightGrams: variantInput.weightGrams ?? null,

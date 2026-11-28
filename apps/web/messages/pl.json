@@ -696,12 +696,80 @@
     "levelsTab": "Stany magazynowe",
     "movementsTab": "Historia ruchów",
     "allWarehouses": "Wszystkie magazyny",
-    "skuPlaceholder": "Filtruj po SKU…",
-    "lowStockOnly": "Tylko niskie stany / braki",
+    "skuPlaceholder": "Szukaj po SKU, EAN lub nazwie…",
+    "lowStockOnly": "Niski stan",
     "adjustButton": "Korekta stanu",
     "loadMore": "Załaduj więcej",
     "emptyTitle": "Brak stanów magazynowych",
     "emptyDescription": "Utwórz produkty lub zmień filtry magazynu.",
+    "emptyMovementsTitle": "Brak ruchów magazynowych",
+    "emptyMovementsDescription": "Przyjęcia, rezerwacje, wydania i ręczne korekty pojawią się tutaj.",
+    "toolbar": {
+      "shortageOnly": "Niedobór (< 0)",
+      "manageWarehouses": "Magazyny",
+      "warehouseAriaLabel": "Filtruj po magazynie",
+      "movementTypeAriaLabel": "Filtruj po typie ruchu",
+      "allMovementTypes": "Wszystkie typy ruchów"
+    },
+    "movementType": {
+      "ADJUSTMENT": "Korekta",
+      "RECEIPT": "Przyjęcie",
+      "RESERVATION": "Rezerwacja",
+      "RELEASE": "Zwolnienie",
+      "DISPATCH": "Wydanie",
+      "RETURN": "Zwrot"
+    },
+    "actions": {
+      "viewMovements": "Pokaż historię ruchów",
+      "viewProduct": "Pokaż powiązany produkt",
+      "viewWarehouse": "Szczegóły magazynu"
+    },
+    "bulk": {
+      "groupInventory": "Magazyn i eksport",
+      "increaseStock": "Zwiększ stan",
+      "decreaseStock": "Zmniejsz stan",
+      "setStock": "Ustaw stan"
+    },
+    "bulkDialog": {
+      "title": {
+        "INCREASE": "Zwiększ stan (zaznaczone)",
+        "DECREASE": "Zmniejsz stan (zaznaczone)",
+        "SET": "Ustaw dokładny stan (zaznaczone)"
+      },
+      "description": "Wykonuje osobne transakcje korekty stanu dla {count} zaznaczonych pozycji.",
+      "deltaLabel": "Zmiana ilości",
+      "quantityLabel": "Docelowy stan fizyczny",
+      "reasonLabel": "Powód",
+      "submit": "Zastosuj dla zaznaczonych",
+      "submitting": "Zapisywanie…",
+      "applied": "Zastosowano",
+      "conflicts": "Konflikty",
+      "errors": "Błędy"
+    },
+    "warehouses": {
+      "title": "Magazyny",
+      "description": "Przeglądaj i zarządzaj lokalizacjami magazynowymi.",
+      "defaultBadge": "Domyślny",
+      "rename": "Zmień nazwę",
+      "save": "Zapisz",
+      "createHeading": "Dodaj magazyn",
+      "codeLabel": "Kod",
+      "nameLabel": "Nazwa",
+      "createSubmit": "Utwórz magazyn",
+      "creating": "Tworzenie…",
+      "createdToast": "Utworzono magazyn",
+      "updatedToast": "Zaktualizowano magazyn"
+    },
+    "toasts": {
+      "bulkCompletedTitle": "Zbiorcza korekta stanu zakończona",
+      "bulkCompletedDescription": "Zastosowano: {applied} · Konflikty: {conflicts} · Błędy: {errors}",
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych pozycji."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Brak uprawnień",
+      "loadFailedTitle": "Nie udało się pobrać danych magazynu"
+    },
     "columns": {
       "sku": "SKU",
       "product": "Produkt",
@@ -720,6 +788,7 @@
       "deltaOnHand": "Zmiana fiz.",
       "deltaReserved": "Zmiana rez.",
       "resulting": "Wynik (Fiz. / Rez.)",
+      "reference": "Powiązanie",
       "reason": "Powód",
       "createdAt": "Data"
     },

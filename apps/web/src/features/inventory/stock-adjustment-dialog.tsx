@@ -113,7 +113,9 @@ export function StockAdjustmentDialog({
               }}
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue>
+                  {mode === "SET" ? t("modeSet") : t("modeDelta")}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="DELTA">{t("modeDelta")}</SelectItem>
@@ -140,7 +142,7 @@ export function StockAdjustmentDialog({
                   }}
                 >
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue>{movementType}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={InventoryMovementType.RECEIPT}>

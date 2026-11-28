@@ -7,15 +7,21 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  BulkStockAdjustmentRequest,
+  CreateWarehouseRequest,
   InventoryLevelsQuery,
   InventoryMovementsQuery,
   StockAdjustmentRequest,
+  UpdateWarehouseRequest,
 } from "@openbase/contracts";
 import {
   adjustInventoryStock,
+  bulkAdjustInventoryStock,
+  createWarehouse,
   listInventoryLevels,
   listInventoryMovements,
   listWarehouses,
+  updateWarehouse,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -25,6 +31,39 @@ export function useWarehouses() {
   return useQuery({
     queryKey: queryKeys.warehouses.list(),
     queryFn: ({ signal }) => listWarehouses(signal),
+  });
+}
+
+export function useCreateWarehouseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateWarehouseRequest) => createWarehouse(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.warehouses.all(),
+      });
+    },
+  });
+}
+
+export function useUpdateWarehouseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      warehouseId,
+      payload,
+    }: {
+      warehouseId: string;
+      payload: UpdateWarehouseRequest;
+    }) => updateWarehouse(warehouseId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.warehouses.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+    },
   });
 }
 
@@ -78,6 +117,27 @@ export function useAdjustStockMutation() {
       payload: StockAdjustmentRequest;
       idempotencyKey: string;
     }) => adjustInventoryStock(payload, idempotencyKey),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+    },
+  });
+}
+
+export function useBulkAdjustStockMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: BulkStockAdjustmentRequest;
+      idempotencyKey: string;
+    }) => bulkAdjustInventoryStock(payload, idempotencyKey),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.inventory.all(),

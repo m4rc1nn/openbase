@@ -137,4 +137,3 @@ export function serializeProductFiltersKey(
     search: filters.search ?? null,
   });
 }
-

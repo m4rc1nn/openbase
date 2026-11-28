@@ -179,4 +179,3 @@ describe("ProductsTable", () => {
     expect(onAdjustStock).toHaveBeenCalledWith(product);
   });
 });
-

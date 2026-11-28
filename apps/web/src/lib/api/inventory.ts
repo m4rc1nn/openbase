@@ -1,4 +1,6 @@
 import type {
+  BulkStockAdjustmentRequest,
+  BulkStockAdjustmentResponse,
   InventoryLevelsQuery,
   InventoryMovementsQuery,
   ListInventoryLevelsResponse,
@@ -22,7 +24,9 @@ export function listInventoryLevels(
       warehouseId: query.warehouseId,
       variantId: query.variantId,
       sku: query.sku,
+      search: query.search,
       hasLowStock: query.hasLowStock,
+      hasShortage: query.hasShortage,
     },
     signal,
   });
@@ -37,6 +41,20 @@ export function adjustInventoryStock(
     body: payload,
     idempotencyKey,
   });
+}
+
+export function bulkAdjustInventoryStock(
+  payload: BulkStockAdjustmentRequest,
+  idempotencyKey?: string,
+): Promise<BulkStockAdjustmentResponse> {
+  return apiRequest<BulkStockAdjustmentResponse>(
+    "/v1/inventory/adjustments/bulk",
+    {
+      method: "POST",
+      body: payload,
+      idempotencyKey,
+    },
+  );
 }
 
 export function listInventoryMovements(

@@ -389,110 +389,110 @@ export function ProductDetailSheet({
                 </div>
 
                 <div className="space-y-2">
-                            {product.variants.map((variant) => {
-                              const isEditing = editingVariantId === variant.id;
+                  {product.variants.map((variant) => {
+                    const isEditing = editingVariantId === variant.id;
 
-                              if (isEditing) {
-                                return (
-                                  <form
-                                    key={variant.id}
-                                    onSubmit={(e) => handleSaveVariant(e, variant.id)}
-                                    className="space-y-3 rounded-lg border bg-muted/20 p-3 text-sm"
-                                  >
-                                    {updateVariantMutation.error ? (
-                                      <ProblemAlert
-                                        error={updateVariantMutation.error}
-                                        title={t("editVariantHeading")}
-                                      />
-                                    ) : null}
+                    if (isEditing) {
+                      return (
+                        <form
+                          key={variant.id}
+                          onSubmit={(e) => handleSaveVariant(e, variant.id)}
+                          className="space-y-3 rounded-lg border bg-muted/20 p-3 text-sm"
+                        >
+                          {updateVariantMutation.error ? (
+                            <ProblemAlert
+                              error={updateVariantMutation.error}
+                              title={t("editVariantHeading")}
+                            />
+                          ) : null}
 
-                                    <div className="grid gap-2.5 sm:grid-cols-2">
-                                      <div className="space-y-1 sm:col-span-2">
-                                        <label
-                                          htmlFor={`var-name-${variant.id}`}
-                                          className="text-xs font-medium"
-                                        >
-                                          {tProducts("form.variantName")}
-                                        </label>
-                                        <Input
-                                          id={`var-name-${variant.id}`}
-                                          required
-                                          value={variantName}
-                                          onChange={(e) => setVariantName(e.target.value)}
-                                        />
-                                      </div>
-                                      <div className="space-y-1">
-                                        <label
-                                          htmlFor={`var-sku-${variant.id}`}
-                                          className="text-xs font-medium"
-                                        >
-                                          {tProducts("form.sku")}
-                                        </label>
-                                        <Input
-                                          id={`var-sku-${variant.id}`}
-                                          required
-                                          value={variantSku}
-                                          onChange={(e) => setVariantSku(e.target.value)}
-                                        />
-                                      </div>
-                                      <div className="space-y-1">
-                                        <label
-                                          htmlFor={`var-ean-${variant.id}`}
-                                          className="text-xs font-medium"
-                                        >
-                                          {tProducts("form.ean")}
-                                        </label>
-                                        <Input
-                                          id={`var-ean-${variant.id}`}
-                                          value={variantEan}
-                                          onChange={(e) => setVariantEan(e.target.value)}
-                                        />
-                                      </div>
-                                      <div className="space-y-1">
-                                        <label
-                                          htmlFor={`var-price-${variant.id}`}
-                                          className="text-xs font-medium"
-                                        >
-                                          {tProducts("form.priceGross")}
-                                        </label>
-                                        <Input
-                                          id={`var-price-${variant.id}`}
-                                          type="number"
-                                          step="0.01"
-                                          min="0"
-                                          required
-                                          value={variantPriceGross}
-                                          onChange={(e) =>
-                                            setVariantPriceGross(e.target.value)
-                                          }
-                                        />
-                                      </div>
-                                    </div>
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            <div className="space-y-1 sm:col-span-2">
+                              <label
+                                htmlFor={`var-name-${variant.id}`}
+                                className="text-xs font-medium"
+                              >
+                                {tProducts("form.variantName")}
+                              </label>
+                              <Input
+                                id={`var-name-${variant.id}`}
+                                required
+                                value={variantName}
+                                onChange={(e) => setVariantName(e.target.value)}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`var-sku-${variant.id}`}
+                                className="text-xs font-medium"
+                              >
+                                {tProducts("form.sku")}
+                              </label>
+                              <Input
+                                id={`var-sku-${variant.id}`}
+                                required
+                                value={variantSku}
+                                onChange={(e) => setVariantSku(e.target.value)}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`var-ean-${variant.id}`}
+                                className="text-xs font-medium"
+                              >
+                                {tProducts("form.ean")}
+                              </label>
+                              <Input
+                                id={`var-ean-${variant.id}`}
+                                value={variantEan}
+                                onChange={(e) => setVariantEan(e.target.value)}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`var-price-${variant.id}`}
+                                className="text-xs font-medium"
+                              >
+                                {tProducts("form.priceGross")}
+                              </label>
+                              <Input
+                                id={`var-price-${variant.id}`}
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                required
+                                value={variantPriceGross}
+                                onChange={(e) =>
+                                  setVariantPriceGross(e.target.value)
+                                }
+                              />
+                            </div>
+                          </div>
 
-                                    <div className="flex justify-end gap-2">
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => setEditingVariantId(null)}
-                                      >
-                                        {tCommon("cancel")}
-                                      </Button>
-                                      <Button
-                                        type="submit"
-                                        size="sm"
-                                        disabled={updateVariantMutation.isPending}
-                                      >
-                                        {updateVariantMutation.isPending
-                                          ? t("saving")
-                                          : t("save")}
-                                      </Button>
-                                    </div>
-                                  </form>
-                                );
-                              }
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditingVariantId(null)}
+                            >
+                              {tCommon("cancel")}
+                            </Button>
+                            <Button
+                              type="submit"
+                              size="sm"
+                              disabled={updateVariantMutation.isPending}
+                            >
+                              {updateVariantMutation.isPending
+                                ? t("saving")
+                                : t("save")}
+                            </Button>
+                          </div>
+                        </form>
+                      );
+                    }
 
-                              return (
+                    return (
                       <div
                         key={variant.id}
                         className="rounded-lg border p-3 text-sm"
@@ -553,204 +553,204 @@ export function ProductDetailSheet({
                           </div>
                         </div>
                       </div>
-                            );
+                    );
                   })}
+                </div>
+              </section>
+
+              <Separator />
+
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold">{t("listings")}</h3>
+
+                {listings.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("noListings")}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {listings.map((listing) => (
+                      <div
+                        key={listing.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">
+                              {listing.integrationName ??
+                                listing.integrationProvider ??
+                                "Marketplace"}
+                            </span>
+                            <Badge variant="secondary" translate="no">
+                              {listing.externalOfferId}
+                            </Badge>
                           </div>
-                        </section>
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            Synced:{" "}
+                            {listing.lastSyncedStock !== null
+                              ? `${listing.lastSyncedStock} (v${listing.lastSyncedVersion})`
+                              : "Pending"}
+                            {listing.lastSyncError
+                              ? ` · Error: ${listing.lastSyncError}`
+                              : ""}
+                          </div>
+                        </div>
 
-                        <Separator />
-
-                        <section className="space-y-3">
-                          <h3 className="text-sm font-semibold">{t("listings")}</h3>
-
-                          {listings.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">
-                              {t("noListings")}
-                            </p>
-                          ) : (
-                            <div className="space-y-2">
-                              {listings.map((listing) => (
-                                <div
-                                  key={listing.id}
-                                  className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-                                >
-                                  <div className="min-w-0 space-y-0.5">
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-medium">
-                                        {listing.integrationName ??
-                                          listing.integrationProvider ??
-                                          "Marketplace"}
-                                      </span>
-                                        <Badge variant="secondary" translate="no">
-                                          {listing.externalOfferId}
-                                        </Badge>
-                                    </div>
-                                      <div className="text-xs text-muted-foreground tabular-nums">
-                                        Synced:{" "}
-                                        {listing.lastSyncedStock !== null
-                                          ? `${listing.lastSyncedStock} (v${listing.lastSyncedVersion})`
-                                          : "Pending"}
-                                        {listing.lastSyncError
-                                          ? ` · Error: ${listing.lastSyncError}`
-                                          : ""}
-                                      </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-1">
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        disabled={syncMutation.isPending}
-                                        onClick={() =>
-                                          syncMutation.mutate({
-                                            integrationId: listing.integrationId,
-                                            listingIds: [listing.id],
-                                          })
-                                        }
-                                        aria-label={t("syncNow")}
-                                        title={t("syncNow")}
-                                      >
-                                        <RefreshCw
-                                          aria-hidden="true"
-                                          className="size-3.5"
-                                        />
-                                      </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        disabled={deleteListingMutation.isPending}
-                                        onClick={() =>
-                                          deleteListingMutation.mutate({
-                                            variantId: listing.variantId,
-                                            listingId: listing.id,
-                                          })
-                                        }
-                                        aria-label={t("unlink")}
-                                        title={t("unlink")}
-                                      >
-                                        <Trash2 aria-hidden="true" className="size-3.5" />
-                                      </Button>
-                                    </div>
-                                  </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={syncMutation.isPending}
+                            onClick={() =>
+                              syncMutation.mutate({
+                                integrationId: listing.integrationId,
+                                listingIds: [listing.id],
+                              })
+                            }
+                            aria-label={t("syncNow")}
+                            title={t("syncNow")}
+                          >
+                            <RefreshCw
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={deleteListingMutation.isPending}
+                            onClick={() =>
+                              deleteListingMutation.mutate({
+                                variantId: listing.variantId,
+                                listingId: listing.id,
+                              })
+                            }
+                            aria-label={t("unlink")}
+                            title={t("unlink")}
+                          >
+                            <Trash2 aria-hidden="true" className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
                     ))}
-                                </div>
-                              )}
+                  </div>
+                )}
 
-                              <form
-                                onSubmit={handleLinkOffer}
-                                className="space-y-3 rounded-lg border bg-muted/30 p-3"
-                              >
-                                <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                  <Link2 aria-hidden="true" className="size-3.5" />
-                                  {t("linkOffer")}
-                                </div>
+                <form
+                  onSubmit={handleLinkOffer}
+                  className="space-y-3 rounded-lg border bg-muted/30 p-3"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <Link2 aria-hidden="true" className="size-3.5" />
+                    {t("linkOffer")}
+                  </div>
 
-                                {createListingMutation.error ? (
-                                  <ProblemAlert
-                                    error={createListingMutation.error}
-                                    title={t("linkOffer")}
-                                  />
-                                ) : null}
+                  {createListingMutation.error ? (
+                    <ProblemAlert
+                      error={createListingMutation.error}
+                      title={t("linkOffer")}
+                    />
+                  ) : null}
 
-                                {product.variants.length > 1 ? (
-                                  <div className="space-y-1">
-                                    <span className="text-xs font-medium">Variant</span>
-                                    <Select
-                                      value={activeVariantId}
-                                      onValueChange={(val) =>
-                                        val && setSelectedVariantId(val)
-                                      }
-                                    >
-                                      <SelectTrigger className="w-full">
-                                        <SelectValue>
-                                          {selectedVariantObj
-                                            ? `${selectedVariantObj.sku} — ${selectedVariantObj.name}`
-                                            : ""}
-                                        </SelectValue>
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {product.variants.map((v) => (
-                                          <SelectItem key={v.id} value={v.id}>
-                                            {v.sku} — {v.name}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  </div>
-                                ) : null}
+                  {product.variants.length > 1 ? (
+                    <div className="space-y-1">
+                      <span className="text-xs font-medium">Variant</span>
+                      <Select
+                        value={activeVariantId}
+                        onValueChange={(val) =>
+                          val && setSelectedVariantId(val)
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue>
+                            {selectedVariantObj
+                              ? `${selectedVariantObj.sku} — ${selectedVariantObj.name}`
+                              : ""}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {product.variants.map((v) => (
+                            <SelectItem key={v.id} value={v.id}>
+                              {v.sku} — {v.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
 
-                                <div className="space-y-1">
-                                  <span className="text-xs font-medium">
-                                    {t("integration")}
-                                  </span>
-                                  <Select
-                                    value={integrationId}
-                                    onValueChange={(val) => val && setIntegrationId(val)}
-                                  >
-                                    <SelectTrigger className="w-full">
-                                      <SelectValue placeholder="Select marketplace">
-                                        {selectedIntegrationObj
-                                          ? `${selectedIntegrationObj.name} (${selectedIntegrationObj.provider})`
-                                          : "Select marketplace"}
-                                      </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {marketplaceIntegrations.map((int) => (
-                                        <SelectItem key={int.id} value={int.id}>
-                                          {int.name} ({int.provider})
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                </div>
+                  <div className="space-y-1">
+                    <span className="text-xs font-medium">
+                      {t("integration")}
+                    </span>
+                    <Select
+                      value={integrationId}
+                      onValueChange={(val) => val && setIntegrationId(val)}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select marketplace">
+                          {selectedIntegrationObj
+                            ? `${selectedIntegrationObj.name} (${selectedIntegrationObj.provider})`
+                            : "Select marketplace"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {marketplaceIntegrations.map((int) => (
+                          <SelectItem key={int.id} value={int.id}>
+                            {int.name} ({int.provider})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                  <div className="space-y-1">
-                                    <label
-                                      className="text-xs font-medium"
-                                      htmlFor="listing-offer-id"
-                                    >
-                                      {t("offerId")}
-                                    </label>
-                                    <Input
-                                      id="listing-offer-id"
-                                      required
-                                      value={externalOfferId}
-                                      onChange={(e) => setExternalOfferId(e.target.value)}
-                                    />
-                                  </div>
-                                  <div className="space-y-1">
-                                    <label
-                                      className="text-xs font-medium"
-                                      htmlFor="listing-ext-sku"
-                                    >
-                                      {t("externalSku")}
-                                    </label>
-                                    <Input
-                                      id="listing-ext-sku"
-                                      value={externalSku}
-                                      onChange={(e) => setExternalSku(e.target.value)}
-                                    />
-                                  </div>
-                                </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label
+                        className="text-xs font-medium"
+                        htmlFor="listing-offer-id"
+                      >
+                        {t("offerId")}
+                      </label>
+                      <Input
+                        id="listing-offer-id"
+                        required
+                        value={externalOfferId}
+                        onChange={(e) => setExternalOfferId(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        className="text-xs font-medium"
+                        htmlFor="listing-ext-sku"
+                      >
+                        {t("externalSku")}
+                      </label>
+                      <Input
+                        id="listing-ext-sku"
+                        value={externalSku}
+                        onChange={(e) => setExternalSku(e.target.value)}
+                      />
+                    </div>
+                  </div>
 
-                                <Button
-                                  type="submit"
-                                  size="sm"
-                                  disabled={
-                                    createListingMutation.isPending ||
-                                    !integrationId ||
-                                    !externalOfferId.trim()
-                                  }
-                                >
-                                  {t("linkSubmit")}
-                                </Button>
-                              </form>
-                            </section>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={
+                      createListingMutation.isPending ||
+                      !integrationId ||
+                      !externalOfferId.trim()
+                    }
+                  >
+                    {t("linkSubmit")}
+                  </Button>
+                </form>
+              </section>
             </>
           ) : null}
-                      </div>
-                    </SheetContent>
+        </div>
+      </SheetContent>
     </Sheet>
-                );
+  );
 }

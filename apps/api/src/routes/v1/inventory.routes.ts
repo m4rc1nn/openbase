@@ -1,6 +1,8 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "@sinclair/typebox";
 import {
+  BulkStockAdjustmentRequestSchema,
+  BulkStockAdjustmentResponseSchema,
   InventoryLevelsQuerySchema,
   InventoryMovementsQuerySchema,
   ListInventoryLevelsResponseSchema,
@@ -92,6 +94,41 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
       }
       const idempotencyKey = request.headers["idempotency-key"];
       return getService().adjustStock(
+        request.auth,
+        request.body,
+        idempotencyKey,
+      );
+    },
+  );
+
+  fastify.post(
+    "/inventory/adjustments/bulk",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["inventory:write"]),
+      ],
+      schema: {
+        tags: ["Inventory"],
+        summary:
+          "Apply per-item transactional stock adjustments with request-level idempotency",
+        headers: IdempotencyHeaderSchema,
+        body: BulkStockAdjustmentRequestSchema,
+        response: {
+          200: BulkStockAdjustmentResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const idempotencyKey = request.headers["idempotency-key"];
+      return getService().bulkAdjustStock(
         request.auth,
         request.body,
         idempotencyKey,

@@ -179,6 +179,25 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         },
         replayed: false,
       }),
+      bulkAdjustStock: vi.fn().mockResolvedValue({
+        replayed: false,
+        appliedCount: 1,
+        conflictCount: 1,
+        errorCount: 0,
+        results: [
+          {
+            warehouseId: WAREHOUSE_ID,
+            variantId: VARIANT_ID,
+            status: "APPLIED",
+          },
+          {
+            warehouseId: WAREHOUSE_ID,
+            variantId: "550e8400-e29b-41d4-a716-446655440059",
+            status: "CONFLICT",
+            error: "Stale stockVersion",
+          },
+        ],
+      }),
       listInventoryMovements: vi.fn(),
       triggerInventorySync: vi.fn(),
     };
@@ -272,6 +291,38 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
     expect(adjRes.statusCode).toBe(200);
     expect(adjRes.json().level.sellable).toBe(10);
 
+    const bulkAdjRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments/bulk",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "bulk-adj-1",
+      },
+      payload: {
+        items: [
+          {
+            mode: "DELTA",
+            warehouseId: WAREHOUSE_ID,
+            variantId: VARIANT_ID,
+            movementType: "RECEIPT",
+            delta: 5,
+            reason: "Restock",
+          },
+          {
+            mode: "SET",
+            warehouseId: WAREHOUSE_ID,
+            variantId: "550e8400-e29b-41d4-a716-446655440059",
+            quantity: 20,
+            expectedStockVersion: 0,
+            reason: "Cycle count",
+          },
+        ],
+      },
+    });
+    expect(bulkAdjRes.statusCode).toBe(200);
+    expect(bulkAdjRes.json().appliedCount).toBe(1);
+    expect(bulkAdjRes.json().conflictCount).toBe(1);
+
     await app.close();
   });
 
@@ -285,6 +336,7 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         .mockRejectedValueOnce(
           new UnprocessableEntityError("Idempotency key reused"),
         ),
+      bulkAdjustStock: vi.fn(),
       listInventoryMovements: vi.fn(),
       triggerInventorySync: vi.fn(),
     };
