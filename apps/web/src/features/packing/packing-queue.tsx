@@ -206,16 +206,16 @@ export function PackingQueue({
               lookupNotFoundQuery ||
               lookupNoticeOrder ||
               lookupError) && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={handleClearLookup}
-                >
-                  <X aria-hidden="true" className="size-3" />
-                  <span>{tPacking("queue.lookupReset")}</span>
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={handleClearLookup}
+              >
+                <X aria-hidden="true" className="size-3" />
+                <span>{tPacking("queue.lookupReset")}</span>
+              </Button>
+            )}
           </form>
         </search>
 

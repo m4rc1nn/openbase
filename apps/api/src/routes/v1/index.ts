@@ -5,6 +5,11 @@ import { integrationsRoutes } from "./integrations.routes";
 import { ordersRoutes } from "./orders.routes";
 import { shipmentsRoutes } from "./shipments.routes";
 import { webhooksRoutes } from "./webhooks.routes";
+import { warehousesRoutes } from "./warehouses.routes";
+import { productsRoutes } from "./products.routes";
+import { inventoryRoutes } from "./inventory.routes";
+import { importRunsRoutes } from "./import-runs.routes";
+import { marketplaceOffersRoutes } from "./marketplace-offers.routes";
 
 export interface V1RoutesOptions {
   services: AppServices;
@@ -28,5 +33,20 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
   });
   await fastify.register(webhooksRoutes, {
     service: options.services.webhooks,
+  });
+  await fastify.register(warehousesRoutes, {
+    service: options.services.warehouses,
+  });
+  await fastify.register(productsRoutes, {
+    service: options.services.products,
+  });
+  await fastify.register(inventoryRoutes, {
+    service: options.services.inventory,
+  });
+  await fastify.register(importRunsRoutes, {
+    service: options.services.importRuns,
+  });
+  await fastify.register(marketplaceOffersRoutes, {
+    service: options.services.marketplaceOffers,
   });
 };

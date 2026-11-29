@@ -5,6 +5,9 @@
     "overviewTitle": "Przegląd operacji",
     "ordersTitle": "Zamówienia",
     "packingTitle": "Stanowisko pakowania",
+    "productsTitle": "Produkty",
+    "marketplaceOffersTitle": "Oferty marketplace",
+    "inventoryTitle": "Magazyn",
     "integrationsTitle": "Integracje",
     "apiKeysTitle": "Klucze API"
   },
@@ -15,6 +18,13 @@
     "consoleSubtitle": "Konsola operatora",
     "footerTagline": "Self-Hosted OMS & WMS",
     "operationsGroup": "Operacje",
+    "navGroups": {
+      "overview": "Przegląd",
+      "fulfillment": "Realizacja",
+      "catalog": "Katalog i magazyn",
+      "settings": "Ustawienia"
+    },
+    "dismissNotification": "Zamknij powiadomienie",
     "retry": "Spróbuj ponownie",
     "cancel": "Anuluj",
     "close": "Zamknij",
@@ -33,6 +43,18 @@
     "packing": {
       "label": "Pakowanie",
       "description": "Stanowisko pakowania, nadawanie przesyłek i etykiety."
+    },
+    "products": {
+      "label": "Produkty",
+      "description": "Katalog produktów, SKU, ceny i powiązane oferty."
+    },
+    "marketplaceOffers": {
+      "label": "Oferty",
+      "description": "Pobieraj oferty marketplace i paruj je z wariantami katalogu."
+    },
+    "inventory": {
+      "label": "Magazyn",
+      "description": "Stany magazynowe, korekty ilości i historia ruchów."
     },
     "integrations": {
       "label": "Integracje",
@@ -122,6 +144,8 @@
       "allPayments": "Wszystkie płatności",
       "integrationAriaLabel": "Filtruj po integracji",
       "allIntegrations": "Wszystkie integracje",
+      "createdFromAriaLabel": "Data utworzenia od",
+      "createdToAriaLabel": "Data utworzenia do",
       "clearFilters": "Wyczyść filtry",
       "timesInZone": "Strefa czasowa: {timeZone}",
       "integrationsUnavailable": "Filtr integracji jest tymczasowo niedostępny: {reason}"
@@ -135,12 +159,16 @@
         "customer": "Klient",
         "status": "Status",
         "payment": "Płatność",
+        "shipment": "Przesyłka",
         "total": "Suma",
         "created": "Utworzono",
         "actions": "Akcje"
       },
+      "noShipment": "—",
       "actionsForOrder": "Akcje dla zamówienia {externalOrderId}",
       "viewDetails": "Zobacz szczegóły",
+      "goToPacking": "Przejdź do pakowania",
+      "trackShipment": "Śledź przesyłkę",
       "changeStatus": "Zmień status",
       "markStatus": "Oznacz jako {status}",
       "showingLoaded": "{count, plural, one {Wyświetlono # wczytane zamówienie} few {Wyświetlono # wczytane zamówienia} many {Wyświetlono # wczytanych zamówień} other {Wyświetlono # wczytanego zamówienia}}",
@@ -211,6 +239,10 @@
       "actorLine": "Wykonawca: {actorType} ({actorId})",
       "reasonLine": "Powód: {reason}",
       "correlationLine": "Korelacja: {correlationId}"
+    },
+    "toasts": {
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych zamówień."
     },
     "errors": {
       "authRequiredTitle": "Wymagane uwierzytelnienie",
@@ -512,5 +544,501 @@
       "submitting": "Unieważnianie…",
       "confirm": "Unieważnij klucz API"
     }
+  },
+  "products": {
+    "pageTitle": "Produkty",
+    "pageSubtitle": "Zarządzaj centralnym katalogiem produktów, SKU, cenami oraz powiązaniami z ofertami marketplace.",
+    "createButton": "Nowy produkt",
+    "importButton": "Importuj z Allegro",
+    "searchPlaceholder": "Szukaj po nazwie, SKU lub EAN…",
+    "allStatuses": "Wszystkie statusy",
+    "statusActive": "Aktywny",
+    "statusArchived": "Zarchiwizowany",
+    "status": {
+      "ACTIVE": "Aktywny",
+      "ARCHIVED": "Zarchiwizowany"
+    },
+    "stockStatus": {
+      "IN_STOCK": "Dostępne",
+      "LOW_STOCK": "Niski stan",
+      "OUT_OF_STOCK": "Brak na stanie"
+    },
+    "toolbar": {
+      "pillAll": "Wszystkie",
+      "allStock": "Wszystkie stany",
+      "allWarehouses": "Wszystkie magazyny",
+      "allChannels": "Wszystkie kanały",
+      "statusAriaLabel": "Filtruj po statusie produktu",
+      "stockStatusAriaLabel": "Filtruj po dostępności magazynowej",
+      "warehouseAriaLabel": "Filtruj po magazynie",
+      "channelAriaLabel": "Filtruj po kanale sprzedaży"
+    },
+    "table": {
+      "caption": "Tabela katalogu produktów",
+      "moreVariants": "+{count} więcej"
+    },
+    "actions": {
+      "viewEdit": "Podgląd / edycja produktu",
+      "adjustStock": "Koryguj stan",
+      "linkOffer": "Powiąż ofertę marketplace",
+      "viewInventory": "Pokaż w Magazynie",
+      "viewMarketplaceOffers": "Pokaż w Ofertach",
+      "duplicate": "Duplikuj produkt",
+      "archive": "Archiwizuj produkt",
+      "restore": "Przywróć produkt",
+      "delete": "Usuń produkt"
+    },
+    "bulk": {
+      "groupCatalog": "Katalog i eksport",
+      "archiveSelected": "Archiwizuj zaznaczone",
+      "restoreSelected": "Przywróć zaznaczone",
+      "noActiveSelected": "Brak zaznaczonych aktywnych produktów",
+      "noArchivedSelected": "Brak zaznaczonych zarchiwizowanych produktów",
+      "editSelected": "Edycja zbiorcza (siatka)"
+    },
+    "deleteConfirm": {
+      "title": "Usunąć produkt?",
+      "description": "Produkt „{name}” zostanie oznaczony jako usunięty. Produkty z aktywnymi rezerwacjami lub powiązanymi ofertami należy zarchiwizować.",
+      "confirm": "Usuń",
+      "pending": "Usuwanie…",
+      "errorTitle": "Nie udało się usunąć produktu"
+    },
+    "bulkConfirm": {
+      "archiveTitle": "Zarchiwizować {count} zaznaczonych produktów?",
+      "archiveDescription": "Zarchiwizowane produkty pozostają w historii i można je przywrócić w dowolnym momencie.",
+      "restoreTitle": "Przywrócić {count} zaznaczonych produktów?",
+      "restoreDescription": "Przywrócone produkty otrzymają status Aktywny.",
+      "pending": "Zapisywanie…",
+      "errorTitle": "Nie udało się zaktualizować statusu produktów"
+    },
+    "toasts": {
+      "updatedTitle": "Produkt zaktualizowany",
+      "variantUpdatedTitle": "Wariant zaktualizowany",
+      "listingLinkedTitle": "Powiązano ofertę marketplace",
+      "duplicatedTitle": "Produkt zduplikowany",
+      "duplicatedDescription": "Utworzono „{name}” z unikalnym SKU kopii i stanem 0.",
+      "duplicateFailedTitle": "Nie udało się zduplikować produktu",
+      "archivedSingleTitle": "Produkt zarchiwizowany",
+      "restoredSingleTitle": "Produkt przywrócony",
+      "statusUpdateFailedTitle": "Nie udało się zmienić statusu produktu",
+      "deletedTitle": "Produkt usunięty",
+      "bulkArchivedTitle": "Produkty zarchiwizowane",
+      "bulkRestoredTitle": "Produkty przywrócone",
+      "bulkStatusDescription": "Zaktualizowano {count} produkt(ów).",
+      "noWarehouseLevelTitle": "Brak rekordu magazynowego",
+      "noWarehouseLevelDescription": "Otwórz moduł Magazyn lub wybierz magazyn z zainicjowanym stanem.",
+      "stockLoadFailedTitle": "Nie udało się pobrać stanu magazynowego",
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych produktów."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Brak uprawnień",
+      "permissionDeniedDescription": "Twoje bieżące uprawnienia nie pozwalają na wykonanie tej operacji.",
+      "loadFailedTitle": "Nie udało się pobrać katalogu produktów"
+    },
+    "bulkEdit": {
+      "pageTitle": "Zbiorcza edycja produktów",
+      "pageSubtitle": "Edytuj SKU, EAN, ceny brutto, waluty i stany wybranego magazynu w widoku arkusza.",
+      "backToProducts": "Wróć do Produktów",
+      "warehouseLabel": "Magazyn stanów",
+      "noWarehouse": "Brak magazynu",
+      "catalogEditable": "Edycja katalogu",
+      "catalogReadOnly": "Katalog tylko do odczytu",
+      "stockEditable": "Edycja stanów",
+      "stockReadOnly": "Stany tylko do odczytu",
+      "modifiedCount": "Zmodyfikowano {modified} z {total} wierszy",
+      "revertAll": "Cofnij wszystko",
+      "saveChanges": "Zapisz zmiany ({count})",
+      "saveFailedTitle": "Nie udało się zapisać zmian",
+      "savedToastTitle": "Zbiorcza edycja zakończona",
+      "savedToastDescription": "Zapisano: {updated} · Konflikty: {conflicts} · Błędy: {errors}",
+      "emptySelectionTitle": "Nie wybrano produktów",
+      "emptySelectionDescription": "Zaznacz jeden lub więcej produktów w katalogu, aby otworzyć je w edytorze zbiorczym.",
+      "emptyRowsTitle": "Brak wariantów do edycji",
+      "emptyRowsDescription": "Wybrane produkty nie mają aktywnych wariantów.",
+      "stockUnavailable": "Brak dostępu do stanów",
+      "currentStockMeta": "Obecnie: {onHand} (rezerwacja: {reserved})",
+      "conflictTitle": "Konflikt równoczesnej edycji",
+      "serverValues": "Serwer: {price} {currency} · Stan: {stock}",
+      "acceptServer": "Zastosuj wartości serwera",
+      "validationErrorFallback": "Błąd walidacji",
+      "rowSaved": "Zapisano",
+      "rowDirty": "Zmieniono",
+      "revertRow": "Cofnij",
+      "rowClean": "Bez zmian",
+      "confirmTitle": "Zapisać {count} zmodyfikowanych wierszy?",
+      "confirmDescription": "Zaktualizowane dane katalogowe oraz stany w magazynie ({warehouse}) zostaną zweryfikowane pod kątem równoczesnych zmian.",
+      "confirmSubmit": "Zapisz zmiany",
+      "confirmPending": "Zapisywanie…",
+      "stockReasonLabel": "Powód korekty stanu (opcjonalnie)",
+      "stockReasonPlaceholder": "Zbiorcza edycja arkuszowa",
+      "columns": {
+        "productVariant": "Produkt / Wariant",
+        "sku": "SKU",
+        "ean": "EAN",
+        "priceGross": "Cena (brutto)",
+        "currency": "Waluta",
+        "stock": "Stan w magazynie",
+        "status": "Status wiersza"
+      },
+      "validation": {
+        "skuInvalid": "SKU musi mieć od 1 do 128 znaków.",
+        "priceInvalid": "Cena musi wynosić co najmniej 0.",
+        "currencyInvalid": "Podaj 3-literowy kod waluty.",
+        "stockInvalid": "Stan musi być liczbą całkowitą >= 0."
+      }
+    },
+    "lowStockOnly": "Tylko niskie / zerowe stany",
+    "loadMore": "Załaduj więcej",
+    "emptyTitle": "Brak produktów",
+    "emptyDescription": "Utwórz pierwszy produkt lub zmień filtry wyszukiwania.",
+    "columns": {
+      "product": "Produkt",
+      "sku": "Główne SKU",
+      "price": "Cena (brutto)",
+      "onHand": "Na stanie",
+      "reserved": "Zarezerwowane",
+      "sellable": "Dostępne",
+      "listings": "Kanały",
+      "status": "Status"
+    },
+    "form": {
+      "title": "Utwórz produkt",
+      "description": "Dodaj produkt z początkowym wariantem oraz opcjonalnym stanem początkowym w magazynie domyślnym.",
+      "name": "Nazwa produktu",
+      "category": "Kategoria (opcjonalnie)",
+      "sku": "SKU",
+      "ean": "EAN (opcjonalnie)",
+      "variantName": "Nazwa wariantu",
+      "priceGross": "Cena brutto (PLN)",
+      "initialStock": "Stan początkowy",
+      "submit": "Utwórz produkt",
+      "submitting": "Tworzenie…"
+    },
+    "detail": {
+      "variants": "Warianty",
+      "listings": "Powiązane oferty",
+      "linkOffer": "Powiąż ofertę marketplace",
+      "integration": "Integracja marketplace",
+      "offerId": "Zewnętrzne ID oferty",
+      "externalSku": "Zewnętrzne SKU (opcjonalnie)",
+      "linkSubmit": "Powiąż ofertę",
+      "noListings": "Brak powiązanych ofert.",
+      "syncNow": "Synchronizuj stan",
+      "unlink": "Odepnij",
+      "editProduct": "Edytuj",
+      "editProductHeading": "Edycja danych produktu",
+      "editVariantHeading": "Edycja wariantu",
+      "editVariantButton": "Edytuj wariant {sku}",
+      "save": "Zapisz zmiany",
+      "saving": "Zapisywanie…"
+    },
+    "importDialog": {
+      "title": "Importuj aktywne oferty z Allegro",
+      "description": "Pobierz aktywne oferty z Allegro, utwórz produkty/warianty i powiąż oferty w dwóch przebiegach.",
+      "integration": "Integracja marketplace",
+      "selectPlaceholder": "Wybierz aktywną integrację",
+      "skuPolicy": "Polityka mapowania SKU",
+      "skuPolicyGenerate": "Generuj wewnętrzne SKU OpenBase (zalecane)",
+      "skuPolicyExternalId": "Użyj external.id z Allegro jako SKU (gdy dostępne)",
+      "importInitialStock": "Zainicjuj stany magazynu MAIN z Allegro",
+      "importInitialStockHint": "Wartość stock.available z Allegro zostanie zapisana jako początkowy stan fizyczny MAIN (konflikty wielu ofert są zgłaszane bez nadpisywania).",
+      "start": "Rozpocznij import",
+      "starting": "Uruchamianie…",
+      "runStatus": "Status importu",
+      "processed": "Przetworzono",
+      "createdProducts": "Utworzono",
+      "linkedListings": "Powiązano",
+      "skipped": "Pominięto",
+      "conflicts": "Konflikty",
+      "failed": "Błędy"
+    }
+  },
+  "inventory": {
+    "pageTitle": "Magazyn",
+    "pageSubtitle": "Monitoruj stany w wielu magazynach, niedobory oraz niemutowalną historię ruchów.",
+    "levelsTab": "Stany magazynowe",
+    "movementsTab": "Historia ruchów",
+    "allWarehouses": "Wszystkie magazyny",
+    "skuPlaceholder": "Szukaj po SKU, EAN lub nazwie…",
+    "lowStockOnly": "Niski stan",
+    "adjustButton": "Korekta stanu",
+    "loadMore": "Załaduj więcej",
+    "emptyTitle": "Brak stanów magazynowych",
+    "emptyDescription": "Utwórz produkty lub zmień filtry magazynu.",
+    "emptyMovementsTitle": "Brak ruchów magazynowych",
+    "emptyMovementsDescription": "Przyjęcia, rezerwacje, wydania i ręczne korekty pojawią się tutaj.",
+    "toolbar": {
+      "shortageOnly": "Niedobór (< 0)",
+      "manageWarehouses": "Magazyny",
+      "warehouseAriaLabel": "Filtruj po magazynie",
+      "movementTypeAriaLabel": "Filtruj po typie ruchu",
+      "allMovementTypes": "Wszystkie typy ruchów"
+    },
+    "movementType": {
+      "ADJUSTMENT": "Korekta",
+      "RECEIPT": "Przyjęcie",
+      "RESERVATION": "Rezerwacja",
+      "RELEASE": "Zwolnienie",
+      "DISPATCH": "Wydanie",
+      "RETURN": "Zwrot"
+    },
+    "actions": {
+      "viewMovements": "Pokaż historię ruchów",
+      "viewProduct": "Pokaż powiązany produkt",
+      "viewWarehouse": "Szczegóły magazynu"
+    },
+    "bulk": {
+      "groupInventory": "Magazyn i eksport",
+      "increaseStock": "Zwiększ stan",
+      "decreaseStock": "Zmniejsz stan",
+      "setStock": "Ustaw stan"
+    },
+    "bulkDialog": {
+      "title": {
+        "INCREASE": "Zwiększ stan (zaznaczone)",
+        "DECREASE": "Zmniejsz stan (zaznaczone)",
+        "SET": "Ustaw dokładny stan (zaznaczone)"
+      },
+      "description": "Wykonuje osobne transakcje korekty stanu dla {count} zaznaczonych pozycji.",
+      "deltaLabel": "Zmiana ilości",
+      "quantityLabel": "Docelowy stan fizyczny",
+      "reasonLabel": "Powód",
+      "submit": "Zastosuj dla zaznaczonych",
+      "submitting": "Zapisywanie…",
+      "applied": "Zastosowano",
+      "conflicts": "Konflikty",
+      "errors": "Błędy"
+    },
+    "warehouses": {
+      "title": "Magazyny",
+      "description": "Przeglądaj i zarządzaj lokalizacjami magazynowymi.",
+      "defaultBadge": "Domyślny",
+      "rename": "Zmień nazwę",
+      "save": "Zapisz",
+      "createHeading": "Dodaj magazyn",
+      "codeLabel": "Kod",
+      "nameLabel": "Nazwa",
+      "createSubmit": "Utwórz magazyn",
+      "creating": "Tworzenie…",
+      "createdToast": "Utworzono magazyn",
+      "updatedToast": "Zaktualizowano magazyn"
+    },
+    "toasts": {
+      "bulkCompletedTitle": "Zbiorcza korekta stanu zakończona",
+      "bulkCompletedDescription": "Zastosowano: {applied} · Konflikty: {conflicts} · Błędy: {errors}",
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych pozycji."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Brak uprawnień",
+      "loadFailedTitle": "Nie udało się pobrać danych magazynu"
+    },
+    "columns": {
+      "sku": "SKU",
+      "product": "Produkt",
+      "warehouse": "Magazyn",
+      "onHand": "Fizyczny",
+      "reserved": "Zarezerwowane",
+      "unreserved": "Bilans",
+      "safetyStock": "Bufor",
+      "sellable": "Do sprzedaży",
+      "version": "Wersja"
+    },
+    "movements": {
+      "type": "Typ",
+      "warehouse": "Magazyn",
+      "sku": "SKU",
+      "deltaOnHand": "Zmiana fiz.",
+      "deltaReserved": "Zmiana rez.",
+      "resulting": "Wynik (Fiz. / Rez.)",
+      "reference": "Powiązanie",
+      "reason": "Powód",
+      "createdAt": "Data"
+    },
+    "adjustDialog": {
+      "title": "Korekta stanu",
+      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
+      "mode": "Tryb",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Ustaw dokładną ilość",
+      "movementType": "Typ ruchu",
+      "delta": "Zmiana ilości",
+      "quantity": "Docelowy stan fizyczny",
+      "reason": "Powód",
+      "submit": "Zastosuj korektę",
+      "submitting": "Zapisywanie…"
+    }
+  },
+  "marketplaceOffers": {
+    "pageTitle": "Oferty marketplace",
+    "pageSubtitle": "Pobieraj aktywne oferty z Allegro i paruj je automatycznie lub ręcznie z wariantami w katalogu OpenBase.",
+    "fetchButton": "Pobierz oferty",
+    "fetching": "Pobieranie…",
+    "autoPairButton": "Powiąż automatycznie",
+    "searchPlaceholder": "Szukaj po tytule, ID oferty, SKU lub EAN…",
+    "filterAll": "Wszystkie",
+    "filterLinked": "Powiązane",
+    "filterUnlinked": "Niepowiązane",
+    "summaryTotal": "Wszystkie oferty",
+    "summaryLinked": "Powiązane",
+    "summaryUnlinked": "Niepowiązane",
+    "emptyTitle": "Brak pobranych ofert",
+    "emptyDescription": "Kliknij „Pobierz oferty”, aby wczytać aktywne aukcje z podpiętego marketplace.",
+    "loadMore": "Załaduj więcej",
+    "pairButton": "Powiąż",
+    "unpairButton": "Odepnij",
+    "columns": {
+      "offer": "Oferta",
+      "status": "Status",
+      "externalSku": "Sygnatura (SKU)",
+      "stock": "Stan na kanale",
+      "price": "Cena",
+      "linkedVariant": "Produkt OpenBase"
+    },
+    "toolbar": {
+      "allIntegrations": "Wszystkie integracje",
+      "integrationAriaLabel": "Filtruj po integracji",
+      "allSyncStatuses": "Wszystkie statusy synchronizacji",
+      "syncStatusAriaLabel": "Filtruj po statusie synchronizacji",
+      "allPublicationStatuses": "Wszystkie statusy publikacji",
+      "publicationStatusAriaLabel": "Filtruj po statusie publikacji",
+      "syncPendingPill": "Oczekuje na synchronizację",
+      "syncFailedPill": "Błędy synchronizacji",
+      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace"
+    },
+    "syncStatus": {
+      "SYNCED": "Zsynchronizowana",
+      "PENDING": "Oczekuje",
+      "FAILED": "Błąd synchronizacji",
+      "DISABLED": "Synchronizacja wył."
+    },
+    "publicationStatus": {
+      "ACTIVE": "Aktywna",
+      "INACTIVE": "Nieaktywna",
+      "ACTIVATING": "Aktywacja",
+      "ENDED": "Zakończona"
+    },
+    "table": {
+      "caption": "Tabela ofert marketplace",
+      "notLinked": "Niepowiązana",
+      "syncedStock": "Zsynch.: {stock}"
+    },
+    "actions": {
+      "linkToProduct": "Powiąż z produktem",
+      "changeLinkedProduct": "Zmień powiązany produkt",
+      "syncStockNow": "Synchronizuj stan teraz",
+      "viewDetails": "Szczegóły oferty",
+      "viewLinkedProduct": "Przejdź do produktu",
+      "openOnMarketplace": "Otwórz na marketplace",
+      "unlinkOffer": "Odepnij ofertę",
+      "disabledNotLinked": "Najpierw powiąż ofertę z produktem",
+      "disabledSyncOff": "Synchronizacja stanu jest wyłączona"
+    },
+    "bulk": {
+      "groupPairing": "Parowanie i eksport",
+      "autoPairSelected": "Paruj zaznaczone",
+      "createProductsSelected": "Utwórz produkty dla niepowiązanych",
+      "syncStockSelected": "Synchronizuj zaznaczone oferty",
+      "unlinkSelected": "Odepnij zaznaczone ({count})",
+      "noUnlinkedSelected": "Zaznacz co najmniej jedną niepowiązaną ofertę",
+      "noLinkedSelected": "Zaznacz co najmniej jedną powiązaną ofertę",
+      "noSyncableSelected": "Zaznacz powiązane oferty z włączoną synchronizacją"
+    },
+    "detail": {
+      "fallbackTitle": "Szczegóły oferty",
+      "fallbackDescription": "Ładowanie szczegółów oferty marketplace…",
+      "loadErrorTitle": "Nie udało się załadować szczegółów oferty",
+      "lastFetched": "Ostatnie pobranie",
+      "linkedVariantHeading": "Powiązany wariant OpenBase i diagnostyka synchronizacji",
+      "lastSyncedStock": "Ostatni zsynchronizowany stan",
+      "syncVersion": "Wersja",
+      "lastSyncedAt": "Ostatnia synchronizacja",
+      "notLinkedHint": "Ta oferta nie jest jeszcze powiązana z żadnym wariantem w katalogu OpenBase.",
+      "rawPayloadLabel": "Surowe dane z marketplace"
+    },
+    "syncProgress": {
+      "startedTitle": "Rozpoczęto pobieranie ofert",
+      "startedDescription": "Pobieranie aktywnych ofert z {integration}…",
+      "completedTitle": "Pobieranie ofert zakończone",
+      "completedDescription": "Odświeżono {count} ofert z marketplace.",
+      "failedTitle": "Błąd pobierania ofert",
+      "counters": "Pobrano: {fetched} · Przetworzono: {processed} · Błędy: {failed}",
+      "status": {
+        "PENDING": "Pobieranie ofert w kolejce…",
+        "RUNNING": "Pobieranie ofert z marketplace…",
+        "COMPLETED": "Pobieranie ofert zakończone",
+        "FAILED": "Błąd pobierania ofert"
+      }
+    },
+    "unpairConfirm": {
+      "singleTitle": "Odpiąć ofertę marketplace?",
+      "singleDescription": "Oferta #{offerId} zostanie odpięta od wariantu OpenBase. Stany magazynowe nie ulegną zmianie.",
+      "bulkTitle": "Odpiąć {count} zaznaczonych ofert?",
+      "bulkDescription": "{count} powiązanych ofert zostanie odpiętych od wariantów OpenBase. Stany magazynowe nie ulegną zmianie.",
+      "confirm": "Odepnij",
+      "pending": "Odpinanie…",
+      "errorTitle": "Nie udało się odpiąć oferty"
+    },
+    "toasts": {
+      "stockSyncEnqueuedTitle": "Zlecono synchronizację stanu",
+      "stockSyncEnqueuedDescription": "Zakolejkowano synchronizację stanu dla {count} zaznaczonych ofert.",
+      "stockSyncFailedTitle": "Błąd synchronizacji stanu",
+      "unpairedTitle": "Oferta została odpięta",
+      "bulkUnpairedTitle": "Oferty zostały odpięte",
+      "bulkUnpairedDescription": "Odpięto {unpaired}, pominięto {skipped}.",
+      "autoPairCompletedTitle": "Automatyczne parowanie zakończone",
+      "autoPairCompletedDescription": "Powiązano lub utworzono {linked}, konflikty: {conflicts}.",
+      "exportedTitle": "Wyeksportowano CSV",
+      "exportedDescription": "Wyeksportowano {count} zaznaczonych ofert."
+    },
+    "errors": {
+      "permissionDeniedTitle": "Brak uprawnień",
+      "loadFailedTitle": "Nie udało się pobrać listy ofert marketplace"
+    },
+    "pairDialog": {
+      "title": "Powiąż ofertę z wariantem katalogu",
+      "searchPlaceholder": "Szukaj produktów OpenBase po nazwie, SKU lub EAN…",
+      "syncStock": "Włącz automatyczną synchronizację stanów",
+      "pairSubmit": "Powiąż wariant",
+      "pairing": "Parowanie…"
+    },
+    "autoPairDialog": {
+      "title": "Automatyczne parowanie ofert",
+      "description": "Dopasuj niepowiązane oferty do wariantów OpenBase na podstawie jednoznacznych reguł 1:1.",
+      "scopeSelected": "Zaznaczone: {count}",
+      "scopeAllUnlinked": "Wszystkie niepowiązane",
+      "matchBySku": "Dopasuj dokładne SKU (externalSku = variant.sku)",
+      "matchByEan": "Dopasuj jednoznaczne 1:1 EAN",
+      "createMissing": "Utwórz brakujące produkty dla niedopasowanych ofert (stan 0)",
+      "syncStock": "Włącz automatyczną synchronizację stanów dla powiązanych ofert",
+      "resultCreated": "Utworzono",
+      "resultSkipped": "Pominięto",
+      "resultUnmatched": "Niedopasowane",
+      "resultConflicts": "Konflikty",
+      "run": "Uruchom parowanie",
+      "running": "Parowanie…"
+    }
+  },
+  "dataTable": {
+    "selectAllVisible": "Zaznacz wszystkie wczytane wiersze",
+    "selectRow": "Zaznacz wiersz {label}",
+    "selectedOfLoaded": "Zaznaczono {selected} (z {loaded} wczytanych)",
+    "clearSelection": "Wyczyść zaznaczenie",
+    "bulkRegionLabel": "Operacje zbiorcze dla zaznaczonych wierszy",
+    "operations": "Operacje",
+    "rowActionsLabel": "Operacje dla {label}",
+    "clearFilters": "Wyczyść filtry",
+    "activeFiltersCount": "{count, plural, one {# aktywny filtr} few {# aktywne filtry} other {# aktywnych filtrów}}",
+    "clearSearch": "Wyczyść wyszukiwanie",
+    "showingLoaded": "Wyświetlono {count, plural, one {# wczytany rekord} few {# wczytane rekordy} other {# wczytanych rekordów}}",
+    "showingLoadedOfTotal": "Wyświetlono {loaded} wczytanych z {total} łącznie",
+    "rowsPerPage": "Rozmiar strony",
+    "loadMore": "Załaduj więcej",
+    "loadingMore": "Ładowanie…",
+    "endOfResults": "Wczytano wszystkie pasujące rekordy",
+    "filteredEmptyTitle": "Brak pasujących rekordów",
+    "filteredEmptyDescription": "Zmień lub wyczyść aktywne filtry, aby zobaczyć rekordy.",
+    "exportSelectedCsv": "Eksportuj zaznaczone (CSV)"
   }
 }

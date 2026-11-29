@@ -117,6 +117,7 @@ export function mapCheckoutFormToOrder(
       unitPriceGross: parseFloat(item.price.amount),
       vatRate: 23,
       metadata: {
+        externalOfferId: item.offer.id,
         allegroOfferId: item.offer.id,
         allegroLineItemId: item.id,
       },

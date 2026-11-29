@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/card";
 import { PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
 import { OperationsOverview } from "@/components/openbase/operations-overview";
+import { PageHeader } from "@/components/openbase/page-header";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -28,13 +29,11 @@ export default async function OverviewPage() {
   const workspaceLinks = PRIMARY_NAV_ITEMS.filter((item) => item.href !== "/");
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-1">
-        <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
-          {tOverview("heading")}
-        </h1>
-        <p className="text-sm text-muted-foreground">{tOverview("subtitle")}</p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={tOverview("heading")}
+        description={tOverview("subtitle")}
+      />
 
       <OperationsOverview />
 

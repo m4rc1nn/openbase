@@ -5,6 +5,7 @@ import {
   uuid,
   jsonb,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import type { EncryptedCredentialsDto } from "@openbase/contracts";
@@ -42,6 +43,10 @@ export const integrations = pgTable(
       .notNull(),
   },
   (table) => [
+    uniqueIndex("integrations_account_id_id_uidx").on(
+      table.accountId,
+      table.id,
+    ),
     index("integrations_account_idx").on(table.accountId),
     index("integrations_provider_idx").on(table.provider),
   ],

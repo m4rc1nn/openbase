@@ -114,6 +114,8 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `outbox_events` - Transactional outbox events with lease locking (`locked_by`, `locked_until`), retry counters, and deduplication keys
 - `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
+- `warehouses`, `products`, `product_variants` - Multi-warehouse catalog with partial unique SKU indexes and composite tenant foreign keys
+- `variant_inventory_revisions`, `inventory_levels`, `inventory_movements`, `inventory_reservations`, `product_listings` - Two-tier versioned stock engine, immutable movement ledger, multi-warehouse order allocations, and marketplace listing sync tracking
 
 Database CLI commands:
 
@@ -209,10 +211,14 @@ Next.js 16 App Router operator console and WMS interface:
 - Typed API client built on `@openbase/contracts` with structured RFC 9457 `ApiProblemError` normalization and centralized TanStack Query v5 key factory
 - Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
 - Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
-- Orders Inbox (`/orders`) with URL-driven filters/search, TanStack Table v8, `useInfiniteQuery` cursor pagination ("Load more"), cross-page row selection, atomic batch status transitions, and slide-over Order Detail Sheet (`?orderId=`) with status history and label availability checks
-- Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), manual UUID/external ID lookup, line-item quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
+- Standardized operational data tables (`components/data-table/` with TanStack Table v8, entity-ID selection across pages, sticky bulk action bars, right-edge Operations menus, URL-driven filters, and formula-safe CSV export) plus accessible Base UI `ToastProvider` notifications
+- Orders Inbox (`/orders`) with URL-driven filters (including `createdFrom`/`createdTo` date range), `useInfiniteQuery` cursor pagination ("Load more"), cross-page row selection, atomic batch status transitions, shipment summary column, and slide-over Order Detail Sheet (`?orderId=`) with status history and label availability checks
+- Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), `?orderId=` deep-linking, manual UUID/external ID lookup, line-item quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
 - Integrations Management (`/integrations`) with connector status table, guided Allegro/InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, on-demand marketplace sync, explicit credential rotation preserving blanks, and graceful deactivation confirmation
 - API Keys Management (`/api-keys`) with key status table, role/scope presets and validation sourced from `@openbase/authorization`, one-time plaintext reveal with accessible clipboard live feedback, key revocation, and explicit detection of machine-identity `403` vs permission `403` responses
+- Products Catalog (`/products` & `/products/bulk-edit`) with warehouse/integration/stock-status filters, inline editing in `?productId=` Detail Sheet, duplication, bulk archive/restore, and spreadsheet-style bulk editor with optimistic concurrency conflict resolution
+- Inventory Workspace (`/inventory`) with multi-warehouse stock levels (`onHand`, `reserved`, `unreserved`, `sellable`), shortage filter, warehouse detail drawer, single & idempotent bulk `SET`/`DELTA` adjustments, and immutable movement ledger
+- Marketplace Offers (`/marketplace-offers`) with durable sync-run progress polling, offer detail sheet, scoped auto-pairing, listing-level outbound stock sync, and bulk unpair
 
 ### Helper Scripts
 

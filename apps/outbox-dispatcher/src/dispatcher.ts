@@ -275,11 +275,39 @@ export function createTemporalDispatchHandler(
       : [event.payload];
 
     try {
-      const startPromise = temporalClient.workflow.start(workflowType, {
-        workflowId,
-        taskQueue,
-        args,
-      });
+      const startPromise =
+        workflowType === "syncInventoryWorkflow" &&
+        typeof event.payload.listingId === "string" &&
+        typeof event.payload.integrationId === "string"
+          ? temporalClient.workflow.signalWithStart(workflowType, {
+              workflowId: `sync-inventory:${event.payload.integrationId}:${event.payload.listingId}`,
+              taskQueue,
+              args: [
+                {
+                  integrationId: event.payload.integrationId,
+                  listingId: event.payload.listingId,
+                  variantId:
+                    typeof event.payload.variantId === "string"
+                      ? event.payload.variantId
+                      : undefined,
+                  requestedRevision:
+                    typeof event.payload.requestedRevision === "number"
+                      ? event.payload.requestedRevision
+                      : 0,
+                },
+              ],
+              signal: "notifyRevision",
+              signalArgs: [
+                typeof event.payload.requestedRevision === "number"
+                  ? event.payload.requestedRevision
+                  : 0,
+              ],
+            })
+          : temporalClient.workflow.start(workflowType, {
+              workflowId,
+              taskQueue,
+              args,
+            });
 
       await new Promise<void>((resolve, reject) => {
         const onAbort = () => {

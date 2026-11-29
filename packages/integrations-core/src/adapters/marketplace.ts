@@ -3,6 +3,26 @@ import type { CreateOrderRequest, OrderStatus } from "@openbase/contracts";
 export interface InventoryItemStock {
   sku: string;
   stock: number;
+  externalOfferId?: string;
+}
+
+export interface MarketplaceOffer {
+  externalOfferId: string;
+  externalSku: string | null;
+  name: string;
+  ean: string | null;
+  priceGross: string;
+  currency: string;
+  vatRate: string | null;
+  stock: number;
+  publicationStatus: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface FetchOffersResult {
+  offers: MarketplaceOffer[];
+  nextCursor?: string;
+  totalCount?: number;
 }
 
 export interface FetchOrdersResult {
@@ -21,6 +41,11 @@ export interface MarketplaceAdapter {
     since: Date,
     cursor?: string,
   ): Promise<FetchOrdersResult>;
+
+  fetchOffers?(
+    credentials: Record<string, unknown>,
+    cursor?: string,
+  ): Promise<FetchOffersResult>;
 
   updateOrderStatus(
     credentials: Record<string, unknown>,

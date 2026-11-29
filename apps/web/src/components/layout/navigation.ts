@@ -1,8 +1,24 @@
 export type NavIconName =
-  "overview" | "orders" | "packing" | "integrations" | "api-keys";
+  | "overview"
+  | "orders"
+  | "packing"
+  | "products"
+  | "marketplace-offers"
+  | "inventory"
+  | "integrations"
+  | "api-keys";
 
 export type NavTranslationKey =
-  "overview" | "orders" | "packing" | "integrations" | "apiKeys";
+  | "overview"
+  | "orders"
+  | "packing"
+  | "products"
+  | "marketplaceOffers"
+  | "inventory"
+  | "integrations"
+  | "apiKeys";
+
+export type NavGroupKey = "overview" | "fulfillment" | "catalog" | "settings";
 
 export interface NavItem {
   readonly key: NavTranslationKey;
@@ -10,33 +26,77 @@ export interface NavItem {
   readonly icon: NavIconName;
 }
 
-export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
+export interface NavGroup {
+  readonly key: NavGroupKey;
+  readonly items: readonly NavItem[];
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: "overview",
-    href: "/",
-    icon: "overview",
+    items: [
+      {
+        key: "overview",
+        href: "/",
+        icon: "overview",
+      },
+    ],
   },
   {
-    key: "orders",
-    href: "/orders",
-    icon: "orders",
+    key: "fulfillment",
+    items: [
+      {
+        key: "orders",
+        href: "/orders",
+        icon: "orders",
+      },
+      {
+        key: "packing",
+        href: "/packing",
+        icon: "packing",
+      },
+    ],
   },
   {
-    key: "packing",
-    href: "/packing",
-    icon: "packing",
+    key: "catalog",
+    items: [
+      {
+        key: "products",
+        href: "/products",
+        icon: "products",
+      },
+      {
+        key: "inventory",
+        href: "/inventory",
+        icon: "inventory",
+      },
+      {
+        key: "marketplaceOffers",
+        href: "/marketplace-offers",
+        icon: "marketplace-offers",
+      },
+    ],
   },
   {
-    key: "integrations",
-    href: "/integrations",
-    icon: "integrations",
-  },
-  {
-    key: "apiKeys",
-    href: "/api-keys",
-    icon: "api-keys",
+    key: "settings",
+    items: [
+      {
+        key: "integrations",
+        href: "/integrations",
+        icon: "integrations",
+      },
+      {
+        key: "apiKeys",
+        href: "/api-keys",
+        icon: "api-keys",
+      },
+    ],
   },
 ];
+
+export const PRIMARY_NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap(
+  (group) => group.items,
+);
 
 export function resolveActiveNavItem(pathname: string): NavItem {
   const exact = PRIMARY_NAV_ITEMS.find((item) => item.href === pathname);

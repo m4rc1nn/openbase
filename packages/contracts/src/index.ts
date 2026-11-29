@@ -10,3 +10,8 @@ export * from "./shipments";
 export * from "./webhooks";
 export * from "./integrations";
 export * from "./outbox";
+export * from "./warehouses";
+export * from "./products";
+export * from "./inventory";
+export * from "./import-runs";
+export * from "./marketplace-offers";

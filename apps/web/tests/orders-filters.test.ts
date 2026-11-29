@@ -9,9 +9,9 @@ import {
 import { formatMoney } from "@/lib/formatters";
 
 describe("Orders URL filters and formatters", () => {
-  it("parses valid URL params and ignores unknown enum values", () => {
+  it("parses valid URL params including date range and ignores unknown enum values", () => {
     const params = new URLSearchParams(
-      "status=PAID&paymentStatus=UNPAID&integrationId=int-1&search=%20EXT-42%20&orderId=ord-99",
+      "status=PAID&paymentStatus=UNPAID&integrationId=int-1&search=%20EXT-42%20&createdFrom=2026-11-01&createdTo=2026-11-28&orderId=ord-99",
     );
     const parsed = parseOrdersSearchParams(params);
 
@@ -21,6 +21,8 @@ describe("Orders URL filters and formatters", () => {
         paymentStatus: PaymentStatus.UNPAID,
         integrationId: "int-1",
         search: "EXT-42",
+        createdFrom: "2026-11-01",
+        createdTo: "2026-11-28",
       },
       orderId: "ord-99",
     });

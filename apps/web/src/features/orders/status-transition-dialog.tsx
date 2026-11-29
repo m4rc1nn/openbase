@@ -54,23 +54,23 @@ export function StatusTransitionDialog({
       ? tOrders("dialog.titleBatch", { count: orderCount, status: statusLabel })
       : orderLabel
         ? tOrders("dialog.titleSingle", {
-          orderLabel,
-          status: statusLabel,
-        })
+            orderLabel,
+            status: statusLabel,
+          })
         : tOrders("dialog.titleSingleUnnamed", { status: statusLabel });
 
   const description = destructive
     ? orderCount > 1
       ? tOrders("dialog.descDestructiveBatch", {
-        count: orderCount,
-        status: statusLabel,
-      })
+          count: orderCount,
+          status: statusLabel,
+        })
       : tOrders("dialog.descDestructiveSingle", { status: statusLabel })
     : orderCount > 1
       ? tOrders("dialog.descStandardBatch", {
-        count: orderCount,
-        status: statusLabel,
-      })
+          count: orderCount,
+          status: statusLabel,
+        })
       : tOrders("dialog.descStandardSingle", { status: statusLabel });
 
   const handleOpenChange = (nextOpen: boolean) => {

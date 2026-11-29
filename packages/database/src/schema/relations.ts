@@ -8,6 +8,15 @@ import { shipments } from "./shipments";
 import { auditLogs } from "./audit-logs";
 import { outboxEvents } from "./outbox-events";
 import { orderStatusHistory } from "./order-status-history";
+import { warehouses } from "./warehouses";
+import { products, productVariants } from "./products";
+import {
+  variantInventoryRevisions,
+  inventoryLevels,
+  inventoryMovements,
+  inventoryReservations,
+} from "./inventory";
+import { productListings } from "./product-listings";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
   apiKeys: many(apiKeys),
@@ -96,6 +105,143 @@ export const orderStatusHistoryRelations = relations(
     account: one(accounts, {
       fields: [orderStatusHistory.accountId],
       references: [accounts.id],
+    }),
+  }),
+);
+
+export const warehousesRelations = relations(warehouses, ({ one, many }) => ({
+  account: one(accounts, {
+    fields: [warehouses.accountId],
+    references: [accounts.id],
+  }),
+  inventoryLevels: many(inventoryLevels),
+  inventoryMovements: many(inventoryMovements),
+  inventoryReservations: many(inventoryReservations),
+}));
+
+export const productsRelations = relations(products, ({ one, many }) => ({
+  account: one(accounts, {
+    fields: [products.accountId],
+    references: [accounts.id],
+  }),
+  variants: many(productVariants),
+}));
+
+export const productVariantsRelations = relations(
+  productVariants,
+  ({ one, many }) => ({
+    account: one(accounts, {
+      fields: [productVariants.accountId],
+      references: [accounts.id],
+    }),
+    product: one(products, {
+      fields: [productVariants.productId],
+      references: [products.id],
+    }),
+    revision: one(variantInventoryRevisions, {
+      fields: [productVariants.accountId, productVariants.id],
+      references: [
+        variantInventoryRevisions.accountId,
+        variantInventoryRevisions.variantId,
+      ],
+    }),
+    inventoryLevels: many(inventoryLevels),
+    inventoryMovements: many(inventoryMovements),
+    inventoryReservations: many(inventoryReservations),
+    listings: many(productListings),
+  }),
+);
+
+export const variantInventoryRevisionsRelations = relations(
+  variantInventoryRevisions,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [variantInventoryRevisions.accountId],
+      references: [accounts.id],
+    }),
+    variant: one(productVariants, {
+      fields: [variantInventoryRevisions.variantId],
+      references: [productVariants.id],
+    }),
+  }),
+);
+
+export const inventoryLevelsRelations = relations(
+  inventoryLevels,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [inventoryLevels.accountId],
+      references: [accounts.id],
+    }),
+    warehouse: one(warehouses, {
+      fields: [inventoryLevels.warehouseId],
+      references: [warehouses.id],
+    }),
+    variant: one(productVariants, {
+      fields: [inventoryLevels.variantId],
+      references: [productVariants.id],
+    }),
+  }),
+);
+
+export const inventoryMovementsRelations = relations(
+  inventoryMovements,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [inventoryMovements.accountId],
+      references: [accounts.id],
+    }),
+    warehouse: one(warehouses, {
+      fields: [inventoryMovements.warehouseId],
+      references: [warehouses.id],
+    }),
+    variant: one(productVariants, {
+      fields: [inventoryMovements.variantId],
+      references: [productVariants.id],
+    }),
+  }),
+);
+
+export const inventoryReservationsRelations = relations(
+  inventoryReservations,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [inventoryReservations.accountId],
+      references: [accounts.id],
+    }),
+    order: one(orders, {
+      fields: [inventoryReservations.orderId],
+      references: [orders.id],
+    }),
+    orderItem: one(orderItems, {
+      fields: [inventoryReservations.orderItemId],
+      references: [orderItems.id],
+    }),
+    warehouse: one(warehouses, {
+      fields: [inventoryReservations.warehouseId],
+      references: [warehouses.id],
+    }),
+    variant: one(productVariants, {
+      fields: [inventoryReservations.variantId],
+      references: [productVariants.id],
+    }),
+  }),
+);
+
+export const productListingsRelations = relations(
+  productListings,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [productListings.accountId],
+      references: [accounts.id],
+    }),
+    variant: one(productVariants, {
+      fields: [productListings.variantId],
+      references: [productVariants.id],
+    }),
+    integration: one(integrations, {
+      fields: [productListings.integrationId],
+      references: [integrations.id],
     }),
   }),
 );

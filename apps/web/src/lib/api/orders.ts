@@ -22,6 +22,8 @@ export function listOrders(
       paymentStatus: query.paymentStatus,
       integrationId: query.integrationId,
       search: query.search,
+      createdFrom: query.createdFrom,
+      createdTo: query.createdTo,
     },
     signal,
   });

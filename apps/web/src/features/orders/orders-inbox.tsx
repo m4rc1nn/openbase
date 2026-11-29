@@ -2,15 +2,20 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import type { OrderStatus, OrderSummary } from "@openbase/contracts";
 import { RefreshCw, ShoppingCart } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/openbase/empty-state";
+import {
+  DataTableEmptyState,
+  DataTableSkeleton,
+  useEntitySelection,
+} from "@/components/data-table";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { useToast } from "@/components/openbase/toast-provider";
+import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
+import { downloadCsv, serializeCsv } from "@/lib/csv-export";
+import { cn } from "@/lib/utils";
 import { BatchStatusBar } from "./batch-status-bar";
 import {
   buildOrdersUrl,
@@ -32,19 +37,20 @@ import {
 
 type PendingTransition =
   | {
-    readonly kind: "single";
-    readonly order: OrderSummary;
-    readonly targetStatus: OrderStatus;
-  }
+      readonly kind: "single";
+      readonly order: OrderSummary;
+      readonly targetStatus: OrderStatus;
+    }
   | {
-    readonly kind: "batch";
-    readonly orders: readonly OrderSummary[];
-    readonly targetStatus: OrderStatus;
-  };
+      readonly kind: "batch";
+      readonly orders: readonly OrderSummary[];
+      readonly targetStatus: OrderStatus;
+    };
 
 export function OrdersInbox() {
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
+  const toast = useToast();
   const router = useRouter();
   const pathname = usePathname() ?? "/orders";
   const searchParams = useSearchParams();
@@ -58,35 +64,10 @@ export function OrdersInbox() {
     [filters],
   );
 
-  const [selectionState, setSelectionState] = useState<{
-    readonly filtersKey: string;
-    readonly selection: RowSelectionState;
-  }>({ filtersKey, selection: {} });
+  const { rowSelection, onRowSelectionChange, clearSelection } =
+    useEntitySelection(filtersKey);
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
-
-  const rowSelection = useMemo(
-    () =>
-      selectionState.filtersKey === filtersKey ? selectionState.selection : {},
-    [filtersKey, selectionState],
-  );
-
-  const handleRowSelectionChange = useCallback<OnChangeFn<RowSelectionState>>(
-    (updater) => {
-      setSelectionState((prev) => {
-        const baseSelection =
-          prev.filtersKey === filtersKey ? prev.selection : {};
-        const nextSelection =
-          typeof updater === "function" ? updater(baseSelection) : updater;
-        return { filtersKey, selection: nextSelection };
-      });
-    },
-    [filtersKey],
-  );
-
-  const clearSelection = useCallback(() => {
-    setSelectionState({ filtersKey, selection: {} });
-  }, [filtersKey]);
 
   const ordersQuery = useOrdersInfiniteQuery(filters);
   const integrationsQuery = useIntegrationsFilterQuery();
@@ -146,9 +127,38 @@ export function OrdersInbox() {
       paymentStatus: null,
       integrationId: null,
       search: null,
+      createdFrom: null,
+      createdTo: null,
     });
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
+
+  const handleExportSelectedCsv = useCallback(() => {
+    if (selectedOrders.length === 0) return;
+    const csv = serializeCsv(selectedOrders, [
+      { header: "Order ID", accessor: (o) => o.externalOrderId },
+      { header: "Status", accessor: (o) => o.status },
+      { header: "Payment Status", accessor: (o) => o.paymentStatus },
+      { header: "Customer", accessor: (o) => o.customerName },
+      { header: "Email", accessor: (o) => o.customerEmail },
+      { header: "Total Gross", accessor: (o) => o.totalGross },
+      { header: "Currency", accessor: (o) => o.currency },
+      { header: "Carrier", accessor: (o) => o.shipment?.carrier ?? "" },
+      {
+        header: "Tracking Number",
+        accessor: (o) => o.shipment?.trackingNumber ?? "",
+      },
+      {
+        header: "Created At",
+        accessor: (o) => o.externalCreatedAt ?? o.createdAt,
+      },
+    ]);
+    downloadCsv("openbase-orders.csv", csv);
+    toast.success(
+      tOrders("toasts.exportedTitle"),
+      tOrders("toasts.exportedDescription", { count: selectedOrders.length }),
+    );
+  }, [selectedOrders, tOrders, toast]);
 
   const handleOpenOrder = useCallback(
     (targetOrderId: string) => {
@@ -242,7 +252,7 @@ export function OrdersInbox() {
     pendingTransition?.kind === "batch" ? batchError : singleError;
 
   return (
-    <div className="space-y-4">
+    <div className={cn("space-y-4", selectedOrders.length > 0 && "pb-20")}>
       <OrdersToolbar
         filters={filters}
         integrations={integrations}
@@ -252,13 +262,7 @@ export function OrdersInbox() {
       />
 
       {ordersQuery.isPending ? (
-        <div aria-busy="true" className="space-y-2">
-          <Skeleton className="h-10 w-full rounded-lg" />
-          <Skeleton className="h-12 w-full rounded-lg" />
-          <Skeleton className="h-12 w-full rounded-lg" />
-          <Skeleton className="h-12 w-full rounded-lg" />
-          <Skeleton className="h-12 w-full rounded-lg" />
-        </div>
+        <DataTableSkeleton loadingLabel={tOrders("pageTitle")} />
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
@@ -289,37 +293,21 @@ export function OrdersInbox() {
           }
         />
       ) : loadedOrders.length === 0 ? (
-        <EmptyState
+        <DataTableEmptyState
           icon={<ShoppingCart className="size-5" />}
-          title={
-            hasActiveOrderFilters(filters)
-              ? tOrders("empty.filteredTitle")
-              : tOrders("empty.initialTitle")
-          }
-          description={
-            hasActiveOrderFilters(filters)
-              ? tOrders("empty.filteredDescription")
-              : tOrders("empty.initialDescription")
-          }
-          action={
-            hasActiveOrderFilters(filters) ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleClearFilters}
-              >
-                {tOrders("toolbar.clearFilters")}
-              </Button>
-            ) : null
-          }
+          hasActiveFilters={hasActiveOrderFilters(filters)}
+          initialTitle={tOrders("empty.initialTitle")}
+          initialDescription={tOrders("empty.initialDescription")}
+          filteredTitle={tOrders("empty.filteredTitle")}
+          filteredDescription={tOrders("empty.filteredDescription")}
+          onClearFilters={handleClearFilters}
         />
       ) : (
         <OrdersTable
           orders={loadedOrders}
           integrationNames={integrationNames}
           rowSelection={rowSelection}
-          onRowSelectionChange={handleRowSelectionChange}
+          onRowSelectionChange={onRowSelectionChange}
           hasNextPage={Boolean(ordersQuery.hasNextPage)}
           isFetchingNextPage={ordersQuery.isFetchingNextPage}
           onLoadMore={() => {
@@ -332,9 +320,11 @@ export function OrdersInbox() {
 
       <BatchStatusBar
         selectedOrders={selectedOrders}
+        loadedCount={loadedOrders.length}
         isPending={isBatchPending}
         onSelectTransition={handleRequestBatchTransition}
         onClearSelection={clearSelection}
+        onExportSelectedCsv={handleExportSelectedCsv}
       />
 
       <OrderDetailSheet

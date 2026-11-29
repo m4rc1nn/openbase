@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import {
   OrderStatus,
   PaymentStatus,
   type Integration,
 } from "@openbase/contracts";
-import { AlertCircle, Search, X } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { DataTableToolbar } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,19 +19,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { isApiProblemError } from "@/lib/api/errors";
+import { getOperatorTimeZone } from "@/lib/formatters";
 import {
-  hasActiveOrderFilters,
+  countActiveOrderFilters,
   parseOrderStatusParam,
   parsePaymentStatusParam,
   type OrdersUrlFilters,
   type OrdersUrlPatch,
 } from "./filters";
-import { getOperatorTimeZone } from "@/lib/formatters";
 
 const ALL_VALUE = "__all__";
-const SEARCH_DEBOUNCE_MS = 300;
-
-const emptySubscribe = (): (() => void) => () => { };
+const emptySubscribe = (): (() => void) => () => {};
 
 function useOperatorTimeZone(): string | null {
   return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
@@ -43,6 +42,13 @@ const ORDER_STATUS_OPTIONS: readonly OrderStatus[] = [
   OrderStatus.DISPATCHED,
   OrderStatus.CANCELLED,
   OrderStatus.RETURNED,
+];
+
+const QUICK_STATUS_PILLS: readonly OrderStatus[] = [
+  OrderStatus.NEW,
+  OrderStatus.PAID,
+  OrderStatus.PACKED,
+  OrderStatus.DISPATCHED,
 ];
 
 const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
@@ -71,35 +77,6 @@ export function OrdersToolbar({
   onClearFilters,
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
-  const currentUrlSearch = filters.search ?? "";
-  const [draftState, setDraftState] = useState<{
-    readonly urlSearch: string;
-    readonly value: string;
-  }>({ urlSearch: currentUrlSearch, value: currentUrlSearch });
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const searchDraft =
-    draftState.urlSearch === currentUrlSearch
-      ? draftState.value
-      : currentUrlSearch;
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
-    };
-  }, []);
-
-  const handleSearchChange = (value: string) => {
-    setDraftState({ urlSearch: currentUrlSearch, value });
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-    }
-    debounceRef.current = setTimeout(() => {
-      onFilterChange({ search: value.trim() || null }, "replace");
-    }, SEARCH_DEBOUNCE_MS);
-  };
 
   const isIntegrationsForbidden =
     isApiProblemError(integrationsError) &&
@@ -108,7 +85,7 @@ export function OrdersToolbar({
   const showIntegrationsError =
     Boolean(integrationsError) && !isIntegrationsForbidden;
 
-  const activeFilters = hasActiveOrderFilters(filters);
+  const activeFilterCount = countActiveOrderFilters(filters);
   const timeZone = useOperatorTimeZone();
 
   const statusLabel = filters.status
@@ -126,145 +103,166 @@ export function OrdersToolbar({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1 sm:max-w-xs">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            name="search"
-            value={searchDraft}
-            onChange={(event) => handleSearchChange(event.target.value)}
-            placeholder={t("toolbar.searchPlaceholder")}
-            aria-label={t("toolbar.searchAriaLabel")}
-            autoComplete="off"
-            spellCheck={false}
-            className={searchDraft.length > 0 ? "pr-8 pl-8" : "pl-8"}
-          />
-          {searchDraft.length > 0 ? (
+      <DataTableToolbar
+        searchValue={filters.search ?? ""}
+        onSearchChange={(value) =>
+          onFilterChange({ search: value || null }, "replace")
+        }
+        searchPlaceholder={t("toolbar.searchPlaceholder")}
+        searchAriaLabel={t("toolbar.searchAriaLabel")}
+        activeFilterCount={activeFilterCount}
+        onClearFilters={onClearFilters}
+        pills={
+          <>
             <Button
               type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t("toolbar.clearSearchAriaLabel")}
-              onClick={() => {
-                if (debounceRef.current) {
-                  clearTimeout(debounceRef.current);
-                }
-                setDraftState({ urlSearch: currentUrlSearch, value: "" });
-                onFilterChange({ search: null }, "replace");
-              }}
-              className="absolute top-1/2 right-1.5 -translate-y-1/2"
+              size="sm"
+              variant={!filters.status ? "default" : "outline"}
+              onClick={() => onFilterChange({ status: null }, "push")}
             >
-              <X aria-hidden="true" className="size-3.5" />
-            </Button>
-          ) : null}
-        </div>
-
-        <Select
-          value={filters.status ?? ALL_VALUE}
-          onValueChange={(value) => {
-            const parsed =
-              value === null || value === ALL_VALUE
-                ? null
-                : (parseOrderStatusParam(value) ?? null);
-            onFilterChange({ status: parsed }, "push");
-          }}
-        >
-          <SelectTrigger
-            aria-label={t("toolbar.statusAriaLabel")}
-            className="w-40"
-          >
-            <SelectValue>{statusLabel}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_VALUE}>
               {t("toolbar.allStatuses")}
-            </SelectItem>
-            {ORDER_STATUS_OPTIONS.map((status) => (
-              <SelectItem key={status} value={status}>
+            </Button>
+            {QUICK_STATUS_PILLS.map((status) => (
+              <Button
+                key={status}
+                type="button"
+                size="sm"
+                variant={filters.status === status ? "default" : "outline"}
+                onClick={() =>
+                  onFilterChange(
+                    { status: filters.status === status ? null : status },
+                    "push",
+                  )
+                }
+              >
                 {t(`status.${status}`)}
-              </SelectItem>
+              </Button>
             ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={filters.paymentStatus ?? ALL_VALUE}
-          onValueChange={(value) => {
-            const parsed =
-              value === null || value === ALL_VALUE
-                ? null
-                : (parsePaymentStatusParam(value) ?? null);
-            onFilterChange({ paymentStatus: parsed }, "push");
-          }}
-        >
-          <SelectTrigger
-            aria-label={t("toolbar.paymentAriaLabel")}
-            className="w-44"
-          >
-            <SelectValue>{paymentStatusLabel}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_VALUE}>
-              {t("toolbar.allPayments")}
-            </SelectItem>
-            {PAYMENT_STATUS_OPTIONS.map((paymentStatus) => (
-              <SelectItem key={paymentStatus} value={paymentStatus}>
-                {t(`paymentStatus.${paymentStatus}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {integrations.length > 0 ? (
-          <Select
-            value={filters.integrationId ?? ALL_VALUE}
-            onValueChange={(value) => {
-              const nextValue =
-                value === null || value === ALL_VALUE ? null : value;
-              onFilterChange({ integrationId: nextValue }, "push");
-            }}
-          >
-            <SelectTrigger
-              aria-label={t("toolbar.integrationAriaLabel")}
-              className="w-48"
+          </>
+        }
+        filters={
+          <>
+            <Select
+              value={filters.status ?? ALL_VALUE}
+              onValueChange={(value) => {
+                const parsed =
+                  value === null || value === ALL_VALUE
+                    ? null
+                    : (parseOrderStatusParam(value) ?? null);
+                onFilterChange({ status: parsed }, "push");
+              }}
             >
-              <SelectValue>{integrationLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>
-                {t("toolbar.allIntegrations")}
-              </SelectItem>
-              {integrations.map((integration) => (
-                <SelectItem key={integration.id} value={integration.id}>
-                  {integration.name}
+              <SelectTrigger
+                aria-label={t("toolbar.statusAriaLabel")}
+                className="w-40"
+              >
+                <SelectValue>{statusLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_VALUE}>
+                  {t("toolbar.allStatuses")}
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
+                {ORDER_STATUS_OPTIONS.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {t(`status.${status}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-        {activeFilters ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onClearFilters}
-          >
-            <X aria-hidden="true" className="size-3.5" />
-            <span>{t("toolbar.clearFilters")}</span>
-          </Button>
-        ) : null}
+            <Select
+              value={filters.paymentStatus ?? ALL_VALUE}
+              onValueChange={(value) => {
+                const parsed =
+                  value === null || value === ALL_VALUE
+                    ? null
+                    : (parsePaymentStatusParam(value) ?? null);
+                onFilterChange({ paymentStatus: parsed }, "push");
+              }}
+            >
+              <SelectTrigger
+                aria-label={t("toolbar.paymentAriaLabel")}
+                className="w-44"
+              >
+                <SelectValue>{paymentStatusLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_VALUE}>
+                  {t("toolbar.allPayments")}
+                </SelectItem>
+                {PAYMENT_STATUS_OPTIONS.map((paymentStatus) => (
+                  <SelectItem key={paymentStatus} value={paymentStatus}>
+                    {t(`paymentStatus.${paymentStatus}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-        {timeZone ? (
-          <span className="ml-auto text-xs text-muted-foreground">
-            {t("toolbar.timesInZone", { timeZone })}
-          </span>
-        ) : null}
-      </div>
+            {integrations.length > 0 ? (
+              <Select
+                value={filters.integrationId ?? ALL_VALUE}
+                onValueChange={(value) => {
+                  const nextValue =
+                    value === null || value === ALL_VALUE ? null : value;
+                  onFilterChange({ integrationId: nextValue }, "push");
+                }}
+              >
+                <SelectTrigger
+                  aria-label={t("toolbar.integrationAriaLabel")}
+                  className="w-48"
+                >
+                  <SelectValue>{integrationLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_VALUE}>
+                    {t("toolbar.allIntegrations")}
+                  </SelectItem>
+                  {integrations.map((integration) => (
+                    <SelectItem key={integration.id} value={integration.id}>
+                      {integration.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
+
+            <div className="flex items-center gap-1.5">
+              <Input
+                type="date"
+                aria-label={t("toolbar.createdFromAriaLabel")}
+                value={filters.createdFrom ?? ""}
+                onChange={(event) =>
+                  onFilterChange(
+                    { createdFrom: event.target.value || null },
+                    "push",
+                  )
+                }
+                className="h-9 w-36 text-xs"
+              />
+              <span className="text-xs text-muted-foreground">–</span>
+              <Input
+                type="date"
+                aria-label={t("toolbar.createdToAriaLabel")}
+                value={filters.createdTo ?? ""}
+                onChange={(event) =>
+                  onFilterChange(
+                    { createdTo: event.target.value || null },
+                    "push",
+                  )
+                }
+                className="h-9 w-36 text-xs"
+              />
+            </div>
+          </>
+        }
+        trailingMeta={
+          timeZone ? (
+            <span className="text-xs text-muted-foreground">
+              {t("toolbar.timesInZone", { timeZone })}
+            </span>
+          ) : null
+        }
+      />
 
       {showIntegrationsError ? (
         <div

@@ -75,12 +75,20 @@ describe("Orders /api/v1/orders routes", () => {
 
     const listRes = await app.inject({
       method: "GET",
-      url: "/api/v1/orders?status=NEW&limit=20",
+      url: "/api/v1/orders?status=NEW&limit=20&createdFrom=2026-11-01&createdTo=2026-11-28",
       headers: { authorization: `Bearer ${token}` },
     });
     expect(listRes.statusCode).toBe(200);
     expect(listRes.json().data).toHaveLength(1);
     expect(listRes.json().pageInfo.hasMore).toBe(true);
+    expect(service.listOrders).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        status: OrderStatus.NEW,
+        createdFrom: "2026-11-01",
+        createdTo: "2026-11-28",
+      }),
+    );
 
     const detailRes = await app.inject({
       method: "GET",

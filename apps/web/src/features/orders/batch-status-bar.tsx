@@ -6,24 +6,30 @@ import {
   getAllowedBatchOrderTransitions,
   type OrderSummary,
 } from "@openbase/contracts";
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle, Download } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { DataTableBulkBar } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 
 export interface BatchStatusBarProps {
   readonly selectedOrders: readonly OrderSummary[];
+  readonly loadedCount?: number;
   readonly isPending: boolean;
   readonly onSelectTransition: (targetStatus: OrderStatus) => void;
   readonly onClearSelection: () => void;
+  readonly onExportSelectedCsv?: () => void;
 }
 
 export function BatchStatusBar({
   selectedOrders,
+  loadedCount,
   isPending,
   onSelectTransition,
   onClearSelection,
+  onExportSelectedCsv,
 }: BatchStatusBarProps) {
   const t = useTranslations("orders");
+  const tTable = useTranslations("dataTable");
 
   if (selectedOrders.length === 0) {
     return null;
@@ -36,29 +42,14 @@ export function BatchStatusBar({
   );
 
   return (
-    <div
-      role="region"
-      aria-label={t("batch.regionLabel")}
-      className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card/95 px-4 py-3 shadow-md backdrop-blur supports-[backdrop-filter]:bg-card/85"
-    >
-      <div className="flex items-center gap-3">
-        <span className="text-sm font-medium text-foreground tabular-nums">
-          {t("batch.selectedCount", { count: selectedOrders.length })}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onClearSelection}
-          disabled={isPending}
-        >
-          <X aria-hidden="true" className="size-3.5" />
-          <span>{t("batch.clearSelection")}</span>
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {exceedsBatchLimit ? (
+    <DataTableBulkBar
+      selectedCount={selectedOrders.length}
+      loadedCount={loadedCount ?? selectedOrders.length}
+      isPending={isPending}
+      regionLabel={t("batch.regionLabel")}
+      onClearSelection={onClearSelection}
+      notice={
+        exceedsBatchLimit ? (
           <span
             role="status"
             className="flex items-center gap-1.5 text-xs text-destructive"
@@ -74,29 +65,49 @@ export function BatchStatusBar({
           <span role="status" className="text-xs text-muted-foreground">
             {t("batch.noCommonTransition")}
           </span>
-        ) : (
-          allowedTransitions.map((targetStatus) => {
-            const isDestructive =
-              targetStatus === OrderStatus.CANCELLED ||
-              targetStatus === OrderStatus.RETURNED;
+        ) : null
+      }
+      primaryActions={
+        !exceedsBatchLimit && allowedTransitions.length > 0
+          ? allowedTransitions.map((targetStatus) => {
+              const isDestructive =
+                targetStatus === OrderStatus.CANCELLED ||
+                targetStatus === OrderStatus.RETURNED;
 
-            return (
-              <Button
-                key={targetStatus}
-                type="button"
-                size="sm"
-                variant={isDestructive ? "destructive" : "default"}
-                disabled={isPending}
-                onClick={() => onSelectTransition(targetStatus)}
-              >
-                {t("batch.markStatus", {
-                  status: t(`status.${targetStatus}`),
-                })}
-              </Button>
-            );
-          })
-        )}
-      </div>
-    </div>
+              return (
+                <Button
+                  key={targetStatus}
+                  type="button"
+                  size="sm"
+                  variant={isDestructive ? "destructive" : "default"}
+                  disabled={isPending}
+                  onClick={() => onSelectTransition(targetStatus)}
+                >
+                  {t("batch.markStatus", {
+                    status: t(`status.${targetStatus}`),
+                  })}
+                </Button>
+              );
+            })
+          : null
+      }
+      operationGroups={
+        onExportSelectedCsv
+          ? [
+              {
+                id: "export",
+                items: [
+                  {
+                    id: "export-csv",
+                    label: tTable("exportSelectedCsv"),
+                    icon: <Download aria-hidden="true" className="size-4" />,
+                    onSelect: onExportSelectedCsv,
+                  },
+                ],
+              },
+            ]
+          : []
+      }
+    />
   );
 }

@@ -1,0 +1,502 @@
+import { describe, it, expect, vi } from "vitest";
+import {
+  InventoryMovementType,
+  InventoryReferenceType,
+  ProductStatus,
+  ProductStockStatus,
+} from "@openbase/contracts";
+import type { WarehousesService } from "../../../src/services/warehouses.service";
+import type { ProductsService } from "../../../src/services/products.service";
+import type { InventoryService } from "../../../src/services/inventory.service";
+import {
+  ConflictError,
+  UnprocessableEntityError,
+} from "../../../src/lib/errors/domain-errors";
+import { createJwtTestContext } from "./test-helpers";
+
+const ACCOUNT_ID = "550e8400-e29b-41d4-a716-446655440000";
+const WAREHOUSE_ID = "550e8400-e29b-41d4-a716-446655440030";
+const PRODUCT_ID = "550e8400-e29b-41d4-a716-446655440040";
+const VARIANT_ID = "550e8400-e29b-41d4-a716-446655440050";
+
+describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
+  it("enforces scopes and creates/lists warehouses, products, and inventory adjustments", async () => {
+    const ctx = await createJwtTestContext();
+    const warehouse = {
+      id: WAREHOUSE_ID,
+      accountId: ACCOUNT_ID,
+      code: "MAIN",
+      name: "Main Warehouse",
+      isDefault: true,
+      isActive: true,
+      address: null,
+      createdAt: "2026-11-28T12:00:00.000Z",
+      updatedAt: "2026-11-28T12:00:00.000Z",
+    };
+
+    const variant = {
+      id: VARIANT_ID,
+      accountId: ACCOUNT_ID,
+      productId: PRODUCT_ID,
+      sku: "SKU-001",
+      ean: "5901234567890",
+      name: "Widget Red",
+      priceGross: "49.99",
+      currency: "PLN",
+      vatRate: "23.00",
+      weightGrams: 250,
+      lengthMm: 100,
+      widthMm: 80,
+      heightMm: 50,
+      attributes: {},
+      aggregateRevision: 1,
+      totalOnHand: 10,
+      totalReserved: 0,
+      totalUnreserved: 10,
+      totalSellable: 10,
+      listingsCount: 0,
+      createdAt: "2026-11-28T12:00:00.000Z",
+      updatedAt: "2026-11-28T12:00:00.000Z",
+    };
+
+    const warehousesService: WarehousesService = {
+      listWarehouses: vi.fn().mockResolvedValue({ data: [warehouse] }),
+      createWarehouse: vi.fn().mockResolvedValue(warehouse),
+      updateWarehouse: vi.fn().mockResolvedValue(warehouse),
+    };
+
+    const productsService: ProductsService = {
+      listProducts: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: PRODUCT_ID,
+            accountId: ACCOUNT_ID,
+            name: "Widget",
+            description: null,
+            category: null,
+            status: ProductStatus.ACTIVE,
+            metadata: {},
+            variants: [variant],
+            linkedIntegrations: [],
+            createdAt: "2026-11-28T12:00:00.000Z",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+          },
+        ],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+      }),
+      getProductDetail: vi.fn(),
+      createProduct: vi.fn(),
+      updateProduct: vi.fn(),
+      bulkUpdateProductStatus: vi.fn().mockResolvedValue({
+        updatedCount: 1,
+        products: [
+          {
+            id: PRODUCT_ID,
+            accountId: ACCOUNT_ID,
+            name: "Widget",
+            description: null,
+            category: null,
+            status: ProductStatus.ARCHIVED,
+            metadata: {},
+            variants: [variant],
+            linkedIntegrations: [],
+            createdAt: "2026-11-28T12:00:00.000Z",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+          },
+        ],
+      }),
+      duplicateProduct: vi.fn().mockResolvedValue({
+        id: "550e8400-e29b-41d4-a716-446655440049",
+        accountId: ACCOUNT_ID,
+        name: "Widget (Copy)",
+        description: null,
+        category: null,
+        status: ProductStatus.ACTIVE,
+        metadata: {},
+        variants: [{ ...variant, sku: "SKU-001-COPY", ean: null }],
+        linkedIntegrations: [],
+        createdAt: "2026-11-28T12:05:00.000Z",
+        updatedAt: "2026-11-28T12:05:00.000Z",
+      }),
+      previewBulkEditProducts: vi.fn().mockResolvedValue({
+        warehouseId: WAREHOUSE_ID,
+        warehouseName: "Main Warehouse",
+        canEditCatalog: true,
+        canEditStock: true,
+        rows: [
+          {
+            productId: PRODUCT_ID,
+            productName: "Widget",
+            productStatus: ProductStatus.ACTIVE,
+            variantId: VARIANT_ID,
+            variantName: "Default",
+            sku: "SKU-001",
+            ean: "5901234567890",
+            priceGross: "19.99",
+            currency: "PLN",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+            stockOnHand: 10,
+            stockReserved: 0,
+            stockVersion: 1,
+          },
+        ],
+      }),
+      bulkEditProducts: vi.fn().mockResolvedValue({
+        replayed: false,
+        updatedCount: 1,
+        conflictCount: 0,
+        errorCount: 0,
+        results: [
+          {
+            productId: PRODUCT_ID,
+            variantId: VARIANT_ID,
+            status: "UPDATED",
+            latestValues: {
+              sku: "SKU-001-NEW",
+              ean: "5901234567890",
+              priceGross: "24.99",
+              currency: "PLN",
+              updatedAt: "2026-11-28T12:10:00.000Z",
+              stockOnHand: 15,
+              stockVersion: 2,
+            },
+          },
+        ],
+      }),
+      deleteProduct: vi.fn(),
+      createVariant: vi.fn(),
+      updateVariant: vi.fn(),
+      deleteVariant: vi.fn(),
+      createListing: vi.fn(),
+      updateListing: vi.fn(),
+      deleteListing: vi.fn(),
+    };
+
+    const inventoryService: InventoryService = {
+      listInventoryLevels: vi.fn().mockResolvedValue({
+        data: [],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+      }),
+      adjustStock: vi.fn().mockResolvedValue({
+        level: {
+          id: "550e8400-e29b-41d4-a716-446655440060",
+          accountId: ACCOUNT_ID,
+          warehouseId: WAREHOUSE_ID,
+          warehouseCode: "MAIN",
+          warehouseName: "Main Warehouse",
+          warehouseIsDefault: true,
+          warehouseIsActive: true,
+          variantId: VARIANT_ID,
+          productId: PRODUCT_ID,
+          productName: "Widget",
+          variantName: "Widget Red",
+          sku: "SKU-001",
+          ean: "5901234567890",
+          onHand: 10,
+          reserved: 0,
+          unreserved: 10,
+          safetyStock: 0,
+          sellable: 10,
+          stockVersion: 1,
+          aggregateRevision: 1,
+          updatedAt: "2026-11-28T12:00:00.000Z",
+        },
+        movement: {
+          id: "550e8400-e29b-41d4-a716-446655440070",
+          accountId: ACCOUNT_ID,
+          warehouseId: WAREHOUSE_ID,
+          warehouseCode: "MAIN",
+          variantId: VARIANT_ID,
+          sku: "SKU-001",
+          type: InventoryMovementType.RECEIPT,
+          deltaOnHand: 10,
+          deltaReserved: 0,
+          resultingOnHand: 10,
+          resultingReserved: 0,
+          resultingStockVersion: 1,
+          resultingAggregateRevision: 1,
+          reason: "Initial receipt",
+          referenceType: InventoryReferenceType.MANUAL,
+          referenceId: null,
+          actorId: "user-1",
+          actorType: "user",
+          createdAt: "2026-11-28T12:00:00.000Z",
+        },
+        replayed: false,
+      }),
+      bulkAdjustStock: vi.fn().mockResolvedValue({
+        replayed: false,
+        appliedCount: 1,
+        conflictCount: 1,
+        errorCount: 0,
+        results: [
+          {
+            warehouseId: WAREHOUSE_ID,
+            variantId: VARIANT_ID,
+            status: "APPLIED",
+          },
+          {
+            warehouseId: WAREHOUSE_ID,
+            variantId: "550e8400-e29b-41d4-a716-446655440059",
+            status: "CONFLICT",
+            error: "Stale stockVersion",
+          },
+        ],
+      }),
+      listInventoryMovements: vi.fn(),
+      triggerInventorySync: vi.fn(),
+    };
+
+    const app = await ctx.createApp({
+      warehouses: warehousesService,
+      products: productsService,
+      inventory: inventoryService,
+    });
+
+    const deniedToken = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: ["orders:read"],
+    });
+    const deniedRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/products",
+      headers: { authorization: `Bearer ${deniedToken}` },
+    });
+    expect(deniedRes.statusCode).toBe(403);
+
+    const token = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: [
+        "products:read",
+        "products:write",
+        "inventory:read",
+        "inventory:write",
+      ],
+    });
+
+    const whRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/warehouses",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(whRes.statusCode).toBe(200);
+    expect(whRes.json().data).toHaveLength(1);
+
+    const prodRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/products?warehouseId=${WAREHOUSE_ID}&stockStatus=${ProductStockStatus.LOW_STOCK}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(prodRes.statusCode).toBe(200);
+    expect(prodRes.json().data[0].variants[0].sku).toBe("SKU-001");
+    expect(productsService.listProducts).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        warehouseId: WAREHOUSE_ID,
+        stockStatus: ProductStockStatus.LOW_STOCK,
+      }),
+    );
+
+    const dupRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/products/${PRODUCT_ID}/duplicate`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(dupRes.statusCode).toBe(201);
+    expect(dupRes.json().variants[0].sku).toBe("SKU-001-COPY");
+
+    const bulkStatusRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/products/bulk-status",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        productIds: [PRODUCT_ID],
+        status: ProductStatus.ARCHIVED,
+      },
+    });
+    expect(bulkStatusRes.statusCode).toBe(200);
+    expect(bulkStatusRes.json().updatedCount).toBe(1);
+
+    const adjRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "adj-key-1",
+      },
+      payload: {
+        mode: "DELTA",
+        warehouseId: WAREHOUSE_ID,
+        variantId: VARIANT_ID,
+        movementType: "RECEIPT",
+        delta: 10,
+        reason: "Initial receipt",
+      },
+    });
+    expect(adjRes.statusCode).toBe(200);
+    expect(adjRes.json().level.sellable).toBe(10);
+
+    const bulkAdjRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments/bulk",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "bulk-adj-1",
+      },
+      payload: {
+        items: [
+          {
+            mode: "DELTA",
+            warehouseId: WAREHOUSE_ID,
+            variantId: VARIANT_ID,
+            movementType: "RECEIPT",
+            delta: 5,
+            reason: "Restock",
+          },
+          {
+            mode: "SET",
+            warehouseId: WAREHOUSE_ID,
+            variantId: "550e8400-e29b-41d4-a716-446655440059",
+            quantity: 20,
+            expectedStockVersion: 0,
+            reason: "Cycle count",
+          },
+        ],
+      },
+    });
+    expect(bulkAdjRes.statusCode).toBe(200);
+    expect(bulkAdjRes.json().appliedCount).toBe(1);
+    expect(bulkAdjRes.json().conflictCount).toBe(1);
+
+    const previewRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/products/bulk-edit/preview",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        productIds: [PRODUCT_ID],
+        warehouseId: WAREHOUSE_ID,
+      },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    expect(previewRes.json().rows).toHaveLength(1);
+    expect(previewRes.json().canEditCatalog).toBe(true);
+    expect(previewRes.json().canEditStock).toBe(true);
+
+    const bulkEditRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/products/bulk-edit",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "bulk-edit-key-1",
+      },
+      payload: {
+        warehouseId: WAREHOUSE_ID,
+        reason: "Price & stock update",
+        rows: [
+          {
+            productId: PRODUCT_ID,
+            variantId: VARIANT_ID,
+            expectedUpdatedAt: "2026-11-28T12:00:00.000Z",
+            sku: "SKU-001-NEW",
+            priceGross: 24.99,
+            stockQuantity: 15,
+            expectedStockVersion: 1,
+          },
+        ],
+      },
+    });
+    expect(bulkEditRes.statusCode).toBe(200);
+    expect(bulkEditRes.json().updatedCount).toBe(1);
+    expect(productsService.bulkEditProducts).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        warehouseId: WAREHOUSE_ID,
+      }),
+      "bulk-edit-key-1",
+    );
+
+    await app.close();
+  });
+
+  it("propagates 409 stock version conflict and 422 idempotency mismatch", async () => {
+    const ctx = await createJwtTestContext();
+    const inventoryService: InventoryService = {
+      listInventoryLevels: vi.fn(),
+      adjustStock: vi
+        .fn()
+        .mockRejectedValueOnce(new ConflictError("Stale stockVersion"))
+        .mockRejectedValueOnce(
+          new UnprocessableEntityError("Idempotency key reused"),
+        ),
+      bulkAdjustStock: vi.fn(),
+      listInventoryMovements: vi.fn(),
+      triggerInventorySync: vi.fn(),
+    };
+
+    const app = await ctx.createApp({ inventory: inventoryService });
+    const token = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: ["inventory:write"],
+    });
+
+    const conflictRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        mode: "SET",
+        warehouseId: WAREHOUSE_ID,
+        variantId: VARIANT_ID,
+        quantity: 5,
+        expectedStockVersion: 0,
+        reason: "Cycle count",
+      },
+    });
+    expect(conflictRes.statusCode).toBe(409);
+
+    const mismatchRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/adjustments",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "idempotency-key": "dup-key",
+      },
+      payload: {
+        mode: "DELTA",
+        warehouseId: WAREHOUSE_ID,
+        variantId: VARIANT_ID,
+        movementType: "ADJUSTMENT",
+        delta: 2,
+        reason: "Mismatch",
+      },
+    });
+    expect(mismatchRes.statusCode).toBe(422);
+
+    const listingId = "550e8400-e29b-41d4-a716-446655440091";
+    const integrationId = "550e8400-e29b-41d4-a716-446655440010";
+    vi.mocked(inventoryService.triggerInventorySync).mockResolvedValueOnce({
+      integrationId,
+      enqueuedListings: 1,
+    });
+
+    const syncRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/inventory/sync",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        integrationId,
+        listingIds: [listingId],
+      },
+    });
+    expect(syncRes.statusCode).toBe(202);
+    expect(inventoryService.triggerInventorySync).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        integrationId,
+        listingIds: [listingId],
+      }),
+    );
+
+    await app.close();
+  });
+});

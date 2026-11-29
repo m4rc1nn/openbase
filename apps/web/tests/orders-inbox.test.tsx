@@ -84,7 +84,7 @@ describe("BatchStatusBar", () => {
       { wrapper },
     );
 
-    expect(screen.getByText("2 orders selected")).toBeDefined();
+    expect(screen.getByText("2 selected (of 2 loaded)")).toBeDefined();
     expect(screen.queryByRole("button", { name: /mark paid/i })).toBeNull();
     const cancelBtn = screen.getByRole("button", { name: /mark cancelled/i });
     fireEvent.click(cancelBtn);
@@ -121,7 +121,7 @@ describe("BatchStatusBar", () => {
       { wrapper: createTestWrapper({ locale: "pl" }) },
     );
 
-    expect(screen.getByText("Zaznaczono 2 zamówienia")).toBeDefined();
+    expect(screen.getByText("Zaznaczono 2 (z 2 wczytanych)")).toBeDefined();
     expect(
       screen.getByRole("button", { name: /oznacz jako anulowane/i }),
     ).toBeDefined();

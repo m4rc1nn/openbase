@@ -1,0 +1,347 @@
+"use client";
+
+import { useMemo } from "react";
+import Link from "next/link";
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  useReactTable,
+  type OnChangeFn,
+  type RowSelectionState,
+} from "@tanstack/react-table";
+import {
+  OfferSyncStatus,
+  type MarketplaceOfferSummary,
+} from "@openbase/contracts";
+import {
+  ExternalLink,
+  Eye,
+  Link2,
+  Package,
+  RefreshCw,
+  Unlink,
+} from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  DataTable,
+  DataTablePagination,
+  DataTableRowActions,
+  createSelectionColumn,
+} from "@/components/data-table";
+import {
+  StatusBadge,
+  mapOfferLinkStatusTone,
+  mapOfferSyncStatusTone,
+} from "@/components/openbase/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { formatMoney } from "@/lib/formatters";
+
+const columnHelper = createColumnHelper<MarketplaceOfferSummary>();
+
+export interface MarketplaceOffersTableProps {
+  readonly offers: readonly MarketplaceOfferSummary[];
+  readonly totalCount: number;
+  readonly rowSelection: RowSelectionState;
+  readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
+  readonly hasNextPage: boolean;
+  readonly isFetchingNextPage: boolean;
+  readonly onLoadMore: () => void;
+  readonly onOpenDetail: (offerId: string) => void;
+  readonly onPairOffer: (offer: MarketplaceOfferSummary) => void;
+  readonly onRequestUnpair: (offer: MarketplaceOfferSummary) => void;
+  readonly onSyncListingStock: (offer: MarketplaceOfferSummary) => void;
+  readonly isSyncingStock: boolean;
+}
+
+export function MarketplaceOffersTable({
+  offers,
+  totalCount,
+  rowSelection,
+  onRowSelectionChange,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+  onOpenDetail,
+  onPairOffer,
+  onRequestUnpair,
+  onSyncListingStock,
+  isSyncingStock,
+}: MarketplaceOffersTableProps) {
+  const t = useTranslations("marketplaceOffers");
+  const tTable = useTranslations("dataTable");
+  const locale = useLocale();
+  const data = useMemo(() => [...offers], [offers]);
+
+  const columns = useMemo(
+    () => [
+      createSelectionColumn<MarketplaceOfferSummary>({
+        selectAllAriaLabel: tTable("selectAllVisible"),
+        getRowAriaLabel: (offer) =>
+          tTable("selectRow", { label: offer.externalOfferId }),
+      }),
+      columnHelper.accessor("name", {
+        header: t("columns.offer"),
+        cell: ({ row }) => {
+          const offer = row.original;
+          return (
+            <div className="min-w-0 max-w-md space-y-0.5">
+              <button
+                type="button"
+                onClick={() => onOpenDetail(offer.id)}
+                className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {offer.name}
+              </button>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
+                  {offer.integrationName}
+                </Badge>
+                <span translate="no" className="font-mono">
+                  #{offer.externalOfferId}
+                </span>
+                {offer.externalSku ? (
+                  <span translate="no" className="font-mono">
+                    SKU: {offer.externalSku}
+                  </span>
+                ) : null}
+                {offer.ean ? (
+                  <span translate="no" className="font-mono">
+                    EAN: {offer.ean}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "status",
+        header: t("columns.status"),
+        cell: ({ row }) => {
+          const offer = row.original;
+          const linked = offer.linkedVariant;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge
+                label={linked ? t("filterLinked") : t("filterUnlinked")}
+                tone={mapOfferLinkStatusTone(linked ? "LINKED" : "UNLINKED")}
+              />
+              {linked ? (
+                <StatusBadge
+                  label={t(`syncStatus.${linked.syncStatus}`)}
+                  tone={mapOfferSyncStatusTone(linked.syncStatus)}
+                />
+              ) : null}
+              <Badge variant="outline" className="text-[11px]">
+                {offer.publicationStatus}
+              </Badge>
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "linkedVariant",
+        header: t("columns.linkedVariant"),
+        cell: ({ row }) => {
+          const linked = row.original.linkedVariant;
+          if (!linked) {
+            return (
+              <span className="text-xs text-muted-foreground">
+                {t("table.notLinked")}
+              </span>
+            );
+          }
+
+          return (
+            <div className="min-w-0 max-w-xs space-y-0.5">
+              <Link
+                href={`/products?productId=${encodeURIComponent(linked.productId)}`}
+                className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {linked.productName}
+              </Link>
+              <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                <span translate="no" className="font-mono">
+                  {linked.sku}
+                </span>
+                {linked.lastSyncedStock !== null ? (
+                  <span className="tabular-nums">
+                    {t("table.syncedStock", {
+                      stock: linked.lastSyncedStock,
+                    })}
+                  </span>
+                ) : null}
+              </div>
+              {linked.lastSyncError ? (
+                <p
+                  title={linked.lastSyncError}
+                  className="truncate text-xs text-destructive"
+                >
+                  {linked.lastSyncError}
+                </p>
+              ) : null}
+            </div>
+          );
+        },
+      }),
+      columnHelper.accessor("availableStock", {
+        header: () => (
+          <span className="block text-right">{t("columns.stock")}</span>
+        ),
+        cell: ({ getValue }) => (
+          <div className="text-right font-medium tabular-nums">
+            {getValue()}
+          </div>
+        ),
+      }),
+      columnHelper.accessor("priceGross", {
+        header: () => (
+          <span className="block text-right">{t("columns.price")}</span>
+        ),
+        cell: ({ row }) => (
+          <div className="text-right font-medium tabular-nums">
+            {formatMoney(
+              row.original.priceGross,
+              row.original.currency,
+              locale,
+            )}
+          </div>
+        ),
+      }),
+      columnHelper.display({
+        id: "actions",
+        header: () => <span className="sr-only">{tTable("operations")}</span>,
+        cell: ({ row }) => {
+          const offer = row.original;
+          const linked = offer.linkedVariant;
+          const canSyncStock = Boolean(
+            linked && linked.syncStockEnabled && !isSyncingStock,
+          );
+          const syncDisabledReason = !linked
+            ? t("actions.disabledNotLinked")
+            : !linked.syncStockEnabled
+              ? t("actions.disabledSyncOff")
+              : undefined;
+
+          return (
+            <DataTableRowActions
+              ariaLabel={tTable("rowActionsLabel", {
+                label: offer.externalOfferId,
+              })}
+              groups={[
+                {
+                  id: "pairing",
+                  items: [
+                    {
+                      id: "pair",
+                      label: linked
+                        ? t("actions.changeLinkedProduct")
+                        : t("actions.linkToProduct"),
+                      icon: <Link2 aria-hidden="true" className="size-4" />,
+                      onSelect: () => onPairOffer(offer),
+                    },
+                    {
+                      id: "sync-stock",
+                      label: t("actions.syncStockNow"),
+                      icon: <RefreshCw aria-hidden="true" className="size-4" />,
+                      disabled: !canSyncStock,
+                      disabledReason: syncDisabledReason,
+                      onSelect: () => onSyncListingStock(offer),
+                    },
+                  ],
+                },
+                {
+                  id: "inspect",
+                  items: [
+                    {
+                      id: "details",
+                      label: t("actions.viewDetails"),
+                      icon: <Eye aria-hidden="true" className="size-4" />,
+                      onSelect: () => onOpenDetail(offer.id),
+                    },
+                    {
+                      id: "open-product",
+                      label: t("actions.viewLinkedProduct"),
+                      icon: <Package aria-hidden="true" className="size-4" />,
+                      hidden: !linked,
+                      href: linked
+                        ? `/products?productId=${encodeURIComponent(linked.productId)}`
+                        : undefined,
+                    },
+                    {
+                      id: "open-marketplace",
+                      label: t("actions.openOnMarketplace"),
+                      icon: (
+                        <ExternalLink aria-hidden="true" className="size-4" />
+                      ),
+                      hidden: !offer.externalUrl,
+                      href: offer.externalUrl ?? undefined,
+                      external: true,
+                    },
+                  ],
+                },
+                {
+                  id: "destructive",
+                  items: [
+                    {
+                      id: "unlink",
+                      label: t("actions.unlinkOffer"),
+                      icon: <Unlink aria-hidden="true" className="size-4" />,
+                      variant: "destructive",
+                      hidden: !linked,
+                      onSelect: () => onRequestUnpair(offer),
+                    },
+                  ],
+                },
+              ]}
+            />
+          );
+        },
+      }),
+    ],
+    [
+      isSyncingStock,
+      locale,
+      onOpenDetail,
+      onPairOffer,
+      onRequestUnpair,
+      onSyncListingStock,
+      t,
+      tTable,
+    ],
+  );
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data,
+    columns,
+    state: {
+      rowSelection,
+    },
+    getRowId: (row) => row.id,
+    enableRowSelection: true,
+    onRowSelectionChange,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  // Reference OfferSyncStatus to keep unused-import linting clean if needed
+  void OfferSyncStatus;
+
+  return (
+    <div className="space-y-3">
+      <DataTable
+        table={table}
+        caption={t("table.caption")}
+        captionId="marketplace-offers-table-caption"
+      />
+
+      <DataTablePagination
+        loadedCount={offers.length}
+        totalCount={totalCount}
+        hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
+        onLoadMore={onLoadMore}
+      />
+    </div>
+  );
+}

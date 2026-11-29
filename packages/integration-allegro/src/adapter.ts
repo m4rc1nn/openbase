@@ -2,6 +2,7 @@ import type { OrderStatus, CreateOrderRequest } from "@openbase/contracts";
 import {
   ClientPool,
   type MarketplaceAdapter,
+  type FetchOffersResult,
   type FetchOrdersResult,
   type InventoryItemStock,
 } from "@openbase/integrations-core";
@@ -11,6 +12,7 @@ import {
   type AllegroCredentials,
 } from "./schemas/index";
 import {
+  mapAllegroOfferToMarketplaceOffer,
   mapCheckoutFormToOrder,
   mapOrderStatusToAllegro,
 } from "./mappers/index";
@@ -72,6 +74,42 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     return { orders, nextCursor };
   }
 
+  async fetchOffers(
+    credentials: Record<string, unknown>,
+    cursor?: string,
+  ): Promise<FetchOffersResult> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+
+    const offset = cursor ? Number.parseInt(cursor, 10) : 0;
+    const limit = 100;
+
+    const response = await client.offers.getOffers({
+      limit,
+      offset,
+      publicationStatus: "ACTIVE",
+    });
+
+    const offers = response.offers.map(mapAllegroOfferToMarketplaceOffer);
+    const totalCount = response.totalCount;
+
+    const reachedEnd =
+      offers.length === 0 ||
+      offers.length < limit ||
+      (totalCount !== undefined && offset + offers.length >= totalCount);
+
+    const nextCursor = reachedEnd ? undefined : String(offset + limit);
+
+    return {
+      offers,
+      nextCursor,
+      totalCount,
+    };
+  }
+
   async updateOrderStatus(
     credentials: Record<string, unknown>,
     externalOrderId: string,
@@ -115,7 +153,10 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     const client = this.pool.get(validated);
 
     for (const item of items) {
-      await client.inventory.changeOfferQuantity(item.sku, item.stock);
+      await client.inventory.changeOfferQuantity(
+        item.externalOfferId ?? item.sku,
+        item.stock,
+      );
     }
   }
 

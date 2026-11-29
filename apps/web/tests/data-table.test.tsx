@@ -1,0 +1,405 @@
+import { useMemo, useState } from "react";
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DataTable,
+  DataTableBulkBar,
+  DataTableEmptyState,
+  DataTablePagination,
+  DataTableRowActions,
+  DataTableToolbar,
+  createSelectionColumn,
+  useEntitySelection,
+} from "@/components/data-table";
+import { NAV_GROUPS, PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
+import { ToastProvider, useToast } from "@/components/openbase/toast-provider";
+import { createTestWrapper } from "./test-utils";
+
+interface DemoEntity {
+  readonly id: string;
+  readonly name: string;
+}
+
+const columnHelper = createColumnHelper<DemoEntity>();
+
+function SelectableDemoTable({
+  initialRows,
+  initialFiltersKey = "all",
+}: {
+  readonly initialRows: readonly DemoEntity[];
+  readonly initialFiltersKey?: string;
+}) {
+  const [rows, setRows] = useState<readonly DemoEntity[]>(initialRows);
+  const [filtersKey, setFiltersKey] = useState(initialFiltersKey);
+  const selection = useEntitySelection(filtersKey);
+
+  const columns = useMemo(
+    () => [
+      createSelectionColumn<DemoEntity>({
+        selectAllAriaLabel: "Select all loaded rows",
+        getRowAriaLabel: (row) => `Select ${row.name}`,
+      }),
+      columnHelper.accessor("name", {
+        header: "Name",
+        cell: ({ getValue }) => getValue(),
+      }),
+    ],
+    [],
+  );
+
+  const data = useMemo(() => [...rows], [rows]);
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data,
+    columns,
+    state: {
+      rowSelection: selection.rowSelection,
+    },
+    getRowId: (row) => row.id,
+    enableRowSelection: true,
+    onRowSelectionChange: selection.onRowSelectionChange,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() =>
+          setRows((prev) => [...prev, { id: "ent-3", name: "Third Entity" }])
+        }
+      >
+        Append page
+      </button>
+      <button type="button" onClick={() => setFiltersKey("status:active")}>
+        Change filter
+      </button>
+      <DataTable
+        table={table}
+        caption="Demo entities"
+        captionId="demo-caption"
+      />
+      <DataTableBulkBar
+        selectedCount={selection.selectedCount}
+        loadedCount={rows.length}
+        onClearSelection={selection.clearSelection}
+      />
+    </div>
+  );
+}
+
+function ToastTriggerDemo() {
+  const toast = useToast();
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => toast.success("Saved changes", "2 variants updated.")}
+      >
+        Trigger success
+      </button>
+      <button
+        type="button"
+        onClick={() => toast.error("Sync failed", "Upstream 503.")}
+      >
+        Trigger error
+      </button>
+    </div>
+  );
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("useEntitySelection", () => {
+  it("preserves selection under the same filtersKey and clears when filtersKey changes", () => {
+    const { result, rerender } = renderHook(
+      ({ filtersKey }) => useEntitySelection(filtersKey),
+      { initialProps: { filtersKey: "filter-a" } },
+    );
+
+    act(() => {
+      result.current.onRowSelectionChange({ "id-1": true, "id-2": true });
+    });
+
+    expect(result.current.selectedIds).toEqual(["id-1", "id-2"]);
+    expect(result.current.selectedCount).toBe(2);
+
+    rerender({ filtersKey: "filter-a" });
+    expect(result.current.selectedIds).toEqual(["id-1", "id-2"]);
+
+    rerender({ filtersKey: "filter-b" });
+    expect(result.current.selectedIds).toEqual([]);
+    expect(result.current.selectedCount).toBe(0);
+  });
+});
+
+describe("DataTable selection and DataTableBulkBar", () => {
+  it("selects by entity UUID, preserves across appended pages, shows explicit loaded count, and clears on filter change", () => {
+    const wrapper = createTestWrapper({ locale: "en" });
+    render(
+      <SelectableDemoTable
+        initialRows={[
+          { id: "ent-1", name: "First Entity" },
+          { id: "ent-2", name: "Second Entity" },
+        ]}
+      />,
+      { wrapper },
+    );
+
+    expect(
+      screen.queryByRole("region", { name: /bulk operations/i }),
+    ).toBeNull();
+
+    const firstCheckbox = screen.getByRole("checkbox", {
+      name: "Select First Entity",
+    });
+    fireEvent.click(firstCheckbox);
+
+    expect(screen.getByText("1 selected (of 2 loaded)")).toBeDefined();
+
+    // Appending a second cursor page preserves selection and updates loaded count
+    fireEvent.click(screen.getByRole("button", { name: "Append page" }));
+    expect(screen.getByText("1 selected (of 3 loaded)")).toBeDefined();
+
+    // Changing filter resets selection cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Change filter" }));
+    expect(
+      screen.queryByRole("region", { name: /bulk operations/i }),
+    ).toBeNull();
+  });
+
+  it("renders grouped bulk operations menu and triggers callbacks", () => {
+    const onArchive = vi.fn();
+    const onClear = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DataTableBulkBar
+        selectedCount={2}
+        loadedCount={25}
+        onClearSelection={onClear}
+        operationGroups={[
+          {
+            id: "catalog",
+            label: "Catalog",
+            items: [
+              {
+                id: "archive",
+                label: "Archive selected",
+                variant: "destructive",
+                onSelect: onArchive,
+              },
+              {
+                id: "hidden-item",
+                label: "Should not appear",
+                hidden: true,
+                onSelect: vi.fn(),
+              },
+              {
+                id: "disabled-item",
+                label: "Sync stock",
+                disabled: true,
+                disabledReason: "No linked offers selected",
+                onSelect: vi.fn(),
+              },
+            ],
+          },
+        ]}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("2 selected (of 25 loaded)")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /operations/i }));
+    expect(screen.queryByText("Should not appear")).toBeNull();
+    expect(screen.getByText("No linked offers selected")).toBeDefined();
+
+    fireEvent.click(screen.getByText("Archive selected"));
+    expect(onArchive).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /clear selection/i }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("DataTableRowActions", () => {
+  it("renders grouped row actions with links, callbacks, and disabled reasons", () => {
+    const onAdjust = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DataTableRowActions
+        ariaLabel="Operations for SKU-1"
+        groups={[
+          {
+            id: "primary",
+            items: [
+              { id: "adjust", label: "Adjust stock", onSelect: onAdjust },
+              {
+                id: "open-product",
+                label: "View product",
+                href: "/products?productId=p-1",
+              },
+            ],
+          },
+          {
+            id: "danger",
+            items: [
+              {
+                id: "unlink",
+                label: "Unlink offer",
+                variant: "destructive",
+                disabled: true,
+                disabledReason: "Offer is not linked",
+                onSelect: vi.fn(),
+              },
+            ],
+          },
+        ]}
+      />,
+      { wrapper },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Operations for SKU-1" }),
+    );
+    expect(screen.getByText("Offer is not linked")).toBeDefined();
+    expect(
+      screen
+        .getByRole("menuitem", { name: "View product" })
+        .getAttribute("href"),
+    ).toBe("/products?productId=p-1");
+
+    fireEvent.click(screen.getByText("Adjust stock"));
+    expect(onAdjust).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("DataTableToolbar, DataTablePagination, and DataTableEmptyState", () => {
+  it("debounces search input and displays active filter indicator", () => {
+    vi.useFakeTimers();
+    const onSearch = vi.fn();
+    const onClearFilters = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DataTableToolbar
+        searchValue=""
+        onSearchChange={onSearch}
+        searchPlaceholder="Search SKU…"
+        activeFilterCount={2}
+        onClearFilters={onClearFilters}
+      />,
+      { wrapper },
+    );
+
+    const input = screen.getByPlaceholderText("Search SKU…");
+    fireEvent.change(input, { target: { value: "IPHONE" } });
+    expect(onSearch).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(onSearch).toHaveBeenCalledWith("IPHONE");
+
+    expect(screen.getByText("2 active filters")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /clear filters/i }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders pagination counts and Load more trigger", () => {
+    const onLoadMore = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DataTablePagination
+        loadedCount={50}
+        totalCount={120}
+        hasNextPage={true}
+        isFetchingNextPage={false}
+        onLoadMore={onLoadMore}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("Showing 50 loaded of 120 total")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /load more/i }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches DataTableEmptyState between filtered and initial states", () => {
+    const onClear = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    const { rerender } = render(
+      <DataTableEmptyState
+        hasActiveFilters={true}
+        initialTitle="No items"
+        initialDescription="Add your first item."
+        onClearFilters={onClear}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("No matching records")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /clear filters/i }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <DataTableEmptyState
+        hasActiveFilters={false}
+        initialTitle="No items"
+        initialDescription="Add your first item."
+      />,
+    );
+    expect(screen.getByText("No items")).toBeDefined();
+  });
+});
+
+describe("ToastProvider and grouped navigation", () => {
+  it("renders accessible notifications via useToast", () => {
+    const wrapper = createTestWrapper({ locale: "en" });
+    render(
+      <ToastProvider>
+        <ToastTriggerDemo />
+      </ToastProvider>,
+      { wrapper },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Trigger success" }));
+    expect(
+      screen.getByRole("heading", { name: "Saved changes" }),
+    ).toBeDefined();
+    expect(screen.getByText("2 variants updated.")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Trigger error" }));
+    expect(screen.getAllByText("Sync failed").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("alert").textContent).toContain("Sync failed");
+  });
+
+  it("organizes primary navigation into four operational groups", () => {
+    expect(NAV_GROUPS.map((g) => g.key)).toEqual([
+      "overview",
+      "fulfillment",
+      "catalog",
+      "settings",
+    ]);
+    expect(PRIMARY_NAV_ITEMS.length).toBe(8);
+  });
+});

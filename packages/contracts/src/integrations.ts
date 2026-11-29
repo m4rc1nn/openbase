@@ -238,9 +238,9 @@ export interface CredentialValidationIssue<TField extends string> {
 export type CredentialValidationResult<TValue, TField extends string> =
   | { readonly valid: true; readonly value: TValue }
   | {
-    readonly valid: false;
-    readonly errors: readonly CredentialValidationIssue<TField>[];
-  };
+      readonly valid: false;
+      readonly errors: readonly CredentialValidationIssue<TField>[];
+    };
 
 function toAllegroCredentialField(path: string): AllegroCredentialField {
   switch (path) {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type {
   Address,
   OrderLineItemResponse,
@@ -244,7 +245,16 @@ export function OrderLineItemsSection({
                     ) : null}
                   </TableCell>
                   <TableCell translate="no" className="font-mono text-xs">
-                    {item.sku}
+                    {item.sku ? (
+                      <Link
+                        href={`/products?search=${encodeURIComponent(item.sku)}`}
+                        className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {item.sku}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {item.quantity}

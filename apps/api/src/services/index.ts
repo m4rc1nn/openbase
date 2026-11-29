@@ -26,6 +26,26 @@ import {
   createDrizzleWebhooksService,
   type WebhooksService,
 } from "./webhooks.service";
+import {
+  createDrizzleWarehousesService,
+  type WarehousesService,
+} from "./warehouses.service";
+import {
+  createDrizzleProductsService,
+  type ProductsService,
+} from "./products.service";
+import {
+  createDrizzleInventoryService,
+  type InventoryService,
+} from "./inventory.service";
+import {
+  createDrizzleImportRunsService,
+  type ImportRunsService,
+} from "./import-runs.service";
+import {
+  createDrizzleMarketplaceOffersService,
+  type MarketplaceOffersService,
+} from "./marketplace-offers.service";
 
 export interface AppServices {
   apiKeys?: ApiKeysService;
@@ -33,6 +53,11 @@ export interface AppServices {
   orders?: OrdersService;
   shipments?: ShipmentsService;
   webhooks?: WebhooksService;
+  warehouses?: WarehousesService;
+  products?: ProductsService;
+  inventory?: InventoryService;
+  importRuns?: ImportRunsService;
+  marketplaceOffers?: MarketplaceOffersService;
 }
 
 export function createAppServices(
@@ -79,6 +104,12 @@ export function createAppServices(
       overrides.shipments ??
       createDrizzleShipmentsService(db, getVault, storage),
     webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
+    warehouses: overrides.warehouses ?? createDrizzleWarehousesService(db),
+    products: overrides.products ?? createDrizzleProductsService(db),
+    inventory: overrides.inventory ?? createDrizzleInventoryService(db),
+    importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
+    marketplaceOffers:
+      overrides.marketplaceOffers ?? createDrizzleMarketplaceOffersService(db),
   };
 }
 
@@ -88,4 +119,9 @@ export type {
   OrdersService,
   ShipmentsService,
   WebhooksService,
+  WarehousesService,
+  ProductsService,
+  InventoryService,
+  ImportRunsService,
+  MarketplaceOffersService,
 };

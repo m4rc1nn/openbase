@@ -1,7 +1,9 @@
 import {
   IntegrationStatus,
+  InventoryMovementType,
   OrderStatus,
   PaymentStatus,
+  ProductStatus,
 } from "@openbase/contracts";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -96,6 +98,66 @@ export function mapIntegrationStatusTone(
       return "neutral";
     case IntegrationStatus.ERROR:
       return "danger";
+  }
+}
+
+export function mapProductStatusTone(status: ProductStatus): StatusTone {
+  switch (status) {
+    case ProductStatus.ACTIVE:
+      return "success";
+    case ProductStatus.ARCHIVED:
+      return "neutral";
+  }
+}
+
+export type OfferSyncDisplayStatus =
+  "SYNCED" | "PENDING" | "FAILED" | "DISABLED";
+
+export function mapOfferSyncStatusTone(
+  status: OfferSyncDisplayStatus,
+): StatusTone {
+  switch (status) {
+    case "SYNCED":
+      return "success";
+    case "PENDING":
+      return "warning";
+    case "FAILED":
+      return "danger";
+    case "DISABLED":
+      return "neutral";
+  }
+}
+
+export type OfferLinkDisplayStatus = "LINKED" | "UNLINKED" | "CONFLICT";
+
+export function mapOfferLinkStatusTone(
+  status: OfferLinkDisplayStatus,
+): StatusTone {
+  switch (status) {
+    case "LINKED":
+      return "success";
+    case "UNLINKED":
+      return "neutral";
+    case "CONFLICT":
+      return "warning";
+  }
+}
+
+export function mapInventoryMovementTone(
+  type: InventoryMovementType,
+): StatusTone {
+  switch (type) {
+    case InventoryMovementType.RECEIPT:
+    case InventoryMovementType.RETURN:
+      return "success";
+    case InventoryMovementType.RESERVATION:
+      return "info";
+    case InventoryMovementType.RELEASE:
+      return "warning";
+    case InventoryMovementType.DISPATCH:
+      return "neutral";
+    case InventoryMovementType.ADJUSTMENT:
+      return "warning";
   }
 }
 

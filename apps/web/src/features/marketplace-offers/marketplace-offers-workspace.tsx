@@ -1,0 +1,741 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  MarketplaceOfferSyncRunStatus,
+  type MarketplaceOfferSummary,
+} from "@openbase/contracts";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Link2,
+  Loader2,
+  PackagePlus,
+  RefreshCw,
+  Unlink,
+  Wand2,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import {
+  DataTableBulkBar,
+  DataTableEmptyState,
+  DataTableSkeleton,
+  useEntitySelection,
+} from "@/components/data-table";
+import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { useToast } from "@/components/openbase/toast-provider";
+import { Button } from "@/components/ui/button";
+import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
+import { isApiProblemError } from "@/lib/api/errors";
+import { downloadCsv, serializeCsv } from "@/lib/csv-export";
+import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
+import { AutoPairDialog } from "./auto-pair-dialog";
+import {
+  buildMarketplaceOffersUrl,
+  countActiveOfferFilters,
+  parseMarketplaceOffersSearchParams,
+  serializeOfferFiltersKey,
+  type MarketplaceOffersUrlPatch,
+} from "./filters";
+import { MarketplaceOffersTable } from "./marketplace-offers-table";
+import { MarketplaceOffersToolbar } from "./marketplace-offers-toolbar";
+import { OfferDetailSheet } from "./offer-detail-sheet";
+import { PairOfferDialog } from "./pair-offer-dialog";
+import {
+  useBulkUnpairMarketplaceOffersMutation,
+  useInfiniteMarketplaceOffers,
+  useMarketplaceOfferSyncRun,
+  useMarketplaceOfferSyncRuns,
+  useSyncMarketplaceOffersMutation,
+  useSyncSelectedListingsMutation,
+  useUnpairMarketplaceOfferMutation,
+} from "./use-marketplace-offers-queries";
+
+type AutoPairDialogMode =
+  | { readonly open: false }
+  | {
+      readonly open: true;
+      readonly selectedOfferIds?: readonly string[];
+      readonly defaultCreateMissing: boolean;
+    };
+
+type PendingUnpair =
+  | { readonly kind: "single"; readonly offer: MarketplaceOfferSummary }
+  | {
+      readonly kind: "bulk";
+      readonly offers: readonly MarketplaceOfferSummary[];
+    };
+
+export function MarketplaceOffersWorkspace() {
+  const t = useTranslations("marketplaceOffers");
+  const tTable = useTranslations("dataTable");
+  const tCommon = useTranslations("common");
+  const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname() ?? "/marketplace-offers";
+  const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+
+  const { filters, offerId } = useMemo(
+    () => parseMarketplaceOffersSearchParams(searchParams),
+    [searchParams],
+  );
+  const filtersKey = useMemo(
+    () => serializeOfferFiltersKey(filters),
+    [filters],
+  );
+  const activeFilterCount = useMemo(
+    () => countActiveOfferFilters(filters),
+    [filters],
+  );
+
+  const selection = useEntitySelection(filtersKey);
+  const [pairingOffer, setPairingOffer] =
+    useState<MarketplaceOfferSummary | null>(null);
+  const [autoPairMode, setAutoPairMode] = useState<AutoPairDialogMode>({
+    open: false,
+  });
+  const [pendingUnpair, setPendingUnpair] = useState<PendingUnpair | null>(
+    null,
+  );
+  const [trackedSyncRun, setTrackedSyncRun] = useState<{
+    readonly integrationId: string;
+    readonly runId: string;
+  } | null>(null);
+
+  const integrationsQuery = useIntegrationsListQuery();
+  const marketplaceIntegrations = useMemo(
+    () =>
+      (integrationsQuery.data?.data ?? []).filter(
+        (item) => item.type === "MARKETPLACE",
+      ),
+    [integrationsQuery.data],
+  );
+  const activeSyncIntegration = useMemo(() => {
+    if (filters.integrationId) {
+      const selected = marketplaceIntegrations.find(
+        (item) => item.id === filters.integrationId && item.status === "ACTIVE",
+      );
+      if (selected) return selected;
+    }
+    return marketplaceIntegrations.find((item) => item.status === "ACTIVE");
+  }, [filters.integrationId, marketplaceIntegrations]);
+
+  const recentRunsQuery = useMarketplaceOfferSyncRuns(
+    activeSyncIntegration?.id ?? null,
+  );
+
+  // Resume tracking automatically if the backend already has a PENDING/RUNNING sync run
+  const activeBackendRun = useMemo(
+    () =>
+      recentRunsQuery.data?.data.find(
+        (run) =>
+          run.status === MarketplaceOfferSyncRunStatus.PENDING ||
+          run.status === MarketplaceOfferSyncRunStatus.RUNNING,
+      ) ?? null,
+    [recentRunsQuery.data],
+  );
+
+  const effectiveTrackedRun =
+    trackedSyncRun ??
+    (activeBackendRun
+      ? {
+          integrationId: activeBackendRun.integrationId,
+          runId: activeBackendRun.id,
+        }
+      : null);
+
+  const syncRunStatusQuery = useMarketplaceOfferSyncRun(
+    effectiveTrackedRun?.integrationId ?? null,
+    effectiveTrackedRun?.runId ?? null,
+  );
+
+  const lastCompletedRunRef = useRef<string | null>(null);
+  const currentSyncRun = syncRunStatusQuery.data;
+
+  useEffect(() => {
+    if (
+      currentSyncRun &&
+      currentSyncRun.status === MarketplaceOfferSyncRunStatus.COMPLETED &&
+      lastCompletedRunRef.current !== currentSyncRun.id
+    ) {
+      lastCompletedRunRef.current = currentSyncRun.id;
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
+      });
+      toast.success(
+        t("syncProgress.completedTitle"),
+        t("syncProgress.completedDescription", {
+          count: currentSyncRun.fetchedCount,
+        }),
+      );
+    }
+  }, [currentSyncRun, queryClient, t, toast]);
+
+  const isSyncRunning =
+    currentSyncRun?.status === MarketplaceOfferSyncRunStatus.PENDING ||
+    currentSyncRun?.status === MarketplaceOfferSyncRunStatus.RUNNING;
+
+  const offersQuery = useInfiniteMarketplaceOffers(filters);
+  const syncMutation = useSyncMarketplaceOffersMutation();
+  const unpairMutation = useUnpairMarketplaceOfferMutation();
+  const bulkUnpairMutation = useBulkUnpairMarketplaceOffersMutation();
+  const syncListingsMutation = useSyncSelectedListingsMutation();
+
+  const loadedOffers = useMemo(
+    () => offersQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    [offersQuery.data],
+  );
+  const summary = offersQuery.data?.pages[0]?.summary ?? {
+    total: 0,
+    linked: 0,
+    unlinked: 0,
+    syncPending: 0,
+    syncFailed: 0,
+  };
+
+  const selectedOffers = useMemo(
+    () =>
+      loadedOffers.filter((offer) => Boolean(selection.rowSelection[offer.id])),
+    [loadedOffers, selection.rowSelection],
+  );
+  const selectedLinkedOffers = useMemo(
+    () => selectedOffers.filter((offer) => Boolean(offer.linkedVariant)),
+    [selectedOffers],
+  );
+  const selectedUnlinkedOffers = useMemo(
+    () => selectedOffers.filter((offer) => !offer.linkedVariant),
+    [selectedOffers],
+  );
+  const selectedSyncableListings = useMemo(
+    () =>
+      selectedLinkedOffers
+        .filter((offer) => Boolean(offer.linkedVariant?.syncStockEnabled))
+        .map((offer) => ({
+          integrationId: offer.integrationId,
+          listingId: offer.linkedVariant?.listingId ?? "",
+        }))
+        .filter((target) => target.listingId.length > 0),
+    [selectedLinkedOffers],
+  );
+
+  const handleFilterChange = useCallback(
+    (patch: MarketplaceOffersUrlPatch, mode: "push" | "replace") => {
+      const nextUrl = buildMarketplaceOffersUrl(pathname, searchParams, patch);
+      if (mode === "push") {
+        router.push(nextUrl, { scroll: false });
+      } else {
+        router.replace(nextUrl, { scroll: false });
+      }
+    },
+    [pathname, router, searchParams],
+  );
+
+  const handleClearFilters = useCallback(() => {
+    const nextUrl = buildMarketplaceOffersUrl(pathname, searchParams, {
+      integrationId: null,
+      linkStatus: null,
+      syncStatus: null,
+      publicationStatus: null,
+      search: null,
+    });
+    router.push(nextUrl, { scroll: false });
+  }, [pathname, router, searchParams]);
+
+  const handleOpenDetail = useCallback(
+    (targetOfferId: string) => {
+      const nextUrl = buildMarketplaceOffersUrl(pathname, searchParams, {
+        offerId: targetOfferId,
+      });
+      router.push(nextUrl, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
+
+  const handleCloseDetail = useCallback(() => {
+    const nextUrl = buildMarketplaceOffersUrl(pathname, searchParams, {
+      offerId: null,
+    });
+    router.replace(nextUrl, { scroll: false });
+  }, [pathname, router, searchParams]);
+
+  const handleTriggerSync = useCallback(() => {
+    if (!activeSyncIntegration) return;
+    syncMutation.mutate(activeSyncIntegration.id, {
+      onSuccess: (run) => {
+        setTrackedSyncRun({
+          integrationId: run.integrationId,
+          runId: run.id,
+        });
+        toast.info(
+          t("syncProgress.startedTitle"),
+          t("syncProgress.startedDescription", {
+            integration: activeSyncIntegration.name,
+          }),
+        );
+      },
+      onError: (err) => {
+        toast.error(
+          t("syncProgress.failedTitle"),
+          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+        );
+      },
+    });
+  }, [activeSyncIntegration, syncMutation, t, toast]);
+
+  const handleSyncSingleListing = useCallback(
+    (offer: MarketplaceOfferSummary) => {
+      if (!offer.linkedVariant || !offer.linkedVariant.syncStockEnabled) {
+        return;
+      }
+      syncListingsMutation.mutate(
+        [
+          {
+            integrationId: offer.integrationId,
+            listingId: offer.linkedVariant.listingId,
+          },
+        ],
+        {
+          onSuccess: (res) => {
+            toast.success(
+              t("toasts.stockSyncEnqueuedTitle"),
+              t("toasts.stockSyncEnqueuedDescription", {
+                count: res.enqueuedListings,
+              }),
+            );
+          },
+          onError: (err) => {
+            toast.error(
+              t("toasts.stockSyncFailedTitle"),
+              isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+            );
+          },
+        },
+      );
+    },
+    [syncListingsMutation, t, toast],
+  );
+
+  const handleSyncSelectedListings = useCallback(() => {
+    if (selectedSyncableListings.length === 0) return;
+    syncListingsMutation.mutate(selectedSyncableListings, {
+      onSuccess: (res) => {
+        toast.success(
+          t("toasts.stockSyncEnqueuedTitle"),
+          t("toasts.stockSyncEnqueuedDescription", {
+            count: res.enqueuedListings,
+          }),
+        );
+        selection.clearSelection();
+      },
+      onError: (err) => {
+        toast.error(
+          t("toasts.stockSyncFailedTitle"),
+          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+        );
+      },
+    });
+  }, [selectedSyncableListings, selection, syncListingsMutation, t, toast]);
+
+  const handleConfirmUnpair = useCallback(() => {
+    if (!pendingUnpair) return;
+
+    if (pendingUnpair.kind === "single") {
+      unpairMutation.mutate(pendingUnpair.offer.id, {
+        onSuccess: () => {
+          setPendingUnpair(null);
+          toast.success(t("toasts.unpairedTitle"));
+        },
+      });
+      return;
+    }
+
+    const offerIds = pendingUnpair.offers.map((item) => item.id);
+    bulkUnpairMutation.mutate(
+      { offerIds },
+      {
+        onSuccess: (res) => {
+          setPendingUnpair(null);
+          selection.clearSelection();
+          toast.success(
+            t("toasts.bulkUnpairedTitle"),
+            t("toasts.bulkUnpairedDescription", {
+              unpaired: res.unpairedCount,
+              skipped: res.skippedCount,
+            }),
+          );
+        },
+      },
+    );
+  }, [bulkUnpairMutation, pendingUnpair, selection, t, toast, unpairMutation]);
+
+  const handleExportSelectedCsv = useCallback(() => {
+    if (selectedOffers.length === 0) return;
+    const csv = serializeCsv(selectedOffers, [
+      { header: "External Offer ID", accessor: (o) => o.externalOfferId },
+      { header: "Integration", accessor: (o) => o.integrationName },
+      { header: "Title", accessor: (o) => o.name },
+      { header: "External SKU", accessor: (o) => o.externalSku },
+      { header: "EAN", accessor: (o) => o.ean },
+      { header: "Publication Status", accessor: (o) => o.publicationStatus },
+      { header: "Channel Stock", accessor: (o) => o.availableStock },
+      { header: "Price Gross", accessor: (o) => o.priceGross },
+      { header: "Currency", accessor: (o) => o.currency },
+      {
+        header: "Linked Product",
+        accessor: (o) => o.linkedVariant?.productName ?? "",
+      },
+      { header: "Linked SKU", accessor: (o) => o.linkedVariant?.sku ?? "" },
+      {
+        header: "Sync Status",
+        accessor: (o) => o.linkedVariant?.syncStatus ?? "UNLINKED",
+      },
+    ]);
+    downloadCsv("openbase-marketplace-offers.csv", csv);
+    toast.success(
+      t("toasts.exportedTitle"),
+      t("toasts.exportedDescription", { count: selectedOffers.length }),
+    );
+  }, [selectedOffers, t, toast]);
+
+  const activeError = offersQuery.error;
+  const isForbiddenError =
+    isApiProblemError(activeError) &&
+    (activeError.status === 401 || activeError.status === 403);
+
+  const unpairPending =
+    pendingUnpair?.kind === "bulk"
+      ? bulkUnpairMutation.isPending
+      : unpairMutation.isPending;
+  const unpairError =
+    pendingUnpair?.kind === "bulk"
+      ? bulkUnpairMutation.error
+      : unpairMutation.error;
+
+  return (
+    <div className={cn("space-y-4", selection.selectedCount > 0 && "pb-20")}>
+      {currentSyncRun &&
+      (currentSyncRun.status === MarketplaceOfferSyncRunStatus.PENDING ||
+        currentSyncRun.status === MarketplaceOfferSyncRunStatus.RUNNING ||
+        currentSyncRun.status === MarketplaceOfferSyncRunStatus.FAILED ||
+        trackedSyncRun?.runId === currentSyncRun.id) ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm",
+            currentSyncRun.status === MarketplaceOfferSyncRunStatus.FAILED
+              ? "border-destructive/40 bg-destructive/5 text-destructive"
+              : currentSyncRun.status ===
+                  MarketplaceOfferSyncRunStatus.COMPLETED
+                ? "border-emerald-500/35 bg-emerald-500/5 text-foreground"
+                : "border-blue-500/35 bg-blue-500/5 text-foreground",
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            {currentSyncRun.status === MarketplaceOfferSyncRunStatus.FAILED ? (
+              <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            ) : currentSyncRun.status ===
+              MarketplaceOfferSyncRunStatus.COMPLETED ? (
+              <CheckCircle2
+                aria-hidden="true"
+                className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+              />
+            ) : (
+              <Loader2
+                aria-hidden="true"
+                className="size-4 shrink-0 animate-spin text-blue-600 dark:text-blue-400"
+              />
+            )}
+            <div className="space-y-0.5">
+              <p className="font-medium">
+                {t(`syncProgress.status.${currentSyncRun.status}`)}
+              </p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {currentSyncRun.error
+                  ? currentSyncRun.error
+                  : t("syncProgress.counters", {
+                      fetched: currentSyncRun.fetchedCount,
+                      processed: currentSyncRun.processedCount,
+                      failed: currentSyncRun.failedCount,
+                    })}
+              </p>
+            </div>
+          </div>
+
+          {currentSyncRun.status === MarketplaceOfferSyncRunStatus.COMPLETED ||
+          currentSyncRun.status === MarketplaceOfferSyncRunStatus.FAILED ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setTrackedSyncRun(null)}
+            >
+              {tCommon("close")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <MarketplaceOffersToolbar
+        filters={filters}
+        summary={summary}
+        marketplaceIntegrations={marketplaceIntegrations}
+        activeSyncIntegration={activeSyncIntegration}
+        isSyncRunning={isSyncRunning}
+        isTriggeringSync={syncMutation.isPending}
+        onFilterChange={handleFilterChange}
+        onClearFilters={handleClearFilters}
+        onTriggerSync={handleTriggerSync}
+        onOpenAutoPairAll={() =>
+          setAutoPairMode({ open: true, defaultCreateMissing: false })
+        }
+      />
+
+      {offersQuery.isPending ? (
+        <DataTableSkeleton loadingLabel={t("pageTitle")} />
+      ) : activeError ? (
+        <ProblemAlert
+          error={activeError}
+          showIcon
+          className="rounded-xl p-4 text-sm"
+          title={
+            isForbiddenError
+              ? t("errors.permissionDeniedTitle")
+              : isApiProblemError(activeError)
+                ? activeError.title
+                : t("errors.loadFailedTitle")
+          }
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void offersQuery.refetch()}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>{tCommon("retry")}</span>
+            </Button>
+          }
+        />
+      ) : loadedOffers.length === 0 ? (
+        <DataTableEmptyState
+          icon={<Link2 aria-hidden="true" className="size-5" />}
+          hasActiveFilters={activeFilterCount > 0}
+          initialTitle={t("emptyTitle")}
+          initialDescription={t("emptyDescription")}
+          initialAction={
+            activeSyncIntegration ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={syncMutation.isPending || isSyncRunning}
+                onClick={handleTriggerSync}
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                <span>{t("fetchButton")}</span>
+              </Button>
+            ) : null
+          }
+          onClearFilters={handleClearFilters}
+        />
+      ) : (
+        <MarketplaceOffersTable
+          offers={loadedOffers}
+          totalCount={summary.total}
+          rowSelection={selection.rowSelection}
+          onRowSelectionChange={selection.onRowSelectionChange}
+          hasNextPage={Boolean(offersQuery.hasNextPage)}
+          isFetchingNextPage={offersQuery.isFetchingNextPage}
+          onLoadMore={() => void offersQuery.fetchNextPage()}
+          onOpenDetail={handleOpenDetail}
+          onPairOffer={setPairingOffer}
+          onRequestUnpair={(offer) => {
+            unpairMutation.reset();
+            setPendingUnpair({ kind: "single", offer });
+          }}
+          onSyncListingStock={handleSyncSingleListing}
+          isSyncingStock={syncListingsMutation.isPending}
+        />
+      )}
+
+      <DataTableBulkBar
+        selectedCount={selectedOffers.length}
+        loadedCount={loadedOffers.length}
+        isPending={
+          syncListingsMutation.isPending || bulkUnpairMutation.isPending
+        }
+        onClearSelection={selection.clearSelection}
+        primaryActions={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              disabled={selectedUnlinkedOffers.length === 0}
+              title={
+                selectedUnlinkedOffers.length === 0
+                  ? t("bulk.noUnlinkedSelected")
+                  : undefined
+              }
+              onClick={() =>
+                setAutoPairMode({
+                  open: true,
+                  selectedOfferIds: selectedUnlinkedOffers.map((o) => o.id),
+                  defaultCreateMissing: false,
+                })
+              }
+            >
+              <Wand2 aria-hidden="true" className="size-3.5" />
+              <span>{t("bulk.autoPairSelected")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={
+                selectedSyncableListings.length === 0 ||
+                syncListingsMutation.isPending
+              }
+              title={
+                selectedSyncableListings.length === 0
+                  ? t("bulk.noSyncableSelected")
+                  : undefined
+              }
+              onClick={handleSyncSelectedListings}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>{t("bulk.syncStockSelected")}</span>
+            </Button>
+          </>
+        }
+        operationGroups={[
+          {
+            id: "pairing",
+            label: t("bulk.groupPairing"),
+            items: [
+              {
+                id: "create-products",
+                label: t("bulk.createProductsSelected"),
+                icon: <PackagePlus aria-hidden="true" className="size-4" />,
+                disabled: selectedUnlinkedOffers.length === 0,
+                disabledReason: t("bulk.noUnlinkedSelected"),
+                onSelect: () =>
+                  setAutoPairMode({
+                    open: true,
+                    selectedOfferIds: selectedUnlinkedOffers.map((o) => o.id),
+                    defaultCreateMissing: true,
+                  }),
+              },
+              {
+                id: "export-csv",
+                label: tTable("exportSelectedCsv"),
+                icon: <Download aria-hidden="true" className="size-4" />,
+                onSelect: handleExportSelectedCsv,
+              },
+            ],
+          },
+          {
+            id: "danger",
+            items: [
+              {
+                id: "unlink-selected",
+                label: t("bulk.unlinkSelected", {
+                  count: selectedLinkedOffers.length,
+                }),
+                icon: <Unlink aria-hidden="true" className="size-4" />,
+                variant: "destructive",
+                disabled: selectedLinkedOffers.length === 0,
+                disabledReason: t("bulk.noLinkedSelected"),
+                onSelect: () => {
+                  bulkUnpairMutation.reset();
+                  setPendingUnpair({
+                    kind: "bulk",
+                    offers: selectedLinkedOffers,
+                  });
+                },
+              },
+            ],
+          },
+        ]}
+      />
+
+      <OfferDetailSheet
+        offerId={offerId}
+        onClose={handleCloseDetail}
+        onPairOffer={setPairingOffer}
+        onRequestUnpair={(offer) => {
+          unpairMutation.reset();
+          setPendingUnpair({ kind: "single", offer });
+        }}
+        onSyncListingStock={handleSyncSingleListing}
+        isSyncingStock={syncListingsMutation.isPending}
+      />
+
+      <PairOfferDialog
+        offer={pairingOffer}
+        onClose={() => setPairingOffer(null)}
+      />
+
+      {autoPairMode.open ? (
+        <AutoPairDialog
+          open={autoPairMode.open}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setAutoPairMode({ open: false });
+          }}
+          integrationId={filters.integrationId ?? activeSyncIntegration?.id}
+          selectedOfferIds={autoPairMode.selectedOfferIds}
+          defaultCreateMissing={autoPairMode.defaultCreateMissing}
+          onCompleted={(res) => {
+            if (autoPairMode.selectedOfferIds) {
+              selection.clearSelection();
+            }
+            const linkedTotal =
+              res.pairedBySku + res.pairedByEan + res.createdProducts;
+            toast.success(
+              t("toasts.autoPairCompletedTitle"),
+              t("toasts.autoPairCompletedDescription", {
+                linked: linkedTotal,
+                conflicts: res.conflictCount,
+              }),
+            );
+          }}
+        />
+      ) : null}
+
+      <ConfirmActionDialog
+        open={Boolean(pendingUnpair)}
+        title={
+          pendingUnpair?.kind === "bulk"
+            ? t("unpairConfirm.bulkTitle", {
+                count: pendingUnpair.offers.length,
+              })
+            : t("unpairConfirm.singleTitle")
+        }
+        description={
+          pendingUnpair?.kind === "bulk"
+            ? t("unpairConfirm.bulkDescription", {
+                count: pendingUnpair.offers.length,
+              })
+            : t("unpairConfirm.singleDescription", {
+                offerId: pendingUnpair?.offer.externalOfferId ?? "",
+              })
+        }
+        confirmLabel={t("unpairConfirm.confirm")}
+        pendingLabel={t("unpairConfirm.pending")}
+        errorTitle={t("unpairConfirm.errorTitle")}
+        isPending={unpairPending}
+        error={unpairError}
+        onOpenChange={(open) => {
+          if (!open) setPendingUnpair(null);
+        }}
+        onConfirm={handleConfirmUnpair}
+      />
+    </div>
+  );
+}

@@ -123,6 +123,8 @@ export const OrderListQuerySchema = Type.Object(
     paymentStatus: Type.Optional(PaymentStatusSchema),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    createdFrom: Type.Optional(Type.String({ minLength: 10, maxLength: 64 })),
+    createdTo: Type.Optional(Type.String({ minLength: 10, maxLength: 64 })),
   },
   { additionalProperties: false },
 );
@@ -168,6 +170,23 @@ export const OrderSummarySchema = Type.Object(
       Type.String({ format: "date-time" }),
       Type.Null(),
     ]),
+    shipment: Type.Optional(
+      Type.Union([
+        Type.Object(
+          {
+            id: Type.String({ format: "uuid" }),
+            carrier: Type.String(),
+            trackingNumber: Type.String(),
+            trackingUrl: Type.Union([Type.String(), Type.Null()]),
+            status: Type.String(),
+            labelFormat: Type.Union([Type.String(), Type.Null()]),
+            hasLabel: Type.Boolean(),
+          },
+          { additionalProperties: false },
+        ),
+        Type.Null(),
+      ]),
+    ),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
   },

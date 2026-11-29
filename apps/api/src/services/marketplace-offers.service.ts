@@ -1,0 +1,669 @@
+import {
+  and,
+  autoPairMarketplaceOffersInTx,
+  bulkUnpairMarketplaceOffersInTx,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  integrations,
+  isNotNull,
+  isNull,
+  lt,
+  marketplaceOffers,
+  marketplaceOfferSyncRuns,
+  or,
+  outboxEvents,
+  PairingDomainError,
+  pairMarketplaceOfferInTx,
+  productListings,
+  products,
+  productVariants,
+  sql,
+  unpairMarketplaceOfferInTx,
+  type DbClient,
+  type SQL,
+} from "@openbase/database";
+import type { AuthContext } from "@openbase/authorization";
+import {
+  computeOfferSyncStatus,
+  MarketplaceOfferSyncRunStatus,
+  OfferLinkFilter,
+  OfferSyncStatus,
+  OUTBOX_WORKFLOW_MAP,
+  type AutoPairMarketplaceOffersRequest,
+  type AutoPairMarketplaceOffersResponse,
+  type BulkUnpairMarketplaceOffersRequest,
+  type BulkUnpairMarketplaceOffersResponse,
+  type ListMarketplaceOffersResponse,
+  type ListMarketplaceOfferSyncRunsResponse,
+  type MarketplaceOfferDetail,
+  type MarketplaceOfferLinkedVariant,
+  type MarketplaceOffersQuery,
+  type MarketplaceOfferSummary,
+  type MarketplaceOfferSyncRun,
+  type PairMarketplaceOfferRequest,
+  type SyncMarketplaceOffersResponse,
+} from "@openbase/contracts";
+import {
+  NotFoundError,
+  UnprocessableEntityError,
+} from "../lib/errors/domain-errors";
+import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
+
+export interface MarketplaceOffersService {
+  listOffers(
+    auth: AuthContext,
+    query: MarketplaceOffersQuery,
+  ): Promise<ListMarketplaceOffersResponse>;
+  getOfferDetail(
+    auth: AuthContext,
+    offerId: string,
+  ): Promise<MarketplaceOfferDetail>;
+  syncOffers(
+    auth: AuthContext,
+    integrationId: string,
+  ): Promise<SyncMarketplaceOffersResponse>;
+  listSyncRuns(
+    auth: AuthContext,
+    integrationId: string,
+  ): Promise<ListMarketplaceOfferSyncRunsResponse>;
+  getSyncRun(
+    auth: AuthContext,
+    integrationId: string,
+    syncRunId: string,
+  ): Promise<MarketplaceOfferSyncRun>;
+  pairOffer(
+    auth: AuthContext,
+    offerId: string,
+    input: PairMarketplaceOfferRequest,
+  ): Promise<{ listingId: string }>;
+  unpairOffer(auth: AuthContext, offerId: string): Promise<void>;
+  bulkUnpairOffers(
+    auth: AuthContext,
+    input: BulkUnpairMarketplaceOffersRequest,
+  ): Promise<BulkUnpairMarketplaceOffersResponse>;
+  autoPairOffers(
+    auth: AuthContext,
+    input: AutoPairMarketplaceOffersRequest,
+  ): Promise<AutoPairMarketplaceOffersResponse>;
+}
+
+function mapPairingError(err: unknown): never {
+  if (err instanceof PairingDomainError) {
+    switch (err.code) {
+      case "OFFER_NOT_FOUND":
+      case "VARIANT_NOT_FOUND":
+      case "LISTING_NOT_FOUND":
+        throw new NotFoundError(err.message);
+      case "INTEGRATION_NOT_ACTIVE":
+        throw new UnprocessableEntityError(err.message);
+    }
+  }
+  throw err;
+}
+
+function toSyncRunStatus(status: string): MarketplaceOfferSyncRunStatus {
+  switch (status) {
+    case "RUNNING":
+      return MarketplaceOfferSyncRunStatus.RUNNING;
+    case "COMPLETED":
+      return MarketplaceOfferSyncRunStatus.COMPLETED;
+    case "FAILED":
+      return MarketplaceOfferSyncRunStatus.FAILED;
+    default:
+      return MarketplaceOfferSyncRunStatus.PENDING;
+  }
+}
+
+function toSyncRunDto(
+  row: typeof marketplaceOfferSyncRuns.$inferSelect,
+): MarketplaceOfferSyncRun {
+  return {
+    id: row.id,
+    accountId: row.accountId,
+    integrationId: row.integrationId,
+    status: toSyncRunStatus(row.status),
+    fetchedCount: row.fetchedCount,
+    processedCount: row.processedCount,
+    failedCount: row.failedCount,
+    lastProcessedCursor: row.lastProcessedCursor,
+    startedAt: row.startedAt ? row.startedAt.toISOString() : null,
+    completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    error: row.error,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function resolveMarketplaceOfferUrl(
+  provider: string,
+  integrationConfig: Record<string, unknown>,
+  externalOfferId: string,
+): string | null {
+  if (provider === "ALLEGRO") {
+    const isSandbox =
+      integrationConfig.sandbox === true ||
+      integrationConfig.environment === "SANDBOX" ||
+      integrationConfig.environment === "sandbox";
+    const host = isSandbox
+      ? "https://allegro.pl.allegrosandbox.pl"
+      : "https://allegro.pl";
+    return `${host}/oferta/${encodeURIComponent(externalOfferId)}`;
+  }
+  return null;
+}
+
+function mapLinkedVariant(
+  listing: typeof productListings.$inferSelect | null,
+  variant: typeof productVariants.$inferSelect | null,
+  productName: string | null,
+): MarketplaceOfferLinkedVariant | null {
+  if (!listing || !variant) {
+    return null;
+  }
+  return {
+    listingId: listing.id,
+    variantId: variant.id,
+    productId: variant.productId,
+    productName: productName ?? variant.name,
+    variantName: variant.name,
+    sku: variant.sku,
+    ean: variant.ean,
+    syncStockEnabled: listing.syncStockEnabled,
+    requestedVersion: listing.requestedVersion,
+    lastSyncedStock: listing.lastSyncedStock,
+    lastSyncedVersion: listing.lastSyncedVersion,
+    lastSyncedAt: listing.lastSyncedAt
+      ? listing.lastSyncedAt.toISOString()
+      : null,
+    lastSyncError: listing.lastSyncError,
+    syncStatus: computeOfferSyncStatus({
+      syncStockEnabled: listing.syncStockEnabled,
+      requestedVersion: listing.requestedVersion,
+      lastSyncedVersion: listing.lastSyncedVersion,
+      lastSyncError: listing.lastSyncError,
+    }),
+  };
+}
+
+export function createDrizzleMarketplaceOffersService(
+  db: DbClient,
+): MarketplaceOffersService {
+  return {
+    async listOffers(
+      auth: AuthContext,
+      query: MarketplaceOffersQuery,
+    ): Promise<ListMarketplaceOffersResponse> {
+      const limit = query.limit ?? 50;
+      const baseConditions: SQL[] = [
+        eq(marketplaceOffers.accountId, auth.accountId),
+      ];
+
+      if (query.integrationId) {
+        baseConditions.push(
+          eq(marketplaceOffers.integrationId, query.integrationId),
+        );
+      }
+
+      const [counts] = await db
+        .select({
+          total: sql<number>`count(*)::int`,
+          linked: sql<number>`count(${productListings.id})::int`,
+          syncFailed: sql<number>`count(*) FILTER (WHERE ${productListings.id} IS NOT NULL AND ${productListings.syncStockEnabled} = true AND ${productListings.lastSyncError} IS NOT NULL)::int`,
+          syncPending: sql<number>`count(*) FILTER (WHERE ${productListings.id} IS NOT NULL AND ${productListings.syncStockEnabled} = true AND ${productListings.lastSyncError} IS NULL AND ${productListings.lastSyncedVersion} < ${productListings.requestedVersion})::int`,
+        })
+        .from(marketplaceOffers)
+        .leftJoin(
+          productListings,
+          and(
+            eq(productListings.accountId, marketplaceOffers.accountId),
+            eq(productListings.integrationId, marketplaceOffers.integrationId),
+            eq(
+              productListings.externalOfferId,
+              marketplaceOffers.externalOfferId,
+            ),
+          ),
+        )
+        .where(and(...baseConditions));
+
+      const total = counts?.total ?? 0;
+      const linked = counts?.linked ?? 0;
+      const syncFailed = counts?.syncFailed ?? 0;
+      const syncPending = counts?.syncPending ?? 0;
+
+      const conditions: SQL[] = [...baseConditions];
+
+      if (query.linkStatus === OfferLinkFilter.LINKED) {
+        conditions.push(isNotNull(productListings.id));
+      } else if (query.linkStatus === OfferLinkFilter.UNLINKED) {
+        conditions.push(isNull(productListings.id));
+      }
+
+      if (query.publicationStatus) {
+        conditions.push(
+          eq(marketplaceOffers.publicationStatus, query.publicationStatus),
+        );
+      }
+
+      if (query.syncStatus) {
+        conditions.push(isNotNull(productListings.id));
+        switch (query.syncStatus) {
+          case OfferSyncStatus.DISABLED:
+            conditions.push(eq(productListings.syncStockEnabled, false));
+            break;
+          case OfferSyncStatus.FAILED:
+            conditions.push(eq(productListings.syncStockEnabled, true));
+            conditions.push(isNotNull(productListings.lastSyncError));
+            break;
+          case OfferSyncStatus.PENDING:
+            conditions.push(eq(productListings.syncStockEnabled, true));
+            conditions.push(isNull(productListings.lastSyncError));
+            conditions.push(
+              sql`${productListings.lastSyncedVersion} < ${productListings.requestedVersion}`,
+            );
+            break;
+          case OfferSyncStatus.SYNCED:
+            conditions.push(eq(productListings.syncStockEnabled, true));
+            conditions.push(isNull(productListings.lastSyncError));
+            conditions.push(
+              sql`${productListings.lastSyncedVersion} >= ${productListings.requestedVersion}`,
+            );
+            break;
+        }
+      }
+
+      if (query.search) {
+        const pattern = `%${query.search}%`;
+        const searchCond = or(
+          ilike(marketplaceOffers.name, pattern),
+          ilike(marketplaceOffers.externalOfferId, pattern),
+          ilike(marketplaceOffers.externalSku, pattern),
+          ilike(marketplaceOffers.ean, pattern),
+        );
+        if (searchCond) {
+          conditions.push(searchCond);
+        }
+      }
+
+      if (query.cursor) {
+        const decoded = decodeOrdersCursor(query.cursor);
+        const cursorCond = or(
+          lt(marketplaceOffers.updatedAt, decoded.createdAt),
+          and(
+            eq(marketplaceOffers.updatedAt, decoded.createdAt),
+            lt(marketplaceOffers.id, decoded.id),
+          ),
+        );
+        if (cursorCond) {
+          conditions.push(cursorCond);
+        }
+      }
+
+      const rows = await db
+        .select({
+          offer: marketplaceOffers,
+          integrationName: integrations.name,
+          integrationProvider: integrations.provider,
+          integrationConfig: integrations.config,
+          listing: productListings,
+          variant: productVariants,
+          productName: products.name,
+        })
+        .from(marketplaceOffers)
+        .innerJoin(
+          integrations,
+          and(
+            eq(integrations.id, marketplaceOffers.integrationId),
+            eq(integrations.accountId, marketplaceOffers.accountId),
+          ),
+        )
+        .leftJoin(
+          productListings,
+          and(
+            eq(productListings.accountId, marketplaceOffers.accountId),
+            eq(productListings.integrationId, marketplaceOffers.integrationId),
+            eq(
+              productListings.externalOfferId,
+              marketplaceOffers.externalOfferId,
+            ),
+          ),
+        )
+        .leftJoin(
+          productVariants,
+          and(
+            eq(productVariants.id, productListings.variantId),
+            eq(productVariants.accountId, productListings.accountId),
+          ),
+        )
+        .leftJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.accountId, productVariants.accountId),
+          ),
+        )
+        .where(and(...conditions))
+        .orderBy(desc(marketplaceOffers.updatedAt), desc(marketplaceOffers.id))
+        .limit(limit + 1);
+
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const lastRow = pageRows[pageRows.length - 1];
+
+      const data: MarketplaceOfferSummary[] = pageRows.map((row) => ({
+        id: row.offer.id,
+        accountId: row.offer.accountId,
+        integrationId: row.offer.integrationId,
+        integrationName: row.integrationName,
+        integrationProvider: row.integrationProvider,
+        externalOfferId: row.offer.externalOfferId,
+        externalUrl: resolveMarketplaceOfferUrl(
+          row.integrationProvider,
+          row.integrationConfig,
+          row.offer.externalOfferId,
+        ),
+        name: row.offer.name,
+        externalSku: row.offer.externalSku,
+        ean: row.offer.ean,
+        priceGross: row.offer.priceGross,
+        currency: row.offer.currency,
+        availableStock: row.offer.availableStock,
+        publicationStatus: row.offer.publicationStatus,
+        lastFetchedAt: row.offer.lastFetchedAt.toISOString(),
+        linkedVariant: mapLinkedVariant(
+          row.listing,
+          row.variant,
+          row.productName,
+        ),
+      }));
+
+      return {
+        data,
+        summary: {
+          total,
+          linked,
+          unlinked: Math.max(0, total - linked),
+          syncPending,
+          syncFailed,
+        },
+        pageInfo: {
+          nextCursor:
+            hasMore && lastRow
+              ? encodeOrdersCursor(lastRow.offer.updatedAt, lastRow.offer.id)
+              : null,
+          hasMore,
+          limit,
+        },
+      };
+    },
+
+    async getOfferDetail(
+      auth: AuthContext,
+      offerId: string,
+    ): Promise<MarketplaceOfferDetail> {
+      const [row] = await db
+        .select({
+          offer: marketplaceOffers,
+          integrationName: integrations.name,
+          integrationProvider: integrations.provider,
+          integrationConfig: integrations.config,
+          listing: productListings,
+          variant: productVariants,
+          productName: products.name,
+        })
+        .from(marketplaceOffers)
+        .innerJoin(
+          integrations,
+          and(
+            eq(integrations.id, marketplaceOffers.integrationId),
+            eq(integrations.accountId, marketplaceOffers.accountId),
+          ),
+        )
+        .leftJoin(
+          productListings,
+          and(
+            eq(productListings.accountId, marketplaceOffers.accountId),
+            eq(productListings.integrationId, marketplaceOffers.integrationId),
+            eq(
+              productListings.externalOfferId,
+              marketplaceOffers.externalOfferId,
+            ),
+          ),
+        )
+        .leftJoin(
+          productVariants,
+          and(
+            eq(productVariants.id, productListings.variantId),
+            eq(productVariants.accountId, productListings.accountId),
+          ),
+        )
+        .leftJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.accountId, productVariants.accountId),
+          ),
+        )
+        .where(
+          and(
+            eq(marketplaceOffers.accountId, auth.accountId),
+            eq(marketplaceOffers.id, offerId),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw new NotFoundError(`Marketplace offer '${offerId}' not found.`);
+      }
+
+      return {
+        id: row.offer.id,
+        accountId: row.offer.accountId,
+        integrationId: row.offer.integrationId,
+        integrationName: row.integrationName,
+        integrationProvider: row.integrationProvider,
+        externalOfferId: row.offer.externalOfferId,
+        externalUrl: resolveMarketplaceOfferUrl(
+          row.integrationProvider,
+          row.integrationConfig,
+          row.offer.externalOfferId,
+        ),
+        name: row.offer.name,
+        externalSku: row.offer.externalSku,
+        ean: row.offer.ean,
+        priceGross: row.offer.priceGross,
+        currency: row.offer.currency,
+        availableStock: row.offer.availableStock,
+        publicationStatus: row.offer.publicationStatus,
+        lastFetchedAt: row.offer.lastFetchedAt.toISOString(),
+        createdAt: row.offer.createdAt.toISOString(),
+        updatedAt: row.offer.updatedAt.toISOString(),
+        rawData: row.offer.rawData,
+        linkedVariant: mapLinkedVariant(
+          row.listing,
+          row.variant,
+          row.productName,
+        ),
+      };
+    },
+
+    async syncOffers(
+      auth: AuthContext,
+      integrationId: string,
+    ): Promise<SyncMarketplaceOffersResponse> {
+      return db.transaction(async (tx) => {
+        const [integration] = await tx
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.accountId, auth.accountId),
+              eq(integrations.id, integrationId),
+            ),
+          )
+          .limit(1);
+
+        if (!integration) {
+          throw new NotFoundError(`Integration '${integrationId}' not found.`);
+        }
+
+        if (
+          integration.type !== "MARKETPLACE" ||
+          integration.status !== "ACTIVE"
+        ) {
+          throw new UnprocessableEntityError(
+            "Marketplace offer sync requires an ACTIVE MARKETPLACE integration.",
+          );
+        }
+
+        const [activeRun] = await tx
+          .select()
+          .from(marketplaceOfferSyncRuns)
+          .where(
+            and(
+              eq(marketplaceOfferSyncRuns.accountId, auth.accountId),
+              eq(marketplaceOfferSyncRuns.integrationId, integrationId),
+              inArray(marketplaceOfferSyncRuns.status, ["PENDING", "RUNNING"]),
+            ),
+          )
+          .orderBy(desc(marketplaceOfferSyncRuns.createdAt))
+          .limit(1);
+
+        if (activeRun) {
+          return toSyncRunDto(activeRun);
+        }
+
+        const [createdRun] = await tx
+          .insert(marketplaceOfferSyncRuns)
+          .values({
+            accountId: auth.accountId,
+            integrationId,
+            status: "PENDING",
+          })
+          .returning();
+
+        if (!createdRun) {
+          throw new Error("Failed to create marketplace offer sync run.");
+        }
+
+        await tx.insert(outboxEvents).values({
+          accountId: auth.accountId,
+          eventType: OUTBOX_WORKFLOW_MAP.syncMarketplaceOffersWorkflow,
+          aggregateType: "marketplace_offer_sync_run",
+          aggregateId: createdRun.id,
+          deduplicationKey: `sync-marketplace-offers:${createdRun.id}`,
+          payload: {
+            integrationId,
+            syncRunId: createdRun.id,
+          },
+        });
+
+        return toSyncRunDto(createdRun);
+      });
+    },
+
+    async listSyncRuns(
+      auth: AuthContext,
+      integrationId: string,
+    ): Promise<ListMarketplaceOfferSyncRunsResponse> {
+      const rows = await db
+        .select()
+        .from(marketplaceOfferSyncRuns)
+        .where(
+          and(
+            eq(marketplaceOfferSyncRuns.accountId, auth.accountId),
+            eq(marketplaceOfferSyncRuns.integrationId, integrationId),
+          ),
+        )
+        .orderBy(desc(marketplaceOfferSyncRuns.createdAt))
+        .limit(10);
+
+      return {
+        data: rows.map(toSyncRunDto),
+      };
+    },
+
+    async getSyncRun(
+      auth: AuthContext,
+      integrationId: string,
+      syncRunId: string,
+    ): Promise<MarketplaceOfferSyncRun> {
+      const [row] = await db
+        .select()
+        .from(marketplaceOfferSyncRuns)
+        .where(
+          and(
+            eq(marketplaceOfferSyncRuns.accountId, auth.accountId),
+            eq(marketplaceOfferSyncRuns.integrationId, integrationId),
+            eq(marketplaceOfferSyncRuns.id, syncRunId),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw new NotFoundError(
+          `Marketplace offer sync run '${syncRunId}' not found.`,
+        );
+      }
+
+      return toSyncRunDto(row);
+    },
+
+    async pairOffer(
+      auth: AuthContext,
+      offerId: string,
+      input: PairMarketplaceOfferRequest,
+    ): Promise<{ listingId: string }> {
+      try {
+        return await db.transaction(async (tx) =>
+          pairMarketplaceOfferInTx(tx, {
+            accountId: auth.accountId,
+            offerId,
+            variantId: input.variantId,
+            syncStockEnabled: input.syncStockEnabled ?? true,
+          }),
+        );
+      } catch (err) {
+        mapPairingError(err);
+      }
+    },
+
+    async unpairOffer(auth: AuthContext, offerId: string): Promise<void> {
+      try {
+        await db.transaction(async (tx) =>
+          unpairMarketplaceOfferInTx(tx, {
+            accountId: auth.accountId,
+            offerId,
+          }),
+        );
+      } catch (err) {
+        mapPairingError(err);
+      }
+    },
+
+    async bulkUnpairOffers(
+      auth: AuthContext,
+      input: BulkUnpairMarketplaceOffersRequest,
+    ): Promise<BulkUnpairMarketplaceOffersResponse> {
+      return db.transaction(async (tx) =>
+        bulkUnpairMarketplaceOffersInTx(tx, {
+          accountId: auth.accountId,
+          offerIds: input.offerIds,
+        }),
+      );
+    },
+
+    async autoPairOffers(
+      auth: AuthContext,
+      input: AutoPairMarketplaceOffersRequest,
+    ): Promise<AutoPairMarketplaceOffersResponse> {
+      return db.transaction(async (tx) =>
+        autoPairMarketplaceOffersInTx(tx, {
+          accountId: auth.accountId,
+          input,
+        }),
+      );
+    },
+  };
+}

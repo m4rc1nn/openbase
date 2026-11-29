@@ -3,6 +3,10 @@ import type { Role } from "./roles";
 export const PERMISSIONS = [
   "orders:read",
   "orders:write",
+  "products:read",
+  "products:write",
+  "inventory:read",
+  "inventory:write",
   "shipments:read",
   "shipments:create",
   "shipments:cancel",
@@ -40,6 +44,10 @@ export const ROLE_SCOPE_PRESETS: Readonly<Record<Role, readonly Permission[]>> =
     manager: [
       "orders:read",
       "orders:write",
+      "products:read",
+      "products:write",
+      "inventory:read",
+      "inventory:write",
       "shipments:read",
       "shipments:create",
       "shipments:cancel",
@@ -50,6 +58,8 @@ export const ROLE_SCOPE_PRESETS: Readonly<Record<Role, readonly Permission[]>> =
     warehouse_picker: [
       "orders:read",
       "orders:write",
+      "products:read",
+      "inventory:read",
       "shipments:read",
       "shipments:create",
     ],

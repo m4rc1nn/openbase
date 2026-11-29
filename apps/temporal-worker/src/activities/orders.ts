@@ -7,6 +7,8 @@ import {
   orderItems,
   orders,
   orderStatusHistory,
+  releaseOrderInventoryInTx,
+  reserveOrderInventoryInTx,
 } from "@openbase/database";
 import { isRecord } from "@openbase/integrations-core";
 import { loadEnv } from "../config/env";
@@ -339,18 +341,64 @@ export async function persistOrders(
         insertedIds.push(inserted.id);
 
         if (order.items && order.items.length > 0) {
-          await tx.insert(orderItems).values(
-            order.items.map((item) => ({
+          const insertedItems = await tx
+            .insert(orderItems)
+            .values(
+              order.items.map((item) => ({
+                orderId: inserted.id,
+                sku: item.sku,
+                ean: item.ean || null,
+                name: item.name,
+                quantity: item.quantity,
+                unitPriceGross: String(item.unitPriceGross),
+                vatRate: String(item.vatRate ?? "23.00"),
+                metadata: item.metadata || {},
+              })),
+            )
+            .returning({
+              id: orderItems.id,
+              sku: orderItems.sku,
+              ean: orderItems.ean,
+              quantity: orderItems.quantity,
+              metadata: orderItems.metadata,
+            });
+
+          if (
+            order.status === OrderStatus.NEW ||
+            order.status === OrderStatus.PAID
+          ) {
+            const { warnings } = await reserveOrderInventoryInTx(tx, {
+              accountId: order.accountId,
+              integrationId: order.integrationId,
               orderId: inserted.id,
-              sku: item.sku,
-              ean: item.ean || null,
-              name: item.name,
-              quantity: item.quantity,
-              unitPriceGross: String(item.unitPriceGross),
-              vatRate: String(item.vatRate ?? "23.00"),
-              metadata: item.metadata || {},
-            })),
-          );
+              items: insertedItems.map((row) => {
+                const meta = isRecord(row.metadata) ? row.metadata : {};
+                const rawOfferId =
+                  meta["externalOfferId"] ?? meta["allegroOfferId"];
+                return {
+                  orderItemId: row.id,
+                  sku: row.sku,
+                  ean: row.ean,
+                  externalOfferId:
+                    typeof rawOfferId === "string" ? rawOfferId : null,
+                  quantity: row.quantity,
+                };
+              }),
+              actorId: "sync-orders",
+              actorType: "WORKFLOW",
+            });
+
+            if (warnings.length > 0) {
+              const baseMeta = isRecord(order.metadata)
+                ? { ...order.metadata }
+                : {};
+              baseMeta["inventoryWarnings"] = warnings;
+              await tx
+                .update(orders)
+                .set({ metadata: baseMeta, updatedAt: now })
+                .where(eq(orders.id, inserted.id));
+            }
+          }
         }
         continue;
       }
@@ -398,21 +446,123 @@ export async function persistOrders(
 
       insertedIds.push(existing.id);
 
-      await tx.delete(orderItems).where(eq(orderItems.orderId, existing.id));
+      if (
+        resolution.status === OrderStatus.CANCELLED &&
+        existing.status !== OrderStatus.CANCELLED
+      ) {
+        await releaseOrderInventoryInTx(tx, {
+          accountId: order.accountId,
+          orderId: existing.id,
+          reason: "Inbound marketplace order cancelled.",
+          actorId: "sync-orders",
+          actorType: "WORKFLOW",
+        });
+      } else if (
+        resolution.status === OrderStatus.NEW ||
+        resolution.status === OrderStatus.PAID
+      ) {
+        const existingItemRows = await tx
+          .select()
+          .from(orderItems)
+          .where(eq(orderItems.orderId, existing.id));
 
-      if (order.items && order.items.length > 0) {
-        await tx.insert(orderItems).values(
-          order.items.map((item) => ({
+        const existingBySku = new Map(existingItemRows.map((r) => [r.sku, r]));
+        const syncedItemsForReservation: Array<{
+          orderItemId: string;
+          sku: string;
+          ean: string | null;
+          externalOfferId: string | null;
+          quantity: number;
+        }> = [];
+
+        for (const incomingItem of order.items ?? []) {
+          const incomingMeta = isRecord(incomingItem.metadata)
+            ? incomingItem.metadata
+            : {};
+          const rawIncomingOfferId =
+            incomingMeta["externalOfferId"] ?? incomingMeta["allegroOfferId"];
+          const incomingOfferId =
+            typeof rawIncomingOfferId === "string" ? rawIncomingOfferId : null;
+
+          const match = existingBySku.get(incomingItem.sku);
+          if (match) {
+            if (
+              match.quantity !== incomingItem.quantity ||
+              match.name !== incomingItem.name ||
+              match.ean !== (incomingItem.ean || null)
+            ) {
+              await tx
+                .update(orderItems)
+                .set({
+                  ean: incomingItem.ean || null,
+                  name: incomingItem.name,
+                  quantity: incomingItem.quantity,
+                  unitPriceGross: String(incomingItem.unitPriceGross),
+                  vatRate: String(incomingItem.vatRate ?? "23.00"),
+                  metadata: incomingItem.metadata || {},
+                })
+                .where(eq(orderItems.id, match.id));
+            }
+            syncedItemsForReservation.push({
+              orderItemId: match.id,
+              sku: incomingItem.sku,
+              ean: incomingItem.ean || null,
+              externalOfferId: incomingOfferId,
+              quantity: incomingItem.quantity,
+            });
+          } else {
+            const [insertedItem] = await tx
+              .insert(orderItems)
+              .values({
+                orderId: existing.id,
+                sku: incomingItem.sku,
+                ean: incomingItem.ean || null,
+                name: incomingItem.name,
+                quantity: incomingItem.quantity,
+                unitPriceGross: String(incomingItem.unitPriceGross),
+                vatRate: String(incomingItem.vatRate ?? "23.00"),
+                metadata: incomingItem.metadata || {},
+              })
+              .returning({
+                id: orderItems.id,
+                sku: orderItems.sku,
+                ean: orderItems.ean,
+                quantity: orderItems.quantity,
+              });
+            if (insertedItem) {
+              syncedItemsForReservation.push({
+                orderItemId: insertedItem.id,
+                sku: insertedItem.sku,
+                ean: insertedItem.ean,
+                externalOfferId: incomingOfferId,
+                quantity: insertedItem.quantity,
+              });
+            }
+          }
+        }
+
+        if (syncedItemsForReservation.length > 0) {
+          const { warnings } = await reserveOrderInventoryInTx(tx, {
+            accountId: order.accountId,
+            integrationId: order.integrationId,
             orderId: existing.id,
-            sku: item.sku,
-            ean: item.ean || null,
-            name: item.name,
-            quantity: item.quantity,
-            unitPriceGross: String(item.unitPriceGross),
-            vatRate: String(item.vatRate ?? "23.00"),
-            metadata: item.metadata || {},
-          })),
-        );
+            items: syncedItemsForReservation,
+            actorId: "sync-orders",
+            actorType: "WORKFLOW",
+          });
+          if (warnings.length > 0) {
+            await tx
+              .update(orders)
+              .set({
+                metadata: {
+                  ...mergedMetadata,
+                  inventoryWarnings: warnings,
+                },
+                updatedAt: now,
+              })
+              .where(eq(orders.id, existing.id));
+          }
+        }
       }
     }
   });
