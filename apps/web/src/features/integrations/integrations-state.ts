@@ -15,6 +15,8 @@ export type ProviderPresetMode = "ALLEGRO" | "INPOST" | "CUSTOM";
 export type CredentialFieldKey =
   | "name"
   | "customProvider"
+  | "clientId"
+  | "clientSecret"
   | "accessToken"
   | "organizationId"
   | "apiToken"
@@ -48,7 +50,10 @@ export interface IntegrationFormValues {
   readonly customProvider: string;
   readonly status: IntegrationStatus;
   readonly rotateCredentials: boolean;
+  readonly clientId: string;
+  readonly clientSecret: string;
   readonly accessToken: string;
+  readonly refreshToken: string;
   readonly organizationId: string;
   readonly apiToken: string;
   readonly baseUrl: string;
@@ -101,7 +106,10 @@ export function createInitialIntegrationFormValues(
       customProvider: "",
       status: IntegrationStatus.ACTIVE,
       rotateCredentials: true,
+      clientId: "",
+      clientSecret: "",
       accessToken: "",
+      refreshToken: "",
       organizationId: "",
       apiToken: "",
       baseUrl: "",
@@ -145,7 +153,10 @@ export function createInitialIntegrationFormValues(
     customProvider: providerMode === "CUSTOM" ? integration.provider : "",
     status: integration.status,
     rotateCredentials: false,
+    clientId: "",
+    clientSecret: "",
     accessToken: "",
+    refreshToken: "",
     organizationId: "",
     apiToken: "",
     baseUrl: "",
@@ -194,6 +205,7 @@ export function parseJsonObject(
 export function hasAnyCredentialInput(values: IntegrationFormValues): boolean {
   return (
     values.accessToken.trim().length > 0 ||
+    values.refreshToken.trim().length > 0 ||
     values.organizationId.trim().length > 0 ||
     values.apiToken.trim().length > 0 ||
     values.baseUrl.trim().length > 0 ||
@@ -221,7 +233,10 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
       readonly errors: IntegrationFieldErrors;
     } {
   if (values.providerMode === "ALLEGRO") {
+    const clientId = values.clientId.trim();
+    const clientSecret = values.clientSecret.trim();
     const accessToken = values.accessToken.trim();
+    const refreshToken = values.refreshToken.trim();
     const webhookSecret = values.webhookSecret.trim();
     const baseUrl = values.baseUrl.trim();
 
@@ -231,6 +246,9 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
 
     const candidate = {
       accessToken,
+      ...(refreshToken.length > 0 ? { refreshToken } : {}),
+      ...(clientId.length > 0 ? { clientId } : {}),
+      ...(clientSecret.length > 0 ? { clientSecret } : {}),
       ...(webhookSecret.length > 0 ? { webhookSecret } : {}),
       ...(baseUrl.length > 0 ? { baseUrl } : {}),
     };

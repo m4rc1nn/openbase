@@ -35,8 +35,6 @@ export default async function OverviewPage() {
         description={tOverview("subtitle")}
       />
 
-      <OperationsOverview />
-
       <section aria-labelledby="workspaces-heading" className="space-y-4">
         <h2
           id="workspaces-heading"
@@ -74,6 +72,15 @@ export default async function OverviewPage() {
           ))}
         </div>
       </section>
+
+      <details className="rounded-xl border bg-card/50 p-4">
+        <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+          {tOverview("readinessHeading")}
+        </summary>
+        <div className="mt-4">
+          <OperationsOverview />
+        </div>
+      </details>
     </div>
   );
 }

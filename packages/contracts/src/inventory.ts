@@ -4,6 +4,7 @@ import { CursorPageInfoSchema } from "./common";
 export enum InventoryMovementType {
   ADJUSTMENT = "ADJUSTMENT",
   RECEIPT = "RECEIPT",
+  OPENING_BALANCE = "OPENING_BALANCE",
   RESERVATION = "RESERVATION",
   RELEASE = "RELEASE",
   DISPATCH = "DISPATCH",
@@ -22,11 +23,6 @@ export const InventoryLevelSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
     accountId: Type.String({ format: "uuid" }),
-    warehouseId: Type.String({ format: "uuid" }),
-    warehouseCode: Type.String(),
-    warehouseName: Type.String(),
-    warehouseIsDefault: Type.Boolean(),
-    warehouseIsActive: Type.Boolean(),
     variantId: Type.String({ format: "uuid" }),
     productId: Type.String({ format: "uuid" }),
     productName: Type.String(),
@@ -52,7 +48,6 @@ export const InventoryLevelsQuerySchema = Type.Object(
     limit: Type.Optional(
       Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
     ),
-    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
     variantId: Type.Optional(Type.String({ format: "uuid" })),
     sku: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
@@ -77,7 +72,6 @@ export type ListInventoryLevelsResponse = Static<
 export const SetStockAdjustmentRequestSchema = Type.Object(
   {
     mode: Type.Literal("SET"),
-    warehouseId: Type.String({ format: "uuid" }),
     variantId: Type.String({ format: "uuid" }),
     quantity: Type.Integer({ minimum: 0 }),
     expectedStockVersion: Type.Integer({ minimum: 0 }),
@@ -93,7 +87,6 @@ export type SetStockAdjustmentRequest = Static<
 export const DeltaStockAdjustmentRequestSchema = Type.Object(
   {
     mode: Type.Literal("DELTA"),
-    warehouseId: Type.String({ format: "uuid" }),
     variantId: Type.String({ format: "uuid" }),
     movementType: Type.Union([
       Type.Literal(InventoryMovementType.ADJUSTMENT),
@@ -121,8 +114,6 @@ export const InventoryMovementSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
     accountId: Type.String({ format: "uuid" }),
-    warehouseId: Type.String({ format: "uuid" }),
-    warehouseCode: Type.Optional(Type.String()),
     variantId: Type.String({ format: "uuid" }),
     productId: Type.Optional(Type.String({ format: "uuid" })),
     productName: Type.Optional(Type.String()),
@@ -172,7 +163,6 @@ export type BulkStockAdjustmentRequest = Static<
 
 export const BulkStockAdjustmentItemResultSchema = Type.Object(
   {
-    warehouseId: Type.String({ format: "uuid" }),
     variantId: Type.String({ format: "uuid" }),
     status: Type.Union([
       Type.Literal("APPLIED"),
@@ -208,7 +198,6 @@ export const InventoryMovementsQuerySchema = Type.Object(
     limit: Type.Optional(
       Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
     ),
-    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
     variantId: Type.Optional(Type.String({ format: "uuid" })),
     type: Type.Optional(InventoryMovementTypeSchema),
   },
@@ -262,6 +251,58 @@ export const TriggerInventorySyncResponseSchema = Type.Object(
 );
 export type TriggerInventorySyncResponse = Static<
   typeof TriggerInventorySyncResponseSchema
+>;
+
+export const InventoryReservationSchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    accountId: Type.String({ format: "uuid" }),
+    orderId: Type.String({ format: "uuid" }),
+    orderItemId: Type.String({ format: "uuid" }),
+    externalOrderId: Type.Optional(Type.String()),
+    orderStatus: Type.Optional(Type.String()),
+    variantId: Type.String({ format: "uuid" }),
+    quantity: Type.Integer(),
+    status: Type.Union([
+      Type.Literal("ACTIVE"),
+      Type.Literal("RELEASED"),
+      Type.Literal("FULFILLED"),
+    ]),
+    createdAt: Type.String({ format: "date-time" }),
+    updatedAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
+export type InventoryReservation = Static<typeof InventoryReservationSchema>;
+
+export const InventoryReservationsQuerySchema = Type.Object(
+  {
+    variantId: Type.Optional(Type.String({ format: "uuid" })),
+    status: Type.Optional(
+      Type.Union([
+        Type.Literal("ACTIVE"),
+        Type.Literal("RELEASED"),
+        Type.Literal("FULFILLED"),
+      ]),
+    ),
+    limit: Type.Optional(
+      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type InventoryReservationsQuery = Static<
+  typeof InventoryReservationsQuerySchema
+>;
+
+export const ListInventoryReservationsResponseSchema = Type.Object(
+  {
+    data: Type.Array(InventoryReservationSchema),
+  },
+  { additionalProperties: false },
+);
+export type ListInventoryReservationsResponse = Static<
+  typeof ListInventoryReservationsResponseSchema
 >;
 
 export function computeUnreservedStock(

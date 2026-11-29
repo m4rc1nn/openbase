@@ -8,62 +8,30 @@ import {
 } from "@tanstack/react-query";
 import type {
   BulkStockAdjustmentRequest,
-  CreateWarehouseRequest,
   InventoryLevelsQuery,
   InventoryMovementsQuery,
+  InventoryReservationsQuery,
   StockAdjustmentRequest,
-  UpdateWarehouseRequest,
 } from "@openbase/contracts";
 import {
   adjustInventoryStock,
   bulkAdjustInventoryStock,
-  createWarehouse,
   listInventoryLevels,
   listInventoryMovements,
-  listWarehouses,
-  updateWarehouse,
+  listInventoryReservations,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 const initialCursor: string | undefined = undefined;
 
-export function useWarehouses() {
+export function useInventoryReservations(
+  filters: InventoryReservationsQuery = {},
+  enabled = true,
+) {
   return useQuery({
-    queryKey: queryKeys.warehouses.list(),
-    queryFn: ({ signal }) => listWarehouses(signal),
-  });
-}
-
-export function useCreateWarehouseMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: CreateWarehouseRequest) => createWarehouse(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.warehouses.all(),
-      });
-    },
-  });
-}
-
-export function useUpdateWarehouseMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      warehouseId,
-      payload,
-    }: {
-      warehouseId: string;
-      payload: UpdateWarehouseRequest;
-    }) => updateWarehouse(warehouseId, payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.warehouses.all(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.inventory.all(),
-      });
-    },
+    queryKey: queryKeys.inventory.reservations(filters),
+    queryFn: ({ signal }) => listInventoryReservations(filters, signal),
+    enabled,
   });
 }
 
@@ -124,6 +92,9 @@ export function useAdjustStockMutation() {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
       });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
+      });
     },
   });
 }
@@ -144,6 +115,9 @@ export function useBulkAdjustStockMutation() {
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
       });
     },
   });

@@ -3,8 +3,10 @@ import type {
   BulkStockAdjustmentResponse,
   InventoryLevelsQuery,
   InventoryMovementsQuery,
+  InventoryReservationsQuery,
   ListInventoryLevelsResponse,
   ListInventoryMovementsResponse,
+  ListInventoryReservationsResponse,
   StockAdjustmentRequest,
   StockAdjustmentResponse,
   TriggerInventorySyncRequest,
@@ -21,7 +23,6 @@ export function listInventoryLevels(
     query: {
       cursor: query.cursor,
       limit: query.limit,
-      warehouseId: query.warehouseId,
       variantId: query.variantId,
       sku: query.sku,
       search: query.search,
@@ -66,12 +67,29 @@ export function listInventoryMovements(
     query: {
       cursor: query.cursor,
       limit: query.limit,
-      warehouseId: query.warehouseId,
       variantId: query.variantId,
       type: query.type,
     },
     signal,
   });
+}
+
+export function listInventoryReservations(
+  query: InventoryReservationsQuery = {},
+  signal?: AbortSignal,
+): Promise<ListInventoryReservationsResponse> {
+  return apiRequest<ListInventoryReservationsResponse>(
+    "/v1/inventory/reservations",
+    {
+      method: "GET",
+      query: {
+        variantId: query.variantId,
+        status: query.status,
+        limit: query.limit,
+      },
+      signal,
+    },
+  );
 }
 
 export function triggerInventorySync(

@@ -90,7 +90,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     const response = await client.offers.getOffers({
       limit,
       offset,
-      publicationStatus: "ACTIVE",
+      publicationStatus: "ALL",
     });
 
     const offers = response.offers.map(mapAllegroOfferToMarketplaceOffer);

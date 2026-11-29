@@ -335,6 +335,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           sku: item.sku,
           ean: item.ean,
           name: item.name,
+          imageUrl: item.imageUrl,
           quantity: item.quantity,
           unitPriceGross: item.unitPriceGross,
           vatRate: item.vatRate,

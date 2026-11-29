@@ -3,6 +3,8 @@ import { Type } from "@sinclair/typebox";
 import {
   AutoPairMarketplaceOffersRequestSchema,
   AutoPairMarketplaceOffersResponseSchema,
+  BulkPairMarketplaceOffersRequestSchema,
+  BulkPairMarketplaceOffersResponseSchema,
   BulkUnpairMarketplaceOffersRequestSchema,
   BulkUnpairMarketplaceOffersResponseSchema,
   ListMarketplaceOffersResponseSchema,
@@ -15,7 +17,10 @@ import {
   SyncMarketplaceOffersResponseSchema,
   UuidParamSchema,
 } from "@openbase/contracts";
-import { UnauthorizedError } from "../../lib/errors/domain-errors";
+import {
+  ForbiddenError,
+  UnauthorizedError,
+} from "../../lib/errors/domain-errors";
 import type { MarketplaceOffersService } from "../../services/marketplace-offers.service";
 
 export interface MarketplaceOffersRouteOptions {
@@ -232,6 +237,45 @@ export const marketplaceOffersRoutes: FastifyPluginAsyncTypebox<
   );
 
   fastify.post(
+    "/marketplace-offers/bulk-pair",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:write"]),
+      ],
+      schema: {
+        tags: ["Marketplace Offers"],
+        summary:
+          "Pair a selected batch of marketplace offers to a catalog variant with partial-success reporting",
+        body: BulkPairMarketplaceOffersRequestSchema,
+        response: {
+          200: BulkPairMarketplaceOffersResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      if (
+        request.body.initializeLocalStockFromOfferId &&
+        !request.auth.scopes.includes("inventory:write")
+      ) {
+        throw new ForbiddenError(
+          "Initializing local stock requires the 'inventory:write' scope.",
+        );
+      }
+      return getService().bulkPairOffers(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
     "/marketplace-offers/bulk-unpair",
     {
       onRequest: [
@@ -283,11 +327,20 @@ export const marketplaceOffersRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      return getService().pairOffer(
-        request.auth,
-        request.params.offerId,
-        request.body,
-      );
+      if (
+        request.body.initializeLocalStock &&
+        !request.auth.scopes.includes("inventory:write")
+      ) {
+        throw new ForbiddenError("Missing required scope(s): inventory:write.");
+      }
+      const headerKey = request.headers["idempotency-key"];
+      const idempotencyKey =
+        request.body.idempotencyKey ??
+        (typeof headerKey === "string" ? headerKey : undefined);
+      return getService().pairOffer(request.auth, request.params.offerId, {
+        ...request.body,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      });
     },
   );
 

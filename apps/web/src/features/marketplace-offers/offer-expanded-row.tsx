@@ -1,0 +1,110 @@
+"use client";
+
+import Link from "next/link";
+import type { MarketplaceOfferSummary } from "@openbase/contracts";
+import { ExternalLink, Link2, RefreshCw, Unlink } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { formatTimestamp } from "@/lib/formatters";
+
+export interface OfferExpandedRowProps {
+  readonly offer: MarketplaceOfferSummary;
+  readonly onPair: (offer: MarketplaceOfferSummary) => void;
+  readonly onSyncStock: (offer: MarketplaceOfferSummary) => void;
+  readonly onUnpair: (offer: MarketplaceOfferSummary) => void;
+}
+
+export function OfferExpandedRow({
+  offer,
+  onPair,
+  onSyncStock,
+  onUnpair,
+}: OfferExpandedRowProps) {
+  const t = useTranslations("marketplaceOffers");
+  const locale = useLocale();
+  const linked = offer.linkedVariant;
+
+  return (
+    <div className="space-y-2 border-t bg-muted/20 px-4 py-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+          {offer.ean ? (
+            <span className="font-mono text-[11px]">EAN: {offer.ean}</span>
+          ) : null}
+          <span>
+            {t("detail.lastFetched")}:{" "}
+            <span className="text-foreground">
+              {formatTimestamp(offer.lastFetchedAt, locale)}
+            </span>
+          </span>
+          {linked ? (
+            <>
+              <span>
+                {t("columns.linkedVariant")}:{" "}
+                <Link
+                  href={`/products/${encodeURIComponent(linked.productId)}`}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {linked.productName}
+                </Link>
+              </span>
+              {linked.lastSyncedAt ? (
+                <span>{formatTimestamp(linked.lastSyncedAt, locale)}</span>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!linked ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              onClick={() => onPair(offer)}
+            >
+              <Link2 aria-hidden="true" className="size-3.5" />
+              <span>{t("actions.linkToProduct")}</span>
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => onSyncStock(offer)}
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                <span>{t("actions.syncStockNow")}</span>
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => onUnpair(offer)}
+              >
+                <Unlink aria-hidden="true" className="size-3.5" />
+                <span>{t("actions.unlinkOffer")}</span>
+              </Button>
+            </>
+          )}
+          {offer.externalUrl ? (
+            <a
+              href={offer.externalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "outline", size: "xs" })}
+            >
+              <ExternalLink aria-hidden="true" className="size-3.5" />
+              <span>{t("actions.openOnMarketplace")}</span>
+            </a>
+          ) : null}
+        </div>
+      </div>
+
+      {linked?.lastSyncError ? (
+        <p className="text-destructive">{linked.lastSyncError}</p>
+      ) : null}
+    </div>
+  );
+}

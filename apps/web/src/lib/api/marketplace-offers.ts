@@ -1,6 +1,8 @@
 import type {
   AutoPairMarketplaceOffersRequest,
   AutoPairMarketplaceOffersResponse,
+  BulkPairMarketplaceOffersRequest,
+  BulkPairMarketplaceOffersResponse,
   BulkUnpairMarketplaceOffersRequest,
   BulkUnpairMarketplaceOffersResponse,
   ListMarketplaceOffersResponse,
@@ -123,6 +125,18 @@ export function bulkUnpairMarketplaceOffers(
 ): Promise<BulkUnpairMarketplaceOffersResponse> {
   return apiRequest<BulkUnpairMarketplaceOffersResponse>(
     "/v1/marketplace-offers/bulk-unpair",
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
+}
+
+export function bulkPairMarketplaceOffers(
+  payload: BulkPairMarketplaceOffersRequest,
+): Promise<BulkPairMarketplaceOffersResponse> {
+  return apiRequest<BulkPairMarketplaceOffersResponse>(
+    "/v1/marketplace-offers/bulk-pair",
     {
       method: "POST",
       body: payload,

@@ -22,6 +22,7 @@ export const orderItems = pgTable(
     sku: text("sku").notNull(),
     ean: text("ean"),
     name: text("name").notNull(),
+    imageUrl: text("image_url"),
     quantity: integer("quantity").notNull(),
     unitPriceGross: numeric("unit_price_gross", {
       precision: 12,

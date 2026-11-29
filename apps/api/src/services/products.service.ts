@@ -5,7 +5,6 @@ import {
   asc,
   desc,
   enqueueListingInventorySyncsForVariantInTx,
-  ensureDefaultWarehouseInTx,
   eq,
   ilike,
   inArray,
@@ -15,6 +14,7 @@ import {
   inventoryReservations,
   isNull,
   lt,
+  marketplaceOffers,
   or,
   productBulkEdits,
   productListings,
@@ -22,7 +22,6 @@ import {
   productVariants,
   sql,
   variantInventoryRevisions,
-  warehouses,
   type DbClient,
   type SQL,
 } from "@openbase/database";
@@ -67,6 +66,7 @@ import {
   mapInventoryDomainError,
 } from "../lib/inventory/errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
+import { resolveMarketplaceOfferUrl } from "./marketplace-offers.service";
 
 export interface ProductsService {
   listProducts(
@@ -144,7 +144,20 @@ function toProductStatus(status: string): ProductStatus {
 
 function toProductListingDto(
   row: typeof productListings.$inferSelect,
-  integration?: { name: string; provider: string },
+  integration?: {
+    name: string;
+    provider: string;
+    config?: Record<string, unknown>;
+  },
+  offer?: {
+    name: string;
+    imageUrl: string | null;
+    priceGross: string;
+    currency: string;
+    publicationStatus: string;
+    availableStock: number;
+    ean: string | null;
+  } | null,
 ): ProductListing {
   return {
     id: row.id,
@@ -155,6 +168,20 @@ function toProductListingDto(
     integrationProvider: integration?.provider,
     externalOfferId: row.externalOfferId,
     externalSku: row.externalSku,
+    offerTitle: offer?.name ?? null,
+    offerImageUrl: offer?.imageUrl ?? null,
+    offerPriceGross: offer?.priceGross ?? null,
+    offerCurrency: offer?.currency ?? null,
+    offerPublicationStatus: offer?.publicationStatus ?? null,
+    offerAvailableStock: offer?.availableStock ?? null,
+    offerExternalUrl: integration
+      ? resolveMarketplaceOfferUrl(
+          integration.provider,
+          integration.config ?? {},
+          row.externalOfferId,
+        )
+      : null,
+    offerEan: offer?.ean ?? null,
     syncStockEnabled: row.syncStockEnabled,
     requestedVersion: row.requestedVersion,
     lastSyncedVersion: row.lastSyncedVersion,
@@ -213,19 +240,10 @@ async function hydrateProductSummaries(
             safetyStock: inventoryLevels.safetyStock,
           })
           .from(inventoryLevels)
-          .innerJoin(
-            warehouses,
-            and(
-              eq(warehouses.id, inventoryLevels.warehouseId),
-              eq(warehouses.accountId, inventoryLevels.accountId),
-            ),
-          )
           .where(
             and(
               eq(inventoryLevels.accountId, accountId),
               inArray(inventoryLevels.variantId, variantIds),
-              eq(warehouses.isActive, true),
-              isNull(warehouses.deletedAt),
             ),
           )
       : [];
@@ -330,6 +348,7 @@ async function hydrateProductSummaries(
       sku: v.sku,
       ean: v.ean,
       name: v.name,
+      imageUrl: v.imageUrl,
       priceGross: v.priceGross,
       currency: v.currency,
       vatRate: v.vatRate,
@@ -360,6 +379,7 @@ async function hydrateProductSummaries(
       name: p.name,
       description: p.description,
       category: p.category,
+      imageUrl: p.imageUrl,
       status: toProductStatus(p.status),
       metadata: p.metadata,
       variants: variantsByProduct.get(p.id) ?? [],
@@ -437,19 +457,11 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
         query.stockStatus ??
         (query.hasLowStock ? ProductStockStatus.LOW_STOCK : undefined);
 
-      if (query.warehouseId || effectiveStockStatus) {
+      if (effectiveStockStatus) {
         const levelConditions: SQL[] = [
           eq(productVariants.accountId, auth.accountId),
           isNull(productVariants.deletedAt),
-          eq(warehouses.isActive, true),
-          isNull(warehouses.deletedAt),
         ];
-
-        if (query.warehouseId) {
-          levelConditions.push(
-            eq(inventoryLevels.warehouseId, query.warehouseId),
-          );
-        }
 
         if (effectiveStockStatus === ProductStockStatus.IN_STOCK) {
           levelConditions.push(
@@ -473,13 +485,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
             and(
               eq(inventoryLevels.variantId, productVariants.id),
               eq(inventoryLevels.accountId, productVariants.accountId),
-            ),
-          )
-          .innerJoin(
-            warehouses,
-            and(
-              eq(warehouses.id, inventoryLevels.warehouseId),
-              eq(warehouses.accountId, inventoryLevels.accountId),
             ),
           )
           .where(and(...levelConditions));
@@ -562,6 +567,14 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 listing: productListings,
                 integrationName: integrations.name,
                 integrationProvider: integrations.provider,
+                integrationConfig: integrations.config,
+                offerName: marketplaceOffers.name,
+                offerImageUrl: marketplaceOffers.imageUrl,
+                offerPriceGross: marketplaceOffers.priceGross,
+                offerCurrency: marketplaceOffers.currency,
+                offerPublicationStatus: marketplaceOffers.publicationStatus,
+                offerAvailableStock: marketplaceOffers.availableStock,
+                offerEan: marketplaceOffers.ean,
               })
               .from(productListings)
               .innerJoin(
@@ -569,6 +582,20 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 and(
                   eq(integrations.id, productListings.integrationId),
                   eq(integrations.accountId, productListings.accountId),
+                ),
+              )
+              .leftJoin(
+                marketplaceOffers,
+                and(
+                  eq(marketplaceOffers.accountId, productListings.accountId),
+                  eq(
+                    marketplaceOffers.integrationId,
+                    productListings.integrationId,
+                  ),
+                  eq(
+                    marketplaceOffers.externalOfferId,
+                    productListings.externalOfferId,
+                  ),
                 ),
               )
               .where(
@@ -583,10 +610,25 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       return {
         product,
         listings: listingRows.map((row) =>
-          toProductListingDto(row.listing, {
-            name: row.integrationName,
-            provider: row.integrationProvider,
-          }),
+          toProductListingDto(
+            row.listing,
+            {
+              name: row.integrationName,
+              provider: row.integrationProvider,
+              config: row.integrationConfig,
+            },
+            row.offerName !== null
+              ? {
+                  name: row.offerName,
+                  imageUrl: row.offerImageUrl,
+                  priceGross: row.offerPriceGross ?? "0.00",
+                  currency: row.offerCurrency ?? "PLN",
+                  publicationStatus: row.offerPublicationStatus ?? "ACTIVE",
+                  availableStock: row.offerAvailableStock ?? 0,
+                  ean: row.offerEan,
+                }
+              : null,
+          ),
         ),
       };
     },
@@ -597,10 +639,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
     ): Promise<ProductSummary> {
       try {
         const productId = await db.transaction(async (tx) => {
-          const defaultWh = await ensureDefaultWarehouseInTx(
-            tx,
-            auth.accountId,
-          );
           const now = new Date();
 
           const [createdProduct] = await tx
@@ -610,6 +648,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               name: input.name,
               description: input.description ?? null,
               category: input.category ?? null,
+              imageUrl: input.imageUrl ?? null,
               status: input.status ?? ProductStatus.ACTIVE,
               metadata: input.metadata ?? {},
               updatedAt: now,
@@ -629,6 +668,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 sku: variantInput.sku,
                 ean: variantInput.ean ?? null,
                 name: variantInput.name,
+                imageUrl: variantInput.imageUrl ?? null,
                 priceGross: variantInput.priceGross.toFixed(2),
                 currency: variantInput.currency ?? "PLN",
                 vatRate:
@@ -657,7 +697,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
             await tx.insert(inventoryLevels).values({
               accountId: auth.accountId,
-              warehouseId: defaultWh.id,
               variantId: createdVariant.id,
               onHand: 0,
               reserved: 0,
@@ -672,7 +711,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 actorType: auth.actorType,
                 input: {
                   mode: "DELTA",
-                  warehouseId: defaultWh.id,
                   variantId: createdVariant.id,
                   movementType: InventoryMovementType.RECEIPT,
                   delta: variantInput.initialStock,
@@ -728,6 +766,8 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               : input.description,
           category:
             input.category === undefined ? existing.category : input.category,
+          imageUrl:
+            input.imageUrl === undefined ? existing.imageUrl : input.imageUrl,
           status: input.status ?? existing.status,
           metadata: input.metadata ?? existing.metadata,
           updatedAt: new Date(),
@@ -815,10 +855,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               );
             }
 
-            const defaultWh = await ensureDefaultWarehouseInTx(
-              tx,
-              auth.accountId,
-            );
             const now = new Date();
 
             const [createdProduct] = await tx
@@ -893,7 +929,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
               await tx.insert(inventoryLevels).values({
                 accountId: auth.accountId,
-                warehouseId: defaultWh.id,
                 variantId: createdVariant.id,
                 onHand: 0,
                 reserved: 0,
@@ -1034,10 +1069,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
             throw new NotFoundError(`Product '${productId}' not found.`);
           }
 
-          const defaultWh = await ensureDefaultWarehouseInTx(
-            tx,
-            auth.accountId,
-          );
           const now = new Date();
 
           const [createdVariant] = await tx
@@ -1048,6 +1079,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               sku: input.sku,
               ean: input.ean ?? null,
               name: input.name,
+              imageUrl: input.imageUrl ?? null,
               priceGross: input.priceGross.toFixed(2),
               currency: input.currency ?? "PLN",
               vatRate:
@@ -1075,7 +1107,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
           await tx.insert(inventoryLevels).values({
             accountId: auth.accountId,
-            warehouseId: defaultWh.id,
             variantId: createdVariant.id,
             onHand: 0,
             reserved: 0,
@@ -1090,7 +1121,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               actorType: auth.actorType,
               input: {
                 mode: "DELTA",
-                warehouseId: defaultWh.id,
                 variantId: createdVariant.id,
                 movementType: InventoryMovementType.RECEIPT,
                 delta: input.initialStock,
@@ -1148,6 +1178,8 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
             sku: input.sku ?? existing.sku,
             ean: input.ean === undefined ? existing.ean : input.ean,
             name: input.name ?? existing.name,
+            imageUrl:
+              input.imageUrl === undefined ? existing.imageUrl : input.imageUrl,
             priceGross:
               input.priceGross !== undefined
                 ? input.priceGross.toFixed(2)
@@ -1314,6 +1346,27 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           const currentRevision = revRow?.revision ?? 0;
           const syncEnabled = input.syncStockEnabled ?? true;
 
+          const [existingListing] = await tx
+            .select({
+              id: productListings.id,
+              variantId: productListings.variantId,
+            })
+            .from(productListings)
+            .where(
+              and(
+                eq(productListings.accountId, auth.accountId),
+                eq(productListings.integrationId, input.integrationId),
+                eq(productListings.externalOfferId, input.externalOfferId),
+              ),
+            )
+            .limit(1);
+
+          if (existingListing) {
+            throw new ConflictError(
+              `Offer '${input.externalOfferId}' is already linked to another product variant.`,
+            );
+          }
+
           const [created] = await tx
             .insert(productListings)
             .values({
@@ -1453,37 +1506,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       const canReadStock =
         canEditStock || auth.scopes.includes("inventory:read");
 
-      const warehouse = input.warehouseId
-        ? ((
-            await db
-              .select({ id: warehouses.id, name: warehouses.name })
-              .from(warehouses)
-              .where(
-                and(
-                  eq(warehouses.accountId, auth.accountId),
-                  eq(warehouses.id, input.warehouseId),
-                ),
-              )
-              .limit(1)
-          )[0] ?? null)
-        : ((
-            await db
-              .select({ id: warehouses.id, name: warehouses.name })
-              .from(warehouses)
-              .where(
-                and(
-                  eq(warehouses.accountId, auth.accountId),
-                  eq(warehouses.isActive, true),
-                ),
-              )
-              .orderBy(desc(warehouses.isDefault), asc(warehouses.name))
-              .limit(1)
-          )[0] ?? null);
-
-      if (input.warehouseId && !warehouse) {
-        throw new NotFoundError(`Warehouse '${input.warehouseId}' not found.`);
-      }
-
       const productRows = await db
         .select({
           id: products.id,
@@ -1502,8 +1524,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
       if (productRows.length === 0) {
         return {
-          warehouseId: warehouse?.id ?? null,
-          warehouseName: warehouse?.name ?? null,
           canEditCatalog,
           canEditStock,
           rows: [],
@@ -1532,7 +1552,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
         { onHand: number; reserved: number; stockVersion: number }
       >();
 
-      if (canReadStock && warehouse && variantIds.length > 0) {
+      if (canReadStock && variantIds.length > 0) {
         const levelRows = await db
           .select({
             variantId: inventoryLevels.variantId,
@@ -1544,7 +1564,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           .where(
             and(
               eq(inventoryLevels.accountId, auth.accountId),
-              eq(inventoryLevels.warehouseId, warehouse.id),
               inArray(inventoryLevels.variantId, variantIds),
             ),
           );
@@ -1570,17 +1589,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           priceGross: v.priceGross,
           currency: v.currency,
           updatedAt: v.updatedAt.toISOString(),
-          stockOnHand: canReadStock && warehouse ? (level?.onHand ?? 0) : null,
-          stockReserved:
-            canReadStock && warehouse ? (level?.reserved ?? 0) : null,
-          stockVersion:
-            canReadStock && warehouse ? (level?.stockVersion ?? 0) : null,
+          stockOnHand: canReadStock ? (level?.onHand ?? 0) : null,
+          stockReserved: canReadStock ? (level?.reserved ?? 0) : null,
+          stockVersion: canReadStock ? (level?.stockVersion ?? 0) : null,
         };
       });
 
       return {
-        warehouseId: warehouse?.id ?? null,
-        warehouseName: warehouse?.name ?? null,
         canEditCatalog,
         canEditStock,
         rows,
@@ -1616,11 +1631,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       if (hasStockEdit && !auth.scopes.includes("inventory:write")) {
         throw new ForbiddenError(
           "Missing required permission 'inventory:write' for stock edits.",
-        );
-      }
-      if (hasStockEdit && !input.warehouseId) {
-        throw new UnprocessableEntityError(
-          "warehouseId is required when editing stock quantities.",
         );
       }
       if (
@@ -1696,7 +1706,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
         let stockOnHand: number | null = null;
         let stockVersion: number | null = null;
-        if (input.warehouseId) {
+        if (hasStockEdit) {
           const [lvl] = await db
             .select({
               onHand: inventoryLevels.onHand,
@@ -1706,7 +1716,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
             .where(
               and(
                 eq(inventoryLevels.accountId, auth.accountId),
-                eq(inventoryLevels.warehouseId, input.warehouseId),
                 eq(inventoryLevels.variantId, variantId),
               ),
             )
@@ -1782,7 +1791,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 .where(eq(productVariants.id, existing.id));
             }
 
-            if (row.stockQuantity !== undefined && input.warehouseId) {
+            if (row.stockQuantity !== undefined) {
               try {
                 await applyStockAdjustmentInTx(tx, {
                   accountId: auth.accountId,
@@ -1790,7 +1799,6 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                   actorType: auth.actorType,
                   input: {
                     mode: "SET",
-                    warehouseId: input.warehouseId,
                     variantId: row.variantId,
                     quantity: row.stockQuantity,
                     expectedStockVersion: row.expectedStockVersion ?? 0,

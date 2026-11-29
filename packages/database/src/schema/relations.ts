@@ -8,7 +8,6 @@ import { shipments } from "./shipments";
 import { auditLogs } from "./audit-logs";
 import { outboxEvents } from "./outbox-events";
 import { orderStatusHistory } from "./order-status-history";
-import { warehouses } from "./warehouses";
 import { products, productVariants } from "./products";
 import {
   variantInventoryRevisions,
@@ -109,16 +108,6 @@ export const orderStatusHistoryRelations = relations(
   }),
 );
 
-export const warehousesRelations = relations(warehouses, ({ one, many }) => ({
-  account: one(accounts, {
-    fields: [warehouses.accountId],
-    references: [accounts.id],
-  }),
-  inventoryLevels: many(inventoryLevels),
-  inventoryMovements: many(inventoryMovements),
-  inventoryReservations: many(inventoryReservations),
-}));
-
 export const productsRelations = relations(products, ({ one, many }) => ({
   account: one(accounts, {
     fields: [products.accountId],
@@ -173,10 +162,6 @@ export const inventoryLevelsRelations = relations(
       fields: [inventoryLevels.accountId],
       references: [accounts.id],
     }),
-    warehouse: one(warehouses, {
-      fields: [inventoryLevels.warehouseId],
-      references: [warehouses.id],
-    }),
     variant: one(productVariants, {
       fields: [inventoryLevels.variantId],
       references: [productVariants.id],
@@ -190,10 +175,6 @@ export const inventoryMovementsRelations = relations(
     account: one(accounts, {
       fields: [inventoryMovements.accountId],
       references: [accounts.id],
-    }),
-    warehouse: one(warehouses, {
-      fields: [inventoryMovements.warehouseId],
-      references: [warehouses.id],
     }),
     variant: one(productVariants, {
       fields: [inventoryMovements.variantId],
@@ -216,10 +197,6 @@ export const inventoryReservationsRelations = relations(
     orderItem: one(orderItems, {
       fields: [inventoryReservations.orderItemId],
       references: [orderItems.id],
-    }),
-    warehouse: one(warehouses, {
-      fields: [inventoryReservations.warehouseId],
-      references: [warehouses.id],
     }),
     variant: one(productVariants, {
       fields: [inventoryReservations.variantId],

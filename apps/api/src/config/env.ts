@@ -41,6 +41,9 @@ export const EnvSchema = Type.Object({
   JWT_JWKS_URI: Type.Optional(Type.String({ minLength: 1 })),
   JWT_PUBLIC_KEY: Type.Optional(Type.String({ minLength: 1 })),
   JWT_ALGORITHMS: Type.String({ default: "RS256,EdDSA" }),
+  ALLEGRO_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
+  ALLEGRO_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
+  ALLEGRO_REDIRECT_URI: Type.Optional(Type.String({ minLength: 1 })),
 });
 
 export type Env = Static<typeof EnvSchema>;

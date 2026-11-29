@@ -5,6 +5,7 @@ import { AllegroFulfillmentClient } from "./fulfillment-client";
 import { AllegroOffersClient } from "./offers-client";
 
 export * from "./base-client";
+export * from "./errors";
 export * from "./orders-client";
 export * from "./inventory-client";
 export * from "./fulfillment-client";

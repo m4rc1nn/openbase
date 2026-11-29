@@ -1,4 +1,5 @@
 import type { AllegroBaseClient } from "./base-client";
+import { throwIfAllegroErrorResponse } from "./errors";
 import {
   allegroSaleOffersResponseValidator,
   type AllegroSaleOffersResponse,
@@ -7,7 +8,7 @@ import {
 export interface GetAllegroOffersParams {
   limit?: number;
   offset?: number;
-  publicationStatus?: "ACTIVE" | "INACTIVE" | "ACTIVATING" | "ENDED";
+  publicationStatus?: "ACTIVE" | "INACTIVE" | "ACTIVATING" | "ENDED" | "ALL";
 }
 
 function parseRetryAfterMs(headerValue: string | null): number {
@@ -34,7 +35,9 @@ export class AllegroOffersClient {
     const url = new URL(`${this.baseClient.baseUrl}/sale/offers`);
     url.searchParams.set("limit", String(limit));
     url.searchParams.set("offset", String(offset));
-    url.searchParams.set("publication.status", publicationStatus);
+    if (publicationStatus !== "ALL") {
+      url.searchParams.set("publication.status", publicationStatus);
+    }
 
     let response = await this.baseClient.fetch(url.toString());
 
@@ -44,11 +47,7 @@ export class AllegroOffersClient {
       response = await this.baseClient.fetch(url.toString());
     }
 
-    if (!response.ok) {
-      throw new Error(
-        `Allegro getOffers failed: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "getOffers");
 
     const raw: unknown = await response.json();
     return allegroSaleOffersResponseValidator.parse(

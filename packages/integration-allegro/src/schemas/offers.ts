@@ -48,6 +48,17 @@ export const AllegroSaleOfferSchema = Type.Object(
         { additionalProperties: true },
       ),
     ),
+    primaryImage: Type.Optional(
+      Type.Union([
+        Type.Object(
+          {
+            url: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          },
+          { additionalProperties: true },
+        ),
+        Type.Null(),
+      ]),
+    ),
   },
   { additionalProperties: true },
 );

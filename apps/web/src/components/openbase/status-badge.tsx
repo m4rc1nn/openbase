@@ -150,6 +150,7 @@ export function mapInventoryMovementTone(
     case InventoryMovementType.RECEIPT:
     case InventoryMovementType.RETURN:
       return "success";
+    case InventoryMovementType.OPENING_BALANCE:
     case InventoryMovementType.RESERVATION:
       return "info";
     case InventoryMovementType.RELEASE:

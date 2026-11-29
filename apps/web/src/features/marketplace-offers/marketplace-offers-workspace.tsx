@@ -44,7 +44,7 @@ import {
 } from "./filters";
 import { MarketplaceOffersTable } from "./marketplace-offers-table";
 import { MarketplaceOffersToolbar } from "./marketplace-offers-toolbar";
-import { OfferDetailSheet } from "./offer-detail-sheet";
+import { OfferExpandedRow } from "./offer-expanded-row";
 import { PairOfferDialog } from "./pair-offer-dialog";
 import {
   useBulkUnpairMarketplaceOffersMutation,
@@ -97,6 +97,9 @@ export function MarketplaceOffersWorkspace() {
   const selection = useEntitySelection(filtersKey);
   const [pairingOffer, setPairingOffer] =
     useState<MarketplaceOfferSummary | null>(null);
+  const [bulkPairingOffers, setBulkPairingOffers] = useState<
+    readonly MarketplaceOfferSummary[]
+  >([]);
   const [autoPairMode, setAutoPairMode] = useState<AutoPairDialogMode>({
     open: false,
   });
@@ -107,6 +110,7 @@ export function MarketplaceOffersWorkspace() {
     readonly integrationId: string;
     readonly runId: string;
   } | null>(null);
+  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
 
   const integrationsQuery = useIntegrationsListQuery();
   const marketplaceIntegrations = useMemo(
@@ -130,23 +134,33 @@ export function MarketplaceOffersWorkspace() {
     activeSyncIntegration?.id ?? null,
   );
 
-  // Resume tracking automatically if the backend already has a PENDING/RUNNING sync run
-  const activeBackendRun = useMemo(
-    () =>
-      recentRunsQuery.data?.data.find(
-        (run) =>
-          run.status === MarketplaceOfferSyncRunStatus.PENDING ||
-          run.status === MarketplaceOfferSyncRunStatus.RUNNING,
-      ) ?? null,
-    [recentRunsQuery.data],
-  );
+  // Resume tracking automatically if the backend has an active or recently failed sync run
+  const recentBackendRun = useMemo(() => {
+    const runs = recentRunsQuery.data?.data ?? [];
+    const active = runs.find(
+      (run) =>
+        run.status === MarketplaceOfferSyncRunStatus.PENDING ||
+        run.status === MarketplaceOfferSyncRunStatus.RUNNING,
+    );
+    if (active) return active;
+
+    const latest = runs[0];
+    if (
+      latest &&
+      latest.status === MarketplaceOfferSyncRunStatus.FAILED &&
+      latest.id !== dismissedRunId
+    ) {
+      return latest;
+    }
+    return null;
+  }, [dismissedRunId, recentRunsQuery.data]);
 
   const effectiveTrackedRun =
     trackedSyncRun ??
-    (activeBackendRun
+    (recentBackendRun
       ? {
-          integrationId: activeBackendRun.integrationId,
-          runId: activeBackendRun.id,
+          integrationId: recentBackendRun.integrationId,
+          runId: recentBackendRun.id,
         }
       : null);
 
@@ -156,11 +170,13 @@ export function MarketplaceOffersWorkspace() {
   );
 
   const lastCompletedRunRef = useRef<string | null>(null);
+  const lastFailedRunRef = useRef<string | null>(null);
   const currentSyncRun = syncRunStatusQuery.data;
 
   useEffect(() => {
+    if (!currentSyncRun) return;
+
     if (
-      currentSyncRun &&
       currentSyncRun.status === MarketplaceOfferSyncRunStatus.COMPLETED &&
       lastCompletedRunRef.current !== currentSyncRun.id
     ) {
@@ -168,11 +184,30 @@ export function MarketplaceOffersWorkspace() {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.marketplaceOffers.all(),
       });
-      toast.success(
-        t("syncProgress.completedTitle"),
-        t("syncProgress.completedDescription", {
-          count: currentSyncRun.fetchedCount,
-        }),
+      if (currentSyncRun.fetchedCount === 0) {
+        toast.info(
+          t("syncProgress.completedEmptyTitle"),
+          t("syncProgress.completedEmptyDescription"),
+        );
+      } else {
+        toast.success(
+          t("syncProgress.completedTitle"),
+          t("syncProgress.completedDescription", {
+            count: currentSyncRun.fetchedCount,
+          }),
+        );
+      }
+      return;
+    }
+
+    if (
+      currentSyncRun.status === MarketplaceOfferSyncRunStatus.FAILED &&
+      lastFailedRunRef.current !== currentSyncRun.id
+    ) {
+      lastFailedRunRef.current = currentSyncRun.id;
+      toast.error(
+        t("syncProgress.failedTitle"),
+        currentSyncRun.error ?? t("syncProgress.failedFallback"),
       );
     }
   }, [currentSyncRun, queryClient, t, toast]);
@@ -247,27 +282,31 @@ export function MarketplaceOffersWorkspace() {
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const handleOpenDetail = useCallback(
-    (targetOfferId: string) => {
-      const nextUrl = buildMarketplaceOffersUrl(pathname, searchParams, {
-        offerId: targetOfferId,
-      });
-      router.push(nextUrl, { scroll: false });
-    },
-    [pathname, router, searchParams],
+  const [expandedOfferIds, setExpandedOfferIds] = useState<Set<string>>(() =>
+    offerId ? new Set([offerId]) : new Set(),
   );
 
-  const handleCloseDetail = useCallback(() => {
-    const nextUrl = buildMarketplaceOffersUrl(pathname, searchParams, {
-      offerId: null,
+  const handleOpenDetail = useCallback((targetOfferId: string) => {
+    setExpandedOfferIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(targetOfferId)) {
+        next.delete(targetOfferId);
+      } else {
+        next.add(targetOfferId);
+      }
+      return next;
     });
-    router.replace(nextUrl, { scroll: false });
-  }, [pathname, router, searchParams]);
+  }, []);
 
   const handleTriggerSync = useCallback(() => {
     if (!activeSyncIntegration) return;
     syncMutation.mutate(activeSyncIntegration.id, {
       onSuccess: (run) => {
+        setDismissedRunId(null);
+        queryClient.setQueryData(
+          queryKeys.marketplaceOffers.syncRun(run.integrationId, run.id),
+          run,
+        );
         setTrackedSyncRun({
           integrationId: run.integrationId,
           runId: run.id,
@@ -286,7 +325,7 @@ export function MarketplaceOffersWorkspace() {
         );
       },
     });
-  }, [activeSyncIntegration, syncMutation, t, toast]);
+  }, [activeSyncIntegration, queryClient, syncMutation, t, toast]);
 
   const handleSyncSingleListing = useCallback(
     (offer: MarketplaceOfferSummary) => {
@@ -474,12 +513,22 @@ export function MarketplaceOffersWorkspace() {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setTrackedSyncRun(null)}
+              onClick={() => {
+                setDismissedRunId(currentSyncRun.id);
+                setTrackedSyncRun(null);
+              }}
             >
               {tCommon("close")}
             </Button>
           ) : null}
         </div>
+      ) : syncRunStatusQuery.error ? (
+        <ProblemAlert
+          error={syncRunStatusQuery.error}
+          showIcon
+          className="rounded-xl p-3 text-sm"
+          title={t("syncProgress.pollErrorTitle")}
+        />
       ) : null}
 
       <MarketplaceOffersToolbar
@@ -561,6 +610,18 @@ export function MarketplaceOffersWorkspace() {
           }}
           onSyncListingStock={handleSyncSingleListing}
           isSyncingStock={syncListingsMutation.isPending}
+          expandedRowIds={expandedOfferIds}
+          renderExpandedRow={(offer) => (
+            <OfferExpandedRow
+              offer={offer}
+              onPair={setPairingOffer}
+              onSyncStock={handleSyncSingleListing}
+              onUnpair={(target) => {
+                unpairMutation.reset();
+                setPendingUnpair({ kind: "single", offer: target });
+              }}
+            />
+          )}
         />
       )}
 
@@ -576,6 +637,24 @@ export function MarketplaceOffersWorkspace() {
             <Button
               type="button"
               size="sm"
+              disabled={selectedUnlinkedOffers.length === 0}
+              title={
+                selectedUnlinkedOffers.length === 0
+                  ? t("bulk.noUnlinkedSelected")
+                  : undefined
+              }
+              onClick={() => setBulkPairingOffers(selectedOffers)}
+            >
+              <Link2 aria-hidden="true" className="size-3.5" />
+              <span>
+                {t("bulk.pairSelected", { count: selectedOffers.length })}
+              </span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
               disabled={selectedUnlinkedOffers.length === 0}
               title={
                 selectedUnlinkedOffers.length === 0
@@ -665,21 +744,18 @@ export function MarketplaceOffersWorkspace() {
         ]}
       />
 
-      <OfferDetailSheet
-        offerId={offerId}
-        onClose={handleCloseDetail}
-        onPairOffer={setPairingOffer}
-        onRequestUnpair={(offer) => {
-          unpairMutation.reset();
-          setPendingUnpair({ kind: "single", offer });
-        }}
-        onSyncListingStock={handleSyncSingleListing}
-        isSyncingStock={syncListingsMutation.isPending}
-      />
-
       <PairOfferDialog
         offer={pairingOffer}
-        onClose={() => setPairingOffer(null)}
+        offers={bulkPairingOffers}
+        onClose={() => {
+          setPairingOffer(null);
+          setBulkPairingOffers([]);
+        }}
+        onCompleted={() => {
+          if (bulkPairingOffers.length > 0) {
+            selection.clearSelection();
+          }
+        }}
       />
 
       {autoPairMode.open ? (

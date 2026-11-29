@@ -201,6 +201,7 @@ export const OrderLineItemResponseSchema = Type.Object(
     sku: Type.String(),
     ean: Type.Union([Type.String(), Type.Null()]),
     name: Type.String(),
+    imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     quantity: Type.Integer(),
     unitPriceGross: Type.String(),
     vatRate: Type.String(),

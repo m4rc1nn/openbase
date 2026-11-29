@@ -1,6 +1,6 @@
 import { ApplicationFailure } from "@temporalio/activity";
 import { auditLogs, eq, integrations } from "@openbase/database";
-import { deleteOrderSyncSchedule } from "../scheduler";
+import { deleteOfferSyncSchedule, deleteOrderSyncSchedule } from "../scheduler";
 import { getActivityContext, type ActivityContext } from "./context";
 
 export interface DeactivateIntegrationActivityInput {
@@ -31,6 +31,7 @@ export async function deleteIntegrationSchedule(
   const client = await context.getTemporalClient();
   try {
     await deleteOrderSyncSchedule(client, input.integrationId);
+    await deleteOfferSyncSchedule(client, input.integrationId);
     return { scheduleDeleted: true };
   } catch (err: unknown) {
     if (isScheduleNotFoundError(err)) {

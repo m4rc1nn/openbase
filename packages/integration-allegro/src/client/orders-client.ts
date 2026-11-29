@@ -1,4 +1,5 @@
 import type { AllegroBaseClient } from "./base-client";
+import { throwIfAllegroErrorResponse } from "./errors";
 import {
   allegroCheckoutFormsValidator,
   type AllegroCheckoutFormsResponse,
@@ -33,11 +34,7 @@ export class AllegroOrdersClient {
 
     const response = await this.baseClient.fetch(url, { method: "GET" });
 
-    if (!response.ok) {
-      throw new Error(
-        `Allegro API error: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "getCheckoutForms");
 
     const data: unknown = await response.json();
     return allegroCheckoutFormsValidator.parse(

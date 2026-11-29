@@ -2,6 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  AllegroOAuthConfigResponse,
+  AllegroOAuthExchangeRequest,
+  AllegroOAuthExchangeResponse,
+  AllegroOAuthStartRequest,
+  AllegroOAuthStartResponse,
   CreateIntegrationRequest,
   Integration,
   SyncIntegrationResponse,
@@ -11,7 +16,10 @@ import { useIntegrationsListQuery } from "@/hooks/use-order-queries";
 import {
   createIntegration,
   deactivateIntegration,
+  exchangeAllegroOAuth,
+  getAllegroOAuthConfig,
   getIntegrationSyncStatus,
+  startAllegroOAuth,
   syncIntegrationOrders,
   updateIntegration,
 } from "@/lib/api";
@@ -104,6 +112,42 @@ export function useIntegrationSyncStatusQuery(
         return false;
       }
       return SYNC_POLL_INTERVAL_MS;
+    },
+  });
+}
+
+export function useAllegroOAuthConfigQuery(enabled = true) {
+  return useQuery<AllegroOAuthConfigResponse, Error>({
+    queryKey: queryKeys.integrations.allegroOAuthConfig(),
+    queryFn: ({ signal }) => getAllegroOAuthConfig(signal),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useStartAllegroOAuthMutation() {
+  return useMutation<
+    AllegroOAuthStartResponse,
+    Error,
+    AllegroOAuthStartRequest
+  >({
+    mutationFn: (payload) => startAllegroOAuth(payload),
+  });
+}
+
+export function useExchangeAllegroOAuthMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    AllegroOAuthExchangeResponse,
+    Error,
+    AllegroOAuthExchangeRequest
+  >({
+    mutationFn: (payload) => exchangeAllegroOAuth(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.integrations.all(),
+      });
     },
   });
 }

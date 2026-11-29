@@ -1,4 +1,5 @@
 import type { AllegroBaseClient } from "./base-client";
+import { throwIfAllegroErrorResponse } from "./errors";
 import {
   allegroOfferQuantityCommandValidator,
   type AllegroOfferQuantityCommand,
@@ -40,10 +41,6 @@ export class AllegroInventoryClient {
       body: JSON.stringify(command),
     });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to change offer quantity: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "changeOfferQuantity");
   }
 }

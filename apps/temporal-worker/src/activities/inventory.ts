@@ -5,16 +5,15 @@ import {
   eq,
   integrations,
   inventoryLevels,
-  isNull,
   lt,
+  marketplaceOffers,
   productListings,
   productVariants,
   variantInventoryRevisions,
-  warehouses,
 } from "@openbase/database";
 import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "./context";
-import { resolveIntegrationRuntimeCredentials } from "./credentials";
+import { withFreshIntegrationCredentials } from "./credentials";
 
 export interface InventoryStockItem {
   sku: string;
@@ -80,8 +79,6 @@ export async function pushInventoryStock(
     );
   }
 
-  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
-
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
     throw ApplicationFailure.nonRetryable(
@@ -122,7 +119,9 @@ export async function pushInventoryStock(
   }
 
   if (validItems.length > 0) {
-    await adapter.syncInventory(decrypted, validItems);
+    await withFreshIntegrationCredentials(db, vault, integration, (decrypted) =>
+      adapter.syncInventory(decrypted, validItems),
+    );
 
     await db
       .update(integrations)
@@ -262,19 +261,10 @@ export async function syncListingStock(
       safetyStock: inventoryLevels.safetyStock,
     })
     .from(inventoryLevels)
-    .innerJoin(
-      warehouses,
-      and(
-        eq(warehouses.id, inventoryLevels.warehouseId),
-        eq(warehouses.accountId, inventoryLevels.accountId),
-      ),
-    )
     .where(
       and(
         eq(inventoryLevels.accountId, listing.accountId),
         eq(inventoryLevels.variantId, listing.variantId),
-        eq(warehouses.isActive, true),
-        isNull(warehouses.deletedAt),
       ),
     );
 
@@ -292,8 +282,6 @@ export async function syncListingStock(
     );
   }
 
-  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
-
   try {
     Context.current().heartbeat(currentRevision);
   } catch {
@@ -301,13 +289,15 @@ export async function syncListingStock(
   }
 
   try {
-    await adapter.syncInventory(decrypted, [
-      {
-        sku: variant?.sku ?? listing.externalOfferId,
-        externalOfferId: listing.externalOfferId,
-        stock: totalSellable,
-      },
-    ]);
+    await withFreshIntegrationCredentials(db, vault, integration, (decrypted) =>
+      adapter.syncInventory(decrypted, [
+        {
+          sku: variant?.sku ?? listing.externalOfferId,
+          externalOfferId: listing.externalOfferId,
+          stock: totalSellable,
+        },
+      ]),
+    );
 
     const now = new Date();
     await db
@@ -323,6 +313,20 @@ export async function syncListingStock(
         and(
           eq(productListings.id, listing.id),
           lt(productListings.lastSyncedVersion, currentRevision),
+        ),
+      );
+
+    await db
+      .update(marketplaceOffers)
+      .set({
+        availableStock: totalSellable,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(marketplaceOffers.accountId, listing.accountId),
+          eq(marketplaceOffers.integrationId, listing.integrationId),
+          eq(marketplaceOffers.externalOfferId, listing.externalOfferId),
         ),
       );
 

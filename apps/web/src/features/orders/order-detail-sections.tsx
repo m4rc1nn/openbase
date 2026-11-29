@@ -16,6 +16,7 @@ import {
   Package,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
   isKnownShipmentStatus,
@@ -233,16 +234,25 @@ export function OrderLineItemsSection({
             <TableBody>
               {items.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className="max-w-48">
-                    <div className="truncate font-medium">{item.name}</div>
-                    {item.ean ? (
-                      <div
-                        translate="no"
-                        className="font-mono text-xs text-muted-foreground"
-                      >
-                        {tOrders("detail.eanLine", { ean: item.ean })}
+                  <TableCell className="max-w-56">
+                    <div className="flex items-center gap-2.5">
+                      <EntityThumbnail
+                        src={item.imageUrl}
+                        alt={item.name}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{item.name}</div>
+                        {item.ean ? (
+                          <div
+                            translate="no"
+                            className="font-mono text-xs text-muted-foreground"
+                          >
+                            {tOrders("detail.eanLine", { ean: item.ean })}
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
+                    </div>
                   </TableCell>
                   <TableCell translate="no" className="font-mono text-xs">
                     {item.sku ? (
@@ -321,24 +331,31 @@ export function OrderStatusHistorySection({
                   {formatTimestamp(entry.createdAt, locale)}
                 </span>
               </div>
-              <p className="text-muted-foreground">
-                {tOrders("detail.actorLine", {
-                  actorType: entry.actorType,
-                  actorId: entry.actorId,
-                })}
-              </p>
               {entry.reason ? (
                 <p className="text-foreground">
                   {tOrders("detail.reasonLine", { reason: entry.reason })}
                 </p>
               ) : null}
-              {entry.correlationId ? (
-                <p className="font-mono text-muted-foreground">
-                  {tOrders("detail.correlationLine", {
-                    correlationId: entry.correlationId,
-                  })}
-                </p>
-              ) : null}
+              <details className="text-muted-foreground">
+                <summary className="cursor-pointer text-[11px]">
+                  {entry.actorType}
+                </summary>
+                <div className="mt-1 space-y-0.5 pl-2">
+                  <p>
+                    {tOrders("detail.actorLine", {
+                      actorType: entry.actorType,
+                      actorId: entry.actorId,
+                    })}
+                  </p>
+                  {entry.correlationId ? (
+                    <p className="font-mono">
+                      {tOrders("detail.correlationLine", {
+                        correlationId: entry.correlationId,
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              </details>
             </li>
           ))}
         </ol>

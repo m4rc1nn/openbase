@@ -1,195 +1,135 @@
 import {
   InventoryMovementType,
   InventoryReferenceType,
-  type InventoryLevel,
-  type InventoryMovement,
+  ProductStatus,
+  type ProductSummary,
 } from "@openbase/contracts";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import {
-  buildInventoryUrl,
-  countActiveInventoryFilters,
-  parseInventorySearchParams,
-} from "@/features/inventory/filters";
-import { InventoryLevelsTable } from "@/features/inventory/inventory-levels-table";
-import { InventoryMovementsTable } from "@/features/inventory/inventory-movements-table";
-import { InventoryToolbar } from "@/features/inventory/inventory-toolbar";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ApiModule from "@/lib/api";
+import { ProductStockCard } from "@/features/products/product-stock-card";
 import { createTestWrapper } from "./test-utils";
 
-function makeLevel(overrides: Partial<InventoryLevel> = {}): InventoryLevel {
+const mockListInventoryReservations = vi.fn();
+const mockListInventoryMovements = vi.fn();
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof ApiModule>();
   return {
-    id: "lvl-1",
-    accountId: "acc-1",
-    warehouseId: "wh-1",
-    warehouseCode: "MAIN",
-    warehouseName: "Main Warehouse",
-    warehouseIsDefault: true,
-    warehouseIsActive: true,
-    variantId: "var-1",
-    productId: "prod-1",
-    productName: "Apple iPhone 17 Pro",
-    variantName: "256GB Silver",
-    sku: "SKU-IP17",
-    ean: "5901234567890",
-    onHand: 4,
-    reserved: 6,
-    unreserved: -2,
-    safetyStock: 1,
-    sellable: 0,
-    stockVersion: 3,
-    aggregateRevision: 4,
-    updatedAt: "2026-11-28T12:00:00.000Z",
-    ...overrides,
+    ...actual,
+    listInventoryReservations: (...args: unknown[]) =>
+      mockListInventoryReservations(...args),
+    listInventoryMovements: (...args: unknown[]) =>
+      mockListInventoryMovements(...args),
   };
-}
-
-function makeMovement(
-  overrides: Partial<InventoryMovement> = {},
-): InventoryMovement {
-  return {
-    id: "mov-1",
-    accountId: "acc-1",
-    warehouseId: "wh-1",
-    warehouseCode: "MAIN",
-    variantId: "var-1",
-    productId: "prod-1",
-    productName: "Apple iPhone 17 Pro",
-    sku: "SKU-IP17",
-    type: InventoryMovementType.RESERVATION,
-    deltaOnHand: 0,
-    deltaReserved: 2,
-    resultingOnHand: 4,
-    resultingReserved: 6,
-    resultingStockVersion: 3,
-    resultingAggregateRevision: 4,
-    reason: "Order reservation",
-    referenceType: InventoryReferenceType.ORDER,
-    referenceId: "ord-12345678-9999",
-    actorId: "system",
-    actorType: "system",
-    createdAt: "2026-11-28T12:00:00.000Z",
-    ...overrides,
-  };
-}
-
-describe("Inventory URL filters", () => {
-  it("parses legacy ?sku= deep-links, shortage filters, and movement tabs", () => {
-    const params = new URLSearchParams(
-      "tab=movements&warehouseId=wh-1&sku=SKU-IP17&hasShortage=true&movementType=RESERVATION",
-    );
-    const parsed = parseInventorySearchParams(params);
-    expect(parsed).toEqual({
-      tab: "movements",
-      warehouseId: "wh-1",
-      search: "SKU-IP17",
-      hasShortage: true,
-      movementType: InventoryMovementType.RESERVATION,
-    });
-    expect(countActiveInventoryFilters(parsed)).toBe(4);
-
-    const next = buildInventoryUrl("/inventory", params, {
-      tab: "levels",
-      search: "NEW-SKU",
-    });
-    expect(next).toBe(
-      "/inventory?warehouseId=wh-1&hasShortage=true&movementType=RESERVATION&search=NEW-SKU",
-    );
-  });
 });
 
-describe("InventoryToolbar", () => {
-  it("switches tabs and triggers shortage filter & warehouse drawer", () => {
-    const onFilterChange = vi.fn();
-    const onOpenWarehouses = vi.fn();
-    const wrapper = createTestWrapper({ locale: "en" });
+const product: ProductSummary = {
+  id: "prod-1",
+  accountId: "acc-1",
+  name: "Logitech MX Master 3S",
+  description: null,
+  category: "Mice",
+  status: ProductStatus.ACTIVE,
+  metadata: {},
+  variants: [
+    {
+      id: "var-1",
+      accountId: "acc-1",
+      productId: "prod-1",
+      sku: "LOG-MX3S",
+      ean: "5901234567890",
+      name: "Graphite",
+      priceGross: "399.00",
+      currency: "PLN",
+      vatRate: "23.00",
+      weightGrams: 141,
+      lengthMm: null,
+      widthMm: null,
+      heightMm: null,
+      attributes: {},
+      aggregateRevision: 2,
+      totalOnHand: 25,
+      totalReserved: 5,
+      totalUnreserved: 20,
+      totalSellable: 20,
+      listingsCount: 1,
+      createdAt: "2026-11-28T12:00:00.000Z",
+      updatedAt: "2026-11-28T12:00:00.000Z",
+    },
+  ],
+  linkedIntegrations: [],
+  createdAt: "2026-11-28T12:00:00.000Z",
+  updatedAt: "2026-11-28T12:00:00.000Z",
+};
 
-    render(
-      <InventoryToolbar
-        filters={{ tab: "levels" }}
-        warehouses={[]}
-        onFilterChange={onFilterChange}
-        onClearFilters={vi.fn()}
-        onOpenWarehouses={onOpenWarehouses}
-      />,
-      { wrapper },
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Shortage (< 0)" }));
-    expect(onFilterChange).toHaveBeenCalledWith({ hasShortage: true }, "push");
-
-    fireEvent.click(screen.getByRole("button", { name: "Movement Ledger" }));
-    expect(onFilterChange).toHaveBeenCalledWith({ tab: "movements" }, "push");
-
-    fireEvent.click(screen.getByRole("button", { name: "Warehouses" }));
-    expect(onOpenWarehouses).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("InventoryLevelsTable and InventoryMovementsTable", () => {
-  it("renders stacked SKU/EAN, shortage indicator, and Operations menu cross-links", () => {
-    const onAdjustStock = vi.fn();
-    const onViewMovementHistory = vi.fn();
-    const onViewWarehouse = vi.fn();
-    const wrapper = createTestWrapper({ locale: "en" });
-
-    const lvl = makeLevel();
-
-    render(
-      <InventoryLevelsTable
-        levels={[lvl]}
-        rowSelection={{}}
-        onRowSelectionChange={vi.fn()}
-        hasNextPage={false}
-        isFetchingNextPage={false}
-        onLoadMore={vi.fn()}
-        onAdjustStock={onAdjustStock}
-        onViewMovementHistory={onViewMovementHistory}
-        onViewWarehouse={onViewWarehouse}
-      />,
-      { wrapper },
-    );
-
-    expect(screen.getByText(/SKU: SKU-IP17/)).toBeDefined();
-    expect(screen.getByText(/EAN: 5901234567890/)).toBeDefined();
-    expect(screen.getByText("-2")).toBeDefined();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Operations for SKU-IP17 (MAIN)",
-      }),
-    );
-
-    expect(
-      screen
-        .getByRole("menuitem", { name: "View related product" })
-        .getAttribute("href"),
-    ).toBe("/products?productId=prod-1");
-
-    fireEvent.click(screen.getByText("View movement history"));
-    expect(onViewMovementHistory).toHaveBeenCalledWith(lvl);
+describe("ProductStockCard (single MAIN warehouse on Product)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it("renders product and order cross-links in InventoryMovementsTable", () => {
-    const wrapper = createTestWrapper({ locale: "en" });
+  it("renders onHand, reserved, sellable, active order reservations, and movement history", async () => {
+    mockListInventoryReservations.mockResolvedValue({
+      data: [
+        {
+          id: "res-1",
+          accountId: "acc-1",
+          orderId: "ord-1",
+          orderItemId: "item-1",
+          externalOrderId: "ALLEGRO-ORD-99",
+          orderStatus: "PAID",
+          variantId: "var-1",
+          quantity: 5,
+          status: "ACTIVE",
+          createdAt: "2026-11-29T10:00:00.000Z",
+          updatedAt: "2026-11-29T10:00:00.000Z",
+        },
+      ],
+    });
+    mockListInventoryMovements.mockResolvedValue({
+      data: [
+        {
+          id: "mov-1",
+          accountId: "acc-1",
+          variantId: "var-1",
+          productId: "prod-1",
+          productName: "Logitech MX Master 3S",
+          sku: "LOG-MX3S",
+          type: InventoryMovementType.OPENING_BALANCE,
+          deltaOnHand: 25,
+          deltaReserved: 0,
+          resultingOnHand: 25,
+          resultingReserved: 0,
+          resultingStockVersion: 1,
+          resultingAggregateRevision: 1,
+          reason: "Initial MAIN stock",
+          referenceType: InventoryReferenceType.MANUAL,
+          referenceId: null,
+          actorId: "user-1",
+          actorType: "user",
+          createdAt: "2026-11-29T09:00:00.000Z",
+        },
+      ],
+      pageInfo: { nextCursor: null, hasMore: false, limit: 10 },
+    });
+
+    const Wrapper = createTestWrapper({ locale: "en" });
     render(
-      <InventoryMovementsTable
-        movements={[makeMovement()]}
-        hasNextPage={false}
-        isFetchingNextPage={false}
-        onLoadMore={vi.fn()}
-      />,
-      { wrapper },
+      <Wrapper>
+        <ProductStockCard product={product} />
+      </Wrapper>,
     );
 
-    expect(
-      screen
-        .getByRole("link", { name: "Apple iPhone 17 Pro" })
-        .getAttribute("href"),
-    ).toBe("/products?productId=prod-1");
-    expect(
-      screen
-        .getByRole("link", { name: "Order #ord-1234" })
-        .getAttribute("href"),
-    ).toBe("/orders?orderId=ord-12345678-9999");
+    expect(screen.getByText("MAIN")).toBeTruthy();
+    expect(screen.getByText("25")).toBeTruthy();
+    expect(screen.getByText("20")).toBeTruthy();
+
+    expect(await screen.findByText("#ALLEGRO-ORD-99")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Movement history" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Initial MAIN stock")).toBeTruthy();
+    });
   });
 });

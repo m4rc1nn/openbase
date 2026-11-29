@@ -5,7 +5,6 @@ import {
   ProductStatus,
   ProductStockStatus,
 } from "@openbase/contracts";
-import type { WarehousesService } from "../../../src/services/warehouses.service";
 import type { ProductsService } from "../../../src/services/products.service";
 import type { InventoryService } from "../../../src/services/inventory.service";
 import {
@@ -15,24 +14,12 @@ import {
 import { createJwtTestContext } from "./test-helpers";
 
 const ACCOUNT_ID = "550e8400-e29b-41d4-a716-446655440000";
-const WAREHOUSE_ID = "550e8400-e29b-41d4-a716-446655440030";
 const PRODUCT_ID = "550e8400-e29b-41d4-a716-446655440040";
 const VARIANT_ID = "550e8400-e29b-41d4-a716-446655440050";
 
-describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
-  it("enforces scopes and creates/lists warehouses, products, and inventory adjustments", async () => {
+describe("Products and Inventory /api/v1 routes", () => {
+  it("enforces scopes and creates/lists products, inventory adjustments, and reservations", async () => {
     const ctx = await createJwtTestContext();
-    const warehouse = {
-      id: WAREHOUSE_ID,
-      accountId: ACCOUNT_ID,
-      code: "MAIN",
-      name: "Main Warehouse",
-      isDefault: true,
-      isActive: true,
-      address: null,
-      createdAt: "2026-11-28T12:00:00.000Z",
-      updatedAt: "2026-11-28T12:00:00.000Z",
-    };
 
     const variant = {
       id: VARIANT_ID,
@@ -57,12 +44,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       listingsCount: 0,
       createdAt: "2026-11-28T12:00:00.000Z",
       updatedAt: "2026-11-28T12:00:00.000Z",
-    };
-
-    const warehousesService: WarehousesService = {
-      listWarehouses: vi.fn().mockResolvedValue({ data: [warehouse] }),
-      createWarehouse: vi.fn().mockResolvedValue(warehouse),
-      updateWarehouse: vi.fn().mockResolvedValue(warehouse),
     };
 
     const productsService: ProductsService = {
@@ -119,8 +100,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         updatedAt: "2026-11-28T12:05:00.000Z",
       }),
       previewBulkEditProducts: vi.fn().mockResolvedValue({
-        warehouseId: WAREHOUSE_ID,
-        warehouseName: "Main Warehouse",
         canEditCatalog: true,
         canEditStock: true,
         rows: [
@@ -181,11 +160,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         level: {
           id: "550e8400-e29b-41d4-a716-446655440060",
           accountId: ACCOUNT_ID,
-          warehouseId: WAREHOUSE_ID,
-          warehouseCode: "MAIN",
-          warehouseName: "Main Warehouse",
-          warehouseIsDefault: true,
-          warehouseIsActive: true,
           variantId: VARIANT_ID,
           productId: PRODUCT_ID,
           productName: "Widget",
@@ -204,8 +178,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         movement: {
           id: "550e8400-e29b-41d4-a716-446655440070",
           accountId: ACCOUNT_ID,
-          warehouseId: WAREHOUSE_ID,
-          warehouseCode: "MAIN",
           variantId: VARIANT_ID,
           sku: "SKU-001",
           type: InventoryMovementType.RECEIPT,
@@ -231,12 +203,10 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         errorCount: 0,
         results: [
           {
-            warehouseId: WAREHOUSE_ID,
             variantId: VARIANT_ID,
             status: "APPLIED",
           },
           {
-            warehouseId: WAREHOUSE_ID,
             variantId: "550e8400-e29b-41d4-a716-446655440059",
             status: "CONFLICT",
             error: "Stale stockVersion",
@@ -244,11 +214,27 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         ],
       }),
       listInventoryMovements: vi.fn(),
+      listInventoryReservations: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "550e8400-e29b-41d4-a716-446655440080",
+            accountId: ACCOUNT_ID,
+            orderId: "550e8400-e29b-41d4-a716-446655440081",
+            orderItemId: "550e8400-e29b-41d4-a716-446655440082",
+            externalOrderId: "ORD-1001",
+            orderStatus: "PAID",
+            variantId: VARIANT_ID,
+            quantity: 2,
+            status: "ACTIVE",
+            createdAt: "2026-11-28T12:00:00.000Z",
+            updatedAt: "2026-11-28T12:00:00.000Z",
+          },
+        ],
+      }),
       triggerInventorySync: vi.fn(),
     };
 
     const app = await ctx.createApp({
-      warehouses: warehousesService,
       products: productsService,
       inventory: inventoryService,
     });
@@ -274,17 +260,18 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       ],
     });
 
-    const whRes = await app.inject({
+    const reservationsRes = await app.inject({
       method: "GET",
-      url: "/api/v1/warehouses",
+      url: `/api/v1/inventory/reservations?variantId=${VARIANT_ID}`,
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(whRes.statusCode).toBe(200);
-    expect(whRes.json().data).toHaveLength(1);
+    expect(reservationsRes.statusCode).toBe(200);
+    expect(reservationsRes.json().data).toHaveLength(1);
+    expect(reservationsRes.json().data[0].externalOrderId).toBe("ORD-1001");
 
     const prodRes = await app.inject({
       method: "GET",
-      url: `/api/v1/products?warehouseId=${WAREHOUSE_ID}&stockStatus=${ProductStockStatus.LOW_STOCK}`,
+      url: `/api/v1/products?stockStatus=${ProductStockStatus.LOW_STOCK}`,
       headers: { authorization: `Bearer ${token}` },
     });
     expect(prodRes.statusCode).toBe(200);
@@ -292,7 +279,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
     expect(productsService.listProducts).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        warehouseId: WAREHOUSE_ID,
         stockStatus: ProductStockStatus.LOW_STOCK,
       }),
     );
@@ -326,7 +312,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       },
       payload: {
         mode: "DELTA",
-        warehouseId: WAREHOUSE_ID,
         variantId: VARIANT_ID,
         movementType: "RECEIPT",
         delta: 10,
@@ -347,7 +332,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         items: [
           {
             mode: "DELTA",
-            warehouseId: WAREHOUSE_ID,
             variantId: VARIANT_ID,
             movementType: "RECEIPT",
             delta: 5,
@@ -355,7 +339,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
           },
           {
             mode: "SET",
-            warehouseId: WAREHOUSE_ID,
             variantId: "550e8400-e29b-41d4-a716-446655440059",
             quantity: 20,
             expectedStockVersion: 0,
@@ -374,7 +357,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       headers: { authorization: `Bearer ${token}` },
       payload: {
         productIds: [PRODUCT_ID],
-        warehouseId: WAREHOUSE_ID,
       },
     });
     expect(previewRes.statusCode).toBe(200);
@@ -390,7 +372,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         "idempotency-key": "bulk-edit-key-1",
       },
       payload: {
-        warehouseId: WAREHOUSE_ID,
         reason: "Price & stock update",
         rows: [
           {
@@ -410,7 +391,7 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
     expect(productsService.bulkEditProducts).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        warehouseId: WAREHOUSE_ID,
+        reason: "Price & stock update",
       }),
       "bulk-edit-key-1",
     );
@@ -430,6 +411,7 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
         ),
       bulkAdjustStock: vi.fn(),
       listInventoryMovements: vi.fn(),
+      listInventoryReservations: vi.fn(),
       triggerInventorySync: vi.fn(),
     };
 
@@ -445,7 +427,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       headers: { authorization: `Bearer ${token}` },
       payload: {
         mode: "SET",
-        warehouseId: WAREHOUSE_ID,
         variantId: VARIANT_ID,
         quantity: 5,
         expectedStockVersion: 0,
@@ -463,7 +444,6 @@ describe("Warehouses, Products, and Inventory /api/v1 routes", () => {
       },
       payload: {
         mode: "DELTA",
-        warehouseId: WAREHOUSE_ID,
         variantId: VARIANT_ID,
         movementType: "ADJUSTMENT",
         delta: 2,

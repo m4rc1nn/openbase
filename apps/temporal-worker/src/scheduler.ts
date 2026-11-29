@@ -6,6 +6,7 @@ import {
   type ScheduleHandle,
 } from "@temporalio/client";
 import { and, eq, integrations, type DbClient } from "@openbase/database";
+import type { SyncMarketplaceOffersInput } from "./workflows/sync-marketplace-offers";
 import type { SyncOrdersInput } from "./workflows/sync-orders";
 
 export interface RegisterOrderSyncScheduleOptions {
@@ -20,6 +21,7 @@ export interface ReconcileMarketplaceSchedulesOptions {
   client: Client;
   db: DbClient;
   intervalMinutes: number;
+  offerIntervalMinutes?: number;
   taskQueue?: string;
 }
 
@@ -88,32 +90,34 @@ function scheduleNeedsUpdate(
   return false;
 }
 
-export async function registerOrderSyncSchedule(
-  options: RegisterOrderSyncScheduleOptions,
-): Promise<ScheduleHandle> {
+async function upsertIntervalSchedule(params: {
+  client: Client;
+  scheduleId: string;
+  workflowType: string;
+  workflowId: string;
+  args: unknown[];
+  spec: ScheduleOptions["spec"];
+  taskQueue: string;
+}): Promise<ScheduleHandle> {
   const {
     client,
-    integrationId,
-    intervalMinutes = 5,
-    cronExpression,
-    taskQueue = "openbase-main-queue",
-  } = options;
-
-  const scheduleId = `sync-orders-schedule:${integrationId}`;
-  const input: SyncOrdersInput = {
-    integrationId,
-  };
-  const spec = buildScheduleSpec(intervalMinutes, cronExpression);
+    scheduleId,
+    workflowType,
+    workflowId,
+    args,
+    spec,
+    taskQueue,
+  } = params;
 
   const scheduleOptions: ScheduleOptions = {
     scheduleId,
     spec,
     action: {
       type: "startWorkflow",
-      workflowType: "syncOrdersWorkflow",
-      args: [input],
+      workflowType,
+      args,
       taskQueue,
-      workflowId: `sync-orders:${integrationId}`,
+      workflowId,
     },
     policies: {
       overlap: ScheduleOverlapPolicy.SKIP,
@@ -140,11 +144,56 @@ export async function registerOrderSyncSchedule(
   }
 }
 
-export async function deleteOrderSyncSchedule(
+export async function registerOrderSyncSchedule(
+  options: RegisterOrderSyncScheduleOptions,
+): Promise<ScheduleHandle> {
+  const {
+    client,
+    integrationId,
+    intervalMinutes = 5,
+    cronExpression,
+    taskQueue = "openbase-main-queue",
+  } = options;
+
+  const input: SyncOrdersInput = { integrationId };
+  return upsertIntervalSchedule({
+    client,
+    scheduleId: `sync-orders-schedule:${integrationId}`,
+    workflowType: "syncOrdersWorkflow",
+    workflowId: `sync-orders:${integrationId}`,
+    args: [input],
+    spec: buildScheduleSpec(intervalMinutes, cronExpression),
+    taskQueue,
+  });
+}
+
+export async function registerOfferSyncSchedule(
+  options: RegisterOrderSyncScheduleOptions,
+): Promise<ScheduleHandle> {
+  const {
+    client,
+    integrationId,
+    intervalMinutes = 10,
+    cronExpression,
+    taskQueue = "openbase-main-queue",
+  } = options;
+
+  const input: SyncMarketplaceOffersInput = { integrationId };
+  return upsertIntervalSchedule({
+    client,
+    scheduleId: `sync-offers-schedule:${integrationId}`,
+    workflowType: "syncMarketplaceOffersWorkflow",
+    workflowId: `sync-offers:${integrationId}`,
+    args: [input],
+    spec: buildScheduleSpec(intervalMinutes, cronExpression),
+    taskQueue,
+  });
+}
+
+async function deleteScheduleById(
   client: Client,
-  integrationId: string,
+  scheduleId: string,
 ): Promise<void> {
-  const scheduleId = `sync-orders-schedule:${integrationId}`;
   const handle = client.schedule.getHandle(scheduleId);
   try {
     await handle.delete();
@@ -157,6 +206,20 @@ export async function deleteOrderSyncSchedule(
     }
     throw err;
   }
+}
+
+export async function deleteOrderSyncSchedule(
+  client: Client,
+  integrationId: string,
+): Promise<void> {
+  return deleteScheduleById(client, `sync-orders-schedule:${integrationId}`);
+}
+
+export async function deleteOfferSyncSchedule(
+  client: Client,
+  integrationId: string,
+): Promise<void> {
+  return deleteScheduleById(client, `sync-offers-schedule:${integrationId}`);
 }
 
 export async function reconcileMarketplaceSyncSchedules(
@@ -172,12 +235,21 @@ export async function reconcileMarketplaceSyncSchedules(
       ),
     );
 
+  const offerIntervalMinutes =
+    options.offerIntervalMinutes ?? Math.max(10, options.intervalMinutes * 2);
+
   let reconciled = 0;
   for (const integration of activeMarketplaces) {
     await registerOrderSyncSchedule({
       client: options.client,
       integrationId: integration.id,
       intervalMinutes: options.intervalMinutes,
+      taskQueue: options.taskQueue,
+    });
+    await registerOfferSyncSchedule({
+      client: options.client,
+      integrationId: integration.id,
+      intervalMinutes: offerIntervalMinutes,
       taskQueue: options.taskQueue,
     });
     reconciled += 1;

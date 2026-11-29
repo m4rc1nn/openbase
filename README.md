@@ -78,12 +78,19 @@ To stop infrastructure:
 docker compose down
 ```
 
-### 2. Environment Configuration
+### 2. Environment Configuration & Database Bootstrap
 
-Copy the sample environment file:
+Run the interactive environment setup script to generate `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/outbox-dispatcher/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`), and optionally apply migrations and seed the local dev API key when PostgreSQL is running:
 
 ```bash
-cp .env.example .env
+pnpm run env:setup
+```
+
+Or run migrations and dev API key seeding separately:
+
+```bash
+pnpm run db:migrate
+pnpm run db:seed:dev
 ```
 
 ---
@@ -114,8 +121,8 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `outbox_events` - Transactional outbox events with lease locking (`locked_by`, `locked_until`), retry counters, and deduplication keys
 - `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
-- `warehouses`, `products`, `product_variants` - Multi-warehouse catalog with partial unique SKU indexes and composite tenant foreign keys
-- `variant_inventory_revisions`, `inventory_levels`, `inventory_movements`, `inventory_reservations`, `product_listings` - Two-tier versioned stock engine, immutable movement ledger, multi-warehouse order allocations, and marketplace listing sync tracking
+- `products`, `product_variants` - Product catalog with partial unique SKU indexes and composite tenant foreign keys
+- `variant_inventory_revisions`, `inventory_levels`, `inventory_movements`, `inventory_reservations`, `product_listings` - Two-tier versioned single-stock (`MAIN`) engine per tenant, immutable movement ledger, order reservations, and marketplace listing sync tracking
 
 Database CLI commands:
 
@@ -211,17 +218,19 @@ Next.js 16 App Router operator console and WMS interface:
 - Typed API client built on `@openbase/contracts` with structured RFC 9457 `ApiProblemError` normalization and centralized TanStack Query v5 key factory
 - Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
 - Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
-- Standardized operational data tables (`components/data-table/` with TanStack Table v8, entity-ID selection across pages, sticky bulk action bars, right-edge Operations menus, URL-driven filters, and formula-safe CSV export) plus accessible Base UI `ToastProvider` notifications
-- Orders Inbox (`/orders`) with URL-driven filters (including `createdFrom`/`createdTo` date range), `useInfiniteQuery` cursor pagination ("Load more"), cross-page row selection, atomic batch status transitions, shipment summary column, and slide-over Order Detail Sheet (`?orderId=`) with status history and label availability checks
-- Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), `?orderId=` deep-linking, manual UUID/external ID lookup, line-item quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
-- Integrations Management (`/integrations`) with connector status table, guided Allegro/InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, on-demand marketplace sync, explicit credential rotation preserving blanks, and graceful deactivation confirmation
+- Standardized operational data tables (`components/data-table/` with TanStack Table v8, entity-ID selection across pages, sticky bulk action bars, inline primary/secondary row action buttons alongside right-edge Operations menus, URL-driven filters, and formula-safe CSV export) plus accessible Base UI `ToastProvider` notifications
+- Orders Inbox (`/orders`) with URL-driven filters (including `createdFrom`/`createdTo` date range), `useInfiniteQuery` cursor pagination ("Load more"), cross-page row selection, atomic batch status transitions, shipment summary column, inline `Pack` / `Label` actions, and slide-over Order Detail Sheet (`?orderId=`) with line-item image snapshots, status history, and label availability checks
+- Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), `?orderId=` deep-linking, manual UUID/external ID lookup, line-item thumbnails and quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
+- Integrations Management (`/integrations`, `/integrations/allegro/callback`) with connector status table, token health badges, one-click Allegro OAuth2 connect/reconnect (server-side `ALLEGRO_CLIENT_ID`/`ALLEGRO_CLIENT_SECRET` + DB row-locked automatic token refresh), guided InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, on-demand marketplace sync, explicit credential rotation preserving blanks, and graceful deactivation confirmation
 - API Keys Management (`/api-keys`) with key status table, role/scope presets and validation sourced from `@openbase/authorization`, one-time plaintext reveal with accessible clipboard live feedback, key revocation, and explicit detection of machine-identity `403` vs permission `403` responses
-- Products Catalog (`/products` & `/products/bulk-edit`) with warehouse/integration/stock-status filters, inline editing in `?productId=` Detail Sheet, duplication, bulk archive/restore, and spreadsheet-style bulk editor with optimistic concurrency conflict resolution
-- Inventory Workspace (`/inventory`) with multi-warehouse stock levels (`onHand`, `reserved`, `unreserved`, `sellable`), shortage filter, warehouse detail drawer, single & idempotent bulk `SET`/`DELTA` adjustments, and immutable movement ledger
-- Marketplace Offers (`/marketplace-offers`) with durable sync-run progress polling, offer detail sheet, scoped auto-pairing, listing-level outbound stock sync, and bulk unpair
+- Products Catalog (`/products`, `/products/[id]`, & `/products/bulk-edit`) with product thumbnails, aggregated `MAIN` stock columns, integration/stock-status filters, icon-only `Adjust stock` / `Edit` row actions, inline expandable row details (`ProductExpandedRow` with per-variant `MAIN` stock breakdown, movement history, and direct stock adjustment), dedicated `/products/[id]` full editor with `ProductStockCard` (stock counters, active order reservations, movement history, and stock adjustment), searchable unlinked Offer Picker, and safe `OPENING_BALANCE` stock initialization, duplication, bulk archive/restore, and spreadsheet-style bulk editor with optimistic concurrency conflict resolution
+- Offers (`/marketplace-offers`) with offer thumbnails, durable sync-run progress polling with stale-run recovery and outbox failure propagation, inline expandable row details (`OfferExpandedRow`), scoped auto-pairing, manual pairing with optional `OPENING_BALANCE` stock initialization, icon-only `Link` / `Sync stock now` row actions, and bulk unpair
 
 ### Helper Scripts
 
+- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, generates `OPENBASE_SECRET_KEY` and `OPENBASE_DEV_API_KEY`, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/outbox-dispatcher`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate` + `db:seed:dev`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
+- `pnpm run db:migrate`: Applies pending Drizzle migrations in `packages/database`.
+- `pnpm run db:seed:dev` (`scripts/seed-dev.mjs`): Idempotently seeds the `local-dev` account and an `admin` API key matching `OPENBASE_DEV_API_KEY` (generating one in `apps/web/.env.local` if missing).
 - `pnpm run allegro:token` (`scripts/allegro-token.mjs`): Interactive local OAuth2 authorization code flow helper for obtaining Allegro production or sandbox `access_token` and `refresh_token` credentials.
 
 ---

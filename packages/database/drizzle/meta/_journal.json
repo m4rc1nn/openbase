@@ -78,6 +78,20 @@
       "when": 1795902939833,
       "tag": "0010_tan_onslaught",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795975360377,
+      "tag": "0011_last_runaways",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795984169196,
+      "tag": "0012_clever_enchantress",
+      "breakpoints": true
     }
   ]
 }

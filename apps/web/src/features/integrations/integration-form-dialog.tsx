@@ -8,6 +8,7 @@ import {
   type Integration,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
+import { ExternalLink, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,10 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  useAllegroOAuthConfigQuery,
+  useStartAllegroOAuthMutation,
+} from "./use-integrations-queries";
 import {
   InPostSenderFieldset,
   IntegrationCredentialsFieldset,
@@ -63,6 +68,8 @@ export interface IntegrationFormDialogProps {
 const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   name: "integration-name",
   customProvider: "integration-custom-provider",
+  clientId: "allegro-oauth-client-id",
+  clientSecret: "allegro-oauth-client-secret",
   accessToken: "integration-access-token",
   organizationId: "integration-organization-id",
   apiToken: "integration-api-token",
@@ -122,6 +129,63 @@ function IntegrationFormInner({
     createInitialIntegrationFormValues(integration),
   );
   const [fieldErrors, setFieldErrors] = useState<IntegrationFieldErrors>({});
+
+  const oauthConfigQuery = useAllegroOAuthConfigQuery(
+    values.providerMode === "ALLEGRO",
+  );
+  const startOAuthMutation = useStartAllegroOAuthMutation();
+  const isAllegroOAuthConfigured = oauthConfigQuery.data?.configured === true;
+  const trimmedClientId = values.clientId.trim();
+  const trimmedClientSecret = values.clientSecret.trim();
+  const hasUiClientApp =
+    trimmedClientId.length > 0 && trimmedClientSecret.length > 0;
+  const canStartAllegroOAuth =
+    isAllegroOAuthConfigured || isEditMode || hasUiClientApp;
+
+  const handleConnectWithAllegro = () => {
+    const trimmedName = values.name.trim();
+    if (!isEditMode && trimmedName.length === 0) {
+      setFieldErrors((prev) => ({ ...prev, name: "required" }));
+      document.getElementById("integration-name")?.focus();
+      return;
+    }
+
+    if (!isAllegroOAuthConfigured && !isEditMode) {
+      const nextErrors: IntegrationFieldErrors = {};
+      if (trimmedClientId.length === 0) {
+        nextErrors.clientId = "required";
+      }
+      if (trimmedClientSecret.length === 0) {
+        nextErrors.clientSecret = "required";
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...nextErrors }));
+        return;
+      }
+    }
+
+    const redirectUri =
+      oauthConfigQuery.data?.defaultRedirectUri ??
+      `${window.location.origin}/integrations/allegro/callback`;
+
+    startOAuthMutation.mutate(
+      {
+        name: trimmedName || integration?.name || "Allegro",
+        sandbox: values.sandbox,
+        ...(integration ? { integrationId: integration.id } : {}),
+        ...(trimmedClientId.length > 0 ? { clientId: trimmedClientId } : {}),
+        ...(trimmedClientSecret.length > 0
+          ? { clientSecret: trimmedClientSecret }
+          : {}),
+        redirectUri,
+      },
+      {
+        onSuccess: (res) => {
+          window.location.assign(res.authorizeUrl);
+        },
+      },
+    );
+  };
 
   const resolveErrorText = (
     code: IntegrationValidationCode | undefined,
@@ -486,15 +550,154 @@ function IntegrationFormInner({
 
       <Separator />
 
-      <IntegrationCredentialsFieldset
-        isEditMode={isEditMode}
-        values={values}
-        fieldErrors={fieldErrors}
-        onToggleRotate={handleRotateToggle}
-        onChangeField={handleFieldChange}
-        onBlurField={handleFieldBlur}
-        resolveErrorText={resolveErrorText}
-      />
+      {values.providerMode === "ALLEGRO" ? (
+        <div className="space-y-3">
+          <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3.5">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-foreground">
+                {t("form.allegro.oauthTitle")}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {isAllegroOAuthConfigured
+                  ? t("form.allegro.oauthDescription")
+                  : t("form.allegro.oauthUiDescription")}
+              </p>
+            </div>
+
+            {!isAllegroOAuthConfigured ? (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="allegro-oauth-client-id"
+                    className="text-xs font-medium"
+                  >
+                    {t("form.allegro.clientId")}
+                  </label>
+                  <Input
+                    id="allegro-oauth-client-id"
+                    name="allegroOAuthClientId"
+                    value={values.clientId}
+                    onChange={(event) => {
+                      handleFieldChange("clientId", event.target.value);
+                      if (fieldErrors.clientId) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          clientId: undefined,
+                        }));
+                      }
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={
+                      isEditMode
+                        ? t("form.allegro.clientAppEditPlaceholder")
+                        : t("form.allegro.clientIdPlaceholder")
+                    }
+                    aria-invalid={Boolean(fieldErrors.clientId)}
+                  />
+                  {fieldErrors.clientId ? (
+                    <p className="text-xs text-destructive">
+                      {resolveErrorText(fieldErrors.clientId)}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="allegro-oauth-client-secret"
+                    className="text-xs font-medium"
+                  >
+                    {t("form.allegro.clientSecret")}
+                  </label>
+                  <Input
+                    id="allegro-oauth-client-secret"
+                    name="allegroOAuthClientSecret"
+                    type="password"
+                    value={values.clientSecret}
+                    onChange={(event) => {
+                      handleFieldChange("clientSecret", event.target.value);
+                      if (fieldErrors.clientSecret) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          clientSecret: undefined,
+                        }));
+                      }
+                    }}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    placeholder={
+                      isEditMode
+                        ? t("form.allegro.clientAppEditPlaceholder")
+                        : t("form.allegro.clientSecretPlaceholder")
+                    }
+                    aria-invalid={Boolean(fieldErrors.clientSecret)}
+                  />
+                  {fieldErrors.clientSecret ? (
+                    <p className="text-xs text-destructive">
+                      {resolveErrorText(fieldErrors.clientSecret)}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {startOAuthMutation.error ? (
+              <ProblemAlert
+                error={startOAuthMutation.error}
+                title={t("form.allegro.oauthTitle")}
+              />
+            ) : null}
+
+            <Button
+              type="button"
+              className="w-full"
+              disabled={
+                !canStartAllegroOAuth ||
+                startOAuthMutation.isPending ||
+                isPending
+              }
+              onClick={handleConnectWithAllegro}
+            >
+              {startOAuthMutation.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <ExternalLink aria-hidden="true" className="size-4" />
+              )}
+              <span>
+                {isEditMode
+                  ? t("form.allegro.reconnectButton")
+                  : t("form.allegro.connectButton")}
+              </span>
+            </Button>
+          </div>
+
+          <details className="rounded-lg border p-3">
+            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+              {t("form.allegro.manualToggle")}
+            </summary>
+            <div className="mt-3">
+              <IntegrationCredentialsFieldset
+                isEditMode={isEditMode}
+                values={values}
+                fieldErrors={fieldErrors}
+                onToggleRotate={handleRotateToggle}
+                onChangeField={handleFieldChange}
+                onBlurField={handleFieldBlur}
+                resolveErrorText={resolveErrorText}
+              />
+            </div>
+          </details>
+        </div>
+      ) : (
+        <IntegrationCredentialsFieldset
+          isEditMode={isEditMode}
+          values={values}
+          fieldErrors={fieldErrors}
+          onToggleRotate={handleRotateToggle}
+          onChangeField={handleFieldChange}
+          onBlurField={handleFieldBlur}
+          resolveErrorText={resolveErrorText}
+        />
+      )}
 
       {error ? (
         <ProblemAlert error={error} title={t("form.submitErrorTitle")} />

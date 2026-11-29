@@ -125,6 +125,7 @@ export const MarketplaceOfferSummarySchema = Type.Object(
     currency: Type.String(),
     availableStock: Type.Integer(),
     publicationStatus: Type.String(),
+    imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     lastFetchedAt: Type.String({ format: "date-time" }),
     linkedVariant: Type.Union([
       MarketplaceOfferLinkedVariantSchema,
@@ -153,6 +154,7 @@ export const MarketplaceOfferDetailSchema = Type.Object(
     currency: Type.String(),
     availableStock: Type.Integer(),
     publicationStatus: Type.String(),
+    imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     lastFetchedAt: Type.String({ format: "date-time" }),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -213,6 +215,10 @@ export const PairMarketplaceOfferRequestSchema = Type.Object(
   {
     variantId: Type.String({ format: "uuid" }),
     syncStockEnabled: Type.Optional(Type.Boolean({ default: true })),
+    initializeLocalStock: Type.Optional(Type.Boolean({ default: false })),
+    idempotencyKey: Type.Optional(
+      Type.String({ minLength: 1, maxLength: 128 }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -306,4 +312,61 @@ export const BulkUnpairMarketplaceOffersResponseSchema = Type.Object(
 );
 export type BulkUnpairMarketplaceOffersResponse = Static<
   typeof BulkUnpairMarketplaceOffersResponseSchema
+>;
+
+export const BulkPairMarketplaceOffersRequestSchema = Type.Object(
+  {
+    variantId: Type.String({ format: "uuid" }),
+    offerIds: Type.Array(Type.String({ format: "uuid" }), {
+      minItems: 1,
+      maxItems: 100,
+      uniqueItems: true,
+    }),
+    syncStockEnabled: Type.Optional(Type.Boolean({ default: true })),
+    initializeLocalStockFromOfferId: Type.Optional(
+      Type.String({ format: "uuid" }),
+    ),
+    idempotencyKey: Type.String({ minLength: 1, maxLength: 128 }),
+  },
+  { additionalProperties: false },
+);
+export type BulkPairMarketplaceOffersRequest = Static<
+  typeof BulkPairMarketplaceOffersRequestSchema
+>;
+
+export const BulkPairOfferResultStatusSchema = Type.Union([
+  Type.Literal("linked"),
+  Type.Literal("already_linked"),
+  Type.Literal("conflict"),
+  Type.Literal("failed"),
+]);
+export type BulkPairOfferResultStatus = Static<
+  typeof BulkPairOfferResultStatusSchema
+>;
+
+export const BulkPairOfferResultSchema = Type.Object(
+  {
+    offerId: Type.String({ format: "uuid" }),
+    status: BulkPairOfferResultStatusSchema,
+    listingId: Type.Optional(Type.String({ format: "uuid" })),
+    reason: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+export type BulkPairOfferResult = Static<typeof BulkPairOfferResultSchema>;
+
+export const BulkPairMarketplaceOffersResponseSchema = Type.Object(
+  {
+    linkedCount: Type.Integer(),
+    alreadyLinkedCount: Type.Integer(),
+    conflictCount: Type.Integer(),
+    failedCount: Type.Integer(),
+    stockInitialized: Type.Boolean(),
+    initializedFromOfferId: Type.Optional(Type.String({ format: "uuid" })),
+    results: Type.Array(BulkPairOfferResultSchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkPairMarketplaceOffersResponse = Static<
+  typeof BulkPairMarketplaceOffersResponseSchema
 >;

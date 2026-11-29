@@ -6,10 +6,11 @@
     "ordersTitle": "Orders",
     "packingTitle": "Packing Station",
     "productsTitle": "Products",
-    "marketplaceOffersTitle": "Marketplace Offers",
+    "marketplaceOffersTitle": "Offers",
     "inventoryTitle": "Inventory",
     "integrationsTitle": "Integrations",
-    "apiKeysTitle": "API Keys"
+    "warehousesTitle": "Warehouses",
+    "apiKeysTitle": "Developer / API Keys"
   },
   "common": {
     "skipToMainContent": "Skip to main content",
@@ -60,9 +61,13 @@
       "label": "Integrations",
       "description": "Marketplace, courier, and invoicing connector settings."
     },
+    "warehouses": {
+      "label": "Warehouses",
+      "description": "Configure physical warehouse locations and default stock hub."
+    },
     "apiKeys": {
-      "label": "API Keys",
-      "description": "Scoped programmatic access keys and RBAC credentials."
+      "label": "Developer / API Keys",
+      "description": "Programmatic REST API keys for external scripts and ERPs."
     }
   },
   "theme": {
@@ -344,13 +349,14 @@
       "syncAria": "Sync orders for {name}",
       "edit": "Edit",
       "editAria": "Edit {name}",
+      "reconnect": "Reconnect",
       "deactivate": "Deactivate",
       "deactivateAria": "Deactivate {name}",
       "dismissSyncNotice": "Dismiss sync notification"
     },
     "syncQueuedNotice": "Order synchronization queued for “{name}”. Imported orders will appear in Orders Inbox shortly.",
     "syncProcessingNotice": "Order synchronization in progress for “{name}”…",
-    "syncCompletedNotice": "Order synchronization completed for “{name}”.",
+    "syncCompletedNotice": "Order synchronization dispatched to background worker for “{name}”. New orders will appear shortly.",
     "syncFailedTitle": "Order synchronization failed for “{name}”",
     "syncFailedFallback": "The background synchronization workflow failed without a detailed error message.",
     "syncErrorTitle": "Could not queue order synchronization",
@@ -367,8 +373,14 @@
     "list": {
       "heading": "Configured Connectors",
       "countLabel": "{count, plural, one {# integration connected} other {# integrations connected}}",
+      "showInactive": "Show inactive ({count})",
+      "hideInactive": "Hide inactive ({count})",
+      "allInactiveDescription": "{count, plural, one {# inactive integration is hidden} other {# inactive integrations are hidden}}. Enable \"Show inactive\" to view or edit it.",
       "loadingLabel": "Loading configured integrations",
       "neverSynced": "Never",
+      "authAutoRefresh": "Auto-refresh",
+      "authManual": "Manual token",
+      "authReconnectRequired": "Reconnect required",
       "emptyTitle": "No integrations configured yet",
       "emptyDescription": "Connect a marketplace (such as Allegro) or courier (such as InPost) to start synchronizing orders and dispatches.",
       "errorTitle": "Unable to load integrations",
@@ -421,7 +433,20 @@
       "credentialEditNotice": "Existing stored credentials are encrypted and never displayed here. Leave credential rotation disabled to preserve them.",
       "rotateCredentialsCheckbox": "Rotate stored encrypted credentials",
       "allegro": {
-        "accessToken": "Access token"
+        "oauthTitle": "One-click Allegro authorization",
+        "oauthDescription": "Connect securely with your Allegro account. Access tokens refresh automatically in the background.",
+        "oauthUiDescription": "Enter your Allegro application Client ID and Client Secret below to authorize in your browser. Credentials are encrypted with AES-256-GCM.",
+        "clientId": "Client ID",
+        "clientIdPlaceholder": "Allegro application Client ID",
+        "clientSecret": "Client Secret",
+        "clientSecretPlaceholder": "Allegro application Client Secret",
+        "clientAppEditPlaceholder": "Leave blank to keep stored",
+        "connectButton": "Connect with Allegro",
+        "reconnectButton": "Reconnect with Allegro",
+        "manualToggle": "Advanced: Manual token entry",
+        "accessToken": "Access token",
+        "refreshToken": "Refresh token (optional)",
+        "refreshTokenPlaceholder": "Paste refresh token to enable automatic renewal"
       },
       "inpost": {
         "organizationId": "Organization ID",
@@ -453,6 +478,18 @@
       "errorTitle": "Failed to deactivate integration",
       "submitting": "Deactivating…",
       "confirm": "Deactivate integration"
+    },
+    "oauthCallback": {
+      "title": "Connecting Allegro",
+      "description": "Completing OAuth2 authorization and encrypting your credentials…",
+      "successDescription": "Allegro connected! Redirecting back to Integrations…",
+      "failedTitle": "Allegro authorization failed",
+      "missingParamsError": "Missing authorization code or state from Allegro callback.",
+      "backToIntegrations": "Back to Integrations",
+      "retry": "Retry",
+      "connectedToastTitle": "Allegro connected",
+      "reconnectedToastTitle": "Allegro reconnected",
+      "connectedToastDescription": "OAuth2 credentials encrypted and automatic token refresh enabled."
     }
   },
   "apiKeys": {
@@ -583,6 +620,7 @@
       "linkOffer": "Link marketplace offer",
       "viewInventory": "View in Inventory",
       "viewMarketplaceOffers": "View Marketplace Offers",
+      "syncChannels": "Sync stock to channels",
       "duplicate": "Duplicate product",
       "archive": "Archive product",
       "restore": "Restore product",
@@ -615,6 +653,11 @@
       "updatedTitle": "Product updated",
       "variantUpdatedTitle": "Variant updated",
       "listingLinkedTitle": "Marketplace offer linked",
+      "listingSyncEnqueuedTitle": "Stock sync enqueued",
+      "listingSyncEnqueuedDescription": "Queued outbound stock sync for {count} listing(s).",
+      "listingSyncFailedTitle": "Stock sync failed",
+      "listingUnlinkedTitle": "Offer unlinked",
+      "listingUnlinkFailedTitle": "Failed to unlink offer",
       "duplicatedTitle": "Product duplicated",
       "duplicatedDescription": "Created “{name}” with unique copy SKU(s) and 0 stock.",
       "duplicateFailedTitle": "Failed to duplicate product",
@@ -731,7 +774,83 @@
       "editVariantHeading": "Edit variant",
       "editVariantButton": "Edit variant {sku}",
       "save": "Save changes",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "imageUrl": "Image URL (optional)",
+      "descriptionLabel": "Description (optional)",
+      "adjustStock": "Adjust stock",
+      "stockHeading": "Inventory Stock (MAIN)",
+      "orderReservations": "Order reservations",
+      "noReservations": "No active order reservations.",
+      "warehouseBreakdown": "Stock by warehouse",
+      "movementHistory": "Movement history",
+      "hideMovementHistory": "Hide history",
+      "noMovements": "No stock movements recorded yet.",
+      "openOnMarketplace": "Open offer on marketplace",
+      "lastSynced": "Last synced: {date}",
+      "syncPending": "Pending",
+      "syncSynced": "Synced",
+      "syncFailed": "Sync failed",
+      "syncDisabled": "Sync disabled",
+      "pullStockFromOffer": "Set stock from offer",
+      "pullStockTitle": "Set inventory stock from offer?",
+      "pullStockDescription": "Variant {sku}: current OpenBase on-hand stock is {currentOnHand} pcs (reserved: {reserved} pcs). Confirming will set stock to {offerStock} pcs from offer #{offerId}.",
+      "pullStockConfirm": "Set stock to {offerStock} pcs",
+      "pullStockSuccessTitle": "Stock updated from offer",
+      "pullStockErrorTitle": "Failed to update stock from offer"
+    },
+    "movementsTable": {
+      "columns": {
+        "date": "Date",
+        "type": "Type",
+        "change": "Change",
+        "resulting": "After",
+        "reason": "Reason / Source"
+      },
+      "reservedChange": "res. {delta}",
+      "resultingOnHand": "{count} pcs",
+      "resultingReserved": "res. {count}",
+      "types": {
+        "RECEIPT": "Receipt",
+        "OPENING_BALANCE": "Opening balance",
+        "ADJUSTMENT": "Adjustment",
+        "RESERVATION": "Reservation",
+        "RELEASE": "Release",
+        "DISPATCH": "Dispatch",
+        "RETURN": "Return"
+      },
+      "references": {
+        "MANUAL": "Manual",
+        "ORDER": "Order",
+        "IMPORT": "Import"
+      }
+    },
+    "offerPicker": {
+      "searchPlaceholder": "Search fetched offers by title, ID, SKU, or EAN…",
+      "showLinked": "Show already linked",
+      "showInactive": "Show ended & inactive",
+      "linkedTo": "Linked to {name}",
+      "alreadyLinkedThisVariant": "Already linked to this variant",
+      "emptyTitle": "No offers fetched for this integration yet.",
+      "emptyHint": "Fetch offers from Allegro in Offers first.",
+      "allLinkedTitle": "All fetched offers are already linked.",
+      "allLinkedHint": "Enable “Show already linked” to inspect existing links.",
+      "showLinkedButton": "Show linked offers",
+      "noMatchesTitle": "No matching offers found.",
+      "openOffers": "Open Offers",
+      "summaryTitle": "Selected offers summary",
+      "selectedCount": "{count} offer(s) selected",
+      "linkSelectedButton": "Link selected ({count})",
+      "initSourceLabel": "Initialize MAIN stock from one offer",
+      "initSkipOption": "Do not initialize stock",
+      "channelStock": "Allegro stock: {count}",
+      "loadMore": "Load more offers"
+    },
+    "adjustDialog": {
+      "variantLabel": "Variant",
+      "selectVariant": "Select variant",
+      "warehouseLabel": "Warehouse",
+      "selectWarehouse": "Select warehouse",
+      "loadingStock": "Loading warehouse stock…"
     },
     "importDialog": {
       "title": "Import Active Offers from Allegro",
@@ -778,6 +897,7 @@
     "movementType": {
       "ADJUSTMENT": "Adjustment",
       "RECEIPT": "Receipt",
+      "OPENING_BALANCE": "Opening balance",
       "RESERVATION": "Reservation",
       "RELEASE": "Release",
       "DISPATCH": "Dispatch",
@@ -859,6 +979,9 @@
     "adjustDialog": {
       "title": "Adjust Stock",
       "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
+      "toastSuccessTitle": "Inventory stock updated",
+      "toastSuccessDescription": "New sellable stock: {sellable} pcs.",
+      "toastSuccessSyncDescription": "New sellable stock: {sellable} pcs (channel sync enqueued).",
       "mode": "Mode",
       "modeDelta": "Delta (+/-)",
       "modeSet": "Set exact quantity",
@@ -871,7 +994,7 @@
     }
   },
   "marketplaceOffers": {
-    "pageTitle": "Marketplace Offers",
+    "pageTitle": "Offers",
     "pageSubtitle": "Fetch active marketplace offers and pair them automatically or manually with OpenBase catalog variants.",
     "fetchButton": "Fetch Offers",
     "fetching": "Fetching…",
@@ -940,6 +1063,7 @@
       "autoPairSelected": "Auto-pair selected",
       "createProductsSelected": "Create products for unlinked",
       "syncStockSelected": "Sync selected listings",
+      "pairSelected": "Pair selected ({count})",
       "unlinkSelected": "Unlink selected ({count})",
       "noUnlinkedSelected": "Select at least one unlinked offer",
       "noLinkedSelected": "Select at least one linked offer",
@@ -962,7 +1086,11 @@
       "startedDescription": "Fetching active offers from {integration}…",
       "completedTitle": "Offer sync completed",
       "completedDescription": "Refreshed {count} offers from marketplace.",
+      "completedEmptyTitle": "Offer sync completed",
+      "completedEmptyDescription": "Connected successfully, but 0 active offers were returned by this marketplace.",
       "failedTitle": "Offer sync failed",
+      "failedFallback": "Offer synchronization failed. Check integration credentials and worker logs.",
+      "pollErrorTitle": "Unable to check offer sync status",
       "counters": "Fetched: {fetched} · Processed: {processed} · Failed: {failed}",
       "status": {
         "PENDING": "Offer sync queued…",
@@ -981,6 +1109,9 @@
       "errorTitle": "Failed to unlink offer"
     },
     "toasts": {
+      "pairedTitle": "Offer linked to product",
+      "bulkPairedTitle": "Offers linked",
+      "bulkPairedDescription": "Linked: {linked}, already linked: {alreadyLinked}, conflicts: {conflicts}, failed: {failed}.",
       "stockSyncEnqueuedTitle": "Stock sync enqueued",
       "stockSyncEnqueuedDescription": "Queued outbound stock sync for {count} selected listing(s).",
       "stockSyncFailedTitle": "Stock sync failed",
@@ -998,8 +1129,16 @@
     },
     "pairDialog": {
       "title": "Pair Offer with Catalog Variant",
+      "bulkTitle": "Pair {count} Offers with Catalog Variant",
+      "bulkSummary": "{unlinked} unlinked, {linked} already linked.",
+      "alreadyLinkedBadge": "Already linked to this offer",
+      "initSourceLabel": "Initialize MAIN stock from one selected offer",
+      "initSkipOption": "Do not initialize local stock",
+      "confirmBulk": "Pair {count} offer(s)",
       "searchPlaceholder": "Search OpenBase products by name, SKU, or EAN…",
       "syncStock": "Enable automatic stock synchronization",
+      "initializeLocalStock": "Initialize local MAIN stock from marketplace offer ({count} pcs)",
+      "initializeLocalStockWarning": "Sets initial local stock in MAIN as OPENING_BALANCE (only when local stock is 0 and no prior movements exist). Confirm this matches your actual physical stock.",
       "pairSubmit": "Pair Variant",
       "pairing": "Pairing…"
     },

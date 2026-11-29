@@ -46,6 +46,21 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/integrations\/allegro\/oauth\/config$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/allegro\/oauth\/start$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/allegro\/oauth\/exchange$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/integrations$/,
     methods: ["GET", "POST"],
     upstreamPrefix: "/api",
@@ -96,6 +111,11 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/marketplace-offers\/bulk-pair$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/marketplace-offers\/bulk-unpair$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
@@ -141,13 +161,8 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/warehouses$/,
-    methods: ["GET", "POST"],
-    upstreamPrefix: "/api",
-  },
-  {
-    pattern: /^v1\/warehouses\/[^/]+$/,
-    methods: ["PATCH"],
+    pattern: /^v1\/inventory\/reservations$/,
+    methods: ["GET"],
     upstreamPrefix: "/api",
   },
   {

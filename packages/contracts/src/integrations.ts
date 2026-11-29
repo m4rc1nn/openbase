@@ -325,3 +325,62 @@ export function validateInPostCredentials(
 
   return { valid: false, errors };
 }
+
+export const AllegroOAuthConfigResponseSchema = Type.Object(
+  {
+    configured: Type.Boolean(),
+    defaultRedirectUri: Type.Union([Type.String(), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type AllegroOAuthConfigResponse = Static<
+  typeof AllegroOAuthConfigResponseSchema
+>;
+
+export const AllegroOAuthStartRequestSchema = Type.Object(
+  {
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    sandbox: Type.Optional(Type.Boolean()),
+    integrationId: Type.Optional(Type.String({ format: "uuid" })),
+    redirectUri: Type.Optional(Type.String({ minLength: 1 })),
+    clientId: Type.Optional(Type.String({ minLength: 1 })),
+    clientSecret: Type.Optional(Type.String({ minLength: 1 })),
+  },
+  { additionalProperties: false },
+);
+export type AllegroOAuthStartRequest = Static<
+  typeof AllegroOAuthStartRequestSchema
+>;
+
+export const AllegroOAuthStartResponseSchema = Type.Object(
+  {
+    authorizeUrl: Type.String({ minLength: 1 }),
+    redirectUri: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type AllegroOAuthStartResponse = Static<
+  typeof AllegroOAuthStartResponseSchema
+>;
+
+export const AllegroOAuthExchangeRequestSchema = Type.Object(
+  {
+    code: Type.String({ minLength: 1 }),
+    state: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type AllegroOAuthExchangeRequest = Static<
+  typeof AllegroOAuthExchangeRequestSchema
+>;
+
+export const AllegroOAuthExchangeResponseSchema = Type.Object(
+  {
+    integration: IntegrationSchema,
+    mode: Type.Union([Type.Literal("created"), Type.Literal("reconnected")]),
+  },
+  { additionalProperties: false },
+);
+export type AllegroOAuthExchangeResponse = Static<
+  typeof AllegroOAuthExchangeResponseSchema
+>;

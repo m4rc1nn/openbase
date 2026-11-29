@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, type ReactNode } from "react";
 import { flexRender, type Table as TanStackTable } from "@tanstack/react-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -18,6 +19,9 @@ export interface DataTableProps<TData> {
   readonly caption: string;
   readonly captionId: string;
   readonly className?: string;
+  readonly expandedRowIds?: ReadonlySet<string>;
+  readonly getRowId?: (row: TData) => string;
+  readonly renderExpandedRow?: (row: TData) => ReactNode;
 }
 
 export function DataTable<TData>({
@@ -25,6 +29,9 @@ export function DataTable<TData>({
   caption,
   captionId,
   className,
+  expandedRowIds,
+  getRowId,
+  renderExpandedRow,
 }: DataTableProps<TData>) {
   return (
     <Table
@@ -48,7 +55,11 @@ export function DataTable<TData>({
               <TableHead
                 key={header.id}
                 scope="col"
-                className="h-9 px-2.5 text-xs font-medium text-muted-foreground"
+                className={
+                  header.column.id === "actions"
+                    ? "sticky right-0 w-[124px] bg-[color-mix(in_oklch,var(--card),var(--muted)_40%)] px-2.5 text-xs font-medium text-muted-foreground"
+                    : "h-9 px-2.5 text-xs font-medium text-muted-foreground"
+                }
               >
                 {header.isPlaceholder
                   ? null
@@ -62,18 +73,43 @@ export function DataTable<TData>({
         ))}
       </TableHeader>
       <TableBody>
-        {table.getRowModel().rows.map((row) => (
-          <TableRow
-            key={row.id}
-            data-state={row.getIsSelected() ? "selected" : undefined}
-          >
-            {row.getVisibleCells().map((cell) => (
-              <TableCell key={cell.id} className="px-2.5 py-2">
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
+        {table.getRowModel().rows.map((row) => {
+          const resolvedId = getRowId ? getRowId(row.original) : row.id;
+          const isExpanded = Boolean(
+            renderExpandedRow && expandedRowIds?.has(resolvedId),
+          );
+          return (
+            <Fragment key={row.id}>
+              <TableRow
+                className="group/row"
+                data-state={row.getIsSelected() ? "selected" : undefined}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell
+                    key={cell.id}
+                    className={
+                      cell.column.id === "actions"
+                        ? "sticky right-0 w-[124px] bg-card px-2.5 py-2 transition-colors group-hover/row:bg-[color-mix(in_oklch,var(--card),var(--muted)_50%)] group-data-[state=selected]/row:bg-muted"
+                        : "px-2.5 py-2"
+                    }
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+              {isExpanded && renderExpandedRow ? (
+                <TableRow className="bg-muted/20 hover:bg-muted/20">
+                  <TableCell
+                    colSpan={row.getVisibleCells().length}
+                    className="p-0"
+                  >
+                    {renderExpandedRow(row.original)}
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </Fragment>
+          );
+        })}
       </TableBody>
     </Table>
   );

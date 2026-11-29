@@ -343,32 +343,52 @@ export function IntegrationCredentialsFieldset({
       {showCredentialInputs ? (
         <div className="space-y-3">
           {values.providerMode === "ALLEGRO" ? (
-            <IntegrationFormField
-              htmlFor="integration-access-token"
-              label={t("form.allegro.accessToken")}
-              errorId="integration-access-token-error"
-              errorText={resolveErrorText(fieldErrors.accessToken)}
-            >
-              <Input
-                id="integration-access-token"
-                name="accessToken"
-                type="password"
-                value={values.accessToken}
-                onChange={(event) =>
-                  onChangeField("accessToken", event.target.value)
-                }
-                onBlur={() => onBlurField("accessToken")}
-                autoComplete="new-password"
-                spellCheck={false}
-                aria-invalid={Boolean(fieldErrors.accessToken)}
-                aria-describedby={
-                  fieldErrors.accessToken
-                    ? "integration-access-token-error"
-                    : undefined
-                }
-                required
-              />
-            </IntegrationFormField>
+            <>
+              <IntegrationFormField
+                htmlFor="integration-access-token"
+                label={t("form.allegro.accessToken")}
+                errorId="integration-access-token-error"
+                errorText={resolveErrorText(fieldErrors.accessToken)}
+              >
+                <Input
+                  id="integration-access-token"
+                  name="accessToken"
+                  type="password"
+                  value={values.accessToken}
+                  onChange={(event) =>
+                    onChangeField("accessToken", event.target.value)
+                  }
+                  onBlur={() => onBlurField("accessToken")}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  aria-invalid={Boolean(fieldErrors.accessToken)}
+                  aria-describedby={
+                    fieldErrors.accessToken
+                      ? "integration-access-token-error"
+                      : undefined
+                  }
+                  required
+                />
+              </IntegrationFormField>
+
+              <IntegrationFormField
+                htmlFor="integration-refresh-token"
+                label={t("form.allegro.refreshToken")}
+              >
+                <Input
+                  id="integration-refresh-token"
+                  name="refreshToken"
+                  type="password"
+                  value={values.refreshToken}
+                  onChange={(event) =>
+                    onChangeField("refreshToken", event.target.value)
+                  }
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  placeholder={t("form.allegro.refreshTokenPlaceholder")}
+                />
+              </IntegrationFormField>
+            </>
           ) : null}
 
           {values.providerMode === "INPOST" ? (

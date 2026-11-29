@@ -393,13 +393,21 @@ describe("ToastProvider and grouped navigation", () => {
     expect(screen.getByRole("alert").textContent).toContain("Sync failed");
   });
 
-  it("organizes primary navigation into four operational groups", () => {
+  it("organizes primary navigation into four operational groups without inventory or warehouses", () => {
     expect(NAV_GROUPS.map((g) => g.key)).toEqual([
       "overview",
       "fulfillment",
       "catalog",
       "settings",
     ]);
-    expect(PRIMARY_NAV_ITEMS.length).toBe(8);
+    expect(PRIMARY_NAV_ITEMS.map((item) => item.href)).toEqual([
+      "/",
+      "/orders",
+      "/packing",
+      "/products",
+      "/marketplace-offers",
+      "/integrations",
+      "/api-keys",
+    ]);
   });
 });

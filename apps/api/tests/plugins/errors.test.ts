@@ -92,6 +92,7 @@ describe("error handling and RFC 9457 Problem Details", () => {
     expect(body.type).toBe(PROBLEM_TYPES.INTERNAL_SERVER_ERROR);
     expect(body.title).toBe("Internal Server Error");
     expect(body.status).toBe(500);
+    expect(body.detail).not.toContain("Simulated database failure");
     expect(body.correlationId).toBeDefined();
   });
 

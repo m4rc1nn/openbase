@@ -7,6 +7,7 @@ import {
 } from "@openbase/contracts";
 import { MapPin, Package } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
   StatusBadge,
@@ -96,14 +97,23 @@ export function PackingWorkspace({
                 key={item.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
               >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="font-medium text-foreground">{item.name}</div>
-                  <div
-                    translate="no"
-                    className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
-                  >
-                    <span>SKU: {item.sku}</span>
-                    {item.ean ? <span>EAN: {item.ean}</span> : null}
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <EntityThumbnail
+                    src={item.imageUrl}
+                    alt={item.name}
+                    size="md"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="font-medium text-foreground">
+                      {item.name}
+                    </div>
+                    <div
+                      translate="no"
+                      className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
+                    >
+                      <span>SKU: {item.sku}</span>
+                      {item.ean ? <span>EAN: {item.ean}</span> : null}
+                    </div>
                   </div>
                 </div>
 

@@ -12,7 +12,7 @@ import {
   sql,
 } from "@openbase/database";
 import { getActivityContext, type ActivityContext } from "./context";
-import { resolveIntegrationRuntimeCredentials } from "./credentials";
+import { withFreshIntegrationCredentials } from "./credentials";
 
 export interface ImportOffersPageActivityInput {
   integrationId: string;
@@ -116,10 +116,20 @@ export async function importOffersPage(
       .where(eq(importRuns.id, run.id));
   }
 
-  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
   const currentOffset = run.lastProcessedOffset;
+  const fetchOffers = adapter.fetchOffers;
+  if (!fetchOffers) {
+    throw new Error(
+      `Marketplace adapter "${integration.provider}" does not implement fetchOffers()`,
+    );
+  }
 
-  const page = await adapter.fetchOffers(decrypted, String(currentOffset));
+  const page = await withFreshIntegrationCredentials(
+    db,
+    vault,
+    integration,
+    (decrypted) => fetchOffers.call(adapter, decrypted, String(currentOffset)),
+  );
 
   let createdProductsDelta = 0;
   let createdVariantsDelta = 0;
@@ -397,7 +407,7 @@ export async function syncMarketplaceOffersPage(
       .update(marketplaceOfferSyncRuns)
       .set({
         status: "RUNNING",
-        startedAt: sql`COALESCE(${marketplaceOfferSyncRuns.startedAt}, ${startTime})`,
+        startedAt: sql`COALESCE(${marketplaceOfferSyncRuns.startedAt}, ${startTime.toISOString()}::timestamptz)`,
         updatedAt: startTime,
       })
       .where(
@@ -408,8 +418,19 @@ export async function syncMarketplaceOffersPage(
       );
   }
 
-  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
-  const page = await adapter.fetchOffers(decrypted, String(input.offset));
+  const fetchOffers = adapter.fetchOffers;
+  if (!fetchOffers) {
+    throw new Error(
+      `Marketplace adapter "${integration.provider}" does not implement fetchOffers()`,
+    );
+  }
+
+  const page = await withFreshIntegrationCredentials(
+    db,
+    vault,
+    integration,
+    (decrypted) => fetchOffers.call(adapter, decrypted, String(input.offset)),
+  );
   const now = new Date();
 
   if (page.offers.length > 0) {
@@ -433,6 +454,7 @@ export async function syncMarketplaceOffersPage(
           currency: offer.currency,
           availableStock: offer.stock,
           publicationStatus: offer.publicationStatus,
+          imageUrl: offer.imageUrl ?? null,
           rawData: offer.metadata ?? {},
           lastFetchedAt: now,
           updatedAt: now,
@@ -451,6 +473,7 @@ export async function syncMarketplaceOffersPage(
           currency: sql`excluded.currency`,
           availableStock: sql`excluded.available_stock`,
           publicationStatus: sql`excluded.publication_status`,
+          imageUrl: sql`excluded.image_url`,
           rawData: sql`excluded.raw_data`,
           lastFetchedAt: now,
           updatedAt: now,

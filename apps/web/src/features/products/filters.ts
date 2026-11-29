@@ -3,7 +3,6 @@ import { ProductStatus, ProductStockStatus } from "@openbase/contracts";
 export interface ProductsUrlFilters {
   readonly status?: ProductStatus;
   readonly stockStatus?: ProductStockStatus;
-  readonly warehouseId?: string;
   readonly integrationId?: string;
   readonly search?: string;
 }
@@ -16,7 +15,6 @@ export interface ProductsUrlState {
 export interface ProductsUrlPatch {
   readonly status?: ProductStatus | null;
   readonly stockStatus?: ProductStockStatus | null;
-  readonly warehouseId?: string | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
   readonly productId?: string | null;
@@ -60,10 +58,6 @@ export function parseProductsSearchParams(
   const status = parseProductStatusParam(params.get("status"));
   const stockStatus = parseProductStockStatusParam(params.get("stockStatus"));
 
-  const rawWarehouseId = params.get("warehouseId")?.trim();
-  const warehouseId =
-    rawWarehouseId && rawWarehouseId.length > 0 ? rawWarehouseId : undefined;
-
   const rawIntegrationId = params.get("integrationId")?.trim();
   const integrationId =
     rawIntegrationId && rawIntegrationId.length > 0
@@ -81,7 +75,6 @@ export function parseProductsSearchParams(
     filters: {
       ...(status ? { status } : {}),
       ...(stockStatus ? { stockStatus } : {}),
-      ...(warehouseId ? { warehouseId } : {}),
       ...(integrationId ? { integrationId } : {}),
       ...(search ? { search } : {}),
     },
@@ -107,7 +100,6 @@ export function buildProductsUrl(
 
   applyField("status", patch.status);
   applyField("stockStatus", patch.stockStatus);
-  applyField("warehouseId", patch.warehouseId);
   applyField("integrationId", patch.integrationId);
   applyField("search", patch.search);
   applyField("productId", patch.productId);
@@ -120,7 +112,6 @@ export function countActiveProductFilters(filters: ProductsUrlFilters): number {
   let count = 0;
   if (filters.status) count += 1;
   if (filters.stockStatus) count += 1;
-  if (filters.warehouseId) count += 1;
   if (filters.integrationId) count += 1;
   if (filters.search) count += 1;
   return count;
@@ -132,7 +123,6 @@ export function serializeProductFiltersKey(
   return JSON.stringify({
     status: filters.status ?? null,
     stockStatus: filters.stockStatus ?? null,
-    warehouseId: filters.warehouseId ?? null,
     integrationId: filters.integrationId ?? null,
     search: filters.search ?? null,
   });

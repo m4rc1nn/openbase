@@ -36,6 +36,18 @@ export const ProductListingSchema = Type.Object(
     integrationProvider: Type.Optional(Type.String()),
     externalOfferId: Type.String({ minLength: 1 }),
     externalSku: Type.Union([Type.String(), Type.Null()]),
+    offerTitle: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    offerImageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    offerPriceGross: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    offerCurrency: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    offerPublicationStatus: Type.Optional(
+      Type.Union([Type.String(), Type.Null()]),
+    ),
+    offerAvailableStock: Type.Optional(
+      Type.Union([Type.Integer(), Type.Null()]),
+    ),
+    offerExternalUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    offerEan: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     syncStockEnabled: Type.Boolean(),
     requestedVersion: Type.Integer(),
     lastSyncedVersion: Type.Integer(),
@@ -86,6 +98,7 @@ export const ProductVariantSchema = Type.Object(
     sku: Type.String({ minLength: 1, maxLength: 128 }),
     ean: Type.Union([Type.String(), Type.Null()]),
     name: Type.String({ minLength: 1, maxLength: 255 }),
+    imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     priceGross: Type.String(),
     currency: Type.String({ minLength: 3, maxLength: 3 }),
     vatRate: Type.Union([Type.String(), Type.Null()]),
@@ -112,6 +125,9 @@ export const CreateProductVariantInputSchema = Type.Object(
     sku: Type.String({ minLength: 1, maxLength: 128 }),
     ean: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
     name: Type.String({ minLength: 1, maxLength: 255 }),
+    imageUrl: Type.Optional(
+      Type.Union([Type.String({ maxLength: 2048 }), Type.Null()]),
+    ),
     priceGross: Type.Number({ minimum: 0 }),
     currency: Type.Optional(
       Type.String({ minLength: 3, maxLength: 3, default: "PLN" }),
@@ -139,6 +155,9 @@ export const UpdateProductVariantRequestSchema = Type.Object(
       Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()]),
     ),
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+    imageUrl: Type.Optional(
+      Type.Union([Type.String({ maxLength: 2048 }), Type.Null()]),
+    ),
     priceGross: Type.Optional(Type.Number({ minimum: 0 })),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
     vatRate: Type.Optional(
@@ -171,6 +190,7 @@ export const ProductSummarySchema = Type.Object(
     name: Type.String(),
     description: Type.Union([Type.String(), Type.Null()]),
     category: Type.Union([Type.String(), Type.Null()]),
+    imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     status: ProductStatusSchema,
     metadata: Type.Record(Type.String(), Type.Unknown()),
     variants: Type.Array(ProductVariantSchema),
@@ -189,6 +209,9 @@ export const CreateProductRequestSchema = Type.Object(
     name: Type.String({ minLength: 1, maxLength: 255 }),
     description: Type.Optional(Type.String({ maxLength: 4000 })),
     category: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    imageUrl: Type.Optional(
+      Type.Union([Type.String({ maxLength: 2048 }), Type.Null()]),
+    ),
     status: Type.Optional(ProductStatusSchema),
     metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     variants: Type.Array(CreateProductVariantInputSchema, {
@@ -209,6 +232,9 @@ export const UpdateProductRequestSchema = Type.Object(
     category: Type.Optional(
       Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()]),
     ),
+    imageUrl: Type.Optional(
+      Type.Union([Type.String({ maxLength: 2048 }), Type.Null()]),
+    ),
     status: Type.Optional(ProductStatusSchema),
     metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
   },
@@ -226,7 +252,6 @@ export const ProductListQuerySchema = Type.Object(
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     hasLowStock: Type.Optional(Type.Boolean()),
     stockStatus: Type.Optional(ProductStockStatusSchema),
-    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
   },
   { additionalProperties: false },
@@ -284,7 +309,6 @@ export const BulkEditProductsPreviewRequestSchema = Type.Object(
       maxItems: 100,
       uniqueItems: true,
     }),
-    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
   },
   { additionalProperties: false },
 );
@@ -316,8 +340,6 @@ export type BulkEditProductPreviewRow = Static<
 
 export const BulkEditProductsPreviewResponseSchema = Type.Object(
   {
-    warehouseId: Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
-    warehouseName: Type.Union([Type.String(), Type.Null()]),
     canEditCatalog: Type.Boolean(),
     canEditStock: Type.Boolean(),
     rows: Type.Array(BulkEditProductPreviewRowSchema),
@@ -350,7 +372,6 @@ export type BulkEditProductRowInput = Static<
 
 export const BulkEditProductsRequestSchema = Type.Object(
   {
-    warehouseId: Type.Optional(Type.String({ format: "uuid" })),
     reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
     rows: Type.Array(BulkEditProductRowInputSchema, {
       minItems: 1,

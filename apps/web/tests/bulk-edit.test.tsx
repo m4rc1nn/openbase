@@ -7,10 +7,9 @@ import { createTestWrapper } from "./test-utils";
 
 const mockPreviewBulkEditProducts = vi.fn();
 const mockBulkEditProducts = vi.fn();
-const mockListWarehouses = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("ids=prod-1&warehouseId=wh-1"),
+  useSearchParams: () => new URLSearchParams("ids=prod-1"),
 }));
 
 vi.mock("@/lib/api/products", () => ({
@@ -19,33 +18,13 @@ vi.mock("@/lib/api/products", () => ({
   bulkEditProducts: (...args: unknown[]) => mockBulkEditProducts(...args),
 }));
 
-vi.mock("@/lib/api/warehouses", () => ({
-  listWarehouses: (...args: unknown[]) => mockListWarehouses(...args),
-}));
-
 describe("BulkEditWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockListWarehouses.mockResolvedValue({
-      data: [
-        {
-          id: "wh-1",
-          accountId: "acc-1",
-          code: "MAIN",
-          name: "Main Warehouse",
-          isDefault: true,
-          isActive: true,
-          createdAt: "2026-11-28T12:00:00.000Z",
-          updatedAt: "2026-11-28T12:00:00.000Z",
-        },
-      ],
-    });
   });
 
   it("tracks dirty rows, validates invalid price, confirms save, and handles conflicts", async () => {
     mockPreviewBulkEditProducts.mockResolvedValue({
-      warehouseId: "wh-1",
-      warehouseName: "Main Warehouse",
       canEditCatalog: true,
       canEditStock: true,
       rows: [

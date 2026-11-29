@@ -30,6 +30,8 @@ export const EnvSchema = Type.Object({
     maximum: 365,
     default: 30,
   }),
+  ALLEGRO_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
+  ALLEGRO_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
   LOG_LEVEL: Type.Union(
     [
       Type.Literal("trace"),
