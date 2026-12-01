@@ -31,6 +31,21 @@ const {
   },
 });
 
+function extractWorkflowErrorMessage(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return "Marketplace offer sync failed.";
+  }
+  const cause = err.cause;
+  if (cause instanceof Error && cause.message) {
+    const nested = cause.cause;
+    if (nested instanceof Error && nested.message) {
+      return `${cause.message}: ${nested.message}`;
+    }
+    return cause.message;
+  }
+  return err.message;
+}
+
 export async function syncMarketplaceOffersWorkflow(
   input: SyncMarketplaceOffersInput,
 ): Promise<void> {
@@ -66,8 +81,7 @@ export async function syncMarketplaceOffersWorkflow(
     }
   } catch (err: unknown) {
     if (input.syncRunId) {
-      const message =
-        err instanceof Error ? err.message : "Marketplace offer sync failed.";
+      const message = extractWorkflowErrorMessage(err);
       await failMarketplaceOfferSyncRunActivity({
         syncRunId: input.syncRunId,
         error: message,

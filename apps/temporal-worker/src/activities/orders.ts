@@ -3,10 +3,14 @@ import { OrderStatus, type CreateOrderRequest } from "@openbase/contracts";
 import {
   and,
   eq,
+  inArray,
   integrations,
+  marketplaceOffers,
   orderItems,
   orders,
   orderStatusHistory,
+  products,
+  productVariants,
   releaseOrderInventoryInTx,
   reserveOrderInventoryInTx,
 } from "@openbase/database";
@@ -14,7 +18,7 @@ import { isRecord } from "@openbase/integrations-core";
 import { loadEnv } from "../config/env";
 import { registerOrderSyncSchedule } from "../scheduler";
 import { getActivityContext, type ActivityContext } from "./context";
-import { resolveIntegrationRuntimeCredentials } from "./credentials";
+import { withFreshIntegrationCredentials } from "./credentials";
 
 const OVERLAP_BUFFER_MS = 5 * 60 * 1000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -244,8 +248,6 @@ export async function fetchMarketplaceOrders(
     );
   }
 
-  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
-
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
     throw ApplicationFailure.nonRetryable(
@@ -261,7 +263,12 @@ export async function fetchMarketplaceOrders(
     initialLookbackDays: env.ORDER_SYNC_INITIAL_LOOKBACK_DAYS,
   });
 
-  const result = await adapter.fetchOrders(decrypted, since, input.cursor);
+  const result = await withFreshIntegrationCredentials(
+    db,
+    vault,
+    integration,
+    (decrypted) => adapter.fetchOrders(decrypted, since, input.cursor),
+  );
 
   return {
     orders: result.orders,
@@ -291,6 +298,91 @@ export async function persistOrders(
   const nowIso = now.toISOString();
 
   await db.transaction(async (tx) => {
+    const accountId = input.orders[0]?.accountId;
+    const integrationId = input.orders[0]?.integrationId;
+    const offerImageByExternalId = new Map<string, string>();
+    const variantImageBySku = new Map<string, string>();
+
+    if (accountId && integrationId) {
+      const offerIds = new Set<string>();
+      const skus = new Set<string>();
+      for (const order of input.orders) {
+        for (const item of order.items ?? []) {
+          skus.add(item.sku);
+          const meta = isRecord(item.metadata) ? item.metadata : {};
+          const rawOfferId = meta["externalOfferId"] ?? meta["allegroOfferId"];
+          if (typeof rawOfferId === "string" && rawOfferId.length > 0) {
+            offerIds.add(rawOfferId);
+          }
+        }
+      }
+
+      if (offerIds.size > 0) {
+        const offerRows = await tx
+          .select({
+            externalOfferId: marketplaceOffers.externalOfferId,
+            imageUrl: marketplaceOffers.imageUrl,
+          })
+          .from(marketplaceOffers)
+          .where(
+            and(
+              eq(marketplaceOffers.accountId, accountId),
+              eq(marketplaceOffers.integrationId, integrationId),
+              inArray(marketplaceOffers.externalOfferId, [...offerIds]),
+            ),
+          );
+        for (const r of offerRows) {
+          if (r.imageUrl) {
+            offerImageByExternalId.set(r.externalOfferId, r.imageUrl);
+          }
+        }
+      }
+
+      if (skus.size > 0) {
+        const variantRows = await tx
+          .select({
+            sku: productVariants.sku,
+            variantImageUrl: productVariants.imageUrl,
+            productImageUrl: products.imageUrl,
+          })
+          .from(productVariants)
+          .innerJoin(
+            products,
+            and(
+              eq(products.id, productVariants.productId),
+              eq(products.accountId, productVariants.accountId),
+            ),
+          )
+          .where(
+            and(
+              eq(productVariants.accountId, accountId),
+              inArray(productVariants.sku, [...skus]),
+            ),
+          );
+        for (const r of variantRows) {
+          const img = r.variantImageUrl ?? r.productImageUrl;
+          if (img) {
+            variantImageBySku.set(r.sku, img);
+          }
+        }
+      }
+    }
+
+    const resolveItemImageUrl = (item: {
+      sku: string;
+      metadata?: Record<string, unknown>;
+    }): string | null => {
+      const meta = isRecord(item.metadata) ? item.metadata : {};
+      if (typeof meta["imageUrl"] === "string" && meta["imageUrl"].trim()) {
+        return meta["imageUrl"].trim();
+      }
+      const rawOfferId = meta["externalOfferId"] ?? meta["allegroOfferId"];
+      if (typeof rawOfferId === "string") {
+        const offerImg = offerImageByExternalId.get(rawOfferId);
+        if (offerImg) return offerImg;
+      }
+      return variantImageBySku.get(item.sku) ?? null;
+    };
     for (const order of input.orders) {
       const existingRows = await tx
         .select({
@@ -349,6 +441,7 @@ export async function persistOrders(
                 sku: item.sku,
                 ean: item.ean || null,
                 name: item.name,
+                imageUrl: resolveItemImageUrl(item),
                 quantity: item.quantity,
                 unitPriceGross: String(item.unitPriceGross),
                 vatRate: String(item.vatRate ?? "23.00"),

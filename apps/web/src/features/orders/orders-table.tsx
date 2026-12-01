@@ -278,6 +278,25 @@ export function OrdersTable({
               ariaLabel={t("table.actionsForOrder", {
                 externalOrderId: order.externalOrderId,
               })}
+              primaryAction={{
+                id: "inline-pack",
+                label: t("table.goToPacking"),
+                icon: <PackageCheck aria-hidden="true" className="size-3.5" />,
+                href: `/packing?orderId=${encodeURIComponent(order.id)}`,
+                hidden:
+                  order.status !== OrderStatus.PAID &&
+                  order.status !== OrderStatus.PACKED,
+              }}
+              secondaryAction={{
+                id: "inline-label",
+                label: t("detail.downloadLabel"),
+                icon: <Download aria-hidden="true" className="size-3.5" />,
+                href: shipment?.hasLabel
+                  ? getShipmentLabelUrl(order.id)
+                  : undefined,
+                download: true,
+                hidden: !shipment?.hasLabel,
+              }}
               groups={groups}
             />
           );

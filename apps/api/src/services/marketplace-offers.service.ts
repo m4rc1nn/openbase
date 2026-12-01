@@ -1,6 +1,7 @@
 import {
   and,
   autoPairMarketplaceOffersInTx,
+  bulkPairMarketplaceOffers,
   bulkUnpairMarketplaceOffersInTx,
   desc,
   eq,
@@ -33,6 +34,8 @@ import {
   OUTBOX_WORKFLOW_MAP,
   type AutoPairMarketplaceOffersRequest,
   type AutoPairMarketplaceOffersResponse,
+  type BulkPairMarketplaceOffersRequest,
+  type BulkPairMarketplaceOffersResponse,
   type BulkUnpairMarketplaceOffersRequest,
   type BulkUnpairMarketplaceOffersResponse,
   type ListMarketplaceOffersResponse,
@@ -47,6 +50,7 @@ import {
 } from "@openbase/contracts";
 import {
   NotFoundError,
+  ConflictError,
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
@@ -83,6 +87,10 @@ export interface MarketplaceOffersService {
     auth: AuthContext,
     input: BulkUnpairMarketplaceOffersRequest,
   ): Promise<BulkUnpairMarketplaceOffersResponse>;
+  bulkPairOffers(
+    auth: AuthContext,
+    input: BulkPairMarketplaceOffersRequest,
+  ): Promise<BulkPairMarketplaceOffersResponse>;
   autoPairOffers(
     auth: AuthContext,
     input: AutoPairMarketplaceOffersRequest,
@@ -97,10 +105,63 @@ function mapPairingError(err: unknown): never {
       case "LISTING_NOT_FOUND":
         throw new NotFoundError(err.message);
       case "INTEGRATION_NOT_ACTIVE":
+      case "IDEMPOTENCY_KEY_REQUIRED":
+      case "WAREHOUSE_NOT_FOUND":
         throw new UnprocessableEntityError(err.message);
+      case "STOCK_ALREADY_EXISTS":
+      case "STOCK_HISTORY_EXISTS":
+        throw new ConflictError(err.message);
     }
   }
   throw err;
+}
+
+const STALE_PENDING_RUN_MS = 2 * 60 * 1000;
+const STALE_RUNNING_RUN_MS = 10 * 60 * 1000;
+
+async function recoverStaleSyncRuns(
+  db: Pick<DbClient, "update">,
+  accountId: string,
+  integrationId: string,
+): Promise<void> {
+  const now = new Date();
+  const pendingCutoff = new Date(now.getTime() - STALE_PENDING_RUN_MS);
+  const runningCutoff = new Date(now.getTime() - STALE_RUNNING_RUN_MS);
+
+  await db
+    .update(marketplaceOfferSyncRuns)
+    .set({
+      status: "FAILED",
+      error:
+        "Offer sync did not start in time. Verify that outbox-dispatcher and temporal-worker are running, then retry.",
+      completedAt: now,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(marketplaceOfferSyncRuns.accountId, accountId),
+        eq(marketplaceOfferSyncRuns.integrationId, integrationId),
+        eq(marketplaceOfferSyncRuns.status, "PENDING"),
+        lt(marketplaceOfferSyncRuns.updatedAt, pendingCutoff),
+      ),
+    );
+
+  await db
+    .update(marketplaceOfferSyncRuns)
+    .set({
+      status: "FAILED",
+      error: "Offer sync stalled without progress and timed out. Please retry.",
+      completedAt: now,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(marketplaceOfferSyncRuns.accountId, accountId),
+        eq(marketplaceOfferSyncRuns.integrationId, integrationId),
+        eq(marketplaceOfferSyncRuns.status, "RUNNING"),
+        lt(marketplaceOfferSyncRuns.updatedAt, runningCutoff),
+      ),
+    );
 }
 
 function toSyncRunStatus(status: string): MarketplaceOfferSyncRunStatus {
@@ -136,7 +197,7 @@ function toSyncRunDto(
   };
 }
 
-function resolveMarketplaceOfferUrl(
+export function resolveMarketplaceOfferUrl(
   provider: string,
   integrationConfig: Record<string, unknown>,
   externalOfferId: string,
@@ -370,6 +431,7 @@ export function createDrizzleMarketplaceOffersService(
         currency: row.offer.currency,
         availableStock: row.offer.availableStock,
         publicationStatus: row.offer.publicationStatus,
+        imageUrl: row.offer.imageUrl,
         lastFetchedAt: row.offer.lastFetchedAt.toISOString(),
         linkedVariant: mapLinkedVariant(
           row.listing,
@@ -476,6 +538,7 @@ export function createDrizzleMarketplaceOffersService(
         currency: row.offer.currency,
         availableStock: row.offer.availableStock,
         publicationStatus: row.offer.publicationStatus,
+        imageUrl: row.offer.imageUrl,
         lastFetchedAt: row.offer.lastFetchedAt.toISOString(),
         createdAt: row.offer.createdAt.toISOString(),
         updatedAt: row.offer.updatedAt.toISOString(),
@@ -516,6 +579,8 @@ export function createDrizzleMarketplaceOffersService(
             "Marketplace offer sync requires an ACTIVE MARKETPLACE integration.",
           );
         }
+
+        await recoverStaleSyncRuns(tx, auth.accountId, integrationId);
 
         const [activeRun] = await tx
           .select()
@@ -567,6 +632,8 @@ export function createDrizzleMarketplaceOffersService(
       auth: AuthContext,
       integrationId: string,
     ): Promise<ListMarketplaceOfferSyncRunsResponse> {
+      await recoverStaleSyncRuns(db, auth.accountId, integrationId);
+
       const rows = await db
         .select()
         .from(marketplaceOfferSyncRuns)
@@ -589,6 +656,8 @@ export function createDrizzleMarketplaceOffersService(
       integrationId: string,
       syncRunId: string,
     ): Promise<MarketplaceOfferSyncRun> {
+      await recoverStaleSyncRuns(db, auth.accountId, integrationId);
+
       const [row] = await db
         .select()
         .from(marketplaceOfferSyncRuns)
@@ -622,6 +691,10 @@ export function createDrizzleMarketplaceOffersService(
             offerId,
             variantId: input.variantId,
             syncStockEnabled: input.syncStockEnabled ?? true,
+            initializeLocalStock: input.initializeLocalStock ?? false,
+            idempotencyKey: input.idempotencyKey,
+            actorId: auth.actorId,
+            actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
           }),
         );
       } catch (err) {
@@ -654,16 +727,41 @@ export function createDrizzleMarketplaceOffersService(
       );
     },
 
+    async bulkPairOffers(
+      auth: AuthContext,
+      input: BulkPairMarketplaceOffersRequest,
+    ): Promise<BulkPairMarketplaceOffersResponse> {
+      try {
+        return await bulkPairMarketplaceOffers(db, {
+          accountId: auth.accountId,
+          variantId: input.variantId,
+          offerIds: input.offerIds,
+          syncStockEnabled: input.syncStockEnabled ?? true,
+          initializeLocalStockFromOfferId:
+            input.initializeLocalStockFromOfferId,
+          idempotencyKey: input.idempotencyKey,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+        });
+      } catch (err) {
+        mapPairingError(err);
+      }
+    },
+
     async autoPairOffers(
       auth: AuthContext,
       input: AutoPairMarketplaceOffersRequest,
     ): Promise<AutoPairMarketplaceOffersResponse> {
-      return db.transaction(async (tx) =>
-        autoPairMarketplaceOffersInTx(tx, {
-          accountId: auth.accountId,
-          input,
-        }),
-      );
+      try {
+        return await db.transaction(async (tx) =>
+          autoPairMarketplaceOffersInTx(tx, {
+            accountId: auth.accountId,
+            input,
+          }),
+        );
+      } catch (err) {
+        mapPairingError(err);
+      }
     },
   };
 }

@@ -15,12 +15,7 @@ import {
 } from "../schema/inventory";
 import { productListings } from "../schema/product-listings";
 import { products, productVariants } from "../schema/products";
-import { warehouses } from "../schema/warehouses";
-import {
-  applyStockAdjustmentInTx,
-  ensureDefaultWarehouseInTx,
-  type DbExecutor,
-} from "./domain";
+import { applyStockAdjustmentInTx, type DbExecutor } from "./domain";
 
 export interface ImportedOfferInput {
   externalOfferId: string;
@@ -170,8 +165,6 @@ export async function persistImportedOfferInTx(
   if (existingVariant) {
     variantId = existingVariant.id;
   } else {
-    const defaultWh = await ensureDefaultWarehouseInTx(tx, accountId);
-
     const [createdProduct] = await tx
       .insert(products)
       .values({
@@ -229,7 +222,6 @@ export async function persistImportedOfferInTx(
       .insert(inventoryLevels)
       .values({
         accountId,
-        warehouseId: defaultWh.id,
         variantId,
         onHand: 0,
         reserved: 0,
@@ -351,8 +343,6 @@ export async function reconcileImportRunStock(
         return;
       }
 
-      const defaultWh = await ensureDefaultWarehouseInTx(tx, accountId);
-
       if (
         importInitialStock &&
         single.wasNewVariant &&
@@ -368,7 +358,6 @@ export async function reconcileImportRunStock(
           skipOutboxSync: true,
           input: {
             mode: "DELTA",
-            warehouseId: defaultWh.id,
             variantId,
             movementType: InventoryMovementType.RECEIPT,
             delta: single.stockAvailable,
@@ -396,19 +385,10 @@ export async function reconcileImportRunStock(
           safetyStock: inventoryLevels.safetyStock,
         })
         .from(inventoryLevels)
-        .innerJoin(
-          warehouses,
-          and(
-            eq(warehouses.id, inventoryLevels.warehouseId),
-            eq(warehouses.accountId, inventoryLevels.accountId),
-          ),
-        )
         .where(
           and(
             eq(inventoryLevels.accountId, accountId),
             eq(inventoryLevels.variantId, variantId),
-            eq(warehouses.isActive, true),
-            isNull(warehouses.deletedAt),
           ),
         );
 

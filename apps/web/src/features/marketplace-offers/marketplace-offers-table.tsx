@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import {
   createColumnHelper,
@@ -28,6 +28,7 @@ import {
   DataTableRowActions,
   createSelectionColumn,
 } from "@/components/data-table";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
   mapOfferLinkStatusTone,
@@ -51,6 +52,8 @@ export interface MarketplaceOffersTableProps {
   readonly onRequestUnpair: (offer: MarketplaceOfferSummary) => void;
   readonly onSyncListingStock: (offer: MarketplaceOfferSummary) => void;
   readonly isSyncingStock: boolean;
+  readonly expandedRowIds?: ReadonlySet<string>;
+  readonly renderExpandedRow?: (offer: MarketplaceOfferSummary) => ReactNode;
 }
 
 export function MarketplaceOffersTable({
@@ -66,6 +69,8 @@ export function MarketplaceOffersTable({
   onRequestUnpair,
   onSyncListingStock,
   isSyncingStock,
+  expandedRowIds,
+  renderExpandedRow,
 }: MarketplaceOffersTableProps) {
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
@@ -84,31 +89,38 @@ export function MarketplaceOffersTable({
         cell: ({ row }) => {
           const offer = row.original;
           return (
-            <div className="min-w-0 max-w-md space-y-0.5">
-              <button
-                type="button"
-                onClick={() => onOpenDetail(offer.id)}
-                className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {offer.name}
-              </button>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
-                  {offer.integrationName}
-                </Badge>
-                <span translate="no" className="font-mono">
-                  #{offer.externalOfferId}
-                </span>
-                {offer.externalSku ? (
+            <div className="flex min-w-0 max-w-md items-center gap-3">
+              <EntityThumbnail
+                src={offer.imageUrl}
+                alt={offer.name}
+                size="sm"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenDetail(offer.id)}
+                  className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  {offer.name}
+                </button>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
+                    {offer.integrationName}
+                  </Badge>
                   <span translate="no" className="font-mono">
-                    SKU: {offer.externalSku}
+                    #{offer.externalOfferId}
                   </span>
-                ) : null}
-                {offer.ean ? (
-                  <span translate="no" className="font-mono">
-                    EAN: {offer.ean}
-                  </span>
-                ) : null}
+                  {offer.externalSku ? (
+                    <span translate="no" className="font-mono">
+                      SKU: {offer.externalSku}
+                    </span>
+                  ) : null}
+                  {offer.ean ? (
+                    <span translate="no" className="font-mono">
+                      EAN: {offer.ean}
+                    </span>
+                  ) : null}
+                </div>
               </div>
             </div>
           );
@@ -228,6 +240,33 @@ export function MarketplaceOffersTable({
               ariaLabel={tTable("rowActionsLabel", {
                 label: offer.externalOfferId,
               })}
+              primaryAction={
+                linked
+                  ? {
+                      id: "inline-sync-stock",
+                      label: t("actions.syncStockNow"),
+                      icon: (
+                        <RefreshCw aria-hidden="true" className="size-3.5" />
+                      ),
+                      disabled: !canSyncStock,
+                      disabledReason: syncDisabledReason,
+                      onSelect: () => onSyncListingStock(offer),
+                    }
+                  : {
+                      id: "inline-pair",
+                      label: t("pairButton"),
+                      icon: <Link2 aria-hidden="true" className="size-3.5" />,
+                      onSelect: () => onPairOffer(offer),
+                    }
+              }
+              secondaryAction={{
+                id: "inline-external",
+                label: t("actions.openOnMarketplace"),
+                icon: <ExternalLink aria-hidden="true" className="size-3.5" />,
+                href: offer.externalUrl ?? undefined,
+                external: true,
+                hidden: !offer.externalUrl,
+              }}
               groups={[
                 {
                   id: "pairing",
@@ -333,6 +372,9 @@ export function MarketplaceOffersTable({
         table={table}
         caption={t("table.caption")}
         captionId="marketplace-offers-table-caption"
+        expandedRowIds={expandedRowIds}
+        getRowId={(row) => row.id}
+        renderExpandedRow={renderExpandedRow}
       />
 
       <DataTablePagination

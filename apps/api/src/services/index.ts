@@ -27,10 +27,6 @@ import {
   type WebhooksService,
 } from "./webhooks.service";
 import {
-  createDrizzleWarehousesService,
-  type WarehousesService,
-} from "./warehouses.service";
-import {
   createDrizzleProductsService,
   type ProductsService,
 } from "./products.service";
@@ -53,7 +49,6 @@ export interface AppServices {
   orders?: OrdersService;
   shipments?: ShipmentsService;
   webhooks?: WebhooksService;
-  warehouses?: WarehousesService;
   products?: ProductsService;
   inventory?: InventoryService;
   importRuns?: ImportRunsService;
@@ -98,13 +93,18 @@ export function createAppServices(
   return {
     apiKeys: overrides.apiKeys ?? createDrizzleApiKeysService(db),
     integrations:
-      overrides.integrations ?? createDrizzleIntegrationsService(db, getVault),
+      overrides.integrations ??
+      createDrizzleIntegrationsService(db, getVault, {
+        allegroClientId: env.ALLEGRO_CLIENT_ID,
+        allegroClientSecret: env.ALLEGRO_CLIENT_SECRET,
+        allegroRedirectUri: env.ALLEGRO_REDIRECT_URI,
+        stateSecret: env.OPENBASE_SECRET_KEY,
+      }),
     orders: overrides.orders ?? createDrizzleOrdersService(db),
     shipments:
       overrides.shipments ??
       createDrizzleShipmentsService(db, getVault, storage),
     webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
-    warehouses: overrides.warehouses ?? createDrizzleWarehousesService(db),
     products: overrides.products ?? createDrizzleProductsService(db),
     inventory: overrides.inventory ?? createDrizzleInventoryService(db),
     importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
@@ -119,7 +119,6 @@ export type {
   OrdersService,
   ShipmentsService,
   WebhooksService,
-  WarehousesService,
   ProductsService,
   InventoryService,
   ImportRunsService,

@@ -1,4 +1,9 @@
 import type {
+  AllegroOAuthConfigResponse,
+  AllegroOAuthExchangeRequest,
+  AllegroOAuthExchangeResponse,
+  AllegroOAuthStartRequest,
+  AllegroOAuthStartResponse,
   CreateIntegrationRequest,
   Integration,
   ListIntegrationsResponse,
@@ -80,6 +85,42 @@ export function getIntegrationSyncStatus(
     {
       method: "GET",
       signal,
+    },
+  );
+}
+
+export function getAllegroOAuthConfig(
+  signal?: AbortSignal,
+): Promise<AllegroOAuthConfigResponse> {
+  return apiRequest<AllegroOAuthConfigResponse>(
+    "/v1/integrations/allegro/oauth/config",
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
+export function startAllegroOAuth(
+  payload: AllegroOAuthStartRequest,
+): Promise<AllegroOAuthStartResponse> {
+  return apiRequest<AllegroOAuthStartResponse>(
+    "/v1/integrations/allegro/oauth/start",
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
+}
+
+export function exchangeAllegroOAuth(
+  payload: AllegroOAuthExchangeRequest,
+): Promise<AllegroOAuthExchangeResponse> {
+  return apiRequest<AllegroOAuthExchangeResponse>(
+    "/v1/integrations/allegro/oauth/exchange",
+    {
+      method: "POST",
+      body: payload,
     },
   );
 }

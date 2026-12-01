@@ -8,7 +8,6 @@ export * from "./webhook-events";
 export * from "./outbox-events";
 export * from "./order-status-history";
 export * from "./audit-logs";
-export * from "./warehouses";
 export * from "./products";
 export * from "./inventory";
 export * from "./product-listings";

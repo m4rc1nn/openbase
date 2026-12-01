@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   and,
   applyStockAdjustmentInTx,
@@ -11,16 +11,17 @@ import {
   InventoryDomainError,
   inventoryLevels,
   inventoryMovements,
+  inventoryReservations,
   isNull,
   lt,
   or,
+  orders,
   outboxEvents,
   productListings,
   products,
   productVariants,
   sql,
   variantInventoryRevisions,
-  warehouses,
   type DbClient,
   type SQL,
 } from "@openbase/database";
@@ -38,8 +39,11 @@ import {
   type InventoryLevelsQuery,
   type InventoryMovement,
   type InventoryMovementsQuery,
+  type InventoryReservation,
+  type InventoryReservationsQuery,
   type ListInventoryLevelsResponse,
   type ListInventoryMovementsResponse,
+  type ListInventoryReservationsResponse,
   type StockAdjustmentRequest,
   type StockAdjustmentResponse,
   type TriggerInventorySyncRequest,
@@ -74,6 +78,10 @@ export interface InventoryService {
     auth: AuthContext,
     query: InventoryMovementsQuery,
   ): Promise<ListInventoryMovementsResponse>;
+  listInventoryReservations(
+    auth: AuthContext,
+    query: InventoryReservationsQuery,
+  ): Promise<ListInventoryReservationsResponse>;
   triggerInventorySync(
     auth: AuthContext,
     input: TriggerInventorySyncRequest,
@@ -88,6 +96,8 @@ function toMovementType(value: string): InventoryMovementType {
   switch (value) {
     case "RECEIPT":
       return InventoryMovementType.RECEIPT;
+    case "OPENING_BALANCE":
+      return InventoryMovementType.OPENING_BALANCE;
     case "RESERVATION":
       return InventoryMovementType.RESERVATION;
     case "RELEASE":
@@ -121,14 +131,10 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       const limit = query.limit ?? 50;
       const conditions: SQL[] = [
         eq(inventoryLevels.accountId, auth.accountId),
-        isNull(warehouses.deletedAt),
         isNull(productVariants.deletedAt),
         isNull(products.deletedAt),
       ];
 
-      if (query.warehouseId) {
-        conditions.push(eq(inventoryLevels.warehouseId, query.warehouseId));
-      }
       if (query.variantId) {
         conditions.push(eq(inventoryLevels.variantId, query.variantId));
       }
@@ -175,19 +181,11 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       const rows = await db
         .select({
           level: inventoryLevels,
-          warehouse: warehouses,
           variant: productVariants,
           productName: products.name,
           revision: variantInventoryRevisions.revision,
         })
         .from(inventoryLevels)
-        .innerJoin(
-          warehouses,
-          and(
-            eq(warehouses.id, inventoryLevels.warehouseId),
-            eq(warehouses.accountId, inventoryLevels.accountId),
-          ),
-        )
         .innerJoin(
           productVariants,
           and(
@@ -220,11 +218,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       const data: InventoryLevel[] = pageRows.map((row) => ({
         id: row.level.id,
         accountId: row.level.accountId,
-        warehouseId: row.level.warehouseId,
-        warehouseCode: row.warehouse.code,
-        warehouseName: row.warehouse.name,
-        warehouseIsDefault: row.warehouse.isDefault,
-        warehouseIsActive: row.warehouse.isActive,
         variantId: row.level.variantId,
         productId: row.variant.productId,
         productName: row.productName,
@@ -330,7 +323,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           );
           appliedCount += 1;
           results.push({
-            warehouseId: item.warehouseId,
             variantId: item.variantId,
             status: "APPLIED",
             level: outcome.level,
@@ -342,7 +334,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           ) {
             conflictCount += 1;
             results.push({
-              warehouseId: item.warehouseId,
               variantId: item.variantId,
               status: "CONFLICT",
               error: err.message,
@@ -350,7 +341,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           } else {
             errorCount += 1;
             results.push({
-              warehouseId: item.warehouseId,
               variantId: item.variantId,
               status: "ERROR",
               error: err instanceof Error ? err.message : String(err),
@@ -407,9 +397,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         eq(inventoryMovements.accountId, auth.accountId),
       ];
 
-      if (query.warehouseId) {
-        conditions.push(eq(inventoryMovements.warehouseId, query.warehouseId));
-      }
       if (query.variantId) {
         conditions.push(eq(inventoryMovements.variantId, query.variantId));
       }
@@ -434,19 +421,11 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       const rows = await db
         .select({
           movement: inventoryMovements,
-          warehouseCode: warehouses.code,
           sku: productVariants.sku,
           productId: products.id,
           productName: products.name,
         })
         .from(inventoryMovements)
-        .innerJoin(
-          warehouses,
-          and(
-            eq(warehouses.id, inventoryMovements.warehouseId),
-            eq(warehouses.accountId, inventoryMovements.accountId),
-          ),
-        )
         .innerJoin(
           productVariants,
           and(
@@ -475,8 +454,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       const data: InventoryMovement[] = pageRows.map((row) => ({
         id: row.movement.id,
         accountId: row.movement.accountId,
-        warehouseId: row.movement.warehouseId,
-        warehouseCode: row.warehouseCode,
         variantId: row.movement.variantId,
         productId: row.productId,
         productName: row.productName,
@@ -510,6 +487,59 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           limit,
         },
       };
+    },
+
+    async listInventoryReservations(
+      auth: AuthContext,
+      query: InventoryReservationsQuery,
+    ): Promise<ListInventoryReservationsResponse> {
+      const limit = query.limit ?? 50;
+      const conditions: SQL[] = [
+        eq(inventoryReservations.accountId, auth.accountId),
+      ];
+      if (query.variantId) {
+        conditions.push(eq(inventoryReservations.variantId, query.variantId));
+      }
+      if (query.status) {
+        conditions.push(eq(inventoryReservations.status, query.status));
+      }
+
+      const rows = await db
+        .select({
+          reservation: inventoryReservations,
+          externalOrderId: orders.externalOrderId,
+          orderStatus: orders.status,
+        })
+        .from(inventoryReservations)
+        .leftJoin(
+          orders,
+          and(
+            eq(orders.id, inventoryReservations.orderId),
+            eq(orders.accountId, inventoryReservations.accountId),
+          ),
+        )
+        .where(and(...conditions))
+        .orderBy(
+          desc(inventoryReservations.createdAt),
+          desc(inventoryReservations.id),
+        )
+        .limit(limit);
+
+      const data: InventoryReservation[] = rows.map((row) => ({
+        id: row.reservation.id,
+        accountId: row.reservation.accountId,
+        orderId: row.reservation.orderId,
+        orderItemId: row.reservation.orderItemId,
+        externalOrderId: row.externalOrderId ?? undefined,
+        orderStatus: row.orderStatus ?? undefined,
+        variantId: row.reservation.variantId,
+        quantity: row.reservation.quantity,
+        status: row.reservation.status,
+        createdAt: row.reservation.createdAt.toISOString(),
+        updatedAt: row.reservation.updatedAt.toISOString(),
+      }));
+
+      return { data };
     },
 
     async triggerInventorySync(
@@ -592,9 +622,41 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           };
         }
 
+        const uniqueVariantIds = [
+          ...new Set(listings.map((item) => item.variantId)),
+        ].sort();
         const now = new Date();
+        const nextRevisionByVariant = new Map<string, number>();
+
+        for (const variantId of uniqueVariantIds) {
+          await tx
+            .insert(variantInventoryRevisions)
+            .values({
+              accountId: auth.accountId,
+              variantId,
+              revision: 0,
+            })
+            .onConflictDoNothing();
+
+          const [updatedRev] = await tx
+            .update(variantInventoryRevisions)
+            .set({
+              revision: sql`${variantInventoryRevisions.revision} + 1`,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(variantInventoryRevisions.accountId, auth.accountId),
+                eq(variantInventoryRevisions.variantId, variantId),
+              ),
+            )
+            .returning({ revision: variantInventoryRevisions.revision });
+
+          nextRevisionByVariant.set(variantId, updatedRev?.revision ?? 1);
+        }
+
         for (const item of listings) {
-          const rev = item.revision ?? 0;
+          const rev = nextRevisionByVariant.get(item.variantId) ?? 1;
           await tx
             .update(productListings)
             .set({
@@ -608,7 +670,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           .insert(outboxEvents)
           .values(
             listings.map((item) => {
-              const rev = item.revision ?? 0;
+              const rev = nextRevisionByVariant.get(item.variantId) ?? 1;
               return {
                 accountId: auth.accountId,
                 eventType: OUTBOX_WORKFLOW_MAP.syncInventoryWorkflow,
@@ -620,7 +682,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
                   variantId: item.variantId,
                   requestedRevision: rev,
                 },
-                deduplicationKey: `inventory-sync:${item.listingId}:${rev}`,
+                deduplicationKey: `inventory-sync-manual:${item.listingId}:${rev}:${randomUUID()}`,
               };
             }),
           )

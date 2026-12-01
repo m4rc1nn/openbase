@@ -65,25 +65,24 @@ function makeProduct(overrides: Partial<ProductSummary> = {}): ProductSummary {
 describe("Products URL filters", () => {
   it("parses and builds Saved-Views-compatible URL query params", () => {
     const params = new URLSearchParams(
-      "status=ACTIVE&stockStatus=LOW_STOCK&warehouseId=wh-1&integrationId=int-1&search=iphone&productId=prod-1",
+      "status=ACTIVE&stockStatus=LOW_STOCK&integrationId=int-1&search=iphone&productId=prod-1",
     );
     const parsed = parseProductsSearchParams(params);
     expect(parsed.productId).toBe("prod-1");
     expect(parsed.filters).toEqual({
       status: ProductStatus.ACTIVE,
       stockStatus: ProductStockStatus.LOW_STOCK,
-      warehouseId: "wh-1",
       integrationId: "int-1",
       search: "iphone",
     });
-    expect(countActiveProductFilters(parsed.filters)).toBe(5);
+    expect(countActiveProductFilters(parsed.filters)).toBe(4);
 
     const cleared = buildProductsUrl("/products", params, {
       stockStatus: null,
       search: null,
     });
     expect(cleared).toBe(
-      "/products?status=ACTIVE&warehouseId=wh-1&integrationId=int-1&productId=prod-1",
+      "/products?status=ACTIVE&integrationId=int-1&productId=prod-1",
     );
   });
 });
@@ -92,17 +91,14 @@ describe("ProductsToolbar", () => {
   it("renders quick stock/status pills and invokes filter and create handlers", () => {
     const onFilterChange = vi.fn();
     const onOpenCreate = vi.fn();
-    const onOpenImport = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
     render(
       <ProductsToolbar
         filters={{}}
-        warehouses={[]}
         marketplaceIntegrations={[]}
         onFilterChange={onFilterChange}
         onClearFilters={vi.fn()}
-        onOpenImport={onOpenImport}
         onOpenCreate={onOpenCreate}
       />,
       { wrapper },
@@ -165,9 +161,9 @@ describe("ProductsTable", () => {
 
     expect(
       screen
-        .getByRole("menuitem", { name: "View in Inventory" })
+        .getByRole("menuitem", { name: "Link marketplace offer" })
         .getAttribute("href"),
-    ).toBe("/inventory?sku=SKU-IP17-256");
+    ).toBe("/products/prod-1#link-offer");
 
     expect(
       screen
@@ -175,7 +171,7 @@ describe("ProductsTable", () => {
         .getAttribute("href"),
     ).toBe("/marketplace-offers?search=SKU-IP17-256");
 
-    fireEvent.click(screen.getByText("Adjust stock"));
+    fireEvent.click(screen.getByRole("button", { name: "Adjust stock" }));
     expect(onAdjustStock).toHaveBeenCalledWith(product);
   });
 });

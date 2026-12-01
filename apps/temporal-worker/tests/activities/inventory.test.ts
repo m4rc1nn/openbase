@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { pushInventoryStock } from "../../src/activities/inventory";
+import {
+  pushInventoryStock,
+  syncListingStock,
+} from "../../src/activities/inventory";
 import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/integrations-core";
+import { marketplaceOffers, productListings } from "@openbase/database";
 
 describe("inventory activities", () => {
   const secretKey =
@@ -64,5 +68,82 @@ describe("inventory activities", () => {
       { sku: "SKU-NEW", stock: 20 },
     ]);
     expect(mockDbUpdate).toHaveBeenCalled();
+  });
+
+  it("updates marketplaceOffers.availableStock when syncListingStock succeeds", async () => {
+    const updateCalls: Array<{ table: unknown; values: unknown }> = [];
+    const mockDbUpdate = vi.fn().mockImplementation((table: unknown) => ({
+      set: vi.fn().mockImplementation((values: unknown) => {
+        updateCalls.push({ table, values });
+        return {
+          where: vi.fn().mockResolvedValue([]),
+        };
+      }),
+    }));
+
+    const selectQueue: Array<unknown[]> = [
+      [
+        {
+          id: "integration-1",
+          accountId: "acc-1",
+          status: "ACTIVE",
+          provider: "ALLEGRO",
+          encryptedCredentials: vault.encrypt({ token: "tok" }),
+          config: {},
+        },
+      ],
+      [
+        {
+          id: "listing-1",
+          accountId: "acc-1",
+          variantId: "var-1",
+          integrationId: "integration-1",
+          externalOfferId: "7782606481",
+          syncStockEnabled: true,
+          requestedVersion: 2,
+          lastSyncedVersion: 1,
+        },
+      ],
+      [{ revision: 2 }],
+      [{ sku: "SKU-1" }],
+      [{ onHand: 12, reserved: 2, safetyStock: 0 }],
+    ];
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockImplementation(() => ({
+            limit: vi
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(selectQueue.shift() ?? []),
+              ),
+            then: (onFulfilled: (val: unknown[]) => unknown) =>
+              Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled),
+          })),
+        }),
+      })),
+      update: mockDbUpdate,
+    } as unknown as ActivityContext["db"];
+
+    const mockSyncInventory = vi.fn().mockResolvedValue(undefined);
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue({
+        syncInventory: mockSyncInventory,
+      }),
+    } as unknown as ActivityContext["registry"];
+
+    const result = await syncListingStock(
+      { db: mockDb, vault, registry: mockRegistry },
+      { integrationId: "integration-1", listingId: "listing-1" },
+    );
+
+    expect(result.pushed).toBe(true);
+    expect(result.pushedStock).toBe(10);
+    expect(updateCalls).toHaveLength(2);
+    expect(updateCalls[0]?.table).toBe(productListings);
+    expect(updateCalls[0]?.values).toMatchObject({ lastSyncedStock: 10 });
+    expect(updateCalls[1]?.table).toBe(marketplaceOffers);
+    expect(updateCalls[1]?.values).toMatchObject({ availableStock: 10 });
   });
 });

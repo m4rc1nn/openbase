@@ -187,7 +187,7 @@ describe("MarketplaceOffersTable", () => {
         .getAttribute("href"),
     ).toBe("https://allegro.pl.allegrosandbox.pl/oferta/7782606620");
 
-    fireEvent.click(screen.getByText("Sync stock now"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sync stock now" }));
     expect(onSyncListingStock).toHaveBeenCalledWith(linkedOffer);
   });
 });

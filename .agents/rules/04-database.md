@@ -32,6 +32,8 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `INDEX ON product_variants (ean)`
 - **Webhook Deduplication:**
   - `UNIQUE INDEX ON webhook_events (source, integration_id, external_event_id)`
+- **Product & Offer Media (`image_url`):**
+  - `products`, `product_variants`, `marketplace_offers`, and `order_items` include nullable `image_url: text` columns (added via zero-downtime migration `0011_last_runaways.sql`); `order_items.image_url` stores an order-time snapshot so historical orders retain their item thumbnail even if catalog media later changes.
 
 ---
 

@@ -4,9 +4,8 @@ import {
   ProductStatus,
   ProductStockStatus,
   type Integration,
-  type Warehouse,
 } from "@openbase/contracts";
-import { Download, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableToolbar } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
@@ -40,24 +39,20 @@ const STOCK_STATUS_OPTIONS: readonly ProductStockStatus[] = [
 
 export interface ProductsToolbarProps {
   readonly filters: ProductsUrlFilters;
-  readonly warehouses: readonly Warehouse[];
   readonly marketplaceIntegrations: readonly Integration[];
   readonly onFilterChange: (
     patch: ProductsUrlPatch,
     mode: "push" | "replace",
   ) => void;
   readonly onClearFilters: () => void;
-  readonly onOpenImport: () => void;
   readonly onOpenCreate: () => void;
 }
 
 export function ProductsToolbar({
   filters,
-  warehouses,
   marketplaceIntegrations,
   onFilterChange,
   onClearFilters,
-  onOpenImport,
   onOpenCreate,
 }: ProductsToolbarProps) {
   const t = useTranslations("products");
@@ -70,12 +65,6 @@ export function ProductsToolbar({
   const stockStatusLabel = filters.stockStatus
     ? t(`stockStatus.${filters.stockStatus}`)
     : t("toolbar.allStock");
-  const selectedWarehouse = filters.warehouseId
-    ? warehouses.find((w) => w.id === filters.warehouseId)
-    : undefined;
-  const warehouseLabel = selectedWarehouse
-    ? `${selectedWarehouse.code} — ${selectedWarehouse.name}`
-    : t("toolbar.allWarehouses");
   const selectedIntegration = filters.integrationId
     ? marketplaceIntegrations.find((i) => i.id === filters.integrationId)
     : undefined;
@@ -178,21 +167,10 @@ export function ProductsToolbar({
         </>
       }
       actions={
-        <>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onOpenImport}
-          >
-            <Download aria-hidden="true" className="size-3.5" />
-            <span>{t("importButton")}</span>
-          </Button>
-          <Button type="button" size="sm" onClick={onOpenCreate}>
-            <Plus aria-hidden="true" className="size-3.5" />
-            <span>{t("createButton")}</span>
-          </Button>
-        </>
+        <Button type="button" size="sm" onClick={onOpenCreate}>
+          <Plus aria-hidden="true" className="size-3.5" />
+          <span>{t("createButton")}</span>
+        </Button>
       }
       filters={
         <>
@@ -247,34 +225,6 @@ export function ProductsToolbar({
               ))}
             </SelectContent>
           </Select>
-
-          {warehouses.length > 0 ? (
-            <Select
-              value={filters.warehouseId ?? ALL_VALUE}
-              onValueChange={(value) => {
-                const next =
-                  value === null || value === ALL_VALUE ? null : value;
-                onFilterChange({ warehouseId: next }, "push");
-              }}
-            >
-              <SelectTrigger
-                aria-label={t("toolbar.warehouseAriaLabel")}
-                className="w-44"
-              >
-                <SelectValue>{warehouseLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_VALUE}>
-                  {t("toolbar.allWarehouses")}
-                </SelectItem>
-                {warehouses.map((wh) => (
-                  <SelectItem key={wh.id} value={wh.id}>
-                    {wh.code} — {wh.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
 
           {marketplaceIntegrations.length > 0 ? (
             <Select

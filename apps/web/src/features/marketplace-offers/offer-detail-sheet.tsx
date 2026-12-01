@@ -11,6 +11,7 @@ import {
   Unlink,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
   StatusBadge,
@@ -61,22 +62,33 @@ export function OfferDetailSheet({
         className="w-full overflow-y-auto overscroll-contain p-0 sm:max-w-2xl"
       >
         <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="pr-8 text-base">
-            {offer ? offer.name : t("detail.fallbackTitle")}
-          </SheetTitle>
-          <SheetDescription className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex items-start gap-3 pr-8">
             {offer ? (
-              <>
-                <span>{offer.integrationName}</span>
-                <span>·</span>
-                <span translate="no" className="font-mono">
-                  #{offer.externalOfferId}
-                </span>
-              </>
-            ) : (
-              t("detail.fallbackDescription")
-            )}
-          </SheetDescription>
+              <EntityThumbnail
+                src={offer.imageUrl}
+                alt={offer.name}
+                size="md"
+              />
+            ) : null}
+            <div className="min-w-0 space-y-1">
+              <SheetTitle className="text-base">
+                {offer ? offer.name : t("detail.fallbackTitle")}
+              </SheetTitle>
+              <SheetDescription className="flex flex-wrap items-center gap-2 text-xs">
+                {offer ? (
+                  <>
+                    <span>{offer.integrationName}</span>
+                    <span>·</span>
+                    <span translate="no" className="font-mono">
+                      #{offer.externalOfferId}
+                    </span>
+                  </>
+                ) : (
+                  t("detail.fallbackDescription")
+                )}
+              </SheetDescription>
+            </div>
+          </div>
         </SheetHeader>
 
         <div className="space-y-5 p-6">
@@ -264,18 +276,11 @@ export function OfferDetailSheet({
                       </Link>
                     </div>
 
-                    <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+                    <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
                       <div>
                         {t("detail.lastSyncedStock")}:{" "}
                         <span className="font-medium text-foreground tabular-nums">
                           {offer.linkedVariant.lastSyncedStock ?? "—"}
-                        </span>
-                      </div>
-                      <div>
-                        {t("detail.syncVersion")}:{" "}
-                        <span className="font-mono font-medium text-foreground">
-                          v{offer.linkedVariant.lastSyncedVersion} / req v
-                          {offer.linkedVariant.requestedVersion}
                         </span>
                       </div>
                       <div>
@@ -311,16 +316,29 @@ export function OfferDetailSheet({
                 )}
               </section>
 
-              {Object.keys(offer.rawData).length > 0 ? (
+              {offer.linkedVariant || Object.keys(offer.rawData).length > 0 ? (
                 <>
                   <Separator />
                   <details className="rounded-lg border p-3">
                     <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
                       {t("detail.rawPayloadLabel")}
                     </summary>
-                    <pre className="mt-2 max-h-60 overflow-auto rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-relaxed">
-                      {JSON.stringify(offer.rawData, null, 2)}
-                    </pre>
+                    <div className="mt-2 space-y-2">
+                      {offer.linkedVariant ? (
+                        <div className="text-xs text-muted-foreground">
+                          {t("detail.syncVersion")}:{" "}
+                          <span className="font-mono font-medium text-foreground">
+                            v{offer.linkedVariant.lastSyncedVersion} / req v
+                            {offer.linkedVariant.requestedVersion}
+                          </span>
+                        </div>
+                      ) : null}
+                      {Object.keys(offer.rawData).length > 0 ? (
+                        <pre className="max-h-60 overflow-auto rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-relaxed">
+                          {JSON.stringify(offer.rawData, null, 2)}
+                        </pre>
+                      ) : null}
+                    </div>
                   </details>
                 </>
               ) : null}

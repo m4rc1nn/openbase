@@ -4,7 +4,6 @@ export type NavIconName =
   | "packing"
   | "products"
   | "marketplace-offers"
-  | "inventory"
   | "integrations"
   | "api-keys";
 
@@ -14,7 +13,6 @@ export type NavTranslationKey =
   | "packing"
   | "products"
   | "marketplaceOffers"
-  | "inventory"
   | "integrations"
   | "apiKeys";
 
@@ -64,11 +62,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         key: "products",
         href: "/products",
         icon: "products",
-      },
-      {
-        key: "inventory",
-        href: "/inventory",
-        icon: "inventory",
       },
       {
         key: "marketplaceOffers",

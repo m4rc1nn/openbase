@@ -1,6 +1,7 @@
 import type {
   InventoryLevelsQuery,
   InventoryMovementsQuery,
+  InventoryReservationsQuery,
   MarketplaceOffersQuery,
   OrderListQuery,
   ProductListQuery,
@@ -46,6 +47,11 @@ export const queryKeys = {
       integrationId,
       outboxEventId,
     ],
+    allegroOAuthConfig: (): readonly [
+      "integrations",
+      "allegro",
+      "oauthConfig",
+    ] => ["integrations", "allegro", "oauthConfig"],
   },
   shipments: {
     all: (): readonly ["shipments"] => ["shipments"],
@@ -65,10 +71,6 @@ export const queryKeys = {
   apiKeys: {
     all: (): readonly ["apiKeys"] => ["apiKeys"],
     list: (): readonly ["apiKeys", "list"] => ["apiKeys", "list"],
-  },
-  warehouses: {
-    all: (): readonly ["warehouses"] => ["warehouses"],
-    list: (): readonly ["warehouses", "list"] => ["warehouses", "list"],
   },
   products: {
     all: (): readonly ["products"] => ["products"],
@@ -95,13 +97,11 @@ export const queryKeys = {
     ],
     bulkEditPreview: (
       productIds: readonly string[],
-      warehouseId?: string,
-    ): readonly [
+    ): readonly ["products", "bulkEditPreview", readonly string[]] => [
       "products",
       "bulkEditPreview",
-      readonly string[],
-      string | undefined,
-    ] => ["products", "bulkEditPreview", productIds, warehouseId],
+      productIds,
+    ],
   },
   inventory: {
     all: (): readonly ["inventory"] => ["inventory"],
@@ -117,6 +117,13 @@ export const queryKeys = {
     ): readonly ["inventory", "movements", InventoryMovementsQuery] => [
       "inventory",
       "movements",
+      filters,
+    ],
+    reservations: (
+      filters: InventoryReservationsQuery = {},
+    ): readonly ["inventory", "reservations", InventoryReservationsQuery] => [
+      "inventory",
+      "reservations",
       filters,
     ],
   },

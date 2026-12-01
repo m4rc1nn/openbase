@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
+import { ToastProvider } from "../src/components/openbase/toast-provider";
 import enMessages from "../messages/en.json";
 import plMessages from "../messages/pl.json";
 import type { AppLocale } from "../src/i18n/config";
@@ -30,7 +31,7 @@ export function createTestWrapper(
     return (
       <NextIntlClientProvider locale={locale} messages={messages}>
         <QueryClientProvider client={queryClient}>
-          {children}
+          <ToastProvider>{children}</ToastProvider>
         </QueryClientProvider>
       </NextIntlClientProvider>
     );

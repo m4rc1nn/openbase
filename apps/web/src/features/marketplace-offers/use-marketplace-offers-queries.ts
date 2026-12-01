@@ -9,12 +9,14 @@ import {
 import {
   MarketplaceOfferSyncRunStatus,
   type AutoPairMarketplaceOffersRequest,
+  type BulkPairMarketplaceOffersRequest,
   type BulkUnpairMarketplaceOffersRequest,
   type MarketplaceOffersQuery,
   type PairMarketplaceOfferRequest,
 } from "@openbase/contracts";
 import {
   autoPairMarketplaceOffers,
+  bulkPairMarketplaceOffers,
   bulkUnpairMarketplaceOffers,
   getMarketplaceOfferDetail,
   getMarketplaceOfferSyncRun,
@@ -143,6 +145,22 @@ export function useBulkUnpairMarketplaceOffersMutation() {
   return useMutation({
     mutationFn: (payload: BulkUnpairMarketplaceOffersRequest) =>
       bulkUnpairMarketplaceOffers(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+    },
+  });
+}
+
+export function useBulkPairMarketplaceOffersMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: BulkPairMarketplaceOffersRequest) =>
+      bulkPairMarketplaceOffers(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.marketplaceOffers.all(),

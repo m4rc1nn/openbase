@@ -14,7 +14,6 @@ import {
 } from "drizzle-orm/pg-core";
 import type { BulkStockAdjustmentResponse } from "@openbase/contracts";
 import { accounts } from "./accounts";
-import { warehouses } from "./warehouses";
 import { productVariants } from "./products";
 import { orders } from "./orders";
 import { orderItems } from "./order-items";
@@ -23,6 +22,7 @@ import { generateUuidV7 } from "../uuid";
 export const INVENTORY_MOVEMENT_TYPES = [
   "ADJUSTMENT",
   "RECEIPT",
+  "OPENING_BALANCE",
   "RESERVATION",
   "RELEASE",
   "DISPATCH",
@@ -77,7 +77,6 @@ export const inventoryLevels = pgTable(
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
-    warehouseId: uuid("warehouse_id").notNull(),
     variantId: uuid("variant_id").notNull(),
     onHand: integer("on_hand").default(0).notNull(),
     reserved: integer("reserved").default(0).notNull(),
@@ -89,20 +88,11 @@ export const inventoryLevels = pgTable(
   },
   (table) => [
     foreignKey({
-      name: "inventory_levels_warehouse_fk",
-      columns: [table.accountId, table.warehouseId],
-      foreignColumns: [warehouses.accountId, warehouses.id],
-    }).onDelete("restrict"),
-    foreignKey({
       name: "inventory_levels_variant_fk",
       columns: [table.accountId, table.variantId],
       foreignColumns: [productVariants.accountId, productVariants.id],
     }).onDelete("restrict"),
-    uniqueIndex("inventory_levels_warehouse_variant_uidx").on(
-      table.warehouseId,
-      table.variantId,
-    ),
-    index("inventory_levels_account_variant_idx").on(
+    uniqueIndex("inventory_levels_account_variant_uidx").on(
       table.accountId,
       table.variantId,
     ),
@@ -132,7 +122,6 @@ export const inventoryMovements = pgTable(
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
-    warehouseId: uuid("warehouse_id").notNull(),
     variantId: uuid("variant_id").notNull(),
     type: text("type", { enum: INVENTORY_MOVEMENT_TYPES }).notNull(),
     deltaOnHand: integer("delta_on_hand").notNull(),
@@ -158,11 +147,6 @@ export const inventoryMovements = pgTable(
   },
   (table) => [
     foreignKey({
-      name: "inventory_movements_warehouse_fk",
-      columns: [table.accountId, table.warehouseId],
-      foreignColumns: [warehouses.accountId, warehouses.id],
-    }).onDelete("restrict"),
-    foreignKey({
       name: "inventory_movements_variant_fk",
       columns: [table.accountId, table.variantId],
       foreignColumns: [productVariants.accountId, productVariants.id],
@@ -173,11 +157,6 @@ export const inventoryMovements = pgTable(
     index("inventory_movements_account_variant_created_idx").on(
       table.accountId,
       table.variantId,
-      table.createdAt.desc(),
-    ),
-    index("inventory_movements_account_warehouse_created_idx").on(
-      table.accountId,
-      table.warehouseId,
       table.createdAt.desc(),
     ),
   ],
@@ -192,7 +171,6 @@ export const inventoryReservations = pgTable(
       .references(() => accounts.id, { onDelete: "cascade" }),
     orderId: uuid("order_id").notNull(),
     orderItemId: uuid("order_item_id").notNull(),
-    warehouseId: uuid("warehouse_id").notNull(),
     variantId: uuid("variant_id").notNull(),
     quantity: integer("quantity").notNull(),
     status: text("status", { enum: INVENTORY_RESERVATION_STATUSES })
@@ -217,17 +195,12 @@ export const inventoryReservations = pgTable(
       foreignColumns: [orderItems.orderId, orderItems.id],
     }).onDelete("restrict"),
     foreignKey({
-      name: "inventory_reservations_warehouse_fk",
-      columns: [table.accountId, table.warehouseId],
-      foreignColumns: [warehouses.accountId, warehouses.id],
-    }).onDelete("restrict"),
-    foreignKey({
       name: "inventory_reservations_variant_fk",
       columns: [table.accountId, table.variantId],
       foreignColumns: [productVariants.accountId, productVariants.id],
     }).onDelete("restrict"),
-    uniqueIndex("inventory_reservations_active_item_wh_uidx")
-      .on(table.accountId, table.orderItemId, table.warehouseId)
+    uniqueIndex("inventory_reservations_active_item_uidx")
+      .on(table.accountId, table.orderItemId)
       .where(sql`${table.status} = 'ACTIVE'`),
     index("inventory_reservations_account_order_status_idx").on(
       table.accountId,

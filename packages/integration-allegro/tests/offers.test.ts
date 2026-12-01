@@ -11,6 +11,9 @@ describe("AllegroMarketplaceAdapter.fetchOffers", () => {
               id: "123456789",
               name: "USB-C Cable 2m",
               external: { id: "SKU-USBC-2M" },
+              primaryImage: {
+                url: "https://a.allegroimg.com/original/111111/usbc",
+              },
               sellingMode: { price: { amount: "29.99", currency: "PLN" } },
               stock: { available: 15 },
               publication: { status: "ACTIVE" },
@@ -39,8 +42,9 @@ describe("AllegroMarketplaceAdapter.fetchOffers", () => {
 
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0]?.[0]).toContain(
-      "/sale/offers?limit=100&offset=0&publication.status=ACTIVE",
+      "/sale/offers?limit=100&offset=0",
     );
+    expect(fetcher.mock.calls[0]?.[0]).not.toContain("publication.status=");
     expect(result.nextCursor).toBeUndefined();
     expect(result.totalCount).toBe(2);
     expect(result.offers).toEqual([
@@ -49,6 +53,7 @@ describe("AllegroMarketplaceAdapter.fetchOffers", () => {
         externalSku: "SKU-USBC-2M",
         name: "USB-C Cable 2m",
         ean: null,
+        imageUrl: "https://a.allegroimg.com/original/111111/usbc",
         priceGross: "29.99",
         currency: "PLN",
         vatRate: null,
@@ -60,6 +65,7 @@ describe("AllegroMarketplaceAdapter.fetchOffers", () => {
         externalSku: null,
         name: "HDMI Adapter",
         ean: null,
+        imageUrl: null,
         priceGross: "49.00",
         currency: "PLN",
         vatRate: null,

@@ -27,6 +27,33 @@ export interface RefreshAllegroTokenOptions {
   readonly fetcher?: typeof fetch;
 }
 
+export interface ExchangeAllegroCodeOptions {
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly code: string;
+  readonly redirectUri: string;
+  readonly authBaseUrl?: string;
+  readonly fetcher?: typeof fetch;
+}
+
+export class AllegroOAuthTokenError extends Error {
+  readonly status: number;
+  readonly oauthError?: string;
+  readonly isInvalidGrant: boolean;
+
+  constructor(message: string, status: number, oauthError?: string) {
+    super(message);
+    this.name = "AllegroOAuthTokenError";
+    this.status = status;
+    this.oauthError = oauthError;
+    this.isInvalidGrant =
+      status === 400 ||
+      status === 401 ||
+      oauthError === "invalid_grant" ||
+      oauthError === "invalid_token";
+  }
+}
+
 export interface EnsureFreshAllegroCredentialsOptions {
   readonly credentials: AllegroCredentials;
   readonly lock?: TokenRefreshLock;
@@ -63,28 +90,29 @@ function parseExpiresAtMs(value: number | string | undefined): number | null {
   return null;
 }
 
-export async function refreshAllegroOAuthToken(
-  options: RefreshAllegroTokenOptions,
-): Promise<RefreshedAllegroTokens> {
-  const fetcher = options.fetcher ?? fetch;
-  const authBaseUrl = (options.authBaseUrl ?? "https://allegro.pl").replace(
-    /\/+$/,
-    "",
+export function isAllegroTokenExpiringSoon(
+  tokenExpiresAt: number | string | undefined,
+  bufferMs: number = DEFAULT_REFRESH_BUFFER_MS,
+  nowMs: number = Date.now(),
+): boolean {
+  const expiresAtMs = parseExpiresAtMs(tokenExpiresAt);
+  if (expiresAtMs === null) {
+    return false;
+  }
+  return expiresAtMs <= nowMs + bufferMs;
+}
+
+function buildBasicAuthHeader(clientId: string, clientSecret: string): string {
+  return (
+    "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64")
   );
-  const basicAuth =
-    "Basic " +
-    Buffer.from(`${options.clientId}:${options.clientSecret}`).toString(
-      "base64",
-    );
+}
 
-  const url = `${authBaseUrl}/auth/oauth/token?grant_type=refresh_token&refresh_token=${encodeURIComponent(options.refreshToken)}`;
-  const response = await fetcher(url, {
-    method: "POST",
-    headers: {
-      Authorization: basicAuth,
-    },
-  });
-
+async function parseTokenResponse(
+  response: Response,
+  fallbackRefreshToken: string,
+  operationLabel: string,
+): Promise<RefreshedAllegroTokens> {
   const body: unknown = await response.json().catch(() => null);
   if (
     !response.ok ||
@@ -92,8 +120,21 @@ export async function refreshAllegroOAuthToken(
     typeof body["access_token"] !== "string" ||
     body["access_token"].length === 0
   ) {
-    throw new Error(
-      `Allegro OAuth2 token refresh failed (HTTP ${response.status}).`,
+    const oauthError =
+      isRecord(body) && typeof body["error"] === "string"
+        ? body["error"]
+        : undefined;
+    const description =
+      isRecord(body) && typeof body["error_description"] === "string"
+        ? body["error_description"]
+        : undefined;
+    const detail = description ?? oauthError;
+    throw new AllegroOAuthTokenError(
+      detail
+        ? `Allegro OAuth2 ${operationLabel} failed (HTTP ${response.status}): ${detail}`
+        : `Allegro OAuth2 ${operationLabel} failed (HTTP ${response.status}).`,
+      response.status,
+      oauthError,
     );
   }
 
@@ -106,13 +147,57 @@ export async function refreshAllegroOAuthToken(
     typeof body["refresh_token"] === "string" &&
     body["refresh_token"].length > 0
       ? body["refresh_token"]
-      : options.refreshToken;
+      : fallbackRefreshToken;
 
   return {
     accessToken: body["access_token"],
     refreshToken: nextRefreshToken,
     expiresAt: Date.now() + expiresInSec * 1000,
   };
+}
+
+export async function exchangeAllegroOAuthCode(
+  options: ExchangeAllegroCodeOptions,
+): Promise<RefreshedAllegroTokens> {
+  const fetcher = options.fetcher ?? fetch;
+  const authBaseUrl = (options.authBaseUrl ?? "https://allegro.pl").replace(
+    /\/+$/,
+    "",
+  );
+  const url = `${authBaseUrl}/auth/oauth/token?grant_type=authorization_code&code=${encodeURIComponent(options.code)}&redirect_uri=${encodeURIComponent(options.redirectUri)}`;
+  const response = await fetcher(url, {
+    method: "POST",
+    headers: {
+      Authorization: buildBasicAuthHeader(
+        options.clientId,
+        options.clientSecret,
+      ),
+    },
+  });
+
+  return parseTokenResponse(response, "", "authorization code exchange");
+}
+
+export async function refreshAllegroOAuthToken(
+  options: RefreshAllegroTokenOptions,
+): Promise<RefreshedAllegroTokens> {
+  const fetcher = options.fetcher ?? fetch;
+  const authBaseUrl = (options.authBaseUrl ?? "https://allegro.pl").replace(
+    /\/+$/,
+    "",
+  );
+  const url = `${authBaseUrl}/auth/oauth/token?grant_type=refresh_token&refresh_token=${encodeURIComponent(options.refreshToken)}`;
+  const response = await fetcher(url, {
+    method: "POST",
+    headers: {
+      Authorization: buildBasicAuthHeader(
+        options.clientId,
+        options.clientSecret,
+      ),
+    },
+  });
+
+  return parseTokenResponse(response, options.refreshToken, "token refresh");
 }
 
 export async function ensureFreshAllegroCredentials(

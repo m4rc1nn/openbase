@@ -3,7 +3,13 @@ import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 import { InMemoryRefreshLock, isRecord } from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "../src/adapter";
 import {
+  AllegroAuthenticationError,
+  AllegroAuthorizationError,
+} from "../src/client/errors";
+import {
+  AllegroOAuthTokenError,
   ensureFreshAllegroCredentials,
+  exchangeAllegroOAuthCode,
   resolveAllegroAuthBaseUrl,
 } from "../src/client/oauth";
 import {
@@ -420,5 +426,79 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       waybill: "999888777",
       carrierName: "Courier",
     });
+  });
+
+  it("classifies HTTP 401 as AllegroAuthenticationError and HTTP 403 as AllegroAuthorizationError", async () => {
+    const adapter401 = new AllegroMarketplaceAdapter({
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({ errors: [{ userMessage: "Token expired" }] }),
+          { status: 401, statusText: "Unauthorized" },
+        ),
+    });
+
+    await expect(
+      adapter401.fetchOrders(credentials, new Date("2026-11-23T00:00:00.000Z")),
+    ).rejects.toBeInstanceOf(AllegroAuthenticationError);
+
+    const adapter403 = new AllegroMarketplaceAdapter({
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({ errors: [{ userMessage: "Missing scope" }] }),
+          { status: 403, statusText: "Forbidden" },
+        ),
+    });
+
+    await expect(
+      adapter403.fetchOrders(credentials, new Date("2026-11-23T00:00:00.000Z")),
+    ).rejects.toBeInstanceOf(AllegroAuthorizationError);
+  });
+
+  it("exchanges OAuth2 authorization code and classifies invalid_grant errors", async () => {
+    const okFetcher: typeof fetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: "new-access",
+          refresh_token: "new-refresh",
+          expires_in: 43200,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const tokens = await exchangeAllegroOAuthCode({
+      clientId: "cid",
+      clientSecret: "csec",
+      code: "auth-code-123",
+      redirectUri: "http://localhost:3000/integrations/allegro/callback",
+      fetcher: okFetcher,
+    });
+
+    expect(tokens.accessToken).toBe("new-access");
+    expect(tokens.refreshToken).toBe("new-refresh");
+    expect(tokens.expiresAt).toBeGreaterThan(Date.now());
+
+    const badFetcher: typeof fetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          error: "invalid_grant",
+          error_description: "Refresh token expired",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    await expect(
+      exchangeAllegroOAuthCode({
+        clientId: "cid",
+        clientSecret: "csec",
+        code: "bad-code",
+        redirectUri: "http://localhost:3000/integrations/allegro/callback",
+        fetcher: badFetcher,
+      }),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AllegroOAuthTokenError && err.isInvalidGrant === true,
+    );
   });
 });

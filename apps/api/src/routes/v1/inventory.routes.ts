@@ -5,8 +5,10 @@ import {
   BulkStockAdjustmentResponseSchema,
   InventoryLevelsQuerySchema,
   InventoryMovementsQuerySchema,
+  InventoryReservationsQuerySchema,
   ListInventoryLevelsResponseSchema,
   ListInventoryMovementsResponseSchema,
+  ListInventoryReservationsResponseSchema,
   ProblemDetailsSchema,
   StockAdjustmentRequestSchema,
   StockAdjustmentResponseSchema,
@@ -160,6 +162,36 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       return getService().listInventoryMovements(request.auth, request.query);
+    },
+  );
+
+  fastify.get(
+    "/inventory/reservations",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["inventory:read"]),
+      ],
+      schema: {
+        tags: ["Inventory"],
+        summary: "List inventory reservations for orders and variants",
+        querystring: InventoryReservationsQuerySchema,
+        response: {
+          200: ListInventoryReservationsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().listInventoryReservations(
+        request.auth,
+        request.query,
+      );
     },
   );
 

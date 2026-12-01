@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -13,11 +13,11 @@ import {
   Archive,
   ArchiveRestore,
   Copy,
-  Eye,
   Link2,
+  Pencil,
+  RefreshCw,
   SlidersHorizontal,
   Trash2,
-  Warehouse,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -26,6 +26,7 @@ import {
   DataTableRowActions,
   createSelectionColumn,
 } from "@/components/data-table";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
   mapProductStatusTone,
@@ -44,9 +45,12 @@ export interface ProductsTableProps {
   readonly onLoadMore: () => void;
   readonly onOpenProduct: (productId: string) => void;
   readonly onAdjustStock: (product: ProductSummary) => void;
+  readonly onSyncChannels?: (product: ProductSummary) => void;
   readonly onDuplicateProduct: (product: ProductSummary) => void;
   readonly onToggleArchive: (product: ProductSummary) => void;
   readonly onRequestDelete: (product: ProductSummary) => void;
+  readonly expandedRowIds?: ReadonlySet<string>;
+  readonly renderExpandedRow?: (product: ProductSummary) => ReactNode;
 }
 
 export function ProductsTable({
@@ -58,9 +62,12 @@ export function ProductsTable({
   onLoadMore,
   onOpenProduct,
   onAdjustStock,
+  onSyncChannels,
   onDuplicateProduct,
   onToggleArchive,
   onRequestDelete,
+  expandedRowIds,
+  renderExpandedRow,
 }: ProductsTableProps) {
   const t = useTranslations("products");
   const tTable = useTranslations("dataTable");
@@ -83,45 +90,55 @@ export function ProductsTable({
           const channels = product.linkedIntegrations ?? [];
 
           return (
-            <div className="min-w-0 max-w-md space-y-0.5">
-              <button
-                type="button"
-                onClick={() => onOpenProduct(product.id)}
-                className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {product.name}
-              </button>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                {primary ? (
-                  <span translate="no" className="font-mono">
-                    SKU: {primary.sku}
-                  </span>
-                ) : null}
-                {primary?.ean ? (
-                  <span translate="no" className="font-mono">
-                    EAN: {primary.ean}
-                  </span>
-                ) : null}
-                {extraVariants > 0 ? (
-                  <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
-                    {t("table.moreVariants", { count: extraVariants })}
-                  </Badge>
-                ) : null}
-                {product.category ? <span>· {product.category}</span> : null}
-              </div>
-              {channels.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                  {channels.map((ch) => (
+            <div className="flex min-w-0 max-w-md items-center gap-3">
+              <EntityThumbnail
+                src={product.imageUrl ?? primary?.imageUrl}
+                alt={product.name}
+                size="sm"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenProduct(product.id)}
+                  className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  {product.name}
+                </button>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {primary ? (
+                    <span translate="no" className="font-mono">
+                      SKU: {primary.sku}
+                    </span>
+                  ) : null}
+                  {primary?.ean ? (
+                    <span translate="no" className="font-mono">
+                      EAN: {primary.ean}
+                    </span>
+                  ) : null}
+                  {extraVariants > 0 ? (
                     <Badge
-                      key={ch.integrationId}
-                      variant="secondary"
-                      className="px-1.5 py-0 text-[10px]"
+                      variant="outline"
+                      className="px-1.5 py-0 text-[11px]"
                     >
-                      {ch.name}
+                      {t("table.moreVariants", { count: extraVariants })}
                     </Badge>
-                  ))}
+                  ) : null}
+                  {product.category ? <span>· {product.category}</span> : null}
                 </div>
-              ) : null}
+                {channels.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {channels.map((ch) => (
+                      <Badge
+                        key={ch.integrationId}
+                        variant="secondary"
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {ch.name}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             </div>
           );
         },
@@ -231,48 +248,36 @@ export function ProductsTable({
           return (
             <DataTableRowActions
               ariaLabel={tTable("rowActionsLabel", { label: product.name })}
+              primaryAction={{
+                id: "inline-stock",
+                label: t("actions.adjustStock"),
+                icon: (
+                  <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+                ),
+                disabled: !primary,
+                onSelect: () => onAdjustStock(product),
+              }}
+              secondaryAction={{
+                id: "inline-edit",
+                label: t("detail.editProduct"),
+                icon: <Pencil aria-hidden="true" className="size-3.5" />,
+                href: `/products/${encodeURIComponent(product.id)}`,
+              }}
               groups={[
                 {
                   id: "primary",
                   items: [
                     {
-                      id: "edit",
-                      label: t("actions.viewEdit"),
-                      icon: <Eye aria-hidden="true" className="size-4" />,
-                      onSelect: () => onOpenProduct(product.id),
-                    },
-                    {
-                      id: "adjust-stock",
-                      label: t("actions.adjustStock"),
-                      icon: (
-                        <SlidersHorizontal
-                          aria-hidden="true"
-                          className="size-4"
-                        />
-                      ),
-                      disabled: !primary,
-                      onSelect: () => onAdjustStock(product),
-                    },
-                    {
                       id: "link-offer",
                       label: t("actions.linkOffer"),
                       icon: <Link2 aria-hidden="true" className="size-4" />,
-                      onSelect: () => onOpenProduct(product.id),
+                      href: `/products/${encodeURIComponent(product.id)}#link-offer`,
                     },
                   ],
                 },
                 {
                   id: "cross-nav",
                   items: [
-                    {
-                      id: "view-inventory",
-                      label: t("actions.viewInventory"),
-                      icon: <Warehouse aria-hidden="true" className="size-4" />,
-                      hidden: !primary,
-                      href: primary
-                        ? `/inventory?sku=${encodeURIComponent(primary.sku)}`
-                        : undefined,
-                    },
                     {
                       id: "view-offers",
                       label: t("actions.viewMarketplaceOffers"),
@@ -287,6 +292,22 @@ export function ProductsTable({
                 {
                   id: "lifecycle",
                   items: [
+                    ...(product.variants.some((v) => v.listingsCount > 0) &&
+                    onSyncChannels
+                      ? [
+                          {
+                            id: "sync-channels",
+                            label: t("actions.syncChannels"),
+                            icon: (
+                              <RefreshCw
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            ),
+                            onSelect: () => onSyncChannels(product),
+                          },
+                        ]
+                      : []),
                     {
                       id: "duplicate",
                       label: t("actions.duplicate"),
@@ -326,6 +347,7 @@ export function ProductsTable({
       onDuplicateProduct,
       onOpenProduct,
       onRequestDelete,
+      onSyncChannels,
       onToggleArchive,
       t,
       tTable,
@@ -351,6 +373,9 @@ export function ProductsTable({
         table={table}
         caption={t("table.caption")}
         captionId="products-table-caption"
+        expandedRowIds={expandedRowIds}
+        getRowId={(row) => row.id}
+        renderExpandedRow={renderExpandedRow}
       />
 
       <DataTablePagination

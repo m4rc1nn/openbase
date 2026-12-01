@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   CreateIntegrationRequest,
@@ -10,6 +11,7 @@ import type {
 import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { queryKeys } from "@/lib/query-keys";
 import { DeactivateIntegrationDialog } from "./deactivate-integration-dialog";
@@ -27,7 +29,29 @@ import {
 
 export function IntegrationsManager() {
   const t = useTranslations("integrations");
+  const toast = useToast();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+
+  const allegroParam = searchParams.get("allegro");
+  const handledAllegroToastRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      (allegroParam === "created" || allegroParam === "reconnected") &&
+      handledAllegroToastRef.current !== allegroParam
+    ) {
+      handledAllegroToastRef.current = allegroParam;
+      toast.success(
+        allegroParam === "reconnected"
+          ? t("oauthCallback.reconnectedToastTitle")
+          : t("oauthCallback.connectedToastTitle"),
+        t("oauthCallback.connectedToastDescription"),
+      );
+      router.replace("/integrations", { scroll: false });
+    }
+  }, [allegroParam, router, t, toast]);
 
   const listQuery = useIntegrationsListQuery();
   const createMutation = useCreateIntegrationMutation();

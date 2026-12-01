@@ -1,11 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import {
+  CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
   type Integration,
 } from "@openbase/contracts";
-import { Pencil, Plug, PowerOff, RefreshCw, ShieldAlert } from "lucide-react";
+import {
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plug,
+  PowerOff,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EmptyState } from "@/components/openbase/empty-state";
 import {
@@ -66,6 +77,14 @@ export function IntegrationsList({
 }: IntegrationsListProps) {
   const locale = useLocale();
   const t = useTranslations("integrations");
+  const [showInactive, setShowInactive] = useState(false);
+
+  const inactiveCount = integrations.filter(
+    (item) => item.status === IntegrationStatus.INACTIVE,
+  ).length;
+  const visibleIntegrations = showInactive
+    ? integrations
+    : integrations.filter((item) => item.status !== IntegrationStatus.INACTIVE);
 
   if (isPending) {
     return <QueryLoadingCard loadingLabel={t("list.loadingLabel")} />;
@@ -122,144 +141,211 @@ export function IntegrationsList({
         <div className="space-y-1">
           <CardTitle className="text-base">{t("list.heading")}</CardTitle>
           <CardDescription>
-            {t("list.countLabel", { count: integrations.length })}
+            {t("list.countLabel", { count: visibleIntegrations.length })}
           </CardDescription>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          disabled={isFetching}
-        >
-          <RefreshCw
-            aria-hidden="true"
-            className={isFetching ? "size-3.5 animate-spin" : "size-3.5"}
-          />
-          <span>{t("actions.refresh")}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {inactiveCount > 0 ? (
+            <Button
+              type="button"
+              variant={showInactive ? "secondary" : "outline"}
+              size="sm"
+              aria-pressed={showInactive}
+              onClick={() => setShowInactive((prev) => !prev)}
+            >
+              {showInactive ? (
+                <EyeOff aria-hidden="true" className="size-3.5" />
+              ) : (
+                <Eye aria-hidden="true" className="size-3.5" />
+              )}
+              <span>
+                {showInactive
+                  ? t("list.hideInactive", { count: inactiveCount })
+                  : t("list.showInactive", { count: inactiveCount })}
+              </span>
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRetry}
+            disabled={isFetching}
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={isFetching ? "size-3.5 animate-spin" : "size-3.5"}
+            />
+            <span>{t("actions.refresh")}</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent>
-        <Table
-          containerProps={{
-            tabIndex: 0,
-            role: "region",
-            "aria-labelledby": "integrations-table-caption",
-            className:
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          }}
-        >
-          <TableCaption id="integrations-table-caption" className="sr-only">
-            {t("list.heading")}
-          </TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">{t("list.columns.name")}</TableHead>
-              <TableHead scope="col">{t("list.columns.type")}</TableHead>
-              <TableHead scope="col">{t("list.columns.provider")}</TableHead>
-              <TableHead scope="col">{t("list.columns.status")}</TableHead>
-              <TableHead scope="col">{t("list.columns.lastSync")}</TableHead>
-              <TableHead scope="col">{t("list.columns.createdAt")}</TableHead>
-              <TableHead scope="col" className="text-right">
-                {t("list.columns.actions")}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {integrations.map((integration) => {
-              const isInactive =
-                integration.status === IntegrationStatus.INACTIVE;
-              const canSync =
-                integration.type === IntegrationType.MARKETPLACE &&
-                integration.status === IntegrationStatus.ACTIVE;
-              const isSyncing = syncingIntegrationId === integration.id;
+        {visibleIntegrations.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            {t("list.allInactiveDescription", { count: inactiveCount })}
+          </div>
+        ) : (
+          <Table
+            containerProps={{
+              tabIndex: 0,
+              role: "region",
+              "aria-labelledby": "integrations-table-caption",
+              className:
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            }}
+          >
+            <TableCaption id="integrations-table-caption" className="sr-only">
+              {t("list.heading")}
+            </TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">{t("list.columns.name")}</TableHead>
+                <TableHead scope="col">{t("list.columns.type")}</TableHead>
+                <TableHead scope="col">{t("list.columns.provider")}</TableHead>
+                <TableHead scope="col">{t("list.columns.status")}</TableHead>
+                <TableHead scope="col">{t("list.columns.lastSync")}</TableHead>
+                <TableHead scope="col">{t("list.columns.createdAt")}</TableHead>
+                <TableHead scope="col" className="text-right">
+                  {t("list.columns.actions")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visibleIntegrations.map((integration) => {
+                const isInactive =
+                  integration.status === IntegrationStatus.INACTIVE;
+                const canSync =
+                  integration.type === IntegrationType.MARKETPLACE &&
+                  integration.status === IntegrationStatus.ACTIVE;
+                const isSyncing = syncingIntegrationId === integration.id;
 
-              return (
-                <TableRow key={integration.id}>
-                  <TableCell className="max-w-52 font-medium text-foreground">
-                    <div className="truncate">{integration.name}</div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">
-                      {t(`types.${integration.type}`)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell translate="no" className="font-mono text-xs">
-                    {integration.provider}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      label={t(`status.${integration.status}`)}
-                      tone={mapIntegrationStatusTone(integration.status)}
-                    />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground tabular-nums">
-                    {integration.lastSyncAt
-                      ? formatTimestamp(integration.lastSyncAt, locale)
-                      : t("list.neverSynced")}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground tabular-nums">
-                    {formatTimestamp(integration.createdAt, locale)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      {canSync ? (
+                return (
+                  <TableRow key={integration.id}>
+                    <TableCell className="max-w-52 font-medium text-foreground">
+                      <div className="truncate">{integration.name}</div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">
+                        {t(`types.${integration.type}`)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell translate="no" className="font-mono text-xs">
+                      {integration.provider}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge
+                          label={t(`status.${integration.status}`)}
+                          tone={mapIntegrationStatusTone(integration.status)}
+                        />
+                        {integration.provider ===
+                        CoreIntegrationProvider.ALLEGRO ? (
+                          integration.status === IntegrationStatus.ERROR ||
+                          integration.config["authError"] ? (
+                            <Badge
+                              variant="destructive"
+                              className="text-[11px]"
+                            >
+                              {t("list.authReconnectRequired")}
+                            </Badge>
+                          ) : integration.config["hasRefreshToken"] === true ? (
+                            <Badge variant="secondary" className="text-[11px]">
+                              {t("list.authAutoRefresh")}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[11px]">
+                              {t("list.authManual")}
+                            </Badge>
+                          )
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground tabular-nums">
+                      {integration.lastSyncAt
+                        ? formatTimestamp(integration.lastSyncAt, locale)
+                        : t("list.neverSynced")}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground tabular-nums">
+                      {formatTimestamp(integration.createdAt, locale)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {canSync ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            disabled={isSyncing}
+                            onClick={() => onSync(integration)}
+                            aria-label={t("actions.syncAria", {
+                              name: integration.name,
+                            })}
+                          >
+                            <RefreshCw
+                              aria-hidden="true"
+                              className={
+                                isSyncing ? "size-3 animate-spin" : "size-3"
+                              }
+                            />
+                            <span>
+                              {isSyncing
+                                ? t("actions.syncing")
+                                : t("actions.sync")}
+                            </span>
+                          </Button>
+                        ) : null}
+                        {integration.provider ===
+                          CoreIntegrationProvider.ALLEGRO &&
+                        (integration.status === IntegrationStatus.ERROR ||
+                          Boolean(integration.config["authError"])) ? (
+                          <Button
+                            type="button"
+                            variant="default"
+                            size="xs"
+                            onClick={() => onEdit(integration)}
+                          >
+                            <ExternalLink
+                              aria-hidden="true"
+                              className="size-3"
+                            />
+                            <span>{t("actions.reconnect")}</span>
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           variant="outline"
                           size="xs"
-                          disabled={isSyncing}
-                          onClick={() => onSync(integration)}
-                          aria-label={t("actions.syncAria", {
+                          onClick={() => onEdit(integration)}
+                          aria-label={t("actions.editAria", {
                             name: integration.name,
                           })}
                         >
-                          <RefreshCw
-                            aria-hidden="true"
-                            className={
-                              isSyncing ? "size-3 animate-spin" : "size-3"
-                            }
-                          />
-                          <span>
-                            {isSyncing
-                              ? t("actions.syncing")
-                              : t("actions.sync")}
-                          </span>
+                          <Pencil aria-hidden="true" className="size-3" />
+                          <span>{t("actions.edit")}</span>
                         </Button>
-                      ) : null}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => onEdit(integration)}
-                        aria-label={t("actions.editAria", {
-                          name: integration.name,
-                        })}
-                      >
-                        <Pencil aria-hidden="true" className="size-3" />
-                        <span>{t("actions.edit")}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        disabled={isInactive}
-                        onClick={() => onDeactivate(integration)}
-                        aria-label={t("actions.deactivateAria", {
-                          name: integration.name,
-                        })}
-                      >
-                        <PowerOff aria-hidden="true" className="size-3" />
-                        <span>{t("actions.deactivate")}</span>
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={isInactive}
+                          onClick={() => onDeactivate(integration)}
+                          aria-label={t("actions.deactivateAria", {
+                            name: integration.name,
+                          })}
+                        >
+                          <PowerOff aria-hidden="true" className="size-3" />
+                          <span>{t("actions.deactivate")}</span>
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
       </CardContent>
     </Card>
   );

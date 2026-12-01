@@ -1,7 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Client as TemporalClient } from "@temporalio/client";
 import { resolveWorkflowForOutboxEvent } from "@openbase/contracts";
-import { outboxEvents, type DbClient } from "@openbase/database";
+import {
+  outboxEvents,
+  marketplaceOfferSyncRuns,
+  type DbClient,
+} from "@openbase/database";
 
 export interface ClaimedOutboxEvent {
   id: string;
@@ -220,7 +224,8 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
       retryCount: number,
       lastError: string,
     ): Promise<void> {
-      await db
+      const now = new Date();
+      const [failedRow] = await db
         .update(outboxEvents)
         .set({
           status: "FAILED",
@@ -228,11 +233,32 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
           lastError,
           lockedBy: null,
           lockedUntil: null,
-          updatedAt: new Date(),
+          updatedAt: now,
         })
         .where(
           and(eq(outboxEvents.id, id), eq(outboxEvents.lockedBy, workerId)),
-        );
+        )
+        .returning({
+          aggregateType: outboxEvents.aggregateType,
+          aggregateId: outboxEvents.aggregateId,
+        });
+
+      if (failedRow?.aggregateType === "marketplace_offer_sync_run") {
+        await db
+          .update(marketplaceOfferSyncRuns)
+          .set({
+            status: "FAILED",
+            error: lastError,
+            completedAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(marketplaceOfferSyncRuns.id, failedRow.aggregateId),
+              sql`${marketplaceOfferSyncRuns.status} IN ('PENDING', 'RUNNING')`,
+            ),
+          );
+      }
     },
   };
 }

@@ -78,9 +78,7 @@ export const errorHandlerPlugin = fp(
           );
 
           const detail =
-            process.env.NODE_ENV === "production"
-              ? "An internal server error occurred. Please contact support with the correlation ID."
-              : error.message || "Internal Server Error";
+            "An internal server error occurred. Please contact support with the correlation ID.";
 
           const problem = createProblemDetails({
             status: 500,

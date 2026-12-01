@@ -1,4 +1,5 @@
 import type { AllegroBaseClient } from "./base-client";
+import { throwIfAllegroErrorResponse } from "./errors";
 import {
   allegroAddShipmentValidator,
   allegroCarriersValidator,
@@ -37,11 +38,7 @@ export class AllegroFulfillmentClient {
     const url = `${this.baseClient.baseUrl}/order/carriers`;
     const response = await this.baseClient.fetch(url, { method: "GET" });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch Allegro carriers: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "getSupportedCarriers");
 
     const data: unknown = await response.json();
     const parsed = allegroCarriersValidator.parse(
@@ -93,11 +90,7 @@ export class AllegroFulfillmentClient {
     const url = `${this.baseClient.baseUrl}/order/checkout-forms/${checkoutFormId}/shipments`;
     const response = await this.baseClient.fetch(url, { method: "GET" });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch Allegro shipments: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "getOrderShipments");
 
     const data: unknown = await response.json();
     const parsed = allegroCheckoutFormShipmentsValidator.parse(
@@ -122,11 +115,7 @@ export class AllegroFulfillmentClient {
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to add Allegro shipment tracking: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "addOrderShipment");
   }
 
   async attachTrackingIfMissing(
@@ -192,11 +181,7 @@ export class AllegroFulfillmentClient {
       body: JSON.stringify({ status }),
     });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to update Allegro fulfillment: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfAllegroErrorResponse(response, "updateFulfillmentStatus");
     return true;
   }
 }

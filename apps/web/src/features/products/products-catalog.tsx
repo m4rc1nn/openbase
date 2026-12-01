@@ -3,11 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  ProductStatus,
-  type InventoryLevel,
-  type ProductSummary,
-} from "@openbase/contracts";
+import { ProductStatus, type ProductSummary } from "@openbase/contracts";
 import {
   Archive,
   ArchiveRestore,
@@ -29,10 +25,9 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
-import { StockAdjustmentDialog } from "@/features/inventory/stock-adjustment-dialog";
-import { useWarehouses } from "@/features/inventory/use-inventory-queries";
-import { listInventoryLevels } from "@/lib/api";
 import { isApiProblemError } from "@/lib/api/errors";
+import { triggerInventorySync } from "@/lib/api/inventory";
+import { getProductDetail } from "@/lib/api/products";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 import {
@@ -42,9 +37,9 @@ import {
   serializeProductFiltersKey,
   type ProductsUrlPatch,
 } from "./filters";
-import { ImportOffersDialog } from "./import-offers-dialog";
-import { ProductDetailSheet } from "./product-detail-sheet";
+import { ProductExpandedRow } from "./product-expanded-row";
 import { ProductFormDialog } from "./product-form-dialog";
+import { ProductStockAdjustmentDialog } from "./product-stock-adjustment-dialog";
 import { ProductsTable } from "./products-table";
 import { ProductsToolbar } from "./products-toolbar";
 import {
@@ -83,10 +78,13 @@ export function ProductsCatalog() {
 
   const selection = useEntitySelection(filtersKey);
   const [createOpen, setCreateOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const [adjustingLevel, setAdjustingLevel] = useState<InventoryLevel | null>(
-    null,
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
+    productId ? new Set([productId]) : new Set(),
   );
+  const [adjustingStock, setAdjustingStock] = useState<{
+    readonly product: ProductSummary;
+    readonly variantId?: string;
+  } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ProductSummary | null>(
     null,
   );
@@ -94,7 +92,6 @@ export function ProductsCatalog() {
     useState<PendingBulkStatus | null>(null);
 
   const productsQuery = useInfiniteProducts(filters);
-  const warehousesQuery = useWarehouses();
   const integrationsQuery = useIntegrationsListQuery();
 
   const duplicateMutation = useDuplicateProductMutation();
@@ -104,10 +101,6 @@ export function ProductsCatalog() {
   const loadedProducts = useMemo(
     () => productsQuery.data?.pages.flatMap((p) => p.data) ?? [],
     [productsQuery.data],
-  );
-  const warehouses = useMemo(
-    () => warehousesQuery.data?.data ?? [],
-    [warehousesQuery.data],
   );
   const marketplaceIntegrations = useMemo(
     () =>
@@ -149,60 +142,32 @@ export function ProductsCatalog() {
     const nextUrl = buildProductsUrl(pathname, searchParams, {
       status: null,
       stockStatus: null,
-      warehouseId: null,
       integrationId: null,
       search: null,
     });
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const handleOpenProduct = useCallback(
-    (targetProductId: string) => {
-      const nextUrl = buildProductsUrl(pathname, searchParams, {
-        productId: targetProductId,
-      });
-      router.push(nextUrl, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
-
-  const handleCloseProduct = useCallback(() => {
-    const nextUrl = buildProductsUrl(pathname, searchParams, {
-      productId: null,
+  const handleOpenProduct = useCallback((targetProductId: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(targetProductId)) {
+        next.delete(targetProductId);
+      } else {
+        next.add(targetProductId);
+      }
+      return next;
     });
-    router.replace(nextUrl, { scroll: false });
-  }, [pathname, router, searchParams]);
+  }, []);
 
   const handleAdjustStock = useCallback(
-    async (product: ProductSummary) => {
-      const primary = product.variants[0];
-      if (!primary) return;
-
-      try {
-        const res = await listInventoryLevels({
-          variantId: primary.id,
-          warehouseId: filters.warehouseId,
-          limit: 1,
-        });
-        const level = res.data[0];
-        if (!level) {
-          toast.warning(
-            t("toasts.noWarehouseLevelTitle"),
-            t("toasts.noWarehouseLevelDescription"),
-          );
-          return;
-        }
-        setAdjustingLevel(level);
-      } catch (err) {
-        const message = isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : "";
-        toast.error(t("toasts.stockLoadFailedTitle"), message);
-      }
+    (product: ProductSummary, variantId?: string) => {
+      setAdjustingStock({
+        product,
+        variantId,
+      });
     },
-    [filters.warehouseId, t, toast],
+    [],
   );
 
   const handleDuplicate = useCallback(
@@ -223,6 +188,42 @@ export function ProductsCatalog() {
       });
     },
     [duplicateMutation, t, toast],
+  );
+
+  const handleSyncChannels = useCallback(
+    async (product: ProductSummary) => {
+      try {
+        const detail = await getProductDetail(product.id);
+        const byIntegration = new Map<string, string[]>();
+        for (const listing of detail.listings) {
+          const list = byIntegration.get(listing.integrationId) ?? [];
+          list.push(listing.id);
+          byIntegration.set(listing.integrationId, list);
+        }
+        let totalEnqueued = 0;
+        for (const [integrationId, listingIds] of byIntegration) {
+          const res = await triggerInventorySync({
+            integrationId,
+            listingIds,
+          });
+          totalEnqueued += res.enqueuedListings;
+        }
+        toast.success(
+          t("toasts.listingSyncEnqueuedTitle"),
+          t("toasts.listingSyncEnqueuedDescription", { count: totalEnqueued }),
+        );
+      } catch (err) {
+        toast.error(
+          t("toasts.listingSyncFailedTitle"),
+          isApiProblemError(err)
+            ? (err.detail ?? err.title)
+            : err instanceof Error
+              ? err.message
+              : String(err),
+        );
+      }
+    },
+    [t, toast],
   );
 
   const handleToggleArchive = useCallback(
@@ -338,11 +339,9 @@ export function ProductsCatalog() {
     <div className={cn("space-y-4", selection.selectedCount > 0 && "pb-20")}>
       <ProductsToolbar
         filters={filters}
-        warehouses={warehouses}
         marketplaceIntegrations={marketplaceIntegrations}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
-        onOpenImport={() => setImportOpen(true)}
         onOpenCreate={() => setCreateOpen(true)}
       />
 
@@ -396,12 +395,20 @@ export function ProductsCatalog() {
           onLoadMore={() => void productsQuery.fetchNextPage()}
           onOpenProduct={handleOpenProduct}
           onAdjustStock={(product) => void handleAdjustStock(product)}
+          onSyncChannels={(product) => void handleSyncChannels(product)}
           onDuplicateProduct={handleDuplicate}
           onToggleArchive={handleToggleArchive}
           onRequestDelete={(product) => {
             deleteMutation.reset();
             setPendingDelete(product);
           }}
+          expandedRowIds={expandedIds}
+          renderExpandedRow={(product) => (
+            <ProductExpandedRow
+              product={product}
+              onAdjustStock={handleAdjustStock}
+            />
+          )}
         />
       )}
 
@@ -420,11 +427,7 @@ export function ProductsCatalog() {
                 <Link
                   href={`/products/bulk-edit?ids=${encodeURIComponent(
                     selectedProducts.map((p) => p.id).join(","),
-                  )}${
-                    filters.warehouseId
-                      ? `&warehouseId=${encodeURIComponent(filters.warehouseId)}`
-                      : ""
-                  }`}
+                  )}`}
                 />
               }
             >
@@ -513,11 +516,11 @@ export function ProductsCatalog() {
       />
 
       <ProductFormDialog open={createOpen} onOpenChange={setCreateOpen} />
-      <ImportOffersDialog open={importOpen} onOpenChange={setImportOpen} />
-      <ProductDetailSheet productId={productId} onClose={handleCloseProduct} />
-      <StockAdjustmentDialog
-        level={adjustingLevel}
-        onClose={() => setAdjustingLevel(null)}
+      <ProductStockAdjustmentDialog
+        key={`${adjustingStock?.product.id ?? "none"}:${adjustingStock?.variantId ?? ""}`}
+        product={adjustingStock?.product ?? null}
+        initialVariantId={adjustingStock?.variantId}
+        onClose={() => setAdjustingStock(null)}
       />
 
       <ConfirmActionDialog

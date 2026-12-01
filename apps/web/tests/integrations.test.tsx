@@ -10,6 +10,15 @@ import { IntegrationsManager } from "@/features/integrations/integrations-manage
 import { queryKeys } from "@/lib/query-keys";
 import { createTestWrapper } from "./test-utils";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+  }),
+  usePathname: () => "/integrations",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const INT_ALLEGRO_ID = "01900000-0000-7000-8000-000000000301";
 const INT_INPOST_ID = "01900000-0000-7000-8000-000000000302";
 const INT_CUSTOM_ID = "01900000-0000-7000-8000-000000000303";
@@ -504,6 +513,16 @@ describe("IntegrationsManager", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: queryKeys.orders.all(),
     });
+
+    // Inactive integration is hidden by default until "Show inactive" is toggled
+    await waitFor(() => {
+      expect(screen.queryByText("Main Allegro")).toBeNull();
+    });
+    const showInactiveBtn = screen.getByRole("button", {
+      name: /show inactive \(1\)/i,
+    });
+    fireEvent.click(showInactiveBtn);
+    expect(await screen.findByText("Main Allegro")).toBeDefined();
   });
 
   it("queues order synchronization for active marketplace integrations", async () => {
@@ -697,7 +716,7 @@ describe("IntegrationsManager", () => {
     fireEvent.click(syncBtn);
     expect(
       await screen.findByText(
-        /order synchronization completed for “main allegro”/i,
+        /order synchronization dispatched to background worker for “main allegro”/i,
       ),
     ).toBeDefined();
   });

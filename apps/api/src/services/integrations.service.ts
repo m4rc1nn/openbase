@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   auditLogs,
@@ -11,9 +12,15 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  PROVIDER_BASE_URLS,
   getExpectedIntegrationTypeForProvider,
   validateAllegroCredentials,
   validateInPostCredentials,
+  type AllegroOAuthConfigResponse,
+  type AllegroOAuthExchangeRequest,
+  type AllegroOAuthExchangeResponse,
+  type AllegroOAuthStartRequest,
+  type AllegroOAuthStartResponse,
   type CreateIntegrationRequest,
   type Integration,
   type SyncIntegrationResponse,
@@ -24,6 +31,14 @@ import {
   NotFoundError,
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
+
+export interface IntegrationsOAuthOptions {
+  readonly allegroClientId?: string;
+  readonly allegroClientSecret?: string;
+  readonly allegroRedirectUri?: string;
+  readonly stateSecret?: string;
+  readonly fetcher?: typeof fetch;
+}
 
 export interface IntegrationsService {
   listIntegrations(auth: AuthContext): Promise<Integration[]>;
@@ -47,6 +62,15 @@ export interface IntegrationsService {
     id: string,
     outboxEventId: string,
   ): Promise<SyncIntegrationStatusResponse>;
+  getAllegroOAuthConfig(): AllegroOAuthConfigResponse;
+  startAllegroOAuth(
+    auth: AuthContext,
+    input: AllegroOAuthStartRequest,
+  ): Promise<AllegroOAuthStartResponse>;
+  exchangeAllegroOAuth(
+    auth: AuthContext,
+    input: AllegroOAuthExchangeRequest,
+  ): Promise<AllegroOAuthExchangeResponse>;
 }
 
 const INTEGRATION_TYPE_MAP: Readonly<Record<string, IntegrationType>> = {
@@ -213,9 +237,93 @@ function assertValidProviderCredentials(
   }
 }
 
+const ALLEGRO_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+
+interface AllegroOAuthStatePayload {
+  readonly accountId: string;
+  readonly integrationId: string | null;
+  readonly name: string;
+  readonly sandbox: boolean;
+  readonly redirectUri: string;
+  readonly encryptedClientApp?: {
+    readonly ciphertext: string;
+    readonly iv: string;
+    readonly tag: string;
+  };
+  readonly exp: number;
+}
+
+const pendingAllegroOAuthStates = new Map<string, AllegroOAuthStatePayload>();
+
+function pruneExpiredAllegroOAuthStates(now: number): void {
+  for (const [key, entry] of pendingAllegroOAuthStates) {
+    if (entry.exp < now) {
+      pendingAllegroOAuthStates.delete(key);
+    }
+  }
+}
+
+function resolveAllegroAuthBaseUrl(sandbox: boolean): string {
+  return sandbox
+    ? "https://allegro.pl.allegrosandbox.pl"
+    : "https://allegro.pl";
+}
+
+function consumeAllegroOAuthState(
+  stateToken: string,
+  expectedAccountId: string,
+): AllegroOAuthStatePayload {
+  const now = Date.now();
+  pruneExpiredAllegroOAuthStates(now);
+  const payload = pendingAllegroOAuthStates.get(stateToken);
+  if (!payload) {
+    throw new UnprocessableEntityError(
+      "Allegro OAuth2 authorization session was not found or expired. Please try connecting again.",
+    );
+  }
+  pendingAllegroOAuthStates.delete(stateToken);
+
+  if (payload.accountId !== expectedAccountId) {
+    throw new UnprocessableEntityError(
+      "Allegro OAuth2 state does not match the authenticated account.",
+    );
+  }
+  if (payload.exp < now) {
+    throw new UnprocessableEntityError(
+      "Allegro OAuth2 authorization session expired. Please try connecting again.",
+    );
+  }
+  return payload;
+}
+
+function buildAllegroConfigMeta(
+  credentials: Readonly<Record<string, unknown>>,
+  existingConfig: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  const hasRefresh =
+    typeof credentials["refreshToken"] === "string" &&
+    credentials["refreshToken"].trim().length > 0;
+  const rawExpires = credentials["tokenExpiresAt"];
+  let tokenExpiresAt: string | null = null;
+  if (typeof rawExpires === "number" && Number.isFinite(rawExpires)) {
+    tokenExpiresAt = new Date(rawExpires).toISOString();
+  } else if (typeof rawExpires === "string" && rawExpires.trim().length > 0) {
+    tokenExpiresAt = rawExpires.trim();
+  }
+
+  return {
+    ...existingConfig,
+    authMode: hasRefresh ? "oauth" : "manual",
+    hasRefreshToken: hasRefresh,
+    ...(tokenExpiresAt ? { tokenExpiresAt } : {}),
+    authError: null,
+  };
+}
+
 export function createDrizzleIntegrationsService(
   db: DbClient,
   getVault: () => CredentialVault,
+  oauthOptions: IntegrationsOAuthOptions = {},
 ): IntegrationsService {
   return {
     async listIntegrations(auth: AuthContext): Promise<Integration[]> {
@@ -285,6 +393,10 @@ export function createDrizzleIntegrationsService(
 
       const vault = getVault();
       const encrypted = vault.encrypt(input.credentials);
+      const initialConfig =
+        normalizedProvider === CoreIntegrationProvider.ALLEGRO
+          ? buildAllegroConfigMeta(input.credentials, input.config ?? {})
+          : (input.config ?? {});
 
       const created = await db.transaction(async (tx) => {
         const [inserted] = await tx
@@ -296,7 +408,7 @@ export function createDrizzleIntegrationsService(
             provider: normalizedProvider,
             status: "ACTIVE",
             encryptedCredentials: encrypted,
-            config: input.config ?? {},
+            config: initialConfig,
           })
           .returning({
             id: integrations.id,
@@ -382,13 +494,21 @@ export function createDrizzleIntegrationsService(
           ? getVault().encrypt(input.credentials)
           : undefined;
 
-        const mergedConfig =
+        const baseMergedConfig =
           input.config !== undefined
             ? {
                 ...(existing.config ?? {}),
                 ...input.config,
               }
-            : undefined;
+            : (existing.config ?? {});
+
+        const mergedConfig =
+          input.credentials !== undefined &&
+          existing.provider === CoreIntegrationProvider.ALLEGRO
+            ? buildAllegroConfigMeta(input.credentials, baseMergedConfig)
+            : input.config !== undefined
+              ? baseMergedConfig
+              : undefined;
 
         const [row] = await tx
           .update(integrations)
@@ -688,6 +808,374 @@ export function createDrizzleIntegrationsService(
         status: normalizedStatus,
         lastError: event.lastError,
         processedAt: event.processedAt ? event.processedAt.toISOString() : null,
+      };
+    },
+
+    getAllegroOAuthConfig(): AllegroOAuthConfigResponse {
+      const configured = Boolean(
+        oauthOptions.allegroClientId && oauthOptions.allegroClientSecret,
+      );
+      return {
+        configured,
+        defaultRedirectUri: oauthOptions.allegroRedirectUri ?? null,
+      };
+    },
+
+    async startAllegroOAuth(
+      auth: AuthContext,
+      input: AllegroOAuthStartRequest,
+    ): Promise<AllegroOAuthStartResponse> {
+      const redirectUri =
+        input.redirectUri?.trim() || oauthOptions.allegroRedirectUri?.trim();
+      if (!redirectUri) {
+        throw new UnprocessableEntityError(
+          "Allegro OAuth2 redirect URI is required.",
+        );
+      }
+
+      let resolvedName = input.name?.trim() || "Allegro";
+      let resolvedSandbox = Boolean(input.sandbox);
+      let resolvedIntegrationId: string | null = null;
+      let storedClientId: string | undefined;
+      let storedClientSecret: string | undefined;
+
+      if (input.integrationId) {
+        const [existing] = await db
+          .select({
+            id: integrations.id,
+            name: integrations.name,
+            provider: integrations.provider,
+            config: integrations.config,
+            encryptedCredentials: integrations.encryptedCredentials,
+          })
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, input.integrationId),
+              eq(integrations.accountId, auth.accountId),
+            ),
+          )
+          .limit(1);
+
+        if (!existing) {
+          throw new NotFoundError(
+            `Integration '${input.integrationId}' was not found.`,
+          );
+        }
+        if (existing.provider !== CoreIntegrationProvider.ALLEGRO) {
+          throw new UnprocessableEntityError(
+            `Integration '${input.integrationId}' is not an ALLEGRO integration.`,
+          );
+        }
+
+        resolvedIntegrationId = existing.id;
+        resolvedName = input.name?.trim() || existing.name;
+        if (input.sandbox === undefined) {
+          resolvedSandbox = existing.config["sandbox"] === true;
+        }
+        const prevDecrypted = getVault().decrypt(existing.encryptedCredentials);
+        if (typeof prevDecrypted["clientId"] === "string") {
+          storedClientId = prevDecrypted["clientId"].trim() || undefined;
+        }
+        if (typeof prevDecrypted["clientSecret"] === "string") {
+          storedClientSecret =
+            prevDecrypted["clientSecret"].trim() || undefined;
+        }
+      }
+
+      const uiClientId = input.clientId?.trim() || undefined;
+      const uiClientSecret = input.clientSecret?.trim() || undefined;
+      const clientId =
+        uiClientId || storedClientId || oauthOptions.allegroClientId?.trim();
+      const clientSecret =
+        uiClientSecret ||
+        storedClientSecret ||
+        oauthOptions.allegroClientSecret?.trim();
+
+      if (!clientId || !clientSecret) {
+        throw new UnprocessableEntityError(
+          "Allegro Client ID and Client Secret are required.",
+        );
+      }
+
+      const usedNonEnvClientApp = Boolean(
+        uiClientId || uiClientSecret || storedClientId || storedClientSecret,
+      );
+      const encryptedClientApp = usedNonEnvClientApp
+        ? getVault().encrypt({ clientId, clientSecret })
+        : undefined;
+
+      const now = Date.now();
+      pruneExpiredAllegroOAuthStates(now);
+      const state = randomBytes(24).toString("hex");
+      pendingAllegroOAuthStates.set(state, {
+        accountId: auth.accountId,
+        integrationId: resolvedIntegrationId,
+        name: resolvedName,
+        sandbox: resolvedSandbox,
+        redirectUri,
+        ...(encryptedClientApp ? { encryptedClientApp } : {}),
+        exp: now + ALLEGRO_OAUTH_STATE_TTL_MS,
+      });
+
+      const authBaseUrl = resolveAllegroAuthBaseUrl(resolvedSandbox);
+      const authorizeUrl = `${authBaseUrl}/auth/oauth/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`;
+
+      return { authorizeUrl, redirectUri };
+    },
+
+    async exchangeAllegroOAuth(
+      auth: AuthContext,
+      input: AllegroOAuthExchangeRequest,
+    ): Promise<AllegroOAuthExchangeResponse> {
+      const state = consumeAllegroOAuthState(input.state, auth.accountId);
+
+      const vault = getVault();
+      let clientId = oauthOptions.allegroClientId?.trim();
+      let clientSecret = oauthOptions.allegroClientSecret?.trim();
+      let persistClientApp = false;
+
+      if (state.encryptedClientApp) {
+        const decryptedApp = vault.decrypt(state.encryptedClientApp);
+        if (
+          typeof decryptedApp["clientId"] === "string" &&
+          typeof decryptedApp["clientSecret"] === "string"
+        ) {
+          clientId = decryptedApp["clientId"].trim();
+          clientSecret = decryptedApp["clientSecret"].trim();
+          persistClientApp = true;
+        }
+      }
+
+      if (!clientId || !clientSecret) {
+        throw new UnprocessableEntityError(
+          "Allegro Client ID and Client Secret are required.",
+        );
+      }
+
+      const authBaseUrl = resolveAllegroAuthBaseUrl(state.sandbox);
+      const basicAuth =
+        "Basic " +
+        Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+      const fetcher = oauthOptions.fetcher ?? fetch;
+      const tokenUrl = `${authBaseUrl}/auth/oauth/token?grant_type=authorization_code&code=${encodeURIComponent(input.code)}&redirect_uri=${encodeURIComponent(state.redirectUri)}`;
+
+      const tokenRes = await fetcher(tokenUrl, {
+        method: "POST",
+        headers: {
+          Authorization: basicAuth,
+        },
+      });
+
+      const tokenBody: unknown = await tokenRes.json().catch(() => null);
+      const tokenEntries =
+        typeof tokenBody === "object" &&
+        tokenBody !== null &&
+        !Array.isArray(tokenBody)
+          ? new Map<string, unknown>(Object.entries(tokenBody))
+          : new Map<string, unknown>();
+
+      const accessToken = tokenEntries.get("access_token");
+      const refreshToken = tokenEntries.get("refresh_token");
+      const expiresIn = tokenEntries.get("expires_in");
+
+      if (
+        !tokenRes.ok ||
+        typeof accessToken !== "string" ||
+        accessToken.length === 0
+      ) {
+        const errDesc =
+          typeof tokenEntries.get("error_description") === "string"
+            ? String(tokenEntries.get("error_description"))
+            : typeof tokenEntries.get("error") === "string"
+              ? String(tokenEntries.get("error"))
+              : `HTTP ${tokenRes.status}`;
+        throw new UnprocessableEntityError(
+          `Allegro token exchange failed: ${errDesc}`,
+        );
+      }
+
+      const expiresInSec =
+        typeof expiresIn === "number" && Number.isFinite(expiresIn)
+          ? expiresIn
+          : 43_200;
+      const tokenExpiresAtMs = Date.now() + expiresInSec * 1000;
+      const refreshTokenStr =
+        typeof refreshToken === "string" && refreshToken.length > 0
+          ? refreshToken
+          : undefined;
+
+      const baseUrl = state.sandbox
+        ? PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].sandbox
+        : PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].production;
+
+      if (state.integrationId) {
+        const integrationId = state.integrationId;
+        const updatedRow = await db.transaction(async (tx) => {
+          const [existing] = await tx
+            .select()
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.id, integrationId),
+                eq(integrations.accountId, auth.accountId),
+              ),
+            )
+            .limit(1);
+
+          if (!existing) {
+            throw new NotFoundError(
+              `Integration '${integrationId}' was not found.`,
+            );
+          }
+
+          const prevDecrypted = vault.decrypt(existing.encryptedCredentials);
+          const nextCredentials: Record<string, unknown> = {
+            ...prevDecrypted,
+            accessToken,
+            ...(refreshTokenStr ? { refreshToken: refreshTokenStr } : {}),
+            ...(persistClientApp ? { clientId, clientSecret } : {}),
+            tokenExpiresAt: tokenExpiresAtMs,
+            baseUrl,
+          };
+          const encrypted = vault.encrypt(nextCredentials);
+          const nextConfig = buildAllegroConfigMeta(nextCredentials, {
+            ...(existing.config ?? {}),
+            sandbox: state.sandbox,
+          });
+
+          const [row] = await tx
+            .update(integrations)
+            .set({
+              name: state.name,
+              status: "ACTIVE",
+              encryptedCredentials: encrypted,
+              config: nextConfig,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(integrations.id, integrationId),
+                eq(integrations.accountId, auth.accountId),
+              ),
+            )
+            .returning({
+              id: integrations.id,
+              accountId: integrations.accountId,
+              name: integrations.name,
+              type: integrations.type,
+              provider: integrations.provider,
+              status: integrations.status,
+              config: integrations.config,
+              lastSyncAt: integrations.lastSyncAt,
+              createdAt: integrations.createdAt,
+              updatedAt: integrations.updatedAt,
+            });
+
+          if (!row) {
+            throw new NotFoundError(
+              `Integration '${integrationId}' was not found.`,
+            );
+          }
+
+          await tx.insert(auditLogs).values({
+            accountId: auth.accountId,
+            actorId: auth.actorId,
+            actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+            action: "INTEGRATION_UPDATED",
+            resource: "integration",
+            resourceId: row.id,
+            changes: {
+              name: row.name,
+              status: row.status,
+              credentialsRotated: true,
+              oauthReconnected: true,
+            },
+          });
+
+          return row;
+        });
+
+        return {
+          integration: toIntegrationDto(updatedRow),
+          mode: "reconnected",
+        };
+      }
+
+      const nextCredentials: Record<string, unknown> = {
+        accessToken,
+        ...(refreshTokenStr ? { refreshToken: refreshTokenStr } : {}),
+        ...(persistClientApp ? { clientId, clientSecret } : {}),
+        tokenExpiresAt: tokenExpiresAtMs,
+        baseUrl,
+      };
+      const encrypted = vault.encrypt(nextCredentials);
+      const nextConfig = buildAllegroConfigMeta(nextCredentials, {
+        sandbox: state.sandbox,
+      });
+
+      const createdRow = await db.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(integrations)
+          .values({
+            accountId: auth.accountId,
+            name: state.name,
+            type: IntegrationType.MARKETPLACE,
+            provider: CoreIntegrationProvider.ALLEGRO,
+            status: "ACTIVE",
+            encryptedCredentials: encrypted,
+            config: nextConfig,
+          })
+          .returning({
+            id: integrations.id,
+            accountId: integrations.accountId,
+            name: integrations.name,
+            type: integrations.type,
+            provider: integrations.provider,
+            status: integrations.status,
+            config: integrations.config,
+            lastSyncAt: integrations.lastSyncAt,
+            createdAt: integrations.createdAt,
+            updatedAt: integrations.updatedAt,
+          });
+
+        if (!inserted) {
+          throw new Error("Failed to create Allegro integration.");
+        }
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "INTEGRATION_CREATED",
+          resource: "integration",
+          resourceId: inserted.id,
+          changes: {
+            name: inserted.name,
+            type: inserted.type,
+            provider: inserted.provider,
+            oauthConnected: true,
+          },
+        });
+
+        await tx.insert(outboxEvents).values({
+          accountId: auth.accountId,
+          eventType: "syncOrdersWorkflow",
+          aggregateType: "integration",
+          aggregateId: inserted.id,
+          deduplicationKey: `sync-orders:initial:${inserted.id}`,
+          payload: {
+            workflowType: "syncOrdersWorkflow",
+            args: [{ integrationId: inserted.id }],
+          },
+        });
+
+        return inserted;
+      });
+
+      return {
+        integration: toIntegrationDto(createdRow),
+        mode: "created",
       };
     },
   };

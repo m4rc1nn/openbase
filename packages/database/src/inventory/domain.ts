@@ -20,7 +20,6 @@ import {
 } from "../schema/inventory";
 import { productListings } from "../schema/product-listings";
 import { productVariants } from "../schema/products";
-import { warehouses } from "../schema/warehouses";
 
 export type DbExecutor = Pick<
   DbClient,
@@ -28,15 +27,12 @@ export type DbExecutor = Pick<
 >;
 
 export type InventoryDomainErrorCode =
-  | "WAREHOUSE_NOT_FOUND"
   | "VARIANT_NOT_FOUND"
   | "STOCK_VERSION_CONFLICT"
   | "INSUFFICIENT_PHYSICAL_STOCK"
   | "NEGATIVE_ON_HAND"
   | "INVALID_ADJUSTMENT_DELTA"
-  | "IDEMPOTENCY_KEY_REUSED"
-  | "DEFAULT_WAREHOUSE_PROTECTED"
-  | "WAREHOUSE_HAS_ACTIVE_RESERVATIONS";
+  | "IDEMPOTENCY_KEY_REUSED";
 
 export class InventoryDomainError extends Error {
   readonly code: InventoryDomainErrorCode;
@@ -73,99 +69,6 @@ export interface OrderInventoryWarning {
   message: string;
 }
 
-export interface WarehouseAllocationCandidate {
-  warehouseId: string;
-  code: string;
-  isDefault: boolean;
-  onHand: number;
-  reserved: number;
-  safetyStock: number;
-}
-
-export interface WarehouseAllocationSplit {
-  warehouseId: string;
-  quantity: number;
-  shortageQuantity: number;
-}
-
-/**
- * Pure deterministic multi-warehouse allocation algorithm:
- * 1. Allocates up to `sellable` from each active warehouse in order (default first).
- * 2. Any remaining unallocated quantity falls back onto the default warehouse as an explicit shortage.
- */
-export function allocateQuantityAcrossWarehouses(
-  candidates: readonly WarehouseAllocationCandidate[],
-  quantityNeeded: number,
-): { splits: WarehouseAllocationSplit[]; totalShortage: number } {
-  if (quantityNeeded <= 0 || candidates.length === 0) {
-    return { splits: [], totalShortage: 0 };
-  }
-
-  const ordered = [...candidates].sort((a, b) => {
-    if (a.isDefault !== b.isDefault) {
-      return a.isDefault ? -1 : 1;
-    }
-    const codeCompare = a.code.localeCompare(b.code);
-    if (codeCompare !== 0) {
-      return codeCompare;
-    }
-    return a.warehouseId.localeCompare(b.warehouseId);
-  });
-
-  const allocations = new Map<
-    string,
-    { quantity: number; shortageQuantity: number }
-  >();
-  let remaining = quantityNeeded;
-
-  for (const wh of ordered) {
-    if (remaining <= 0) {
-      break;
-    }
-    const sellable = computeSellableStock(
-      wh.onHand,
-      wh.reserved,
-      wh.safetyStock,
-    );
-    if (sellable <= 0) {
-      continue;
-    }
-    const take = Math.min(sellable, remaining);
-    allocations.set(wh.warehouseId, { quantity: take, shortageQuantity: 0 });
-    remaining -= take;
-  }
-
-  let totalShortage = 0;
-  if (remaining > 0) {
-    const defaultWh = ordered[0];
-    if (defaultWh) {
-      const existing = allocations.get(defaultWh.warehouseId) ?? {
-        quantity: 0,
-        shortageQuantity: 0,
-      };
-      allocations.set(defaultWh.warehouseId, {
-        quantity: existing.quantity + remaining,
-        shortageQuantity: existing.shortageQuantity + remaining,
-      });
-      totalShortage = remaining;
-    }
-  }
-
-  const splits: WarehouseAllocationSplit[] = [];
-  for (const wh of ordered) {
-    const entry = allocations.get(wh.warehouseId);
-    if (entry && entry.quantity > 0) {
-      splits.push({
-        warehouseId: wh.warehouseId,
-        quantity: entry.quantity,
-        shortageQuantity: entry.shortageQuantity,
-      });
-    }
-  }
-
-  return { splits, totalShortage };
-}
-
 export function hashStockAdjustmentRequest(
   input: StockAdjustmentRequest,
 ): string {
@@ -173,7 +76,6 @@ export function hashStockAdjustmentRequest(
     input.mode === "SET"
       ? {
           mode: input.mode,
-          warehouseId: input.warehouseId,
           variantId: input.variantId,
           quantity: input.quantity,
           expectedStockVersion: input.expectedStockVersion,
@@ -182,63 +84,12 @@ export function hashStockAdjustmentRequest(
         }
       : {
           mode: input.mode,
-          warehouseId: input.warehouseId,
           variantId: input.variantId,
           movementType: input.movementType,
           delta: input.delta,
           reason: input.reason,
         };
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
-}
-
-export async function ensureDefaultWarehouseInTx(
-  tx: DbExecutor,
-  accountId: string,
-): Promise<typeof warehouses.$inferSelect> {
-  const [existing] = await tx
-    .select()
-    .from(warehouses)
-    .where(
-      and(
-        eq(warehouses.accountId, accountId),
-        eq(warehouses.isDefault, true),
-        isNull(warehouses.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  if (existing) {
-    return existing;
-  }
-
-  await tx
-    .insert(warehouses)
-    .values({
-      accountId,
-      code: "MAIN",
-      name: "Main Warehouse",
-      isDefault: true,
-      isActive: true,
-    })
-    .onConflictDoNothing();
-
-  const [created] = await tx
-    .select()
-    .from(warehouses)
-    .where(
-      and(
-        eq(warehouses.accountId, accountId),
-        eq(warehouses.isDefault, true),
-        isNull(warehouses.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  if (!created) {
-    throw new Error(`Failed to provision default warehouse for ${accountId}.`);
-  }
-
-  return created;
 }
 
 export async function incrementVariantRevisionAndEnqueueSyncInTx(
@@ -351,20 +202,14 @@ export async function enqueueListingInventorySyncsForVariantInTx(
 
 function toInventoryLevelDto(params: {
   level: typeof inventoryLevels.$inferSelect;
-  warehouse: typeof warehouses.$inferSelect;
   variant: typeof productVariants.$inferSelect;
   productName: string;
   aggregateRevision: number;
 }): InventoryLevel {
-  const { level, warehouse, variant, productName, aggregateRevision } = params;
+  const { level, variant, productName, aggregateRevision } = params;
   return {
     id: level.id,
     accountId: level.accountId,
-    warehouseId: level.warehouseId,
-    warehouseCode: warehouse.code,
-    warehouseName: warehouse.name,
-    warehouseIsDefault: warehouse.isDefault,
-    warehouseIsActive: warehouse.isActive,
     variantId: level.variantId,
     productId: variant.productId,
     productName,
@@ -390,6 +235,8 @@ function toMovementType(value: string): InventoryMovementType {
   switch (value) {
     case "RECEIPT":
       return InventoryMovementType.RECEIPT;
+    case "OPENING_BALANCE":
+      return InventoryMovementType.OPENING_BALANCE;
     case "RESERVATION":
       return InventoryMovementType.RESERVATION;
     case "RELEASE":
@@ -416,14 +263,11 @@ function toReferenceType(value: string): InventoryReferenceType {
 
 function toInventoryMovementDto(
   row: typeof inventoryMovements.$inferSelect,
-  warehouseCode?: string,
   sku?: string,
 ): InventoryMovement {
   return {
     id: row.id,
     accountId: row.accountId,
-    warehouseId: row.warehouseId,
-    warehouseCode,
     variantId: row.variantId,
     sku,
     type: toMovementType(row.type),
@@ -483,25 +327,6 @@ export async function applyStockAdjustmentInTx(
     }
   }
 
-  const [warehouse] = await tx
-    .select()
-    .from(warehouses)
-    .where(
-      and(
-        eq(warehouses.accountId, accountId),
-        eq(warehouses.id, input.warehouseId),
-        isNull(warehouses.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  if (!warehouse) {
-    throw new InventoryDomainError(
-      "WAREHOUSE_NOT_FOUND",
-      `Warehouse '${input.warehouseId}' not found.`,
-    );
-  }
-
   const { products } = await import("../schema/products");
   const [variantRow] = await tx
     .select({
@@ -546,7 +371,6 @@ export async function applyStockAdjustmentInTx(
     .insert(inventoryLevels)
     .values({
       accountId,
-      warehouseId: input.warehouseId,
       variantId: input.variantId,
       onHand: 0,
       reserved: 0,
@@ -568,7 +392,6 @@ export async function applyStockAdjustmentInTx(
     .where(
       and(
         eq(inventoryLevels.accountId, accountId),
-        eq(inventoryLevels.warehouseId, input.warehouseId),
         eq(inventoryLevels.variantId, input.variantId),
       ),
     )
@@ -613,14 +436,12 @@ export async function applyStockAdjustmentInTx(
       return {
         level: toInventoryLevelDto({
           level,
-          warehouse,
           variant: variantRow.variant,
           productName: variantRow.productName,
           aggregateRevision: revRow?.revision ?? 0,
         }),
         movement: toInventoryMovementDto(
           existingMovement,
-          warehouse.code,
           variantRow.variant.sku,
         ),
         replayed: true,
@@ -670,32 +491,17 @@ export async function applyStockAdjustmentInTx(
     .where(eq(inventoryLevels.id, level.id))
     .returning();
 
-  const newRevision = warehouse.isActive
-    ? await incrementVariantRevisionAndEnqueueSyncInTx(
-        tx,
-        accountId,
-        input.variantId,
-        { skipOutboxSync: params.skipOutboxSync },
-      )
-    : await (async () => {
-        const [revRow] = await tx
-          .select({ revision: variantInventoryRevisions.revision })
-          .from(variantInventoryRevisions)
-          .where(
-            and(
-              eq(variantInventoryRevisions.accountId, accountId),
-              eq(variantInventoryRevisions.variantId, input.variantId),
-            ),
-          )
-          .limit(1);
-        return revRow?.revision ?? 0;
-      })();
+  const newRevision = await incrementVariantRevisionAndEnqueueSyncInTx(
+    tx,
+    accountId,
+    input.variantId,
+    { skipOutboxSync: params.skipOutboxSync },
+  );
 
   const [movement] = await tx
     .insert(inventoryMovements)
     .values({
       accountId,
-      warehouseId: input.warehouseId,
       variantId: input.variantId,
       type: movementType,
       deltaOnHand,
@@ -721,16 +527,11 @@ export async function applyStockAdjustmentInTx(
   return {
     level: toInventoryLevelDto({
       level: updatedLevel,
-      warehouse,
       variant: variantRow.variant,
       productName: variantRow.productName,
       aggregateRevision: newRevision,
     }),
-    movement: toInventoryMovementDto(
-      movement,
-      warehouse.code,
-      variantRow.variant.sku,
-    ),
+    movement: toInventoryMovementDto(movement, variantRow.variant.sku),
     replayed: false,
   };
 }
@@ -895,25 +696,11 @@ export async function reserveOrderInventoryInTx(
     return { warnings };
   }
 
-  const defaultWh = await ensureDefaultWarehouseInTx(tx, accountId);
   const uniqueVariantIds = [
     ...new Set(matchedItems.map((m) => m.variantId)),
   ].sort();
 
-  // Lock active warehouses in deterministic order
-  const activeWarehouses = await tx
-    .select()
-    .from(warehouses)
-    .where(
-      and(
-        eq(warehouses.accountId, accountId),
-        eq(warehouses.isActive, true),
-        isNull(warehouses.deletedAt),
-      ),
-    )
-    .orderBy(asc(warehouses.code), asc(warehouses.id));
-
-  // Ensure default warehouse level & revision exist for every matched variant
+  // Ensure level & revision exist for every matched variant
   for (const variantId of uniqueVariantIds) {
     await tx
       .insert(variantInventoryRevisions)
@@ -924,7 +711,6 @@ export async function reserveOrderInventoryInTx(
       .insert(inventoryLevels)
       .values({
         accountId,
-        warehouseId: defaultWh.id,
         variantId,
         onHand: 0,
         reserved: 0,
@@ -947,33 +733,24 @@ export async function reserveOrderInventoryInTx(
     .orderBy(asc(variantInventoryRevisions.variantId))
     .for("update");
 
-  // Lock levels in deterministic (variantId, warehouseId) order
-  const activeWarehouseIds = activeWarehouses.map((w) => w.id);
-  const lockedLevels =
-    activeWarehouseIds.length > 0
-      ? await tx
-          .select()
-          .from(inventoryLevels)
-          .where(
-            and(
-              eq(inventoryLevels.accountId, accountId),
-              inArray(inventoryLevels.variantId, uniqueVariantIds),
-              inArray(inventoryLevels.warehouseId, activeWarehouseIds),
-            ),
-          )
-          .orderBy(
-            asc(inventoryLevels.variantId),
-            asc(inventoryLevels.warehouseId),
-          )
-          .for("update")
-      : [];
+  // Lock levels in deterministic variantId order
+  const lockedLevels = await tx
+    .select()
+    .from(inventoryLevels)
+    .where(
+      and(
+        eq(inventoryLevels.accountId, accountId),
+        inArray(inventoryLevels.variantId, uniqueVariantIds),
+      ),
+    )
+    .orderBy(asc(inventoryLevels.variantId))
+    .for("update");
 
   const levelMap = new Map<string, typeof inventoryLevels.$inferSelect>();
   for (const lvl of lockedLevels) {
-    levelMap.set(`${lvl.variantId}:${lvl.warehouseId}`, lvl);
+    levelMap.set(lvl.variantId, lvl);
   }
 
-  const warehouseById = new Map(activeWarehouses.map((w) => [w.id, w]));
   const mutatedVariants = new Set<string>();
   const now = new Date();
 
@@ -999,214 +776,160 @@ export async function reserveOrderInventoryInTx(
       continue;
     }
 
+    const lvl = levelMap.get(variantId);
+    if (!lvl) {
+      continue;
+    }
+
     if (currentReservedQty < item.quantity) {
       const needed = item.quantity - currentReservedQty;
-      const candidates: WarehouseAllocationCandidate[] = activeWarehouses.map(
-        (wh) => {
-          const lvl = levelMap.get(`${variantId}:${wh.id}`);
-          return {
-            warehouseId: wh.id,
-            code: wh.code,
-            isDefault: wh.isDefault,
-            onHand: lvl?.onHand ?? 0,
-            reserved: lvl?.reserved ?? 0,
-            safetyStock: lvl?.safetyStock ?? 0,
-          };
-        },
+      const sellable = computeSellableStock(
+        lvl.onHand,
+        lvl.reserved,
+        lvl.safetyStock,
       );
+      const shortage = Math.max(0, needed - sellable);
 
-      const { splits, totalShortage } = allocateQuantityAcrossWarehouses(
-        candidates,
-        needed,
-      );
-
-      if (totalShortage > 0) {
+      if (shortage > 0) {
         warnings.push({
           type: "INSUFFICIENT_STOCK",
           orderItemId: item.orderItemId,
           sku: item.sku,
           variantId,
           requestedQuantity: item.quantity,
-          shortageQuantity: totalShortage,
-          message: `Insufficient sellable stock for SKU '${item.sku}' (shortage: ${totalShortage}).`,
+          shortageQuantity: shortage,
+          message: `Insufficient sellable stock for SKU '${item.sku}' (shortage: ${shortage}).`,
         });
       }
 
-      for (const split of splits) {
-        let lvl = levelMap.get(`${variantId}:${split.warehouseId}`);
-        if (!lvl) {
-          await tx
-            .insert(inventoryLevels)
-            .values({
-              accountId,
-              warehouseId: split.warehouseId,
-              variantId,
-              onHand: 0,
-              reserved: 0,
-              safetyStock: 0,
-              stockVersion: 0,
-            })
-            .onConflictDoNothing();
-          const [createdLvl] = await tx
-            .select()
-            .from(inventoryLevels)
-            .where(
-              and(
-                eq(inventoryLevels.warehouseId, split.warehouseId),
-                eq(inventoryLevels.variantId, variantId),
-              ),
-            )
-            .for("update");
-          if (!createdLvl) continue;
-          lvl = createdLvl;
-          levelMap.set(`${variantId}:${split.warehouseId}`, lvl);
-        }
+      const newReserved = lvl.reserved + needed;
+      const newStockVersion = lvl.stockVersion + 1;
 
-        const newReserved = lvl.reserved + split.quantity;
-        const newStockVersion = lvl.stockVersion + 1;
+      const [updatedLvl] = await tx
+        .update(inventoryLevels)
+        .set({
+          reserved: newReserved,
+          stockVersion: newStockVersion,
+          updatedAt: now,
+        })
+        .where(eq(inventoryLevels.id, lvl.id))
+        .returning();
 
-        const [updatedLvl] = await tx
-          .update(inventoryLevels)
+      if (updatedLvl) {
+        levelMap.set(variantId, updatedLvl);
+      }
+
+      const activeRow = existingRes[0];
+      if (activeRow) {
+        await tx
+          .update(inventoryReservations)
           .set({
-            reserved: newReserved,
-            stockVersion: newStockVersion,
+            quantity: activeRow.quantity + needed,
             updatedAt: now,
           })
-          .where(eq(inventoryLevels.id, lvl.id))
-          .returning();
-
-        if (updatedLvl) {
-          levelMap.set(`${variantId}:${split.warehouseId}`, updatedLvl);
-        }
-
-        const activeForWh = existingRes.find(
-          (r) => r.warehouseId === split.warehouseId,
-        );
-        if (activeForWh) {
-          await tx
-            .update(inventoryReservations)
-            .set({
-              quantity: activeForWh.quantity + split.quantity,
-              updatedAt: now,
-            })
-            .where(eq(inventoryReservations.id, activeForWh.id));
-        } else {
-          await tx.insert(inventoryReservations).values({
-            accountId,
-            orderId,
-            orderItemId: item.orderItemId,
-            warehouseId: split.warehouseId,
-            variantId,
-            quantity: split.quantity,
-            status: "ACTIVE",
-          });
-        }
-
-        mutatedVariants.add(variantId);
-
-        const [revRow] = await tx
-          .select({ revision: variantInventoryRevisions.revision })
-          .from(variantInventoryRevisions)
-          .where(
-            and(
-              eq(variantInventoryRevisions.accountId, accountId),
-              eq(variantInventoryRevisions.variantId, variantId),
-            ),
-          )
-          .limit(1);
-
-        await tx.insert(inventoryMovements).values({
+          .where(eq(inventoryReservations.id, activeRow.id));
+      } else {
+        await tx.insert(inventoryReservations).values({
           accountId,
-          warehouseId: split.warehouseId,
+          orderId,
+          orderItemId: item.orderItemId,
           variantId,
-          type: InventoryMovementType.RESERVATION,
-          deltaOnHand: 0,
-          deltaReserved: split.quantity,
-          resultingOnHand: lvl.onHand,
-          resultingReserved: newReserved,
-          resultingStockVersion: newStockVersion,
-          resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
-          reason: `Order reservation (${orderId})`,
-          referenceType: InventoryReferenceType.ORDER,
-          referenceId: orderId,
-          actorId,
-          actorType,
+          quantity: needed,
+          status: "ACTIVE",
         });
       }
+
+      mutatedVariants.add(variantId);
+
+      const [revRow] = await tx
+        .select({ revision: variantInventoryRevisions.revision })
+        .from(variantInventoryRevisions)
+        .where(
+          and(
+            eq(variantInventoryRevisions.accountId, accountId),
+            eq(variantInventoryRevisions.variantId, variantId),
+          ),
+        )
+        .limit(1);
+
+      await tx.insert(inventoryMovements).values({
+        accountId,
+        variantId,
+        type: InventoryMovementType.RESERVATION,
+        deltaOnHand: 0,
+        deltaReserved: needed,
+        resultingOnHand: lvl.onHand,
+        resultingReserved: newReserved,
+        resultingStockVersion: newStockVersion,
+        resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
+        reason: `Order reservation (${orderId})`,
+        referenceType: InventoryReferenceType.ORDER,
+        referenceId: orderId,
+        actorId,
+        actorType,
+      });
     } else {
-      // Quantity decreased: release excess starting from non-default warehouses
-      let toRelease = currentReservedQty - item.quantity;
-      const sortedRes = [...existingRes].sort((a, b) => {
-        const aDef = warehouseById.get(a.warehouseId)?.isDefault ?? false;
-        const bDef = warehouseById.get(b.warehouseId)?.isDefault ?? false;
-        if (aDef !== bDef) return aDef ? 1 : -1;
-        return a.warehouseId.localeCompare(b.warehouseId);
+      const toRelease = currentReservedQty - item.quantity;
+      const newReserved = Math.max(0, lvl.reserved - toRelease);
+      const newStockVersion = lvl.stockVersion + 1;
+
+      const [updatedLvl] = await tx
+        .update(inventoryLevels)
+        .set({
+          reserved: newReserved,
+          stockVersion: newStockVersion,
+          updatedAt: now,
+        })
+        .where(eq(inventoryLevels.id, lvl.id))
+        .returning();
+
+      if (updatedLvl) {
+        levelMap.set(variantId, updatedLvl);
+      }
+
+      const [revRow] = await tx
+        .select({ revision: variantInventoryRevisions.revision })
+        .from(variantInventoryRevisions)
+        .where(
+          and(
+            eq(variantInventoryRevisions.accountId, accountId),
+            eq(variantInventoryRevisions.variantId, variantId),
+          ),
+        )
+        .limit(1);
+
+      await tx.insert(inventoryMovements).values({
+        accountId,
+        variantId,
+        type: InventoryMovementType.RELEASE,
+        deltaOnHand: 0,
+        deltaReserved: -toRelease,
+        resultingOnHand: lvl.onHand,
+        resultingReserved: newReserved,
+        resultingStockVersion: newStockVersion,
+        resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
+        reason: `Order quantity reduction (${orderId})`,
+        referenceType: InventoryReferenceType.ORDER,
+        referenceId: orderId,
+        actorId,
+        actorType,
       });
 
-      for (const res of sortedRes) {
-        if (toRelease <= 0) break;
-        const releaseQty = Math.min(res.quantity, toRelease);
-        const lvl = levelMap.get(`${variantId}:${res.warehouseId}`);
-        if (lvl) {
-          const newReserved = Math.max(0, lvl.reserved - releaseQty);
-          const newStockVersion = lvl.stockVersion + 1;
-          const [updatedLvl] = await tx
-            .update(inventoryLevels)
-            .set({
-              reserved: newReserved,
-              stockVersion: newStockVersion,
-              updatedAt: now,
-            })
-            .where(eq(inventoryLevels.id, lvl.id))
-            .returning();
-          if (updatedLvl) {
-            levelMap.set(`${variantId}:${res.warehouseId}`, updatedLvl);
-          }
-
-          const [revRow] = await tx
-            .select({ revision: variantInventoryRevisions.revision })
-            .from(variantInventoryRevisions)
-            .where(
-              and(
-                eq(variantInventoryRevisions.accountId, accountId),
-                eq(variantInventoryRevisions.variantId, variantId),
-              ),
-            )
-            .limit(1);
-
-          await tx.insert(inventoryMovements).values({
-            accountId,
-            warehouseId: res.warehouseId,
-            variantId,
-            type: InventoryMovementType.RELEASE,
-            deltaOnHand: 0,
-            deltaReserved: -releaseQty,
-            resultingOnHand: lvl.onHand,
-            resultingReserved: newReserved,
-            resultingStockVersion: newStockVersion,
-            resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
-            reason: `Order quantity reduction (${orderId})`,
-            referenceType: InventoryReferenceType.ORDER,
-            referenceId: orderId,
-            actorId,
-            actorType,
-          });
-        }
-
-        if (releaseQty === res.quantity) {
+      const activeRow = existingRes[0];
+      if (activeRow) {
+        if (item.quantity <= 0) {
           await tx
             .update(inventoryReservations)
             .set({ status: "RELEASED", updatedAt: now })
-            .where(eq(inventoryReservations.id, res.id));
+            .where(eq(inventoryReservations.id, activeRow.id));
         } else {
           await tx
             .update(inventoryReservations)
-            .set({ quantity: res.quantity - releaseQty, updatedAt: now })
-            .where(eq(inventoryReservations.id, res.id));
+            .set({ quantity: item.quantity, updatedAt: now })
+            .where(eq(inventoryReservations.id, activeRow.id));
         }
-        mutatedVariants.add(variantId);
-        toRelease -= releaseQty;
       }
+      mutatedVariants.add(variantId);
     }
   }
 
@@ -1239,10 +962,7 @@ export async function releaseOrderInventoryInTx(
         eq(inventoryReservations.status, "ACTIVE"),
       ),
     )
-    .orderBy(
-      asc(inventoryReservations.variantId),
-      asc(inventoryReservations.warehouseId),
-    )
+    .orderBy(asc(inventoryReservations.variantId))
     .for("update");
 
   if (activeReservations.length === 0) {
@@ -1251,9 +971,6 @@ export async function releaseOrderInventoryInTx(
 
   const variantIds = [
     ...new Set(activeReservations.map((r) => r.variantId)),
-  ].sort();
-  const warehouseIds = [
-    ...new Set(activeReservations.map((r) => r.warehouseId)),
   ].sort();
 
   await tx
@@ -1275,28 +992,17 @@ export async function releaseOrderInventoryInTx(
       and(
         eq(inventoryLevels.accountId, accountId),
         inArray(inventoryLevels.variantId, variantIds),
-        inArray(inventoryLevels.warehouseId, warehouseIds),
       ),
     )
-    .orderBy(asc(inventoryLevels.variantId), asc(inventoryLevels.warehouseId))
+    .orderBy(asc(inventoryLevels.variantId))
     .for("update");
 
-  const levelMap = new Map(
-    lockedLevels.map((l) => [`${l.variantId}:${l.warehouseId}`, l]),
-  );
+  const levelMap = new Map(lockedLevels.map((l) => [l.variantId, l]));
   const now = new Date();
-  const activeWarehouseRows = await tx
-    .select({ id: warehouses.id, isActive: warehouses.isActive })
-    .from(warehouses)
-    .where(inArray(warehouses.id, warehouseIds));
-  const activeWhSet = new Set(
-    activeWarehouseRows.filter((w) => w.isActive).map((w) => w.id),
-  );
-
-  const mutatedActiveVariants = new Set<string>();
+  const mutatedVariants = new Set<string>();
 
   for (const res of activeReservations) {
-    const lvl = levelMap.get(`${res.variantId}:${res.warehouseId}`);
+    const lvl = levelMap.get(res.variantId);
     if (lvl) {
       const newReserved = Math.max(0, lvl.reserved - res.quantity);
       const newStockVersion = lvl.stockVersion + 1;
@@ -1312,7 +1018,7 @@ export async function releaseOrderInventoryInTx(
         .returning();
 
       if (updatedLvl) {
-        levelMap.set(`${res.variantId}:${res.warehouseId}`, updatedLvl);
+        levelMap.set(res.variantId, updatedLvl);
       }
 
       const [revRow] = await tx
@@ -1328,7 +1034,6 @@ export async function releaseOrderInventoryInTx(
 
       await tx.insert(inventoryMovements).values({
         accountId,
-        warehouseId: res.warehouseId,
         variantId: res.variantId,
         type: InventoryMovementType.RELEASE,
         deltaOnHand: 0,
@@ -1344,9 +1049,7 @@ export async function releaseOrderInventoryInTx(
         actorType,
       });
 
-      if (activeWhSet.has(res.warehouseId)) {
-        mutatedActiveVariants.add(res.variantId);
-      }
+      mutatedVariants.add(res.variantId);
     }
 
     await tx
@@ -1355,7 +1058,7 @@ export async function releaseOrderInventoryInTx(
       .where(eq(inventoryReservations.id, res.id));
   }
 
-  for (const variantId of [...mutatedActiveVariants].sort()) {
+  for (const variantId of [...mutatedVariants].sort()) {
     await incrementVariantRevisionAndEnqueueSyncInTx(tx, accountId, variantId);
   }
 
@@ -1383,10 +1086,7 @@ export async function fulfillOrderInventoryInTx(
         eq(inventoryReservations.status, "ACTIVE"),
       ),
     )
-    .orderBy(
-      asc(inventoryReservations.variantId),
-      asc(inventoryReservations.warehouseId),
-    )
+    .orderBy(asc(inventoryReservations.variantId))
     .for("update");
 
   if (activeReservations.length === 0) {
@@ -1395,9 +1095,6 @@ export async function fulfillOrderInventoryInTx(
 
   const variantIds = [
     ...new Set(activeReservations.map((r) => r.variantId)),
-  ].sort();
-  const warehouseIds = [
-    ...new Set(activeReservations.map((r) => r.warehouseId)),
   ].sort();
 
   await tx
@@ -1419,41 +1116,28 @@ export async function fulfillOrderInventoryInTx(
       and(
         eq(inventoryLevels.accountId, accountId),
         inArray(inventoryLevels.variantId, variantIds),
-        inArray(inventoryLevels.warehouseId, warehouseIds),
       ),
     )
-    .orderBy(asc(inventoryLevels.variantId), asc(inventoryLevels.warehouseId))
+    .orderBy(asc(inventoryLevels.variantId))
     .for("update");
 
-  const levelMap = new Map(
-    lockedLevels.map((l) => [`${l.variantId}:${l.warehouseId}`, l]),
-  );
+  const levelMap = new Map(lockedLevels.map((l) => [l.variantId, l]));
 
-  // Aggregate required physical stock per (variantId, warehouseId) and reject if insufficient
-  const requiredByPair = new Map<
-    string,
-    { variantId: string; warehouseId: string; qty: number }
-  >();
+  // Aggregate required physical stock per variantId and reject if insufficient
+  const requiredByVariant = new Map<string, number>();
   for (const res of activeReservations) {
-    const key = `${res.variantId}:${res.warehouseId}`;
-    const existing = requiredByPair.get(key);
-    if (existing) {
-      existing.qty += res.quantity;
-    } else {
-      requiredByPair.set(key, {
-        variantId: res.variantId,
-        warehouseId: res.warehouseId,
-        qty: res.quantity,
-      });
-    }
+    requiredByVariant.set(
+      res.variantId,
+      (requiredByVariant.get(res.variantId) ?? 0) + res.quantity,
+    );
   }
 
-  for (const [key, req] of requiredByPair.entries()) {
-    const lvl = levelMap.get(key);
-    if (!lvl || lvl.onHand < req.qty) {
+  for (const [variantId, qty] of requiredByVariant.entries()) {
+    const lvl = levelMap.get(variantId);
+    if (!lvl || lvl.onHand < qty) {
       throw new InventoryDomainError(
         "INSUFFICIENT_PHYSICAL_STOCK",
-        `Cannot dispatch order '${orderId}': warehouse '${req.warehouseId}' has onHand=${lvl?.onHand ?? 0}, required=${req.qty} for variant '${req.variantId}'.`,
+        `Cannot dispatch order '${orderId}': onHand=${lvl?.onHand ?? 0}, required=${qty} for variant '${variantId}'.`,
       );
     }
   }
@@ -1462,7 +1146,7 @@ export async function fulfillOrderInventoryInTx(
   const mutatedVariants = new Set<string>();
 
   for (const res of activeReservations) {
-    const lvl = levelMap.get(`${res.variantId}:${res.warehouseId}`);
+    const lvl = levelMap.get(res.variantId);
     if (!lvl) continue;
 
     const newOnHand = lvl.onHand - res.quantity;
@@ -1481,7 +1165,7 @@ export async function fulfillOrderInventoryInTx(
       .returning();
 
     if (updatedLvl) {
-      levelMap.set(`${res.variantId}:${res.warehouseId}`, updatedLvl);
+      levelMap.set(res.variantId, updatedLvl);
     }
 
     const [revRow] = await tx
@@ -1497,7 +1181,6 @@ export async function fulfillOrderInventoryInTx(
 
     await tx.insert(inventoryMovements).values({
       accountId,
-      warehouseId: res.warehouseId,
       variantId: res.variantId,
       type: InventoryMovementType.DISPATCH,
       deltaOnHand: -res.quantity,

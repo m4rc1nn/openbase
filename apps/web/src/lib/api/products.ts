@@ -36,7 +36,6 @@ export function listProducts(
       search: query.search,
       hasLowStock: query.hasLowStock,
       stockStatus: query.stockStatus,
-      warehouseId: query.warehouseId,
       integrationId: query.integrationId,
     },
     signal,

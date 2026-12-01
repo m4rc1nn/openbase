@@ -28,6 +28,7 @@ export const products = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     category: text("category"),
+    imageUrl: text("image_url"),
     status: text("status", { enum: PRODUCT_STATUSES })
       .default("ACTIVE")
       .notNull(),
@@ -65,6 +66,7 @@ export const productVariants = pgTable(
     sku: text("sku").notNull(),
     ean: text("ean"),
     name: text("name").notNull(),
+    imageUrl: text("image_url"),
     priceGross: numeric("price_gross", { precision: 12, scale: 2 })
       .default("0.00")
       .notNull(),

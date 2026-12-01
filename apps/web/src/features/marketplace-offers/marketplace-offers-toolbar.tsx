@@ -20,7 +20,6 @@ import {
 import {
   OFFER_PUBLICATION_STATUSES,
   countActiveOfferFilters,
-  parseSyncStatusParam,
   type MarketplaceOffersUrlFilters,
   type MarketplaceOffersUrlPatch,
 } from "./filters";
@@ -34,12 +33,6 @@ function isKnownPublicationStatus(
 ): value is KnownPublicationStatus {
   return OFFER_PUBLICATION_STATUSES.some((status) => status === value);
 }
-const SYNC_STATUS_OPTIONS: readonly OfferSyncStatus[] = [
-  OfferSyncStatus.SYNCED,
-  OfferSyncStatus.PENDING,
-  OfferSyncStatus.FAILED,
-  OfferSyncStatus.DISABLED,
-];
 
 export interface MarketplaceOffersSummaryCounts {
   readonly total: number;
@@ -86,9 +79,6 @@ export function MarketplaceOffersToolbar({
   const integrationLabel = selectedIntegration
     ? selectedIntegration.name
     : t("toolbar.allIntegrations");
-  const syncStatusLabel = filters.syncStatus
-    ? t(`syncStatus.${filters.syncStatus}`)
-    : t("toolbar.allSyncStatuses");
   const publicationStatusLabel = filters.publicationStatus
     ? isKnownPublicationStatus(filters.publicationStatus)
       ? t(`publicationStatus.${filters.publicationStatus}`)
@@ -100,7 +90,6 @@ export function MarketplaceOffersToolbar({
     filters.linkStatus === OfferLinkFilter.LINKED && !filters.syncStatus;
   const isUnlinkedActive =
     filters.linkStatus === OfferLinkFilter.UNLINKED && !filters.syncStatus;
-  const isSyncPendingActive = filters.syncStatus === OfferSyncStatus.PENDING;
   const isSyncFailedActive = filters.syncStatus === OfferSyncStatus.FAILED;
 
   const syncBusy = isTriggeringSync || isSyncRunning;
@@ -171,29 +160,6 @@ export function MarketplaceOffersToolbar({
               className="ml-1.5 px-1.5 py-0 text-[11px] tabular-nums"
             >
               {summary.unlinked}
-            </Badge>
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            variant={isSyncPendingActive ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                {
-                  linkStatus: OfferLinkFilter.LINKED,
-                  syncStatus: OfferSyncStatus.PENDING,
-                },
-                "push",
-              )
-            }
-          >
-            <span>{t("toolbar.syncPendingPill")}</span>
-            <Badge
-              variant={isSyncPendingActive ? "secondary" : "outline"}
-              className="ml-1.5 px-1.5 py-0 text-[11px] tabular-nums"
-            >
-              {summary.syncPending}
             </Badge>
           </Button>
 
@@ -289,34 +255,6 @@ export function MarketplaceOffersToolbar({
               </SelectContent>
             </Select>
           ) : null}
-
-          <Select
-            value={filters.syncStatus ?? ALL_VALUE}
-            onValueChange={(value) => {
-              const parsed =
-                value === null || value === ALL_VALUE
-                  ? null
-                  : (parseSyncStatusParam(value) ?? null);
-              onFilterChange({ syncStatus: parsed }, "push");
-            }}
-          >
-            <SelectTrigger
-              aria-label={t("toolbar.syncStatusAriaLabel")}
-              className="w-44"
-            >
-              <SelectValue>{syncStatusLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>
-                {t("toolbar.allSyncStatuses")}
-              </SelectItem>
-              {SYNC_STATUS_OPTIONS.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {t(`syncStatus.${status}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
 
           <Select
             value={filters.publicationStatus ?? ALL_VALUE}

@@ -126,6 +126,22 @@ describe("Marketplace Offers /api/v1/marketplace-offers routes", () => {
         conflictCount: 0,
         conflicts: [],
       }),
+      bulkPairOffers: vi.fn().mockResolvedValue({
+        linkedCount: 1,
+        alreadyLinkedCount: 0,
+        conflictCount: 1,
+        failedCount: 0,
+        stockInitialized: true,
+        initializedFromOfferId: OFFER_ID,
+        results: [
+          { offerId: OFFER_ID, status: "linked", listingId: LISTING_ID },
+          {
+            offerId: OFFER_ID_2,
+            status: "conflict",
+            reason: "Offer is already linked to another variant.",
+          },
+        ],
+      }),
     };
 
     const app = await ctx.createApp({ marketplaceOffers: service });
@@ -229,6 +245,40 @@ describe("Marketplace Offers /api/v1/marketplace-offers routes", () => {
     expect(bulkUnpairRes.statusCode).toBe(200);
     expect(bulkUnpairRes.json().unpairedCount).toBe(1);
     expect(bulkUnpairRes.json().skippedCount).toBe(1);
+
+    const deniedBulkPairStock = await app.inject({
+      method: "POST",
+      url: "/api/v1/marketplace-offers/bulk-pair",
+      headers: { authorization: `Bearer ${writeToken}` },
+      payload: {
+        variantId: VARIANT_ID,
+        offerIds: [OFFER_ID, OFFER_ID_2],
+        initializeLocalStockFromOfferId: OFFER_ID,
+        idempotencyKey: "bulk-pair-key-1",
+      },
+    });
+    expect(deniedBulkPairStock.statusCode).toBe(403);
+
+    const inventoryWriteToken = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      scopes: ["products:write", "inventory:write"],
+    });
+    const bulkPairRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/marketplace-offers/bulk-pair",
+      headers: { authorization: `Bearer ${inventoryWriteToken}` },
+      payload: {
+        variantId: VARIANT_ID,
+        offerIds: [OFFER_ID, OFFER_ID_2],
+        syncStockEnabled: true,
+        initializeLocalStockFromOfferId: OFFER_ID,
+        idempotencyKey: "bulk-pair-key-1",
+      },
+    });
+    expect(bulkPairRes.statusCode).toBe(200);
+    expect(bulkPairRes.json().linkedCount).toBe(1);
+    expect(bulkPairRes.json().conflictCount).toBe(1);
+    expect(bulkPairRes.json().stockInitialized).toBe(true);
 
     const unpairRes = await app.inject({
       method: "DELETE",

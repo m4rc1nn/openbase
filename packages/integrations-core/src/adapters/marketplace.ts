@@ -16,6 +16,7 @@ export interface MarketplaceOffer {
   vatRate: string | null;
   stock: number;
   publicationStatus: string;
+  imageUrl?: string | null;
   metadata?: Record<string, unknown>;
 }
 

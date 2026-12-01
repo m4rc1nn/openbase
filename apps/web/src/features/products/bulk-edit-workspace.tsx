@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   RotateCcw,
   Save,
-  Warehouse,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type {
@@ -33,13 +32,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -49,7 +41,6 @@ import {
 } from "@/components/ui/table";
 import { isApiProblemError } from "@/lib/api/errors";
 import { bulkEditProducts, previewBulkEditProducts } from "@/lib/api/products";
-import { listWarehouses } from "@/lib/api/warehouses";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
@@ -195,11 +186,6 @@ export function BulkEditWorkspace() {
     () => parseIdsParam(searchParams.get("ids")),
     [searchParams],
   );
-  const initialWarehouseId = searchParams.get("warehouseId") ?? undefined;
-  const [selectedWarehouseId, setSelectedWarehouseId] = useState<
-    string | undefined
-  >(initialWarehouseId);
-
   const [baselines, setBaselines] = useState<
     Record<string, BulkEditProductPreviewRow>
   >({});
@@ -210,30 +196,17 @@ export function BulkEditWorkspace() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [stockReason, setStockReason] = useState("");
 
-  const warehousesQuery = useQuery({
-    queryKey: queryKeys.warehouses.list(),
-    queryFn: ({ signal }) => listWarehouses(signal),
-    staleTime: 60_000,
-  });
-
   const previewQuery = useQuery({
-    queryKey: queryKeys.products.bulkEditPreview(
-      productIds,
-      selectedWarehouseId,
-    ),
+    queryKey: queryKeys.products.bulkEditPreview(productIds),
     queryFn: ({ signal }) =>
       previewBulkEditProducts(
         {
           productIds: [...productIds],
-          warehouseId: selectedWarehouseId,
         },
         signal,
       ),
     enabled: productIds.length > 0,
   });
-
-  const resolvedWarehouseId =
-    selectedWarehouseId ?? previewQuery.data?.warehouseId ?? undefined;
 
   const rows = useMemo(
     () =>
@@ -372,7 +345,6 @@ export function BulkEditWorkspace() {
 
       return bulkEditProducts(
         {
-          warehouseId: hasStockEdits ? resolvedWarehouseId : undefined,
           reason:
             hasStockEdits && stockReason.trim().length > 0
               ? stockReason.trim()
@@ -446,12 +418,6 @@ export function BulkEditWorkspace() {
     setRowResults({});
   };
 
-  const warehouses = warehousesQuery.data?.data ?? [];
-  const activeWarehouseName =
-    warehouses.find((w) => w.id === resolvedWarehouseId)?.name ??
-    previewQuery.data?.warehouseName ??
-    t("noWarehouse");
-
   if (productIds.length === 0) {
     return (
       <EmptyState
@@ -485,37 +451,9 @@ export function BulkEditWorkspace() {
             <span>{t("backToProducts")}</span>
           </Button>
 
-          <div className="flex items-center gap-2">
-            <Warehouse
-              aria-hidden="true"
-              className="size-4 text-muted-foreground"
-            />
-            <Select
-              value={resolvedWarehouseId ?? "__none__"}
-              onValueChange={(val) => {
-                if (val && val !== "__none__") {
-                  setSelectedWarehouseId(val);
-                  setBaselines({});
-                  setDrafts({});
-                  setRowResults({});
-                }
-              }}
-            >
-              <SelectTrigger
-                aria-label={t("warehouseLabel")}
-                className="h-8 w-[220px] text-xs"
-              >
-                <SelectValue>{activeWarehouseName}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {warehouses.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name} ({w.code})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Badge variant="outline" className="font-mono text-xs">
+            MAIN
+          </Badge>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant={canEditCatalog ? "secondary" : "outline"}>
@@ -789,7 +727,7 @@ export function BulkEditWorkspace() {
                               step="1"
                               min="0"
                               value={draft.stockQuantity}
-                              disabled={!canEditStock || !resolvedWarehouseId}
+                              disabled={!canEditStock}
                               onChange={(e) =>
                                 updateDraftField(
                                   row.variantId,
@@ -924,7 +862,7 @@ export function BulkEditWorkspace() {
         title={t("confirmTitle", { count: dirtyRows.length })}
         description={t("confirmDescription", {
           count: dirtyRows.length,
-          warehouse: activeWarehouseName,
+          warehouse: "MAIN",
         })}
         confirmLabel={t("confirmSubmit")}
         pendingLabel={t("confirmPending")}

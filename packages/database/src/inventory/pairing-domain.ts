@@ -1,23 +1,28 @@
-import { and, eq, inArray, isNull, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   ProductStatus,
   type AutoPairConflict,
   type AutoPairMarketplaceOffersRequest,
   type AutoPairMarketplaceOffersResponse,
+  type BulkPairMarketplaceOffersResponse,
+  type BulkPairOfferResult,
   type BulkUnpairMarketplaceOffersResponse,
   type BulkUnpairOfferResult,
 } from "@openbase/contracts";
+import type { DbClient } from "../client";
 import { integrations } from "../schema/integrations";
 import {
   inventoryLevels,
+  inventoryMovements,
+  inventoryReservations,
   variantInventoryRevisions,
 } from "../schema/inventory";
 import { marketplaceOffers } from "../schema/marketplace-offers";
 import { productListings } from "../schema/product-listings";
 import { products, productVariants } from "../schema/products";
+import { generateUuidV7 } from "../uuid";
 import {
   enqueueListingInventorySyncsForVariantInTx,
-  ensureDefaultWarehouseInTx,
   type DbExecutor,
 } from "./domain";
 
@@ -25,7 +30,11 @@ export type PairingDomainErrorCode =
   | "OFFER_NOT_FOUND"
   | "VARIANT_NOT_FOUND"
   | "LISTING_NOT_FOUND"
-  | "INTEGRATION_NOT_ACTIVE";
+  | "INTEGRATION_NOT_ACTIVE"
+  | "IDEMPOTENCY_KEY_REQUIRED"
+  | "WAREHOUSE_NOT_FOUND"
+  | "STOCK_ALREADY_EXISTS"
+  | "STOCK_HISTORY_EXISTS";
 
 export class PairingDomainError extends Error {
   readonly code: PairingDomainErrorCode;
@@ -49,9 +58,22 @@ export async function pairMarketplaceOfferInTx(
     offerId: string;
     variantId: string;
     syncStockEnabled: boolean;
+    initializeLocalStock?: boolean;
+    idempotencyKey?: string;
+    actorId?: string;
+    actorType?: string;
   },
 ): Promise<{ listingId: string }> {
-  const { accountId, offerId, variantId, syncStockEnabled } = params;
+  const {
+    accountId,
+    offerId,
+    variantId,
+    syncStockEnabled,
+    initializeLocalStock = false,
+    idempotencyKey,
+    actorId = "system",
+    actorType = "SYSTEM",
+  } = params;
 
   const [offer] = await tx
     .select()
@@ -165,6 +187,149 @@ export async function pairMarketplaceOfferInTx(
     listingId = created.id;
   }
 
+  let effectiveRevision = currentRevision;
+
+  if (initializeLocalStock) {
+    const trimmedKey = idempotencyKey?.trim();
+    if (!trimmedKey) {
+      throw new PairingDomainError(
+        "IDEMPOTENCY_KEY_REQUIRED",
+        "An idempotency key is required when initializing local stock.",
+      );
+    }
+
+    const [replayedMovement] = await tx
+      .select({ id: inventoryMovements.id })
+      .from(inventoryMovements)
+      .where(
+        and(
+          eq(inventoryMovements.accountId, accountId),
+          eq(inventoryMovements.variantId, variantId),
+          eq(inventoryMovements.idempotencyKey, trimmedKey),
+        ),
+      )
+      .limit(1);
+
+    if (!replayedMovement && offer.availableStock > 0) {
+      const [existingLevel] = await tx
+        .select()
+        .from(inventoryLevels)
+        .where(
+          and(
+            eq(inventoryLevels.accountId, accountId),
+            eq(inventoryLevels.variantId, variantId),
+          ),
+        )
+        .limit(1);
+
+      if (
+        existingLevel &&
+        (existingLevel.onHand !== 0 || existingLevel.reserved !== 0)
+      ) {
+        throw new PairingDomainError(
+          "STOCK_ALREADY_EXISTS",
+          "Cannot initialize local stock: non-zero stock already exists.",
+        );
+      }
+
+      const [priorMovement] = await tx
+        .select({ id: inventoryMovements.id })
+        .from(inventoryMovements)
+        .where(
+          and(
+            eq(inventoryMovements.accountId, accountId),
+            eq(inventoryMovements.variantId, variantId),
+          ),
+        )
+        .limit(1);
+
+      if (priorMovement) {
+        throw new PairingDomainError(
+          "STOCK_HISTORY_EXISTS",
+          "Cannot initialize local stock: prior stock movements already exist.",
+        );
+      }
+
+      const [priorReservation] = await tx
+        .select({ id: inventoryReservations.id })
+        .from(inventoryReservations)
+        .where(
+          and(
+            eq(inventoryReservations.accountId, accountId),
+            eq(inventoryReservations.variantId, variantId),
+          ),
+        )
+        .limit(1);
+
+      if (priorReservation) {
+        throw new PairingDomainError(
+          "STOCK_HISTORY_EXISTS",
+          "Cannot initialize local stock: stock reservations already exist.",
+        );
+      }
+
+      const [revResult] = await tx
+        .insert(variantInventoryRevisions)
+        .values({
+          accountId,
+          variantId,
+          revision: 1,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [
+            variantInventoryRevisions.accountId,
+            variantInventoryRevisions.variantId,
+          ],
+          set: {
+            revision: sql`${variantInventoryRevisions.revision} + 1`,
+            updatedAt: now,
+          },
+        })
+        .returning({ revision: variantInventoryRevisions.revision });
+
+      effectiveRevision = revResult?.revision ?? currentRevision + 1;
+
+      const nextStockVersion = (existingLevel?.stockVersion ?? 0) + 1;
+      await tx
+        .insert(inventoryLevels)
+        .values({
+          accountId,
+          variantId,
+          onHand: offer.availableStock,
+          reserved: 0,
+          stockVersion: nextStockVersion,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [inventoryLevels.accountId, inventoryLevels.variantId],
+          set: {
+            onHand: offer.availableStock,
+            stockVersion: nextStockVersion,
+            updatedAt: now,
+          },
+        });
+
+      await tx.insert(inventoryMovements).values({
+        accountId,
+        variantId,
+        type: "OPENING_BALANCE",
+        deltaOnHand: offer.availableStock,
+        deltaReserved: 0,
+        resultingOnHand: offer.availableStock,
+        resultingReserved: 0,
+        resultingStockVersion: nextStockVersion,
+        resultingAggregateRevision: effectiveRevision,
+        reason: `Opening balance initialized from marketplace offer ${offer.externalOfferId}`,
+        referenceType: "MANUAL",
+        referenceId: offer.id,
+        idempotencyKey: trimmedKey,
+        actorId,
+        actorType,
+      });
+    }
+  }
+
   if (
     syncStockEnabled &&
     integration?.type === "MARKETPLACE" &&
@@ -174,7 +339,7 @@ export async function pairMarketplaceOfferInTx(
       tx,
       accountId,
       variantId,
-      currentRevision,
+      effectiveRevision,
     );
   }
 
@@ -233,6 +398,52 @@ export async function unpairMarketplaceOfferInTx(
  * - Skips and reports conflicts when multiple variants match.
  * - Optionally creates products (with 0 stock, never mutating `onHand`) for unmatched offers.
  */
+async function resolveUniqueAutoPairSkuInTx(
+  tx: DbExecutor,
+  accountId: string,
+  externalOfferId: string,
+  externalSku: string | null,
+): Promise<{ sku: string; skuGenerated: boolean }> {
+  const trimmedExternalSku = externalSku?.trim();
+  const candidates: Array<{ sku: string; skuGenerated: boolean }> = [];
+
+  if (trimmedExternalSku && trimmedExternalSku.length > 0) {
+    candidates.push({ sku: trimmedExternalSku, skuGenerated: false });
+  }
+
+  const baseGeneratedSku = `ALLEGRO-OFFER-${externalOfferId}`;
+  candidates.push({ sku: baseGeneratedSku, skuGenerated: true });
+  for (let suffix = 2; suffix <= 10; suffix += 1) {
+    candidates.push({
+      sku: `${baseGeneratedSku}-${suffix}`,
+      skuGenerated: true,
+    });
+  }
+
+  for (const candidate of candidates) {
+    const [existing] = await tx
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.accountId, accountId),
+          eq(productVariants.sku, candidate.sku),
+          isNull(productVariants.deletedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!existing) {
+      return candidate;
+    }
+  }
+
+  return {
+    sku: `${baseGeneratedSku}-${generateUuidV7().slice(0, 8)}`,
+    skuGenerated: true,
+  };
+}
+
 export async function autoPairMarketplaceOffersInTx(
   tx: DbExecutor,
   params: {
@@ -372,12 +583,12 @@ export async function autoPairMarketplaceOffersInTx(
       continue;
     }
 
-    const defaultWh = await ensureDefaultWarehouseInTx(tx, accountId);
     const [createdProduct] = await tx
       .insert(products)
       .values({
         accountId,
         name: offer.name,
+        imageUrl: offer.imageUrl ?? null,
         status: ProductStatus.ACTIVE,
         metadata: {
           createdFromOfferId: offer.externalOfferId,
@@ -391,20 +602,27 @@ export async function autoPairMarketplaceOffersInTx(
       continue;
     }
 
-    const generatedSku = `ALLEGRO-OFFER-${offer.externalOfferId}`;
+    const { sku: resolvedSku, skuGenerated } =
+      await resolveUniqueAutoPairSkuInTx(
+        tx,
+        accountId,
+        offer.externalOfferId,
+        offer.externalSku,
+      );
     const [createdVariant] = await tx
       .insert(productVariants)
       .values({
         accountId,
         productId: createdProduct.id,
-        sku: generatedSku,
+        sku: resolvedSku,
         ean: offer.ean,
         name: offer.name,
+        imageUrl: offer.imageUrl ?? null,
         priceGross: offer.priceGross,
         currency: offer.currency,
         vatRate: null,
         attributes: {
-          skuGenerated: true,
+          skuGenerated,
           ...(offer.externalSku ? { externalSku: offer.externalSku } : {}),
         },
         updatedAt: now,
@@ -428,7 +646,6 @@ export async function autoPairMarketplaceOffersInTx(
       .insert(inventoryLevels)
       .values({
         accountId,
-        warehouseId: defaultWh.id,
         variantId: createdVariant.id,
         onHand: 0,
         reserved: 0,
@@ -450,7 +667,31 @@ export async function autoPairMarketplaceOffersInTx(
       updatedAt: now,
     });
 
+    if (syncStockEnabled) {
+      variantsToSync.add(createdVariant.id);
+    }
+
     createdProducts += 1;
+  }
+
+  for (const variantId of variantsToSync) {
+    const [revRow] = await tx
+      .select({ revision: variantInventoryRevisions.revision })
+      .from(variantInventoryRevisions)
+      .where(
+        and(
+          eq(variantInventoryRevisions.accountId, accountId),
+          eq(variantInventoryRevisions.variantId, variantId),
+        ),
+      )
+      .limit(1);
+
+    await enqueueListingInventorySyncsForVariantInTx(
+      tx,
+      accountId,
+      variantId,
+      revRow?.revision ?? 0,
+    );
   }
 
   return {
@@ -534,4 +775,475 @@ export async function bulkUnpairMarketplaceOffersInTx(
     skippedCount,
     results,
   };
+}
+
+function isPgUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  if ("code" in err && err.code === "23505") return true;
+  if (
+    "cause" in err &&
+    err.cause &&
+    typeof err.cause === "object" &&
+    "code" in err.cause &&
+    err.cause.code === "23505"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Pairs multiple marketplace offers to a single catalog variant with partial-success
+ * semantics, savepoint isolation per offer, strict no-reassign conflict reporting,
+ * and at-most-once safe OPENING_BALANCE initialization from one explicit source offer.
+ */
+export async function bulkPairMarketplaceOffers(
+  db: DbClient,
+  params: {
+    accountId: string;
+    variantId: string;
+    offerIds: readonly string[];
+    syncStockEnabled?: boolean;
+    initializeLocalStockFromOfferId?: string;
+    idempotencyKey: string;
+    actorId?: string;
+    actorType?: string;
+  },
+): Promise<BulkPairMarketplaceOffersResponse> {
+  const {
+    accountId,
+    variantId,
+    offerIds,
+    syncStockEnabled = true,
+    initializeLocalStockFromOfferId,
+    idempotencyKey,
+    actorId = "system",
+    actorType = "USER",
+  } = params;
+
+  const trimmedKey = idempotencyKey.trim();
+  if (!trimmedKey) {
+    throw new PairingDomainError(
+      "IDEMPOTENCY_KEY_REQUIRED",
+      "An idempotency key is required for bulk pairing.",
+    );
+  }
+
+  if (
+    initializeLocalStockFromOfferId &&
+    !offerIds.includes(initializeLocalStockFromOfferId)
+  ) {
+    throw new PairingDomainError(
+      "OFFER_NOT_FOUND",
+      "The offer selected for stock initialization must be part of the selected offers.",
+    );
+  }
+
+  if (offerIds.length === 0) {
+    return {
+      linkedCount: 0,
+      alreadyLinkedCount: 0,
+      conflictCount: 0,
+      failedCount: 0,
+      stockInitialized: false,
+      results: [],
+    };
+  }
+
+  return db.transaction(async (tx) => {
+    const [variant] = await tx
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.accountId, accountId),
+          eq(productVariants.id, variantId),
+          isNull(productVariants.deletedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!variant) {
+      throw new PairingDomainError(
+        "VARIANT_NOT_FOUND",
+        `Product variant '${variantId}' not found.`,
+      );
+    }
+
+    const foundOffers = await tx
+      .select({
+        id: marketplaceOffers.id,
+        integrationId: marketplaceOffers.integrationId,
+        externalOfferId: marketplaceOffers.externalOfferId,
+        externalSku: marketplaceOffers.externalSku,
+        availableStock: marketplaceOffers.availableStock,
+      })
+      .from(marketplaceOffers)
+      .where(
+        and(
+          eq(marketplaceOffers.accountId, accountId),
+          inArray(marketplaceOffers.id, [...offerIds]),
+        ),
+      );
+
+    const offerMap = new Map(foundOffers.map((row) => [row.id, row]));
+    const integrationIds = Array.from(
+      new Set(foundOffers.map((row) => row.integrationId)),
+    );
+    const integrationRows =
+      integrationIds.length > 0
+        ? await tx
+            .select({
+              id: integrations.id,
+              status: integrations.status,
+              type: integrations.type,
+            })
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.accountId, accountId),
+                inArray(integrations.id, integrationIds),
+              ),
+            )
+        : [];
+    const integrationMap = new Map(integrationRows.map((row) => [row.id, row]));
+
+    const [revRow] = await tx
+      .select({ revision: variantInventoryRevisions.revision })
+      .from(variantInventoryRevisions)
+      .where(
+        and(
+          eq(variantInventoryRevisions.accountId, accountId),
+          eq(variantInventoryRevisions.variantId, variantId),
+        ),
+      )
+      .limit(1);
+    const currentRevision = revRow?.revision ?? 0;
+
+    const results: BulkPairOfferResult[] = [];
+    let linkedCount = 0;
+    let alreadyLinkedCount = 0;
+    let conflictCount = 0;
+    let failedCount = 0;
+    let shouldEnqueueSync = false;
+
+    const now = new Date();
+
+    for (const offerId of offerIds) {
+      const offer = offerMap.get(offerId);
+      if (!offer) {
+        failedCount += 1;
+        results.push({
+          offerId,
+          status: "failed",
+          reason: "Offer not found.",
+        });
+        continue;
+      }
+
+      const integration = integrationMap.get(offer.integrationId);
+      if (!integration || integration.status !== "ACTIVE") {
+        failedCount += 1;
+        results.push({
+          offerId,
+          status: "failed",
+          reason: "Marketplace integration is not active.",
+        });
+        continue;
+      }
+
+      try {
+        const outcome = await tx.transaction(async (subTx) => {
+          const [existingListing] = await subTx
+            .select({
+              id: productListings.id,
+              variantId: productListings.variantId,
+            })
+            .from(productListings)
+            .where(
+              and(
+                eq(productListings.accountId, accountId),
+                eq(productListings.integrationId, offer.integrationId),
+                eq(productListings.externalOfferId, offer.externalOfferId),
+              ),
+            )
+            .limit(1);
+
+          if (existingListing) {
+            if (existingListing.variantId === variantId) {
+              return {
+                status: "already_linked" as const,
+                listingId: existingListing.id,
+              };
+            }
+            return {
+              status: "conflict" as const,
+              reason: "Offer is already linked to another variant.",
+            };
+          }
+
+          const [created] = await subTx
+            .insert(productListings)
+            .values({
+              accountId,
+              variantId,
+              integrationId: offer.integrationId,
+              externalOfferId: offer.externalOfferId,
+              externalSku: offer.externalSku,
+              syncStockEnabled,
+              requestedVersion: syncStockEnabled ? currentRevision : 0,
+              lastSyncedVersion: -1,
+              lastSyncedStock: null,
+              updatedAt: now,
+            })
+            .returning({ id: productListings.id });
+
+          if (!created) {
+            throw new Error("Failed to create product listing.");
+          }
+
+          return {
+            status: "linked" as const,
+            listingId: created.id,
+          };
+        });
+
+        if (outcome.status === "linked") {
+          linkedCount += 1;
+          if (syncStockEnabled && integration.type === "MARKETPLACE") {
+            shouldEnqueueSync = true;
+          }
+          results.push({
+            offerId,
+            status: "linked",
+            listingId: outcome.listingId,
+          });
+        } else if (outcome.status === "already_linked") {
+          alreadyLinkedCount += 1;
+          results.push({
+            offerId,
+            status: "already_linked",
+            listingId: outcome.listingId,
+          });
+        } else {
+          conflictCount += 1;
+          results.push({
+            offerId,
+            status: "conflict",
+            reason: outcome.reason,
+          });
+        }
+      } catch (err) {
+        if (isPgUniqueViolation(err)) {
+          const [concurrentListing] = await tx
+            .select({
+              id: productListings.id,
+              variantId: productListings.variantId,
+            })
+            .from(productListings)
+            .where(
+              and(
+                eq(productListings.accountId, accountId),
+                eq(productListings.integrationId, offer.integrationId),
+                eq(productListings.externalOfferId, offer.externalOfferId),
+              ),
+            )
+            .limit(1);
+
+          if (concurrentListing?.variantId === variantId) {
+            alreadyLinkedCount += 1;
+            results.push({
+              offerId,
+              status: "already_linked",
+              listingId: concurrentListing.id,
+            });
+          } else {
+            conflictCount += 1;
+            results.push({
+              offerId,
+              status: "conflict",
+              reason: "Offer was concurrently linked to another variant.",
+            });
+          }
+        } else {
+          failedCount += 1;
+          results.push({
+            offerId,
+            status: "failed",
+            reason: "Could not link offer due to an unexpected error.",
+          });
+        }
+      }
+    }
+
+    let stockInitialized = false;
+    let initializedFromOfferId: string | undefined;
+    let effectiveRevision = currentRevision;
+
+    if (initializeLocalStockFromOfferId) {
+      const sourceResult = results.find(
+        (r) => r.offerId === initializeLocalStockFromOfferId,
+      );
+      const sourceOffer = offerMap.get(initializeLocalStockFromOfferId);
+
+      if (
+        sourceOffer &&
+        sourceOffer.availableStock > 0 &&
+        sourceResult &&
+        (sourceResult.status === "linked" ||
+          sourceResult.status === "already_linked")
+      ) {
+        await tx.transaction(async (stockTx) => {
+          const [replayedMovement] = await stockTx
+            .select({ id: inventoryMovements.id })
+            .from(inventoryMovements)
+            .where(
+              and(
+                eq(inventoryMovements.accountId, accountId),
+                eq(inventoryMovements.variantId, variantId),
+                eq(inventoryMovements.idempotencyKey, trimmedKey),
+              ),
+            )
+            .limit(1);
+
+          if (replayedMovement) {
+            stockInitialized = true;
+            initializedFromOfferId = sourceOffer.id;
+            return;
+          }
+
+          const [existingLevel] = await stockTx
+            .select()
+            .from(inventoryLevels)
+            .where(
+              and(
+                eq(inventoryLevels.accountId, accountId),
+                eq(inventoryLevels.variantId, variantId),
+              ),
+            )
+            .limit(1);
+
+          if (
+            existingLevel &&
+            (existingLevel.onHand !== 0 || existingLevel.reserved !== 0)
+          ) {
+            return;
+          }
+
+          const [priorMovement] = await stockTx
+            .select({ id: inventoryMovements.id })
+            .from(inventoryMovements)
+            .where(
+              and(
+                eq(inventoryMovements.accountId, accountId),
+                eq(inventoryMovements.variantId, variantId),
+              ),
+            )
+            .limit(1);
+
+          if (priorMovement) {
+            return;
+          }
+
+          const [priorReservation] = await stockTx
+            .select({ id: inventoryReservations.id })
+            .from(inventoryReservations)
+            .where(
+              and(
+                eq(inventoryReservations.accountId, accountId),
+                eq(inventoryReservations.variantId, variantId),
+              ),
+            )
+            .limit(1);
+
+          if (priorReservation) {
+            return;
+          }
+
+          const [revResult] = await stockTx
+            .insert(variantInventoryRevisions)
+            .values({
+              accountId,
+              variantId,
+              revision: 1,
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [
+                variantInventoryRevisions.accountId,
+                variantInventoryRevisions.variantId,
+              ],
+              set: {
+                revision: sql`${variantInventoryRevisions.revision} + 1`,
+                updatedAt: now,
+              },
+            })
+            .returning({ revision: variantInventoryRevisions.revision });
+
+          effectiveRevision = revResult?.revision ?? currentRevision + 1;
+          const nextStockVersion = (existingLevel?.stockVersion ?? 0) + 1;
+
+          await stockTx
+            .insert(inventoryLevels)
+            .values({
+              accountId,
+              variantId,
+              onHand: sourceOffer.availableStock,
+              reserved: 0,
+              stockVersion: nextStockVersion,
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [inventoryLevels.accountId, inventoryLevels.variantId],
+              set: {
+                onHand: sourceOffer.availableStock,
+                stockVersion: nextStockVersion,
+                updatedAt: now,
+              },
+            });
+
+          await stockTx.insert(inventoryMovements).values({
+            accountId,
+            variantId,
+            type: "OPENING_BALANCE",
+            deltaOnHand: sourceOffer.availableStock,
+            deltaReserved: 0,
+            resultingOnHand: sourceOffer.availableStock,
+            resultingReserved: 0,
+            resultingStockVersion: nextStockVersion,
+            resultingAggregateRevision: effectiveRevision,
+            reason: `Opening balance initialized from marketplace offer ${sourceOffer.externalOfferId}`,
+            referenceType: "MANUAL",
+            referenceId: sourceOffer.id,
+            idempotencyKey: trimmedKey,
+            actorId,
+            actorType,
+          });
+
+          stockInitialized = true;
+          initializedFromOfferId = sourceOffer.id;
+          shouldEnqueueSync = true;
+        });
+      }
+    }
+
+    if (shouldEnqueueSync) {
+      await enqueueListingInventorySyncsForVariantInTx(
+        tx,
+        accountId,
+        variantId,
+        effectiveRevision,
+      );
+    }
+
+    return {
+      linkedCount,
+      alreadyLinkedCount,
+      conflictCount,
+      failedCount,
+      stockInitialized,
+      initializedFromOfferId,
+      results,
+    };
+  });
 }

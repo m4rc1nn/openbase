@@ -2,7 +2,7 @@ import { ApplicationFailure } from "@temporalio/activity";
 import { OrderStatus, type OrderStatusChangeOrigin } from "@openbase/contracts";
 import { and, eq, integrations, orders } from "@openbase/database";
 import { getActivityContext, type ActivityContext } from "./context";
-import { resolveIntegrationRuntimeCredentials } from "./credentials";
+import { withFreshIntegrationCredentials } from "./credentials";
 
 export interface PropagateOrderStatusActivityInput {
   orderId: string;
@@ -94,12 +94,12 @@ export async function propagateOrderStatusToMarketplace(
     };
   }
 
-  const decrypted = resolveIntegrationRuntimeCredentials(vault, integration);
-
-  await adapter.updateOrderStatus(
-    decrypted,
-    order.externalOrderId,
-    input.newStatus,
+  await withFreshIntegrationCredentials(db, vault, integration, (decrypted) =>
+    adapter.updateOrderStatus(
+      decrypted,
+      order.externalOrderId,
+      input.newStatus,
+    ),
   );
 
   return {

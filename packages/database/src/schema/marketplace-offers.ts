@@ -42,6 +42,7 @@ export const marketplaceOffers = pgTable(
     currency: text("currency").default("PLN").notNull(),
     availableStock: integer("available_stock").default(0).notNull(),
     publicationStatus: text("publication_status").default("ACTIVE").notNull(),
+    imageUrl: text("image_url"),
     rawData: jsonb("raw_data")
       .$type<Record<string, unknown>>()
       .default({})

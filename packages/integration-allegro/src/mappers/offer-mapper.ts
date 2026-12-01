@@ -12,6 +12,9 @@ export function mapAllegroOfferToMarketplaceOffer(
   const externalSku =
     externalSkuRaw && externalSkuRaw.length > 0 ? externalSkuRaw : null;
 
+  const rawImageUrl = offer.primaryImage?.url?.trim();
+  const imageUrl = rawImageUrl && rawImageUrl.length > 0 ? rawImageUrl : null;
+
   return {
     externalOfferId: offer.id,
     externalSku,
@@ -22,5 +25,6 @@ export function mapAllegroOfferToMarketplaceOffer(
     vatRate: null,
     stock: offer.stock?.available ?? 0,
     publicationStatus: offer.publication?.status ?? "ACTIVE",
+    imageUrl,
   };
 }
