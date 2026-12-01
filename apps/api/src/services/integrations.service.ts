@@ -12,6 +12,7 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  OUTBOX_WORKFLOW_MAP,
   PROVIDER_BASE_URLS,
   getExpectedIntegrationTypeForProvider,
   validateAllegroCredentials,
@@ -320,6 +321,38 @@ function buildAllegroConfigMeta(
   };
 }
 
+type DbTransaction = Parameters<Parameters<DbClient["transaction"]>[0]>[0];
+
+async function enqueueInitialMarketplaceSyncsInTx(
+  tx: DbTransaction,
+  accountId: string,
+  integrationId: string,
+): Promise<void> {
+  await tx.insert(outboxEvents).values([
+    {
+      accountId,
+      eventType: "syncOrdersWorkflow",
+      aggregateType: "integration",
+      aggregateId: integrationId,
+      deduplicationKey: `sync-orders:initial:${integrationId}`,
+      payload: {
+        workflowType: "syncOrdersWorkflow",
+        args: [{ integrationId }],
+      },
+    },
+    {
+      accountId,
+      eventType: OUTBOX_WORKFLOW_MAP.syncMarketplaceOffersWorkflow,
+      aggregateType: "integration",
+      aggregateId: integrationId,
+      deduplicationKey: `sync-marketplace-offers:initial:${integrationId}`,
+      payload: {
+        integrationId,
+      },
+    },
+  ]);
+}
+
 export function createDrizzleIntegrationsService(
   db: DbClient,
   getVault: () => CredentialVault,
@@ -442,17 +475,11 @@ export function createDrizzleIntegrationsService(
         });
 
         if (inserted.type === IntegrationType.MARKETPLACE) {
-          await tx.insert(outboxEvents).values({
-            accountId: auth.accountId,
-            eventType: "syncOrdersWorkflow",
-            aggregateType: "integration",
-            aggregateId: inserted.id,
-            deduplicationKey: `sync-orders:initial:${inserted.id}`,
-            payload: {
-              workflowType: "syncOrdersWorkflow",
-              args: [{ integrationId: inserted.id }],
-            },
-          });
+          await enqueueInitialMarketplaceSyncsInTx(
+            tx,
+            auth.accountId,
+            inserted.id,
+          );
         }
 
         return inserted;
@@ -1158,17 +1185,11 @@ export function createDrizzleIntegrationsService(
           },
         });
 
-        await tx.insert(outboxEvents).values({
-          accountId: auth.accountId,
-          eventType: "syncOrdersWorkflow",
-          aggregateType: "integration",
-          aggregateId: inserted.id,
-          deduplicationKey: `sync-orders:initial:${inserted.id}`,
-          payload: {
-            workflowType: "syncOrdersWorkflow",
-            args: [{ integrationId: inserted.id }],
-          },
-        });
+        await enqueueInitialMarketplaceSyncsInTx(
+          tx,
+          auth.accountId,
+          inserted.id,
+        );
 
         return inserted;
       });

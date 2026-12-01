@@ -2,6 +2,7 @@ import {
   ProductStatus,
   ProductStockStatus,
   type ProductSummary,
+  type ProductVariant,
 } from "@openbase/contracts";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -10,44 +11,66 @@ import {
   countActiveProductFilters,
   parseProductsSearchParams,
 } from "@/features/products/filters";
+import {
+  summarizeProductPrices,
+  summarizeProductStock,
+} from "@/features/products/price-summary";
+import { ProductExpandedRow } from "@/features/products/product-expanded-row";
 import { ProductsTable } from "@/features/products/products-table";
 import { ProductsToolbar } from "@/features/products/products-toolbar";
 import { createTestWrapper } from "./test-utils";
+
+function makeVariant(overrides: Partial<ProductVariant> = {}): ProductVariant {
+  return {
+    id: "var-1",
+    accountId: "acc-1",
+    productId: "prod-1",
+    sku: "NIKE-BLK-M",
+    ean: "5901234567890",
+    name: "Black / M",
+    priceGross: "129.00",
+    currency: "PLN",
+    vatRate: "23.00",
+    weightGrams: 220,
+    lengthMm: null,
+    widthMm: null,
+    heightMm: null,
+    attributes: {},
+    aggregateRevision: 3,
+    totalOnHand: 25,
+    totalReserved: 5,
+    totalUnreserved: 20,
+    totalSellable: 18,
+    listingsCount: 2,
+    createdAt: "2026-11-28T12:00:00.000Z",
+    updatedAt: "2026-11-28T12:00:00.000Z",
+    ...overrides,
+  };
+}
 
 function makeProduct(overrides: Partial<ProductSummary> = {}): ProductSummary {
   return {
     id: "prod-1",
     accountId: "acc-1",
-    name: "Apple iPhone 17 Pro 256GB",
+    name: "Nike Dri-FIT T-Shirt",
     description: null,
-    category: "Smartphones",
+    category: "Apparel",
     status: ProductStatus.ACTIVE,
     metadata: {},
     variants: [
-      {
-        id: "var-1",
-        accountId: "acc-1",
-        productId: "prod-1",
-        sku: "SKU-IP17-256",
-        ean: "5901234567890",
-        name: "256GB Silver",
-        priceGross: "4999.00",
-        currency: "PLN",
-        vatRate: "23.00",
-        weightGrams: 220,
-        lengthMm: null,
-        widthMm: null,
-        heightMm: null,
-        attributes: {},
-        aggregateRevision: 3,
+      makeVariant(),
+      makeVariant({
+        id: "var-2",
+        sku: "NIKE-BLK-L",
+        ean: "5901234567891",
+        name: "Black / L",
+        priceGross: "149.00",
         totalOnHand: 12,
         totalReserved: 2,
         totalUnreserved: 10,
         totalSellable: 10,
         listingsCount: 1,
-        createdAt: "2026-11-28T12:00:00.000Z",
-        updatedAt: "2026-11-28T12:00:00.000Z",
-      },
+      }),
     ],
     linkedIntegrations: [
       {
@@ -62,10 +85,44 @@ function makeProduct(overrides: Partial<ProductSummary> = {}): ProductSummary {
   };
 }
 
+describe("Product price and stock aggregation helpers", () => {
+  it("sums per-variant sellable respecting safetyStock instead of onHand - reserved", () => {
+    const product = makeProduct();
+    const stock = summarizeProductStock(product.variants);
+    expect(stock).toEqual({
+      onHand: 37,
+      reserved: 7,
+      sellable: 28,
+    });
+  });
+
+  it("shows price range for same currency and never mixes different currencies", () => {
+    const sameCurrency = summarizeProductPrices(
+      [
+        makeVariant({ priceGross: "129.00", currency: "PLN" }),
+        makeVariant({ id: "v2", priceGross: "149.00", currency: "PLN" }),
+      ],
+      "en",
+    );
+    expect(sameCurrency).toHaveLength(1);
+    expect(sameCurrency[0]?.formatted).toContain("–");
+
+    const mixedCurrency = summarizeProductPrices(
+      [
+        makeVariant({ priceGross: "129.00", currency: "PLN" }),
+        makeVariant({ id: "v2", priceGross: "29.99", currency: "EUR" }),
+      ],
+      "en",
+    );
+    expect(mixedCurrency).toHaveLength(2);
+    expect(mixedCurrency.map((item) => item.currency)).toEqual(["PLN", "EUR"]);
+  });
+});
+
 describe("Products URL filters", () => {
   it("parses and builds Saved-Views-compatible URL query params", () => {
     const params = new URLSearchParams(
-      "status=ACTIVE&stockStatus=LOW_STOCK&integrationId=int-1&search=iphone&productId=prod-1",
+      "status=ACTIVE&stockStatus=LOW_STOCK&integrationId=int-1&search=nike&productId=prod-1",
     );
     const parsed = parseProductsSearchParams(params);
     expect(parsed.productId).toBe("prod-1");
@@ -73,7 +130,7 @@ describe("Products URL filters", () => {
       status: ProductStatus.ACTIVE,
       stockStatus: ProductStockStatus.LOW_STOCK,
       integrationId: "int-1",
-      search: "iphone",
+      search: "nike",
     });
     expect(countActiveProductFilters(parsed.filters)).toBe(4);
 
@@ -115,63 +172,136 @@ describe("ProductsToolbar", () => {
   });
 });
 
-describe("ProductsTable", () => {
-  it("renders stacked product metadata, channel badges, and right-edge Operations menu with cross-links", () => {
-    const onOpenProduct = vi.fn();
-    const onAdjustStock = vi.fn();
-    const onDuplicateProduct = vi.fn();
-    const onToggleArchive = vi.fn();
-    const onRequestDelete = vi.fn();
+describe("ProductsTable (Product Core rows + whole-row expand)", () => {
+  it("renders plain-text product title, triggers expand on whole-row click, and keeps Edit link + checkboxes isolated", () => {
+    const onToggleExpand = vi.fn();
+    const onRowSelectionChange = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
-
     const product = makeProduct();
 
     render(
       <ProductsTable
         products={[product]}
+        expandedProductId={null}
         rowSelection={{}}
-        onRowSelectionChange={vi.fn()}
+        onRowSelectionChange={onRowSelectionChange}
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        onOpenProduct={onOpenProduct}
-        onAdjustStock={onAdjustStock}
-        onDuplicateProduct={onDuplicateProduct}
-        onToggleArchive={onToggleArchive}
-        onRequestDelete={onRequestDelete}
+        onToggleExpand={onToggleExpand}
       />,
       { wrapper },
     );
 
     expect(screen.getByText("Allegro Main")).toBeDefined();
-    expect(screen.getByText(/SKU: SKU-IP17-256/)).toBeDefined();
+    expect(screen.getByText("2 variants")).toBeDefined();
+    expect(screen.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
 
-    // Clicking product title opens detail sheet
+    // Product title is plain text (not a competing anchor over the clickable row)
+    expect(
+      screen.queryByRole("link", { name: "Nike Dri-FIT T-Shirt" }),
+    ).toBeNull();
+
+    // Clicking the product row toggles inline expansion
+    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
+    expect(productRow).toBeTruthy();
+    if (productRow) {
+      fireEvent.click(productRow);
+    }
+    expect(onToggleExpand).toHaveBeenCalledTimes(1);
+    expect(onToggleExpand).toHaveBeenCalledWith("prod-1");
+
+    // Expand chevron button also calls onToggleExpand cleanly (once)
+    const expandBtn = screen.getByRole("button", {
+      name: "Expand variants for Nike Dri-FIT T-Shirt",
+    });
+    fireEvent.click(expandBtn);
+    expect(onToggleExpand).toHaveBeenCalledTimes(2);
+
+    // Checkbox click never triggers row expansion
     fireEvent.click(
-      screen.getByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
+      screen.getByRole("checkbox", { name: "Select row Nike Dri-FIT T-Shirt" }),
     );
-    expect(onOpenProduct).toHaveBeenCalledWith("prod-1");
+    expect(onToggleExpand).toHaveBeenCalledTimes(2);
 
-    // Operations menu exposes Adjust stock, Inventory link, Marketplace Offers link, Duplicate, Archive, Delete
+    // Explicit right-edge Edit link navigates to /products/prod-1 without triggering expand
+    const editLink = screen.getByRole("link", {
+      name: "Open product details for Nike Dri-FIT T-Shirt",
+    });
+    expect(editLink.getAttribute("href")).toBe("/products/prod-1");
+    fireEvent.click(editLink);
+    expect(onToggleExpand).toHaveBeenCalledTimes(2);
+
+    expect(screen.queryByRole("button", { name: "Adjust stock" })).toBeNull();
+  });
+});
+
+describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", () => {
+  it("expands a single variant row on click without making the stock cell trigger Adjust Stock", () => {
+    const onAddVariant = vi.fn();
+    const onEditVariant = vi.fn();
+    const onDeleteVariant = vi.fn();
+    const onAdjustStock = vi.fn();
+    const onConnectOffer = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+    const product = makeProduct();
+
+    render(
+      <ProductExpandedRow
+        product={product}
+        onAddVariant={onAddVariant}
+        onEditVariant={onEditVariant}
+        onDeleteVariant={onDeleteVariant}
+        onAdjustStock={onAdjustStock}
+        onConnectOffer={onConnectOffer}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("Black / M")).toBeDefined();
+    expect(screen.getByText(/SKU: NIKE-BLK-M/)).toBeDefined();
+    expect(screen.getByText("Black / L")).toBeDefined();
+
+    // Clicking stock count expands the variant row rather than opening Adjust Stock
+    const stockValue = screen.getByText("25");
+    fireEvent.click(stockValue);
+    expect(onAdjustStock).not.toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: "Stock & History" })).toBeDefined();
+    expect(screen.getByRole("tab", { name: "Parameters" })).toBeDefined();
+
+    // Expanding second variant collapses the first (single expanded sibling at Level-3)
+    const secondRow = screen.getByText("Black / L").closest("tr");
+    expect(secondRow).toBeTruthy();
+    if (secondRow) {
+      fireEvent.click(secondRow);
+    }
+    expect(
+      screen.getByRole("button", {
+        name: "Collapse details for variant NIKE-BLK-L",
+      }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", {
+        name: "Expand details for variant NIKE-BLK-M",
+      }),
+    ).toBeDefined();
+
+    // Visible action buttons stay accessible without overflow menus
+    fireEvent.click(screen.getByRole("button", { name: /add variant/i }));
+    expect(onAddVariant).toHaveBeenCalledWith(product);
+
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Operations for Apple iPhone 17 Pro 256GB",
+        name: "Adjust stock for variant NIKE-BLK-M",
       }),
     );
+    expect(onAdjustStock).toHaveBeenCalledWith(product, product.variants[0]);
 
-    expect(
-      screen
-        .getByRole("menuitem", { name: "Link marketplace offer" })
-        .getAttribute("href"),
-    ).toBe("/products/prod-1#link-offer");
-
-    expect(
-      screen
-        .getByRole("menuitem", { name: "View Marketplace Offers" })
-        .getAttribute("href"),
-    ).toBe("/marketplace-offers?search=SKU-IP17-256");
-
-    fireEvent.click(screen.getByRole("button", { name: "Adjust stock" }));
-    expect(onAdjustStock).toHaveBeenCalledWith(product);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Connect offer to variant NIKE-BLK-M",
+      }),
+    );
+    expect(onConnectOffer).toHaveBeenCalledWith(product, product.variants[0]);
   });
 });

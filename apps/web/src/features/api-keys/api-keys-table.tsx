@@ -170,16 +170,54 @@ export function ApiKeysTable({
           <TableCaption id="api-keys-table-caption" className="sr-only">
             {t("table.heading")}
           </TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">{t("table.columns.name")}</TableHead>
-              <TableHead scope="col">{t("table.columns.prefix")}</TableHead>
-              <TableHead scope="col">{t("table.columns.role")}</TableHead>
-              <TableHead scope="col">{t("table.columns.scopes")}</TableHead>
-              <TableHead scope="col">{t("table.columns.lastUsed")}</TableHead>
-              <TableHead scope="col">{t("table.columns.expires")}</TableHead>
-              <TableHead scope="col">{t("table.columns.status")}</TableHead>
-              <TableHead scope="col" className="text-right">
+          <TableHeader className="bg-muted/40">
+            <TableRow className="hover:bg-transparent">
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.name")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.prefix")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.role")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.scopes")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.lastUsed")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.expires")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-xs font-medium text-muted-foreground"
+              >
+                {t("table.columns.status")}
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-9 text-right text-xs font-medium text-muted-foreground"
+              >
                 {t("table.columns.actions")}
               </TableHead>
             </TableRow>
@@ -237,14 +275,15 @@ export function ApiKeysTable({
                     <Button
                       type="button"
                       variant="outline"
-                      size="xs"
+                      size="sm"
                       disabled={isRevoked}
                       onClick={() => onRevoke(apiKey)}
                       aria-label={t("actions.revokeAria", {
                         name: apiKey.name,
                       })}
+                      className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
                     >
-                      <Trash2 aria-hidden="true" className="size-3" />
+                      <Trash2 aria-hidden="true" className="size-3.5" />
                       <span>{t("actions.revoke")}</span>
                     </Button>
                   </TableCell>

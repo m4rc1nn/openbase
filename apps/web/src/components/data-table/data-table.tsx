@@ -13,15 +13,45 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { isInteractiveEventTarget } from "./row-interaction";
 
 export interface DataTableProps<TData> {
   readonly table: TanStackTable<TData>;
   readonly caption: string;
   readonly captionId: string;
   readonly className?: string;
+  readonly expandedRowId?: string | null;
   readonly expandedRowIds?: ReadonlySet<string>;
   readonly getRowId?: (row: TData) => string;
+  readonly onRowClick?: (row: TData) => void;
   readonly renderExpandedRow?: (row: TData) => ReactNode;
+  readonly getExpandedPanelId?: (rowId: string) => string;
+}
+
+function getUtilityHeaderClass(columnId: string): string {
+  if (columnId === "select") {
+    return "h-9 w-10 min-w-10 max-w-10 px-2.5 text-xs font-medium text-muted-foreground";
+  }
+  if (columnId === "expand") {
+    return "h-9 w-9 min-w-9 max-w-9 px-1 text-xs font-medium text-muted-foreground";
+  }
+  if (columnId === "actions") {
+    return "sticky right-0 h-9 w-px whitespace-nowrap bg-inherit px-2.5 text-xs font-medium text-muted-foreground";
+  }
+  return "h-9 px-2.5 text-xs font-medium text-muted-foreground";
+}
+
+function getUtilityCellClass(columnId: string): string {
+  if (columnId === "select") {
+    return "w-10 min-w-10 max-w-10 px-2.5 py-2";
+  }
+  if (columnId === "expand") {
+    return "w-9 min-w-9 max-w-9 px-1 py-2";
+  }
+  if (columnId === "actions") {
+    return "sticky right-0 w-px whitespace-nowrap bg-inherit px-2.5 py-2";
+  }
+  return "px-2.5 py-2";
 }
 
 export function DataTable<TData>({
@@ -29,10 +59,19 @@ export function DataTable<TData>({
   caption,
   captionId,
   className,
+  expandedRowId,
   expandedRowIds,
   getRowId,
+  onRowClick,
   renderExpandedRow,
+  getExpandedPanelId,
 }: DataTableProps<TData>) {
+  const rows = table.getRowModel().rows;
+  const hasAnyExpanded = Boolean(
+    renderExpandedRow &&
+    (expandedRowId != null || (expandedRowIds && expandedRowIds.size > 0)),
+  );
+
   return (
     <Table
       containerProps={{
@@ -48,57 +87,79 @@ export function DataTable<TData>({
       <TableCaption id={captionId} className="sr-only">
         {caption}
       </TableCaption>
-      <TableHeader className="bg-muted/40">
+      <TableHeader className="bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)]">
         {table.getHeaderGroups().map((headerGroup) => (
-          <TableRow key={headerGroup.id} className="hover:bg-transparent">
+          <TableRow
+            key={headerGroup.id}
+            className="bg-inherit hover:bg-inherit has-aria-expanded:bg-inherit"
+          >
             {headerGroup.headers.map((header) => (
               <TableHead
                 key={header.id}
                 scope="col"
-                className={
-                  header.column.id === "actions"
-                    ? "sticky right-0 w-[124px] bg-[color-mix(in_oklch,var(--card),var(--muted)_40%)] px-2.5 text-xs font-medium text-muted-foreground"
-                    : "h-9 px-2.5 text-xs font-medium text-muted-foreground"
-                }
+                className={getUtilityHeaderClass(header.column.id)}
               >
                 {header.isPlaceholder
                   ? null
                   : flexRender(
-                      header.column.columnDef.header,
-                      header.getContext(),
-                    )}
+                    header.column.columnDef.header,
+                    header.getContext(),
+                  )}
               </TableHead>
             ))}
           </TableRow>
         ))}
       </TableHeader>
       <TableBody>
-        {table.getRowModel().rows.map((row) => {
+        {rows.map((row) => {
           const resolvedId = getRowId ? getRowId(row.original) : row.id;
           const isExpanded = Boolean(
-            renderExpandedRow && expandedRowIds?.has(resolvedId),
+            renderExpandedRow &&
+            (expandedRowId === resolvedId || expandedRowIds?.has(resolvedId)),
           );
+          const panelId = getExpandedPanelId
+            ? getExpandedPanelId(resolvedId)
+            : undefined;
+
           return (
             <Fragment key={row.id}>
               <TableRow
-                className="group/row"
+                className={cn(
+                  "group/row transition-colors",
+                  onRowClick && "cursor-pointer",
+                  isExpanded
+                    ? "border-l-2 border-l-primary bg-[color-mix(in_oklab,var(--card),var(--primary)_5%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_8%)] has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--primary)_5%)] has-aria-expanded:hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_8%)] dark:bg-[color-mix(in_oklab,var(--card),var(--primary)_7%)] dark:hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_10%)] dark:has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--primary)_7%)] dark:has-aria-expanded:hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_10%)] data-[state=selected]:bg-muted"
+                    : hasAnyExpanded
+                      ? "bg-[color-mix(in_oklab,var(--card),var(--muted)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--muted)_45%)] has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--muted)_20%)] has-aria-expanded:hover:bg-[color-mix(in_oklab,var(--card),var(--muted)_45%)] data-[state=selected]:bg-muted"
+                      : "bg-card hover:bg-[color-mix(in_oklab,var(--card),var(--muted)_50%)] has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--muted)_50%)] data-[state=selected]:bg-muted",
+                )}
                 data-state={row.getIsSelected() ? "selected" : undefined}
+                data-expanded={isExpanded ? "true" : undefined}
+                onClick={
+                  onRowClick
+                    ? (event) => {
+                      if (isInteractiveEventTarget(event)) {
+                        return;
+                      }
+                      onRowClick(row.original);
+                    }
+                    : undefined
+                }
               >
                 {row.getVisibleCells().map((cell) => (
                   <TableCell
                     key={cell.id}
-                    className={
-                      cell.column.id === "actions"
-                        ? "sticky right-0 w-[124px] bg-card px-2.5 py-2 transition-colors group-hover/row:bg-[color-mix(in_oklch,var(--card),var(--muted)_50%)] group-data-[state=selected]/row:bg-muted"
-                        : "px-2.5 py-2"
-                    }
+                    className={getUtilityCellClass(cell.column.id)}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}
               </TableRow>
               {isExpanded && renderExpandedRow ? (
-                <TableRow className="bg-muted/20 hover:bg-muted/20">
+                <TableRow
+                  id={panelId}
+                  className="border-b border-l-2 border-l-primary bg-[color-mix(in_oklab,var(--card),var(--muted)_15%)] hover:bg-[color-mix(in_oklab,var(--card),var(--muted)_15%)] has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--muted)_15%)]"
+                >
                   <TableCell
                     colSpan={row.getVisibleCells().length}
                     className="p-0"

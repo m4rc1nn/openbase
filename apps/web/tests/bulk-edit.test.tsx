@@ -96,7 +96,7 @@ describe("BulkEditWorkspace", () => {
     // Fix price and update stock -> delta badge appears & Save button enables
     fireEvent.change(priceInput, { target: { value: "5199.00" } });
     const stockInput = screen.getByLabelText(
-      "Apple iPhone 17 Pro Warehouse Stock",
+      "Apple iPhone 17 Pro Stock (On Hand)",
     );
     fireEvent.change(stockInput, { target: { value: "12" } });
     expect(screen.getByText("+2")).toBeDefined();

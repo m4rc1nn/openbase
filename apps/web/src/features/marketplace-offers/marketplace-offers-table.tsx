@@ -26,6 +26,7 @@ import {
   DataTable,
   DataTablePagination,
   DataTableRowActions,
+  createExpandColumn,
   createSelectionColumn,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -52,7 +53,7 @@ export interface MarketplaceOffersTableProps {
   readonly onRequestUnpair: (offer: MarketplaceOfferSummary) => void;
   readonly onSyncListingStock: (offer: MarketplaceOfferSummary) => void;
   readonly isSyncingStock: boolean;
-  readonly expandedRowIds?: ReadonlySet<string>;
+  readonly expandedOfferId?: string | null;
   readonly renderExpandedRow?: (offer: MarketplaceOfferSummary) => ReactNode;
 }
 
@@ -69,7 +70,7 @@ export function MarketplaceOffersTable({
   onRequestUnpair,
   onSyncListingStock,
   isSyncingStock,
-  expandedRowIds,
+  expandedOfferId = null,
   renderExpandedRow,
 }: MarketplaceOffersTableProps) {
   const t = useTranslations("marketplaceOffers");
@@ -84,6 +85,16 @@ export function MarketplaceOffersTable({
         getRowAriaLabel: (offer) =>
           tTable("selectRow", { label: offer.externalOfferId }),
       }),
+      createExpandColumn<MarketplaceOfferSummary>({
+        headerLabel: t("table.expandColumn"),
+        isRowExpanded: (offer) => expandedOfferId === offer.id,
+        onToggleExpand: (offer) => onOpenDetail(offer.id),
+        getControlsId: (offer) => `offer-expanded-${offer.id}`,
+        getAriaLabel: (offer, expanded) =>
+          expanded
+            ? t("table.collapseOffer", { id: offer.externalOfferId })
+            : t("table.expandOffer", { id: offer.externalOfferId }),
+      }),
       columnHelper.accessor("name", {
         header: t("columns.offer"),
         cell: ({ row }) => {
@@ -96,13 +107,9 @@ export function MarketplaceOffersTable({
                 size="sm"
               />
               <div className="min-w-0 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenDetail(offer.id)}
-                  className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
+                <div className="truncate text-sm font-medium text-foreground">
                   {offer.name}
-                </button>
+                </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
                     {offer.integrationName}
@@ -167,7 +174,7 @@ export function MarketplaceOffersTable({
           return (
             <div className="min-w-0 max-w-xs space-y-0.5">
               <Link
-                href={`/products?productId=${encodeURIComponent(linked.productId)}`}
+                href={`/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`}
                 className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {linked.productName}
@@ -304,7 +311,7 @@ export function MarketplaceOffersTable({
                       icon: <Package aria-hidden="true" className="size-4" />,
                       hidden: !linked,
                       href: linked
-                        ? `/products?productId=${encodeURIComponent(linked.productId)}`
+                        ? `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
                         : undefined,
                     },
                     {
@@ -339,6 +346,7 @@ export function MarketplaceOffersTable({
       }),
     ],
     [
+      expandedOfferId,
       isSyncingStock,
       locale,
       onOpenDetail,
@@ -372,8 +380,10 @@ export function MarketplaceOffersTable({
         table={table}
         caption={t("table.caption")}
         captionId="marketplace-offers-table-caption"
-        expandedRowIds={expandedRowIds}
+        expandedRowId={expandedOfferId}
         getRowId={(row) => row.id}
+        getExpandedPanelId={(rowId) => `offer-expanded-${rowId}`}
+        onRowClick={(offer) => onOpenDetail(offer.id)}
         renderExpandedRow={renderExpandedRow}
       />
 

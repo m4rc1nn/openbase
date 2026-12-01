@@ -296,6 +296,7 @@ export async function applyStockAdjustmentInTx(
     referenceType?: InventoryReferenceType;
     referenceId?: string | null;
     skipOutboxSync?: boolean;
+    movementTypeOverride?: InventoryMovementType;
     input: StockAdjustmentRequest;
   },
 ): Promise<{
@@ -464,9 +465,12 @@ export async function applyStockAdjustmentInTx(
     if (input.safetyStock !== undefined) {
       newSafetyStock = input.safetyStock;
     }
+    if (params.movementTypeOverride) {
+      movementType = params.movementTypeOverride;
+    }
   } else {
     deltaOnHand = input.delta;
-    movementType = input.movementType;
+    movementType = params.movementTypeOverride ?? input.movementType;
   }
 
   const newOnHand = level.onHand + deltaOnHand;

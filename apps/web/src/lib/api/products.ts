@@ -132,6 +132,19 @@ export function updateProductVariant(
   );
 }
 
+export function deleteProductVariant(
+  productId: string,
+  variantId: string,
+): Promise<void> {
+  return apiRequest(
+    `/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+    {
+      method: "DELETE",
+      parseAs: "void",
+    },
+  );
+}
+
 export function createProductListing(
   variantId: string,
   payload: CreateProductListingRequest,

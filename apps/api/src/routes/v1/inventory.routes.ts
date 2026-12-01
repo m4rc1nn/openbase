@@ -49,7 +49,7 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Inventory"],
-        summary: "List warehouse inventory levels with stock calculations",
+        summary: "List variant inventory levels with stock calculations",
         querystring: InventoryLevelsQuerySchema,
         response: {
           200: ListInventoryLevelsResponseSchema,

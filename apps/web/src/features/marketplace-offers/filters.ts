@@ -40,6 +40,7 @@ export const OFFER_PUBLICATION_STATUSES = [
   "INACTIVE",
   "ACTIVATING",
   "ENDED",
+  "ARCHIVED",
 ] as const;
 
 export interface SearchParamsLike {

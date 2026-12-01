@@ -8,7 +8,7 @@ import {
 } from "@openbase/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ProductOfferPicker } from "@/features/products/product-offer-picker";
+import { VariantOfferPickerDialog } from "@/features/products/variant-offer-picker-dialog";
 import type * as MarketplaceOffersApi from "@/lib/api/marketplace-offers";
 import { createTestWrapper } from "./test-utils";
 
@@ -91,12 +91,12 @@ function makeOffer(
   };
 }
 
-describe("ProductOfferPicker", () => {
+describe("VariantOfferPickerDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("distinguishes all-linked empty state, 3 link states, and submits a single bulk-pair request", async () => {
+  it("scopes pairing strictly to the target variant, handles link states, and submits a single bulk-pair request", async () => {
     const offerLinkedSame = makeOffer("off-1", "1001", "Offer Linked Same", {
       listingId: "list-1",
       variantId: "var-1",
@@ -179,16 +179,23 @@ describe("ProductOfferPicker", () => {
       ],
     });
 
+    const onOpenChange = vi.fn();
     const Wrapper = createTestWrapper();
     render(
       <Wrapper>
-        <ProductOfferPicker
+        <VariantOfferPickerDialog
+          open
           productId="prod-1"
-          variants={[variant]}
+          productName="Current Product"
+          variant={variant}
           marketplaceIntegrations={[integration]}
+          onOpenChange={onOpenChange}
         />
       </Wrapper>,
     );
+
+    expect(screen.getByText("256GB Silver")).toBeTruthy();
+    expect(screen.getByText(/SKU: SKU-1/)).toBeTruthy();
 
     expect(
       await screen.findByText("All fetched offers are already linked."),
@@ -198,7 +205,7 @@ describe("ProductOfferPicker", () => {
 
     expect(await screen.findByText("Offer Linked Same")).toBeTruthy();
     expect(screen.getByText("Already linked to this variant")).toBeTruthy();
-    expect(screen.getByText("Linked to Other Product")).toBeTruthy();
+    expect(screen.getByText("Linked to Other Product (SKU-2)")).toBeTruthy();
 
     const sameCheckbox = screen.getByRole("checkbox", {
       name: "Offer Linked Same",
@@ -242,19 +249,5 @@ describe("ProductOfferPicker", () => {
       }),
       expect.anything(),
     );
-
-    const showInactiveCheckbox = screen.getByRole("checkbox", {
-      name: "Show ended & inactive",
-    });
-    fireEvent.click(showInactiveCheckbox);
-
-    await waitFor(() => {
-      expect(mockListMarketplaceOffers).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          publicationStatus: undefined,
-        }),
-        expect.anything(),
-      );
-    });
   });
 });

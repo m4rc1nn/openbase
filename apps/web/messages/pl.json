@@ -612,7 +612,14 @@
     },
     "table": {
       "caption": "Tabela katalogu produktów",
-      "moreVariants": "+{count} więcej"
+      "moreVariants": "+{count} więcej",
+      "expandColumn": "Rozwiń warianty",
+      "expandVariants": "Rozwiń warianty dla {name}",
+      "collapseVariants": "Zwiń warianty dla {name}",
+      "variantCount": "{count, plural, one {# wariant} few {# warianty} many {# wariantów} other {# wariantu}}",
+      "detailsColumn": "Szczegóły",
+      "openDetails": "Otwórz szczegóły produktu {name}",
+      "detailsTooltip": "Szczegóły produktu"
     },
     "actions": {
       "viewEdit": "Podgląd / edycja produktu",
@@ -641,6 +648,13 @@
       "pending": "Usuwanie…",
       "errorTitle": "Nie udało się usunąć produktu"
     },
+    "deleteVariantConfirm": {
+      "title": "Usunąć wariant?",
+      "description": "Wariant „{name}” ({sku}) zostanie oznaczony jako usunięty. Nie można usunąć ostatniego wariantu produktu ani wariantu z aktywnymi rezerwacjami lub powiązanymi ofertami.",
+      "confirm": "Usuń wariant",
+      "pending": "Usuwanie…",
+      "errorTitle": "Nie udało się usunąć wariantu"
+    },
     "bulkConfirm": {
       "archiveTitle": "Zarchiwizować {count} zaznaczonych produktów?",
       "archiveDescription": "Zarchiwizowane produkty pozostają w historii i można je przywrócić w dowolnym momencie.",
@@ -651,7 +665,9 @@
     },
     "toasts": {
       "updatedTitle": "Produkt zaktualizowany",
+      "variantCreatedTitle": "Wariant utworzony",
       "variantUpdatedTitle": "Wariant zaktualizowany",
+      "variantDeletedTitle": "Wariant usunięty",
       "listingLinkedTitle": "Powiązano ofertę marketplace",
       "listingSyncEnqueuedTitle": "Zlecono synchronizację stanu",
       "listingSyncEnqueuedDescription": "Zakolejkowano wysyłkę stanu dla {count} oferty(ofert).",
@@ -681,10 +697,8 @@
     },
     "bulkEdit": {
       "pageTitle": "Zbiorcza edycja produktów",
-      "pageSubtitle": "Edytuj SKU, EAN, ceny brutto, waluty i stany wybranego magazynu w widoku arkusza.",
+      "pageSubtitle": "Edytuj SKU, EAN, ceny brutto, waluty oraz lokalne stany magazynowe w widoku arkusza.",
       "backToProducts": "Wróć do Produktów",
-      "warehouseLabel": "Magazyn stanów",
-      "noWarehouse": "Brak magazynu",
       "catalogEditable": "Edycja katalogu",
       "catalogReadOnly": "Katalog tylko do odczytu",
       "stockEditable": "Edycja stanów",
@@ -710,7 +724,7 @@
       "revertRow": "Cofnij",
       "rowClean": "Bez zmian",
       "confirmTitle": "Zapisać {count} zmodyfikowanych wierszy?",
-      "confirmDescription": "Zaktualizowane dane katalogowe oraz stany w magazynie ({warehouse}) zostaną zweryfikowane pod kątem równoczesnych zmian.",
+      "confirmDescription": "Zaktualizowane dane katalogowe oraz lokalne stany magazynowe zostaną zweryfikowane pod kątem równoczesnych zmian.",
       "confirmSubmit": "Zapisz zmiany",
       "confirmPending": "Zapisywanie…",
       "stockReasonLabel": "Powód korekty stanu (opcjonalnie)",
@@ -721,7 +735,7 @@
         "ean": "EAN",
         "priceGross": "Cena (brutto)",
         "currency": "Waluta",
-        "stock": "Stan w magazynie",
+        "stock": "Stan (na stanie)",
         "status": "Status wiersza"
       },
       "validation": {
@@ -743,22 +757,112 @@
       "reserved": "Zarezerwowane",
       "sellable": "Dostępne",
       "listings": "Kanały",
+      "offers": "Oferty",
       "status": "Status"
     },
     "form": {
       "title": "Utwórz produkt",
-      "description": "Dodaj produkt z początkowym wariantem oraz opcjonalnym stanem początkowym w magazynie domyślnym.",
+      "description": "Utwórz bazę produktu z początkowym wariantem sprzedażowym oraz opcjonalnym stanem początkowym.",
+      "coreSection": "Dane produktu (rdzeń)",
       "name": "Nazwa produktu",
       "category": "Kategoria (opcjonalnie)",
+      "descriptionLabel": "Opis (opcjonalnie)",
+      "initialVariantSection": "Wariant początkowy",
+      "variantsSection": "Warianty początkowe ({count})",
+      "addAnotherVariant": "Dodaj kolejny wariant",
+      "variantNumber": "Wariant nr {index}",
+      "removeVariant": "Usuń wariant",
+      "defaultVariantPlaceholder": "Domyślny",
       "sku": "SKU",
       "ean": "EAN (opcjonalnie)",
       "variantName": "Nazwa wariantu",
-      "priceGross": "Cena brutto (PLN)",
-      "initialStock": "Stan początkowy",
+      "priceGross": "Cena brutto",
+      "currency": "Waluta",
+      "initialStock": "Stan początkowy (bilans otwarcia)",
       "submit": "Utwórz produkt",
       "submitting": "Tworzenie…"
     },
+    "variantForm": {
+      "createTitle": "Dodaj wariant",
+      "createDescription": "Dodaj nowy wariant sprzedażowy do produktu „{productName}”.",
+      "editTitle": "Edytuj wariant",
+      "editDescription": "Zaktualizuj wariant {sku} dla produktu „{productName}”.",
+      "namePlaceholder": "np. Czarny / M",
+      "skuPlaceholder": "np. NIKE-BLK-M",
+      "priceGrossLabel": "Cena brutto",
+      "currencyLabel": "Waluta",
+      "vatRateLabel": "VAT (%)",
+      "initialStockHint": "Zapisywany jako ruch OPENING_BALANCE bezpośrednio dla wariantu.",
+      "createSubmit": "Dodaj wariant",
+      "creating": "Dodawanie…"
+    },
+    "variantParameters": {
+      "heading": "Parametry opcjonalne",
+      "hint": "Dodaj dowolne parametry KLUCZ -> NAZWA -> WARTOŚĆ dopasowane do tego wariantu (domyślnie puste).",
+      "addButton": "Dodaj parametr",
+      "empty": "Nie dodano jeszcze własnych parametrów.",
+      "removeAria": "Usuń parametr",
+      "suggestionsLabel": "Szybkie szablony:",
+      "columns": {
+        "key": "Klucz",
+        "name": "Nazwa",
+        "value": "Wartość"
+      },
+      "placeholders": {
+        "key": "kolor",
+        "name": "Kolor",
+        "value": "Czarny"
+      },
+      "errors": {
+        "tooMany": "Maksymalnie 50 parametrów na wariant.",
+        "keyRequired": "Klucz jest wymagany.",
+        "keyInvalid": "Użyj małych liter, cyfr, podkreśleń lub myślników.",
+        "keyDuplicate": "Klucze parametrów muszą być unikalne.",
+        "nameRequired": "Nazwa wyświetlana jest wymagana.",
+        "valueRequired": "Wartość jest wymagana."
+      },
+      "suggestions": {
+        "color": "Kolor",
+        "size": "Rozmiar",
+        "material": "Materiał",
+        "weight": "Waga",
+        "dimensions": "Wymiary"
+      }
+    },
+    "expandedRow": {
+      "tableCaption": "Warianty produktu {name}",
+      "expandVariantColumn": "Rozwiń szczegóły wariantu",
+      "expandVariantAria": "Rozwiń szczegóły wariantu {sku}",
+      "collapseVariantAria": "Zwiń szczegóły wariantu {sku}",
+      "addVariant": "Dodaj wariant",
+      "openProductDetails": "Szczegóły produktu",
+      "connectOffer": "Powiąż ofertę",
+      "connectOfferAria": "Powiąż ofertę z wariantem {sku}",
+      "deleteVariant": "Usuń wariant",
+      "deleteVariantAria": "Usuń wariant {sku}",
+      "offersDrawerTitle": "Powiązane oferty dla {sku}",
+      "adjustStockAria": "Koryguj stan wariantu {sku}",
+      "cannotDeleteLastVariant": "Produkt musi posiadać co najmniej jeden wariant.",
+      "cannotDeleteReservedVariant": "Zwolnij aktywne rezerwacje zamówień przed usunięciem.",
+      "cannotDeleteLinkedVariant": "Odepnij powiązane oferty marketplace przed usunięciem.",
+      "variantDetailTabsAria": "Sekcje szczegółów wariantu",
+      "openVariantWorkspace": "Otwórz w widoku szczegółów",
+      "tabs": {
+        "offers": "Oferty ({count})",
+        "stock": "Stan i historia",
+        "parameters": "Parametry"
+      },
+      "columns": {
+        "variant": "Wariant",
+        "price": "Cena",
+        "stock": "Stan (Fiz. / Rez. / Dost.)",
+        "offers": "Oferty",
+        "actions": "Akcje"
+      }
+    },
     "detail": {
+      "productCoreSubtitle": "Kontener główny produktu",
+      "hideProductCore": "Ukryj dane produktu",
       "variants": "Warianty",
       "listings": "Powiązane oferty",
       "linkOffer": "Powiąż ofertę marketplace",
@@ -766,9 +870,12 @@
       "offerId": "Zewnętrzne ID oferty",
       "externalSku": "Zewnętrzne SKU (opcjonalnie)",
       "linkSubmit": "Powiąż ofertę",
-      "noListings": "Brak powiązanych ofert.",
+      "noListings": "Brak ofert powiązanych z tym wariantem.",
       "syncNow": "Synchronizuj stan",
       "unlink": "Odepnij",
+      "unlinking": "Odpinanie…",
+      "unlinkConfirmTitle": "Odpiąć ofertę marketplace?",
+      "unlinkConfirmDescription": "Oferta #{offerId} zostanie odłączona od tego wariantu. Automatyczna synchronizacja stanu dla tej oferty zostanie zatrzymana.",
       "editProduct": "Edytuj",
       "editProductHeading": "Edycja danych produktu",
       "editVariantHeading": "Edycja wariantu",
@@ -778,10 +885,9 @@
       "imageUrl": "URL zdjęcia (opcjonalnie)",
       "descriptionLabel": "Opis (opcjonalnie)",
       "adjustStock": "Korekta stanu",
-      "stockHeading": "Stan magazynowy (MAIN)",
+      "stockHeading": "Stan magazynowy",
       "orderReservations": "Rezerwacje zamówień",
       "noReservations": "Brak aktywnych rezerwacji zamówień.",
-      "warehouseBreakdown": "Stany wg magazynu",
       "movementHistory": "Historia ruchów",
       "hideMovementHistory": "Ukryj historię",
       "noMovements": "Brak zarejestrowanych ruchów magazynowych.",
@@ -795,8 +901,16 @@
       "pullStockTitle": "Ustawić stan magazynowy z oferty?",
       "pullStockDescription": "Wariant {sku}: obecny stan w OpenBase to {currentOnHand} szt. (zarezerwowane: {reserved} szt.). Po potwierdzeniu stan zostanie ustawiony na {offerStock} szt. zgodnie z ofertą #{offerId}.",
       "pullStockConfirm": "Ustaw stan na {offerStock} szt.",
+      "pullStockReason": "Wyrównanie stanu z oferty marketplace #{offerId}",
       "pullStockSuccessTitle": "Zaktualizowano stan z oferty",
-      "pullStockErrorTitle": "Nie udało się zaktualizować stanu"
+      "pullStockErrorTitle": "Nie udało się zaktualizować stanu",
+      "workspaceTabsAria": "Sekcje aktywnego wariantu",
+      "offersTargetHint": "Oferty powiązane w tym miejscu łączą się bezpośrednio z wariantem {variantName} ({sku}).",
+      "tabs": {
+        "details": "Szczegóły i parametry",
+        "stock": "Stan i historia",
+        "offers": "Powiązane oferty ({count})"
+      }
     },
     "movementsTable": {
       "columns": {
@@ -825,6 +939,8 @@
       }
     },
     "offerPicker": {
+      "dialogTitle": "Powiąż oferty marketplace",
+      "dialogDescription": "Wybierz jedną lub więcej ofert do powiązania z wariantem „{variantName}” ({sku}) produktu {productName}.",
       "searchPlaceholder": "Szukaj pobranych ofert po tytule, ID, SKU lub EAN…",
       "showLinked": "Pokaż też powiązane",
       "showInactive": "Pokaż zakończone i nieaktywne",
@@ -840,7 +956,7 @@
       "summaryTitle": "Podsumowanie wybranych ofert",
       "selectedCount": "Wybrano {count} ofert(y)",
       "linkSelectedButton": "Powiąż wybrane ({count})",
-      "initSourceLabel": "Zainicjuj stan MAIN na podstawie jednej oferty",
+      "initSourceLabel": "Zainicjuj lokalny stan na podstawie jednej oferty",
       "initSkipOption": "Nie inicjuj stanu magazynowego",
       "channelStock": "Stan na Allegro: {count}",
       "loadMore": "Załaduj więcej ofert"
@@ -848,29 +964,7 @@
     "adjustDialog": {
       "variantLabel": "Wariant",
       "selectVariant": "Wybierz wariant",
-      "warehouseLabel": "Magazyn",
-      "selectWarehouse": "Wybierz magazyn",
       "loadingStock": "Ładowanie stanu magazynowego…"
-    },
-    "importDialog": {
-      "title": "Importuj aktywne oferty z Allegro",
-      "description": "Pobierz aktywne oferty z Allegro, utwórz produkty/warianty i powiąż oferty w dwóch przebiegach.",
-      "integration": "Integracja marketplace",
-      "selectPlaceholder": "Wybierz aktywną integrację",
-      "skuPolicy": "Polityka mapowania SKU",
-      "skuPolicyGenerate": "Generuj wewnętrzne SKU OpenBase (zalecane)",
-      "skuPolicyExternalId": "Użyj external.id z Allegro jako SKU (gdy dostępne)",
-      "importInitialStock": "Zainicjuj stany magazynu MAIN z Allegro",
-      "importInitialStockHint": "Wartość stock.available z Allegro zostanie zapisana jako początkowy stan fizyczny MAIN (konflikty wielu ofert są zgłaszane bez nadpisywania).",
-      "start": "Rozpocznij import",
-      "starting": "Uruchamianie…",
-      "runStatus": "Status importu",
-      "processed": "Przetworzono",
-      "createdProducts": "Utworzono",
-      "linkedListings": "Powiązano",
-      "skipped": "Pominięto",
-      "conflicts": "Konflikty",
-      "failed": "Błędy"
     }
   },
   "inventory": {
@@ -1040,12 +1134,16 @@
       "ACTIVE": "Aktywna",
       "INACTIVE": "Nieaktywna",
       "ACTIVATING": "Aktywacja",
-      "ENDED": "Zakończona"
+      "ENDED": "Zakończona",
+      "ARCHIVED": "Zarchiwizowana"
     },
     "table": {
       "caption": "Tabela ofert marketplace",
       "notLinked": "Niepowiązana",
-      "syncedStock": "Zsynch.: {stock}"
+      "syncedStock": "Zsynch.: {stock}",
+      "expandColumn": "Rozwiń szczegóły oferty",
+      "expandOffer": "Rozwiń szczegóły oferty {id}",
+      "collapseOffer": "Zwiń szczegóły oferty {id}"
     },
     "actions": {
       "linkToProduct": "Powiąż z produktem",
@@ -1132,13 +1230,13 @@
       "bulkTitle": "Powiąż {count} ofert z wariantem katalogu",
       "bulkSummary": "{unlinked} niepowiązanych, {linked} już powiązanych.",
       "alreadyLinkedBadge": "Już powiązany z tą ofertą",
-      "initSourceLabel": "Zainicjuj stan MAIN z jednej wybranej oferty",
+      "initSourceLabel": "Zainicjuj lokalny stan z jednej wybranej oferty",
       "initSkipOption": "Nie inicjuj lokalnego stanu",
       "confirmBulk": "Powiąż {count} ofert(y)",
       "searchPlaceholder": "Szukaj produktów OpenBase po nazwie, SKU lub EAN…",
       "syncStock": "Włącz automatyczną synchronizację stanów",
-      "initializeLocalStock": "Zainicjuj lokalny stan MAIN ze stanu oferty ({count} szt.)",
-      "initializeLocalStockWarning": "Zapisuje początkowy stan w magazynie MAIN jako OPENING_BALANCE (tylko gdy lokalny stan wynosi 0 i brak wcześniejszych ruchów). Potwierdź, że odpowiada to fizycznemu zapasowi.",
+      "initializeLocalStock": "Zainicjuj lokalny stan ze stanu oferty ({count} szt.)",
+      "initializeLocalStockWarning": "Zapisuje początkowy lokalny stan jako OPENING_BALANCE (tylko gdy lokalny stan wynosi 0 i brak wcześniejszych ruchów). Potwierdź, że odpowiada to fizycznemu zapasowi.",
       "pairSubmit": "Powiąż wariant",
       "pairing": "Parowanie…"
     },

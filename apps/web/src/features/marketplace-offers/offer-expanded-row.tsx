@@ -42,10 +42,14 @@ export function OfferExpandedRow({
               <span>
                 {t("columns.linkedVariant")}:{" "}
                 <Link
-                  href={`/products/${encodeURIComponent(linked.productId)}`}
+                  href={`/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`}
                   className="font-medium text-primary underline-offset-4 hover:underline"
                 >
                   {linked.productName}
+                  {linked.variantName &&
+                  linked.variantName !== linked.productName
+                    ? ` · ${linked.variantName}`
+                    : ""}
                 </Link>
               </span>
               {linked.lastSyncedAt ? (

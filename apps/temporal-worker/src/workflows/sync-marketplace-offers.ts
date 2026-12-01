@@ -5,12 +5,15 @@ export interface SyncMarketplaceOffersInput {
   integrationId: string;
   syncRunId?: string;
   offset?: number;
+  syncStartedAtIso?: string;
 }
 
 const MAX_PAGES_PER_EXECUTION = 10;
 
 const {
+  ensureOfferSyncScheduleActivity,
   syncMarketplaceOffersPageActivity,
+  archiveMissingMarketplaceOffersActivity,
   completeMarketplaceOfferSyncRunActivity,
   failMarketplaceOfferSyncRunActivity,
 } = proxyActivities<typeof activities>({
@@ -27,6 +30,7 @@ const {
       "InactiveIntegrationError",
       "UnsupportedOfferImportError",
       "ContextUnavailableError",
+      "InvalidSyncTimestampError",
     ],
   },
 });
@@ -50,16 +54,25 @@ export async function syncMarketplaceOffersWorkflow(
   input: SyncMarketplaceOffersInput,
 ): Promise<void> {
   let offset = input.offset ?? 0;
+  let syncStartedAtIso = input.syncStartedAtIso;
   let pagesProcessed = 0;
   let hasMore = true;
 
   try {
+    if (offset === 0 && !syncStartedAtIso) {
+      await ensureOfferSyncScheduleActivity({
+        integrationId: input.integrationId,
+      });
+    }
+
     while (hasMore && pagesProcessed < MAX_PAGES_PER_EXECUTION) {
       const result = await syncMarketplaceOffersPageActivity({
         integrationId: input.integrationId,
         syncRunId: input.syncRunId,
         offset,
+        syncStartedAtIso,
       });
+      syncStartedAtIso = result.syncStartedAtIso;
       hasMore = result.hasMore;
       offset = result.nextOffset;
       pagesProcessed += 1;
@@ -70,8 +83,16 @@ export async function syncMarketplaceOffersWorkflow(
         integrationId: input.integrationId,
         syncRunId: input.syncRunId,
         offset,
+        syncStartedAtIso,
       });
       return;
+    }
+
+    if (syncStartedAtIso) {
+      await archiveMissingMarketplaceOffersActivity({
+        integrationId: input.integrationId,
+        syncStartedAtIso,
+      });
     }
 
     if (input.syncRunId) {

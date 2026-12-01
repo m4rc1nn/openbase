@@ -17,6 +17,14 @@ import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -32,28 +40,47 @@ import {
 import { formatMoney } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 
-export interface ProductOfferPickerProps {
+export interface VariantOfferPickerDialogProps {
+  readonly open: boolean;
   readonly productId: string;
-  readonly variants: readonly ProductVariant[];
+  readonly productName: string;
+  readonly productImageUrl?: string | null;
+  readonly variant: ProductVariant | null;
   readonly marketplaceIntegrations: readonly Integration[];
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onLinked?: () => void;
 }
 
-export function ProductOfferPicker({
+interface VariantOfferPickerBodyProps {
+  readonly productId: string;
+  readonly productName: string;
+  readonly productImageUrl?: string | null;
+  readonly variant: ProductVariant;
+  readonly marketplaceIntegrations: readonly Integration[];
+  readonly onClose: () => void;
+  readonly onLinked?: () => void;
+}
+
+function VariantOfferPickerBody({
   productId,
-  variants,
+  productName,
+  productImageUrl,
+  variant,
   marketplaceIntegrations,
-}: ProductOfferPickerProps) {
+  onClose,
+  onLinked,
+}: VariantOfferPickerBodyProps) {
   const locale = useLocale();
   const t = useTranslations("products.detail");
   const tPicker = useTranslations("products.offerPicker");
   const tPair = useTranslations("marketplaceOffers.pairDialog");
   const tOffersToasts = useTranslations("marketplaceOffers.toasts");
   const tProducts = useTranslations("products");
+  const tCommon = useTranslations("common");
   const toast = useToast();
   const queryClient = useQueryClient();
   const bulkPairMutation = useBulkPairMarketplaceOffersMutation();
 
-  const [selectedVariantId, setSelectedVariantId] = useState("");
   const [selectedIntegrationId, setSelectedIntegrationId] = useState("");
   const [search, setSearch] = useState("");
   const [showLinked, setShowLinked] = useState(false);
@@ -67,9 +94,6 @@ export function ProductOfferPicker({
     crypto.randomUUID(),
   );
 
-  const activeVariantId = selectedVariantId || (variants[0]?.id ?? "");
-  const activeVariant =
-    variants.find((v) => v.id === activeVariantId) ?? variants[0];
   const activeIntegrationId =
     selectedIntegrationId || (marketplaceIntegrations[0]?.id ?? "");
   const activeIntegration =
@@ -100,11 +124,8 @@ export function ProductOfferPicker({
     [selectedOffers],
   );
 
-  const variantHasZeroStock = Boolean(
-    activeVariant &&
-    activeVariant.totalOnHand === 0 &&
-    activeVariant.totalReserved === 0,
-  );
+  const variantHasZeroStock =
+    variant.totalOnHand === 0 && variant.totalReserved === 0;
   const canInitializeStock =
     variantHasZeroStock && selectedOffersWithStock.length > 0;
 
@@ -143,10 +164,10 @@ export function ProductOfferPicker({
   };
 
   const handleLinkOffers = async () => {
-    if (!activeVariantId || selectedOfferIds.length === 0) return;
+    if (selectedOfferIds.length === 0) return;
 
     const result = await bulkPairMutation.mutateAsync({
-      variantId: activeVariantId,
+      variantId: variant.id,
       offerIds: [...selectedOfferIds],
       syncStockEnabled,
       initializeLocalStockFromOfferId: resolvedInitSourceOffer?.id,
@@ -159,6 +180,9 @@ export function ProductOfferPicker({
       }),
       queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
       }),
       queryClient.invalidateQueries({
         queryKey: queryKeys.marketplaceOffers.all(),
@@ -175,6 +199,8 @@ export function ProductOfferPicker({
           failed: result.failedCount,
         }),
       );
+      onLinked?.();
+      onClose();
     } else {
       toast.error(
         tOffersToasts("bulkPairedTitle"),
@@ -193,15 +219,77 @@ export function ProductOfferPicker({
   };
 
   return (
-    <div id="link-offer" className="space-y-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-medium">
-          <Link2
-            aria-hidden="true"
-            className="size-3.5 text-muted-foreground"
+    <div className="space-y-4">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <Link2 aria-hidden="true" className="size-4 text-muted-foreground" />
+          <span>{tPicker("dialogTitle")}</span>
+        </DialogTitle>
+        <DialogDescription>
+          {tPicker("dialogDescription", {
+            productName,
+            variantName: variant.name,
+            sku: variant.sku,
+          })}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <EntityThumbnail
+            src={variant.imageUrl ?? productImageUrl}
+            alt={variant.name}
+            size="sm"
           />
-          <span>{t("linkOffer")}</span>
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">
+              {variant.name}
+            </div>
+            <div
+              translate="no"
+              className="font-mono text-[11px] text-muted-foreground"
+            >
+              SKU: {variant.sku}
+              {variant.ean ? ` · EAN: ${variant.ean}` : ""}
+            </div>
+          </div>
         </div>
+        <div className="shrink-0 text-right tabular-nums">
+          <div className="font-medium text-foreground">
+            {formatMoney(variant.priceGross, variant.currency, locale)}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {tProducts("columns.sellable")}: {variant.totalSellable}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Select
+          value={activeIntegrationId}
+          onValueChange={(val) => {
+            setSelectedIntegrationId(val ?? "");
+            setSelectedOfferIds([]);
+            setInitSourceOfferId("none");
+          }}
+        >
+          <SelectTrigger
+            className="w-full sm:w-64"
+            aria-label={t("integration")}
+          >
+            <SelectValue placeholder={t("integration")}>
+              {activeIntegration ? activeIntegration.name : t("integration")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {marketplaceIntegrations.map((integration) => (
+              <SelectItem key={integration.id} value={integration.id}>
+                {integration.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Checkbox
@@ -228,59 +316,6 @@ export function ProductOfferPicker({
         </div>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        {variants.length > 1 ? (
-          <Select
-            value={activeVariantId}
-            onValueChange={(val) => {
-              setSelectedVariantId(val ?? "");
-              setSelectedOfferIds([]);
-              setInitSourceOfferId("none");
-            }}
-          >
-            <SelectTrigger
-              className="w-full"
-              aria-label={tProducts("form.sku")}
-            >
-              <SelectValue>
-                {activeVariant
-                  ? `${activeVariant.sku} — ${activeVariant.name}`
-                  : tProducts("form.sku")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {variants.map((variant) => (
-                <SelectItem key={variant.id} value={variant.id}>
-                  {variant.sku} — {variant.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-
-        <Select
-          value={activeIntegrationId}
-          onValueChange={(val) => {
-            setSelectedIntegrationId(val ?? "");
-            setSelectedOfferIds([]);
-            setInitSourceOfferId("none");
-          }}
-        >
-          <SelectTrigger className="w-full" aria-label={t("integration")}>
-            <SelectValue placeholder={t("integration")}>
-              {activeIntegration ? activeIntegration.name : t("integration")}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {marketplaceIntegrations.map((integration) => (
-              <SelectItem key={integration.id} value={integration.id}>
-                {integration.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
       <div className="relative">
         <Search
           aria-hidden="true"
@@ -292,12 +327,13 @@ export function ProductOfferPicker({
           placeholder={tPicker("searchPlaceholder")}
           className="pl-8"
           aria-label={tPicker("searchPlaceholder")}
+          autoComplete="off"
         />
       </div>
 
-      <div className="max-h-60 divide-y overflow-y-auto rounded-md border">
+      <div className="max-h-64 divide-y overflow-y-auto overscroll-contain rounded-md border">
         {offersQuery.isLoading ? (
-          <p className="p-3 text-center text-xs text-muted-foreground">
+          <p className="p-4 text-center text-xs text-muted-foreground">
             {tProducts("adjustDialog.loadingStock")}
           </p>
         ) : offers.length === 0 ? (
@@ -339,10 +375,10 @@ export function ProductOfferPicker({
           offers.map((offer) => {
             const isSelected = selectedOfferIds.includes(offer.id);
             const isLinkedToThisVariant =
-              offer.linkedVariant?.variantId === activeVariantId;
+              offer.linkedVariant?.variantId === variant.id;
             const isLinkedToOther = Boolean(
               offer.linkedVariant &&
-              offer.linkedVariant.variantId !== activeVariantId,
+              offer.linkedVariant.variantId !== variant.id,
             );
             const isDisabled = isLinkedToThisVariant || isLinkedToOther;
 
@@ -369,11 +405,15 @@ export function ProductOfferPicker({
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{offer.name}</div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
-                    <span className="font-mono">#{offer.externalOfferId}</span>
+                    <span translate="no" className="font-mono">
+                      #{offer.externalOfferId}
+                    </span>
                     {offer.externalSku ? (
-                      <span>SKU: {offer.externalSku}</span>
+                      <span translate="no">SKU: {offer.externalSku}</span>
                     ) : null}
-                    {offer.ean ? <span>EAN: {offer.ean}</span> : null}
+                    {offer.ean ? (
+                      <span translate="no">EAN: {offer.ean}</span>
+                    ) : null}
                     {offer.priceGross ? (
                       <span className="font-medium text-foreground tabular-nums">
                         {formatMoney(offer.priceGross, offer.currency, locale)}
@@ -388,7 +428,7 @@ export function ProductOfferPicker({
                         {offer.publicationStatus}
                       </Badge>
                     ) : null}
-                    <Badge variant="outline">
+                    <Badge variant="outline" className="tabular-nums">
                       {tPicker("channelStock", { count: offer.availableStock })}
                     </Badge>
                   </div>
@@ -399,7 +439,7 @@ export function ProductOfferPicker({
                   ) : isLinkedToOther && offer.linkedVariant ? (
                     <Badge variant="secondary">
                       {tPicker("linkedTo", {
-                        name: offer.linkedVariant.productName,
+                        name: `${offer.linkedVariant.productName} (${offer.linkedVariant.sku})`,
                       })}
                     </Badge>
                   ) : null}
@@ -426,7 +466,7 @@ export function ProductOfferPicker({
         <div className="space-y-2.5 rounded-md border bg-muted/30 p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">{tPicker("summaryTitle")}</span>
-            <Badge variant="outline">
+            <Badge variant="outline" className="tabular-nums">
               {tPicker("selectedCount", { count: selectedOffers.length })}
             </Badge>
           </div>
@@ -437,7 +477,10 @@ export function ProductOfferPicker({
                 className="flex items-center justify-between gap-2"
               >
                 <span className="truncate">{offer.name}</span>
-                <span className="shrink-0 font-mono">
+                <span
+                  translate="no"
+                  className="shrink-0 font-mono tabular-nums"
+                >
                   #{offer.externalOfferId} ({offer.availableStock})
                 </span>
               </li>
@@ -466,7 +509,7 @@ export function ProductOfferPicker({
                 <SelectTrigger className="w-full bg-background">
                   <SelectValue>
                     {resolvedInitSourceOffer
-                      ? `#${resolvedInitSourceOffer.externalOfferId} — ${resolvedInitSourceOffer.availableStock} szt. (${resolvedInitSourceOffer.name})`
+                      ? `#${resolvedInitSourceOffer.externalOfferId} — ${resolvedInitSourceOffer.availableStock} (${resolvedInitSourceOffer.name})`
                       : tPicker("initSkipOption")}
                   </SelectValue>
                 </SelectTrigger>
@@ -476,7 +519,7 @@ export function ProductOfferPicker({
                   </SelectItem>
                   {selectedOffersWithStock.map((offer) => (
                     <SelectItem key={offer.id} value={offer.id}>
-                      #{offer.externalOfferId} — {offer.availableStock} szt. (
+                      #{offer.externalOfferId} — {offer.availableStock} (
                       {offer.name})
                     </SelectItem>
                   ))}
@@ -494,19 +537,51 @@ export function ProductOfferPicker({
               title={t("linkOffer")}
             />
           ) : null}
-
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              disabled={bulkPairMutation.isPending || !activeVariantId}
-              onClick={() => void handleLinkOffers()}
-            >
-              {tPicker("linkSelectedButton", { count: selectedOffers.length })}
-            </Button>
-          </div>
         </div>
       ) : null}
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          {tCommon("cancel")}
+        </Button>
+        <Button
+          type="button"
+          disabled={bulkPairMutation.isPending || selectedOffers.length === 0}
+          onClick={() => void handleLinkOffers()}
+        >
+          {tPicker("linkSelectedButton", { count: selectedOffers.length })}
+        </Button>
+      </DialogFooter>
     </div>
+  );
+}
+
+export function VariantOfferPickerDialog({
+  open,
+  productId,
+  productName,
+  productImageUrl,
+  variant,
+  marketplaceIntegrations,
+  onOpenChange,
+  onLinked,
+}: VariantOfferPickerDialogProps) {
+  return (
+    <Dialog open={open && Boolean(variant)} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl">
+        {open && variant ? (
+          <VariantOfferPickerBody
+            key={variant.id}
+            productId={productId}
+            productName={productName}
+            productImageUrl={productImageUrl}
+            variant={variant}
+            marketplaceIntegrations={marketplaceIntegrations}
+            onClose={() => onOpenChange(false)}
+            onLinked={onLinked}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

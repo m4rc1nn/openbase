@@ -5,6 +5,11 @@ export {
   type DataTableSkeletonProps,
 } from "./data-table";
 export {
+  createExpandColumn,
+  type ExpandColumnOptions,
+} from "./data-table-expand";
+export { isInteractiveEventTarget } from "./row-interaction";
+export {
   DataTableBulkBar,
   type BulkOperationGroup,
   type BulkOperationItem,

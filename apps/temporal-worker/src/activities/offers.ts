@@ -5,12 +5,19 @@ import {
   eq,
   importRuns,
   integrations,
+  lt,
   marketplaceOffers,
   marketplaceOfferSyncRuns,
+  ne,
   persistImportedOfferInTx,
   reconcileImportRunStock,
   sql,
 } from "@openbase/database";
+import { loadEnv } from "../config/env";
+import {
+  registerOfferSyncSchedule,
+  resolveOfferSyncIntervalMinutes,
+} from "../scheduler";
 import { getActivityContext, type ActivityContext } from "./context";
 import { withFreshIntegrationCredentials } from "./credentials";
 
@@ -337,12 +344,27 @@ export interface SyncMarketplaceOffersPageInput {
   integrationId: string;
   syncRunId?: string;
   offset: number;
+  syncStartedAtIso?: string;
 }
 
 export interface SyncMarketplaceOffersPageOutput {
   hasMore: boolean;
   nextOffset: number;
   fetchedCount: number;
+  syncStartedAtIso: string;
+}
+
+export interface ArchiveMissingMarketplaceOffersInput {
+  integrationId: string;
+  syncStartedAtIso: string;
+}
+
+export interface ArchiveMissingMarketplaceOffersOutput {
+  archivedCount: number;
+}
+
+export interface EnsureOfferSyncScheduleInput {
+  integrationId: string;
 }
 
 export interface CompleteMarketplaceOfferSyncRunInput {
@@ -402,6 +424,16 @@ export async function syncMarketplaceOffersPage(
   }
 
   const startTime = new Date();
+  const syncStartedAt = input.syncStartedAtIso
+    ? new Date(input.syncStartedAtIso)
+    : startTime;
+  if (Number.isNaN(syncStartedAt.getTime())) {
+    throw ApplicationFailure.nonRetryable(
+      `Invalid syncStartedAtIso '${String(input.syncStartedAtIso)}'.`,
+      "InvalidSyncTimestampError",
+    );
+  }
+
   if (input.syncRunId) {
     await db
       .update(marketplaceOfferSyncRuns)
@@ -432,6 +464,8 @@ export async function syncMarketplaceOffersPage(
     (decrypted) => fetchOffers.call(adapter, decrypted, String(input.offset)),
   );
   const now = new Date();
+  const fetchTimestamp =
+    now.getTime() < syncStartedAt.getTime() ? syncStartedAt : now;
 
   if (page.offers.length > 0) {
     try {
@@ -456,8 +490,8 @@ export async function syncMarketplaceOffersPage(
           publicationStatus: offer.publicationStatus,
           imageUrl: offer.imageUrl ?? null,
           rawData: offer.metadata ?? {},
-          lastFetchedAt: now,
-          updatedAt: now,
+          lastFetchedAt: fetchTimestamp,
+          updatedAt: fetchTimestamp,
         })),
       )
       .onConflictDoUpdate({
@@ -475,8 +509,8 @@ export async function syncMarketplaceOffersPage(
           publicationStatus: sql`excluded.publication_status`,
           imageUrl: sql`excluded.image_url`,
           rawData: sql`excluded.raw_data`,
-          lastFetchedAt: now,
-          updatedAt: now,
+          lastFetchedAt: fetchTimestamp,
+          updatedAt: fetchTimestamp,
         },
       });
   }
@@ -506,7 +540,77 @@ export async function syncMarketplaceOffersPage(
     hasMore: Boolean(page.nextCursor),
     nextOffset,
     fetchedCount: page.offers.length,
+    syncStartedAtIso: syncStartedAt.toISOString(),
   };
+}
+
+/**
+ * Marks previously synced `marketplace_offers` for an integration as `ARCHIVED`
+ * when they were not returned during a completed full offer sync pass, without
+ * deleting `product_listings` links.
+ */
+export async function archiveMissingMarketplaceOffers(
+  context: ActivityContext,
+  input: ArchiveMissingMarketplaceOffersInput,
+): Promise<ArchiveMissingMarketplaceOffersOutput> {
+  const { db } = context;
+  if (!db) {
+    throw ApplicationFailure.nonRetryable(
+      "Context services unavailable in archiveMissingMarketplaceOffers.",
+      "ContextUnavailableError",
+    );
+  }
+
+  const syncStartedAt = new Date(input.syncStartedAtIso);
+  if (Number.isNaN(syncStartedAt.getTime())) {
+    throw ApplicationFailure.nonRetryable(
+      `Invalid syncStartedAtIso '${input.syncStartedAtIso}'.`,
+      "InvalidSyncTimestampError",
+    );
+  }
+
+  const now = new Date();
+  const updated = await db
+    .update(marketplaceOffers)
+    .set({
+      publicationStatus: "ARCHIVED",
+      availableStock: 0,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(marketplaceOffers.integrationId, input.integrationId),
+        lt(marketplaceOffers.lastFetchedAt, syncStartedAt),
+        ne(marketplaceOffers.publicationStatus, "ARCHIVED"),
+      ),
+    )
+    .returning({ id: marketplaceOffers.id });
+
+  return { archivedCount: updated.length };
+}
+
+export async function ensureOfferSyncSchedule(
+  context: ActivityContext,
+  input: EnsureOfferSyncScheduleInput,
+): Promise<void> {
+  if (!context.getTemporalClient) {
+    return;
+  }
+
+  const env = loadEnv();
+  const client = await context.getTemporalClient();
+  try {
+    await registerOfferSyncSchedule({
+      client,
+      integrationId: input.integrationId,
+      intervalMinutes: resolveOfferSyncIntervalMinutes(
+        env.ORDER_SYNC_INTERVAL_MINUTES,
+      ),
+      taskQueue: env.TEMPORAL_TASK_QUEUE,
+    });
+  } finally {
+    await client.connection?.close?.().catch(() => undefined);
+  }
 }
 
 export async function completeMarketplaceOfferSyncRun(
@@ -550,6 +654,18 @@ export async function syncMarketplaceOffersPageActivity(
   input: SyncMarketplaceOffersPageInput,
 ): Promise<SyncMarketplaceOffersPageOutput> {
   return syncMarketplaceOffersPage(getActivityContext(), input);
+}
+
+export async function archiveMissingMarketplaceOffersActivity(
+  input: ArchiveMissingMarketplaceOffersInput,
+): Promise<ArchiveMissingMarketplaceOffersOutput> {
+  return archiveMissingMarketplaceOffers(getActivityContext(), input);
+}
+
+export async function ensureOfferSyncScheduleActivity(
+  input: EnsureOfferSyncScheduleInput,
+): Promise<void> {
+  return ensureOfferSyncSchedule(getActivityContext(), input);
 }
 
 export async function completeMarketplaceOfferSyncRunActivity(

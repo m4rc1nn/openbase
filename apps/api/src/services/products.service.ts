@@ -32,6 +32,7 @@ import {
   InventoryMovementType,
   ProductStatus,
   ProductStockStatus,
+  validateAndNormalizeVariantAttributes,
   type BulkEditProductLatestValues,
   type BulkEditProductPreviewRow,
   type BulkEditProductRowResult,
@@ -134,6 +135,19 @@ export interface ProductsService {
     variantId: string,
     listingId: string,
   ): Promise<void>;
+}
+
+function normalizeVariantAttributesOrThrow(
+  attributes: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!attributes) {
+    return {};
+  }
+  const result = validateAndNormalizeVariantAttributes(attributes);
+  if (!result.ok) {
+    throw new UnprocessableEntityError(result.message);
+  }
+  return result.value;
 }
 
 function toProductStatus(status: string): ProductStatus {
@@ -660,6 +674,9 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           }
 
           for (const variantInput of input.variants) {
+            const normalizedAttributes = normalizeVariantAttributesOrThrow(
+              variantInput.attributes,
+            );
             const [createdVariant] = await tx
               .insert(productVariants)
               .values({
@@ -680,7 +697,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 lengthMm: variantInput.lengthMm ?? null,
                 widthMm: variantInput.widthMm ?? null,
                 heightMm: variantInput.heightMm ?? null,
-                attributes: variantInput.attributes ?? {},
+                attributes: normalizedAttributes,
                 updatedAt: now,
               })
               .returning({ id: productVariants.id });
@@ -709,12 +726,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 accountId: auth.accountId,
                 actorId: auth.actorId,
                 actorType: auth.actorType,
+                movementTypeOverride: InventoryMovementType.OPENING_BALANCE,
                 input: {
                   mode: "DELTA",
                   variantId: createdVariant.id,
                   movementType: InventoryMovementType.RECEIPT,
                   delta: variantInput.initialStock,
-                  reason: "Initial stock on product creation",
+                  reason: "Opening balance on product creation",
                 },
               });
             }
@@ -1070,6 +1088,9 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           }
 
           const now = new Date();
+          const normalizedAttributes = normalizeVariantAttributesOrThrow(
+            input.attributes,
+          );
 
           const [createdVariant] = await tx
             .insert(productVariants)
@@ -1090,7 +1111,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               lengthMm: input.lengthMm ?? null,
               widthMm: input.widthMm ?? null,
               heightMm: input.heightMm ?? null,
-              attributes: input.attributes ?? {},
+              attributes: normalizedAttributes,
               updatedAt: now,
             })
             .returning({ id: productVariants.id });
@@ -1119,12 +1140,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               accountId: auth.accountId,
               actorId: auth.actorId,
               actorType: auth.actorType,
+              movementTypeOverride: InventoryMovementType.OPENING_BALANCE,
               input: {
                 mode: "DELTA",
                 variantId: createdVariant.id,
                 movementType: InventoryMovementType.RECEIPT,
                 delta: input.initialStock,
-                reason: "Initial stock on variant creation",
+                reason: "Opening balance on variant creation",
               },
             });
           }
@@ -1172,6 +1194,11 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           throw new NotFoundError(`Variant '${variantId}' not found.`);
         }
 
+        const nextAttributes =
+          input.attributes !== undefined
+            ? normalizeVariantAttributesOrThrow(input.attributes)
+            : existing.attributes;
+
         await db
           .update(productVariants)
           .set({
@@ -1201,7 +1228,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               input.widthMm === undefined ? existing.widthMm : input.widthMm,
             heightMm:
               input.heightMm === undefined ? existing.heightMm : input.heightMm,
-            attributes: input.attributes ?? existing.attributes,
+            attributes: nextAttributes,
             updatedAt: new Date(),
           })
           .where(eq(productVariants.id, variantId));
@@ -1226,21 +1253,29 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       variantId: string,
     ): Promise<void> {
       await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select()
+        const activeVariants = await tx
+          .select({ id: productVariants.id })
           .from(productVariants)
           .where(
             and(
               eq(productVariants.accountId, auth.accountId),
               eq(productVariants.productId, productId),
-              eq(productVariants.id, variantId),
               isNull(productVariants.deletedAt),
             ),
           )
+          .orderBy(asc(productVariants.id))
           .for("update");
+
+        const existing = activeVariants.find((v) => v.id === variantId);
 
         if (!existing) {
           throw new NotFoundError(`Variant '${variantId}' not found.`);
+        }
+
+        if (activeVariants.length <= 1) {
+          throw new ConflictError(
+            "Cannot delete the last remaining variant of a product. Archive or delete the product instead.",
+          );
         }
 
         const [activeRes] = await tx

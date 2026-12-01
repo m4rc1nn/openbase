@@ -282,20 +282,14 @@ export function MarketplaceOffersWorkspace() {
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const [expandedOfferIds, setExpandedOfferIds] = useState<Set<string>>(() =>
-    offerId ? new Set([offerId]) : new Set(),
+  const [expandedOfferId, setExpandedOfferId] = useState<string | null>(
+    () => offerId ?? null,
   );
 
   const handleOpenDetail = useCallback((targetOfferId: string) => {
-    setExpandedOfferIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(targetOfferId)) {
-        next.delete(targetOfferId);
-      } else {
-        next.add(targetOfferId);
-      }
-      return next;
-    });
+    setExpandedOfferId((prev) =>
+      prev === targetOfferId ? null : targetOfferId,
+    );
   }, []);
 
   const handleTriggerSync = useCallback(() => {
@@ -610,7 +604,7 @@ export function MarketplaceOffersWorkspace() {
           }}
           onSyncListingStock={handleSyncSingleListing}
           isSyncingStock={syncListingsMutation.isPending}
-          expandedRowIds={expandedOfferIds}
+          expandedOfferId={expandedOfferId}
           renderExpandedRow={(offer) => (
             <OfferExpandedRow
               offer={offer}

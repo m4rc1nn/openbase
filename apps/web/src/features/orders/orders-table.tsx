@@ -325,6 +325,8 @@ export function OrdersTable({
         table={table}
         caption={t("table.caption")}
         captionId="orders-table-caption"
+        getRowId={(row) => row.id}
+        onRowClick={(order) => onOpenOrder(order.id)}
       />
 
       <DataTablePagination

@@ -451,10 +451,6 @@ export function BulkEditWorkspace() {
             <span>{t("backToProducts")}</span>
           </Button>
 
-          <Badge variant="outline" className="font-mono text-xs">
-            MAIN
-          </Badge>
-
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant={canEditCatalog ? "secondary" : "outline"}>
               {canEditCatalog ? t("catalogEditable") : t("catalogReadOnly")}
@@ -546,27 +542,48 @@ export function BulkEditWorkspace() {
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col" className="min-w-[220px]">
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead
+                  scope="col"
+                  className="h-9 min-w-[220px] text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.productVariant")}
                 </TableHead>
-                <TableHead scope="col" className="min-w-[150px]">
+                <TableHead
+                  scope="col"
+                  className="h-9 min-w-[150px] text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.sku")}
                 </TableHead>
-                <TableHead scope="col" className="min-w-[140px]">
+                <TableHead
+                  scope="col"
+                  className="h-9 min-w-[140px] text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.ean")}
                 </TableHead>
-                <TableHead scope="col" className="min-w-[120px]">
+                <TableHead
+                  scope="col"
+                  className="h-9 min-w-[120px] text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.priceGross")}
                 </TableHead>
-                <TableHead scope="col" className="w-[96px]">
+                <TableHead
+                  scope="col"
+                  className="h-9 w-[96px] text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.currency")}
                 </TableHead>
-                <TableHead scope="col" className="min-w-[150px]">
+                <TableHead
+                  scope="col"
+                  className="h-9 min-w-[150px] text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.stock")}
                 </TableHead>
-                <TableHead scope="col" className="min-w-[170px] text-right">
+                <TableHead
+                  scope="col"
+                  className="h-9 min-w-[170px] text-right text-xs font-medium text-muted-foreground"
+                >
                   {t("columns.status")}
                 </TableHead>
               </TableRow>
@@ -862,7 +879,6 @@ export function BulkEditWorkspace() {
         title={t("confirmTitle", { count: dirtyRows.length })}
         description={t("confirmDescription", {
           count: dirtyRows.length,
-          warehouse: "MAIN",
         })}
         confirmLabel={t("confirmSubmit")}
         pendingLabel={t("confirmPending")}

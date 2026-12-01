@@ -77,6 +77,11 @@ describe("Marketplace Offers URL filters", () => {
     expect(cleared).toBe(
       "/marketplace-offers?linkStatus=LINKED&publicationStatus=ACTIVE&offerId=offer-1",
     );
+
+    const archived = parseMarketplaceOffersSearchParams(
+      new URLSearchParams("publicationStatus=ARCHIVED"),
+    );
+    expect(archived.filters.publicationStatus).toBe("ARCHIVED");
   });
 });
 
@@ -133,7 +138,7 @@ describe("MarketplaceOffersToolbar", () => {
 });
 
 describe("MarketplaceOffersTable", () => {
-  it("renders stacked offer metadata, product cross-link, and right-edge Operations menu", () => {
+  it("expands inline offer details on whole-row click, deep-links to variant, and isolates interactive controls", () => {
     const onOpenDetail = vi.fn();
     const onSyncListingStock = vi.fn();
     const onRequestUnpair = vi.fn();
@@ -156,6 +161,10 @@ describe("MarketplaceOffersTable", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
+        expandedOfferId="offer-2"
+        renderExpandedRow={(offer) => (
+          <div data-testid={`expanded-${offer.id}`}>Expanded {offer.name}</div>
+        )}
         onOpenDetail={onOpenDetail}
         onPairOffer={vi.fn()}
         onRequestUnpair={onRequestUnpair}
@@ -165,22 +174,39 @@ describe("MarketplaceOffersTable", () => {
       { wrapper },
     );
 
-    // Clicking offer title opens detail sheet
-    fireEvent.click(
-      screen.getByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
-    );
+    // Inline expanded panel renders for the active offer
+    expect(screen.getByTestId("expanded-offer-2")).toBeDefined();
+
+    // Offer title is plain text and clicking the row expands it
+    expect(
+      screen.queryByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
+    ).toBeNull();
+    const offerRow = screen
+      .getByText("Apple iPhone 17 Pro 256GB")
+      .closest("tr");
+    expect(offerRow).toBeTruthy();
+    if (offerRow) {
+      fireEvent.click(offerRow);
+    }
     expect(onOpenDetail).toHaveBeenCalledWith("offer-1");
 
-    // Linked product cross-links to /products?productId=prod-1
+    // Linked product cross-links directly to variant workspace URL
     const productLink = screen.getByRole("link", {
       name: "Apple iPhone 17 Pro",
     });
-    expect(productLink.getAttribute("href")).toBe("/products?productId=prod-1");
+    expect(productLink.getAttribute("href")).toBe(
+      "/products/prod-1?variantId=var-1",
+    );
 
-    // Operations menu exposes Sync stock now, Open on marketplace, and Unlink
+    // Clicking interactive link or Operations menu does not fire whole-row expand again
+    fireEvent.click(productLink);
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+
     fireEvent.click(
       screen.getByRole("button", { name: "Operations for 7782606620" }),
     );
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+
     expect(
       screen
         .getByRole("menuitem", { name: "Open on marketplace" })
