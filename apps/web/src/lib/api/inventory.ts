@@ -2,9 +2,11 @@ import type {
   BulkStockAdjustmentRequest,
   BulkStockAdjustmentResponse,
   InventoryLevelsQuery,
+  InventoryLotsQuery,
   InventoryMovementsQuery,
   InventoryReservationsQuery,
   ListInventoryLevelsResponse,
+  ListInventoryLotsResponse,
   ListInventoryMovementsResponse,
   ListInventoryReservationsResponse,
   StockAdjustmentRequest,
@@ -90,6 +92,21 @@ export function listInventoryReservations(
       signal,
     },
   );
+}
+
+export function listInventoryLots(
+  query: InventoryLotsQuery = {},
+  signal?: AbortSignal,
+): Promise<ListInventoryLotsResponse> {
+  return apiRequest<ListInventoryLotsResponse>("/v1/inventory/lots", {
+    method: "GET",
+    query: {
+      variantId: query.variantId,
+      activeOnly: query.activeOnly,
+      limit: query.limit,
+    },
+    signal,
+  });
 }
 
 export function triggerInventorySync(

@@ -35,6 +35,7 @@ export function listProducts(
       status: query.status,
       search: query.search,
       hasLowStock: query.hasLowStock,
+      nearExpiryOnly: query.nearExpiryOnly,
       stockStatus: query.stockStatus,
       integrationId: query.integrationId,
     },
@@ -128,6 +129,19 @@ export function updateProductVariant(
     {
       method: "PATCH",
       body: payload,
+    },
+  );
+}
+
+export function deleteProductVariant(
+  productId: string,
+  variantId: string,
+): Promise<void> {
+  return apiRequest(
+    `/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+    {
+      method: "DELETE",
+      parseAs: "void",
     },
   );
 }

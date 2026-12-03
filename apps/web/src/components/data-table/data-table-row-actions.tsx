@@ -59,8 +59,8 @@ function renderInlineAction(action: RowActionItem) {
   let trigger: ReactNode;
 
   const inlineActionClassName = cn(
-    buttonVariants({ variant: "outline", size: "icon-xs" }),
-    "size-7 shrink-0",
+    buttonVariants({ variant: "outline", size: "icon-sm" }),
+    "size-8 shrink-0",
   );
 
   if (action.href && !action.disabled) {
@@ -97,8 +97,8 @@ function renderInlineAction(action: RowActionItem) {
       <Button
         type="button"
         variant="outline"
-        size="icon-xs"
-        className="size-7 shrink-0"
+        size="icon-sm"
+        className="size-8 shrink-0"
         disabled={action.disabled}
         title={tooltipText}
         aria-label={action.label}
@@ -145,7 +145,7 @@ export function DataTableRowActions({
   }
 
   return (
-    <div className="flex w-[108px] shrink-0 items-center justify-end gap-1">
+    <div className="flex shrink-0 items-center justify-end gap-1">
       {primaryAction ? renderInlineAction(primaryAction) : null}
       {secondaryAction ? renderInlineAction(secondaryAction) : null}
       {visibleGroups.length > 0 ? (

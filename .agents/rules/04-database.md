@@ -34,6 +34,14 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `UNIQUE INDEX ON webhook_events (source, integration_id, external_event_id)`
 - **Product & Offer Media (`image_url`):**
   - `products`, `product_variants`, `marketplace_offers`, and `order_items` include nullable `image_url: text` columns (added via zero-downtime migration `0011_last_runaways.sql`); `order_items.image_url` stores an order-time snapshot so historical orders retain their item thumbnail even if catalog media later changes.
+- **Virtual FEFO Inventory Lots & Expiry Dates (`inventory_lots` & `inventory_movements.expires_at`):**
+  - Added via migration `0013_purple_omega_flight.sql` (`expires_at: date` nullable on `inventory_movements` and `inventory_lots` table with `source_movement_id`, `received_at`, `expires_at`, `initial_quantity`, `remaining_quantity`).
+  - Partial indexes: `inventory_lots_fifo_active_idx (account_id, variant_id, received_at ASC, id ASC) WHERE remaining_quantity > 0` and `inventory_lots_expiry_active_idx (account_id, variant_id, expires_at ASC) WHERE remaining_quantity > 0 AND expires_at IS NOT NULL`.
+  - **Deployment order & backfill:** Complete migration `0013_purple_omega_flight.sql` (including its idempotent, tenant-isolated remainder backfill) before starting lot-aware application instances.
+  - **FEFO & reconciliation invariant:** `inventory_levels` remains the authoritative source of truth for stock, reservations, and marketplace sync. New positive `onHand` mutations (`DELTA > 0`, `SET` increase, `OPENING_BALANCE`, explicit offer stock initialization) create lots, while negative `onHand` mutations deduct active lots in deterministic FEFO order (`expires_at ASC NULLS LAST, received_at ASC, id ASC` with `FOR UPDATE`) in the same transaction:
+    - **Order `DISPATCH`** excludes already-expired lots (`expires_at < CURRENT_DATE` UTC) completely so customer sales only consume non-expired stock (soonest-expiring valid dated lots first, then undated lots oldest-received first).
+    - **Manual stock reductions** (`DELTA < 0`, `SET` decrease) include already-expired lots so operators clear expired stock first (earliest expiry first, then undated lots oldest-received first).
+    - Reservations and releases never mutate lots. Historical shortfall or expired-only remaining lots on `DISPATCH` never block stock operations and never invent synthetic lots, while database write errors always roll back the entire transaction.
 
 ---
 

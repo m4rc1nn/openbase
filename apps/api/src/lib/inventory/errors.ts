@@ -15,6 +15,7 @@ export function mapInventoryDomainError(err: unknown): never {
         throw new ConflictError(err.message);
       case "NEGATIVE_ON_HAND":
       case "INVALID_ADJUSTMENT_DELTA":
+      case "INVALID_EXPIRY_DATE":
       case "IDEMPOTENCY_KEY_REUSED":
         throw new UnprocessableEntityError(err.message);
     }

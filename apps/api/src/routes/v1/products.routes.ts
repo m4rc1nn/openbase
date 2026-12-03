@@ -160,8 +160,7 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Products"],
-        summary:
-          "Load product variants and warehouse stock versions for bulk editing",
+        summary: "Load product variants and stock versions for bulk editing",
         body: BulkEditProductsPreviewRequestSchema,
         response: {
           200: BulkEditProductsPreviewResponseSchema,
@@ -187,7 +186,7 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
       schema: {
         tags: ["Products"],
         summary:
-          "Bulk edit product variants and warehouse stock with optimistic concurrency",
+          "Bulk edit product variants and stock with optimistic concurrency",
         headers: Type.Object({
           "idempotency-key": Type.Optional(
             Type.String({ minLength: 1, maxLength: 128 }),

@@ -9,6 +9,7 @@ import {
 import type {
   BulkStockAdjustmentRequest,
   InventoryLevelsQuery,
+  InventoryLotsQuery,
   InventoryMovementsQuery,
   InventoryReservationsQuery,
   StockAdjustmentRequest,
@@ -17,6 +18,7 @@ import {
   adjustInventoryStock,
   bulkAdjustInventoryStock,
   listInventoryLevels,
+  listInventoryLots,
   listInventoryMovements,
   listInventoryReservations,
 } from "@/lib/api";
@@ -31,6 +33,17 @@ export function useInventoryReservations(
   return useQuery({
     queryKey: queryKeys.inventory.reservations(filters),
     queryFn: ({ signal }) => listInventoryReservations(filters, signal),
+    enabled,
+  });
+}
+
+export function useInventoryLots(
+  filters: InventoryLotsQuery = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.inventory.lots(filters),
+    queryFn: ({ signal }) => listInventoryLots(filters, signal),
     enabled,
   });
 }

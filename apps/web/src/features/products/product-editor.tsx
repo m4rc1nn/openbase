@@ -1,28 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ProductStatus, type ProductVariant } from "@openbase/contracts";
 import {
-  computeOfferSyncStatus,
-  OfferSyncStatus,
-  ProductStatus,
-  type ProductVariant,
-} from "@openbase/contracts";
-import {
-  ArrowDownToLine,
+  AlertTriangle,
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
-  Check,
-  ExternalLink,
+  Copy,
   Link2,
-  Pencil,
-  RefreshCw,
+  Plus,
+  SlidersHorizontal,
   Trash2,
-  X,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
   QueryErrorCard,
   QueryLoadingCard,
@@ -34,38 +29,38 @@ import {
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
-import {
-  useAdjustStockMutation,
-  useInfiniteInventoryLevels,
-} from "@/features/inventory/use-inventory-queries";
 import { isApiProblemError } from "@/lib/api/errors";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { formatMoney } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+import { summarizeProductExpiry } from "./expiry";
+import { ExpiryBadge } from "./expiry-badge";
+import { ProductCoreCard } from "./product-core-card";
 import {
-  useDeleteListingMutation,
+  useBulkUpdateProductStatusMutation,
+  useDeleteProductMutation,
+  useDeleteVariantMutation,
+  useDuplicateProductMutation,
   useProductDetail,
-  useTriggerInventorySyncMutation,
-  useUpdateProductMutation,
   useUpdateVariantMutation,
 } from "./use-products-queries";
-import { ProductOfferPicker } from "./product-offer-picker";
-import { ProductStockCard } from "./product-stock-card";
+import { VariantFormDialog } from "./variant-form-dialog";
+import { VariantFormFields } from "./variant-form-fields";
+import { VariantLotsList } from "./variant-lots-list";
+import { VariantMovementsSection } from "./variant-movements-section";
+import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
+import { VariantOffersList } from "./variant-offers-list";
+import { VariantReservationsList } from "./variant-reservations-list";
+import { VariantStockAdjustmentDialog } from "./variant-stock-adjustment-dialog";
+import { VariantStockCounters } from "./variant-stock-counters";
+
+type ActiveTab = "details" | "stock" | "offers";
+
+function parseTabParam(raw: string | null): ActiveTab {
+  if (raw === "stock" || raw === "offers") return raw;
+  return "details";
+}
 
 export interface ProductEditorProps {
   readonly productId: string;
@@ -74,121 +69,78 @@ export interface ProductEditorProps {
 export function ProductEditor({ productId }: ProductEditorProps) {
   const t = useTranslations("products.detail");
   const tProducts = useTranslations("products");
-  const tCommon = useTranslations("common");
+  const tExpanded = useTranslations("products.expandedRow");
   const locale = useLocale();
   const toast = useToast();
+  const router = useRouter();
+  const pathname =
+    usePathname() ?? `/products/${encodeURIComponent(productId)}`;
+  const searchParams = useSearchParams();
 
   const detailQuery = useProductDetail(productId);
   const integrationsQuery = useIntegrationsListQuery();
-  const updateProductMutation = useUpdateProductMutation(productId);
+  const duplicateMutation = useDuplicateProductMutation();
+  const deleteProductMutation = useDeleteProductMutation();
+  const bulkStatusMutation = useBulkUpdateProductStatusMutation();
   const updateVariantMutation = useUpdateVariantMutation(productId);
-  const deleteListingMutation = useDeleteListingMutation(productId);
-  const syncMutation = useTriggerInventorySyncMutation();
-  const adjustStockMutation = useAdjustStockMutation();
+  const deleteVariantMutation = useDeleteVariantMutation(productId);
 
-  const [pendingPullListing, setPendingPullListing] = useState<{
-    readonly variantId: string;
-    readonly variantSku: string;
-    readonly currentOnHand: number;
-    readonly currentReserved: number;
-    readonly externalOfferId: string;
-    readonly offerStock: number;
-    readonly idempotencyKey: string;
-  } | null>(null);
-  const pullLevelQuery = useInfiniteInventoryLevels({
-    variantId: pendingPullListing?.variantId,
-    limit: 1,
-  });
-  const pendingPullLevel = pullLevelQuery.data?.pages[0]?.data[0];
+  const [addVariantOpen, setAddVariantOpen] = useState(false);
+  const [offerPickerOpen, setOfferPickerOpen] = useState(false);
+  const [adjustStockOpen, setAdjustStockOpen] = useState(false);
+  const [pendingDeleteProduct, setPendingDeleteProduct] = useState(false);
+  const [pendingDeleteVariant, setPendingDeleteVariant] =
+    useState<ProductVariant | null>(null);
 
   const product = detailQuery.data?.product;
-  const listings = detailQuery.data?.listings ?? [];
-  const marketplaceIntegrations = (integrationsQuery.data?.data ?? []).filter(
-    (i) => i.type === "MARKETPLACE",
+  const listings = useMemo(
+    () => detailQuery.data?.listings ?? [],
+    [detailQuery.data?.listings],
+  );
+  const marketplaceIntegrations = useMemo(
+    () =>
+      (integrationsQuery.data?.data ?? []).filter(
+        (i) => i.type === "MARKETPLACE",
+      ),
+    [integrationsQuery.data],
   );
 
-  const [draftProduct, setDraftProduct] = useState<{
-    readonly forId: string;
-    readonly name: string;
-    readonly category: string;
-    readonly description: string;
-    readonly imageUrl: string;
-    readonly status: ProductStatus;
-  } | null>(null);
+  const urlVariantId = searchParams.get("variantId");
+  const activeTab = parseTabParam(searchParams.get("tab"));
 
-  const activeDraft =
-    draftProduct && product && draftProduct.forId === product.id
-      ? draftProduct
-      : product
-        ? {
-            forId: product.id,
-            name: product.name,
-            category: product.category ?? "",
-            description: product.description ?? "",
-            imageUrl: product.imageUrl ?? "",
-            status: product.status,
-          }
-        : null;
-
-  const [editingVariantId, setEditingVariantId] = useState<string | null>(null);
-  const [variantName, setVariantName] = useState("");
-  const [variantSku, setVariantSku] = useState("");
-  const [variantEan, setVariantEan] = useState("");
-  const [variantImageUrl, setVariantImageUrl] = useState("");
-  const [variantPriceGross, setVariantPriceGross] = useState("");
-
-  const handleSaveProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeDraft || !activeDraft.name.trim()) return;
-    await updateProductMutation.mutateAsync({
-      name: activeDraft.name.trim(),
-      category: activeDraft.category.trim() || null,
-      description: activeDraft.description.trim() || null,
-      imageUrl: activeDraft.imageUrl.trim() || null,
-      status: activeDraft.status,
-    });
-    toast.success(tProducts("toasts.updatedTitle"));
-  };
-
-  const startEditVariant = (variant: ProductVariant) => {
-    updateVariantMutation.reset();
-    setEditingVariantId(variant.id);
-    setVariantName(variant.name);
-    setVariantSku(variant.sku);
-    setVariantEan(variant.ean ?? "");
-    setVariantImageUrl(variant.imageUrl ?? "");
-    setVariantPriceGross(variant.priceGross);
-  };
-
-  const handleSaveVariant = async (e: React.FormEvent, variantId: string) => {
-    e.preventDefault();
-    const parsedPrice = Number.parseFloat(variantPriceGross);
-    if (
-      !variantName.trim() ||
-      !variantSku.trim() ||
-      !Number.isFinite(parsedPrice)
-    ) {
-      return;
+  const activeVariant = useMemo(() => {
+    if (!product || product.variants.length === 0) return null;
+    if (urlVariantId) {
+      const matched = product.variants.find((v) => v.id === urlVariantId);
+      if (matched) return matched;
     }
-    await updateVariantMutation.mutateAsync({
-      variantId,
-      payload: {
-        name: variantName.trim(),
-        sku: variantSku.trim(),
-        ean: variantEan.trim() || null,
-        imageUrl: variantImageUrl.trim() || null,
-        priceGross: parsedPrice,
-      },
-    });
-    setEditingVariantId(null);
-    toast.success(tProducts("toasts.variantUpdatedTitle"));
+    return product.variants[0] ?? null;
+  }, [product, urlVariantId]);
+
+  const activeVariantListings = useMemo(() => {
+    if (!activeVariant) return [];
+    return listings.filter((l) => l.variantId === activeVariant.id);
+  }, [activeVariant, listings]);
+
+  const updateUrlState = (patch: {
+    readonly variantId?: string;
+    readonly tab?: ActiveTab;
+  }) => {
+    const next = new URLSearchParams(searchParams.toString());
+    if (patch.variantId) {
+      next.set("variantId", patch.variantId);
+    }
+    if (patch.tab) {
+      next.set("tab", patch.tab);
+    }
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
   if (detailQuery.isLoading) {
     return <QueryLoadingCard loadingLabel={t("variants")} />;
   }
 
-  if (detailQuery.isError || !product || !activeDraft) {
+  if (detailQuery.isError || !product) {
     return (
       <QueryErrorCard
         title={t("variants")}
@@ -197,6 +149,61 @@ export function ProductEditor({ productId }: ProductEditorProps) {
       />
     );
   }
+
+  const isArchived = product.status === ProductStatus.ARCHIVED;
+  const isLastVariant = product.variants.length <= 1;
+
+  const deleteVariantDisabledReason = activeVariant
+    ? isLastVariant
+      ? tExpanded("cannotDeleteLastVariant")
+      : activeVariant.totalReserved > 0
+        ? tExpanded("cannotDeleteReservedVariant")
+        : activeVariant.listingsCount > 0
+          ? tExpanded("cannotDeleteLinkedVariant")
+          : undefined
+    : undefined;
+
+  const handleDuplicate = () => {
+    duplicateMutation.mutate(product.id, {
+      onSuccess: (copy) => {
+        toast.success(
+          tProducts("toasts.duplicatedTitle"),
+          tProducts("toasts.duplicatedDescription", { name: copy.name }),
+        );
+        router.push(`/products/${encodeURIComponent(copy.id)}`);
+      },
+      onError: (err) => {
+        toast.error(
+          tProducts("toasts.duplicateFailedTitle"),
+          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+        );
+      },
+    });
+  };
+
+  const handleToggleArchive = () => {
+    const nextStatus = isArchived
+      ? ProductStatus.ACTIVE
+      : ProductStatus.ARCHIVED;
+    bulkStatusMutation.mutate(
+      { productIds: [product.id], status: nextStatus },
+      {
+        onSuccess: () => {
+          toast.success(
+            nextStatus === ProductStatus.ARCHIVED
+              ? tProducts("toasts.archivedSingleTitle")
+              : tProducts("toasts.restoredSingleTitle"),
+          );
+        },
+        onError: (err) => {
+          toast.error(
+            tProducts("toasts.statusUpdateFailedTitle"),
+            isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          );
+        },
+      },
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -215,704 +222,480 @@ export function ProductEditor({ productId }: ProductEditorProps) {
           />
         </div>
 
-        {product.variants[0] ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`/marketplace-offers?search=${encodeURIComponent(product.variants[0].sku)}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <Link2 aria-hidden="true" className="size-3.5" />
-              <span>{tProducts("actions.viewMarketplaceOffers")}</span>
-            </Link>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle className="text-base">
-              {t("editProductHeading")}
-            </CardTitle>
-            <CardDescription>{product.name}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveProduct} className="space-y-4">
-              {updateProductMutation.error ? (
-                <ProblemAlert
-                  error={updateProductMutation.error}
-                  title={t("editProductHeading")}
-                />
-              ) : null}
-
-              <div className="flex items-center gap-3">
-                <EntityThumbnail
-                  src={activeDraft.imageUrl || product.variants[0]?.imageUrl}
-                  alt={activeDraft.name || product.name}
-                  size="lg"
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <label
-                    htmlFor="page-prod-image"
-                    className="text-xs font-medium"
-                  >
-                    {t("imageUrl")}
-                  </label>
-                  <Input
-                    id="page-prod-image"
-                    type="url"
-                    placeholder="https://..."
-                    value={activeDraft.imageUrl}
-                    onChange={(e) =>
-                      setDraftProduct({
-                        ...activeDraft,
-                        imageUrl: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="page-prod-name" className="text-xs font-medium">
-                  {tProducts("form.name")}
-                </label>
-                <Input
-                  id="page-prod-name"
-                  required
-                  value={activeDraft.name}
-                  onChange={(e) =>
-                    setDraftProduct({ ...activeDraft, name: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="page-prod-cat"
-                    className="text-xs font-medium"
-                  >
-                    {tProducts("form.category")}
-                  </label>
-                  <Input
-                    id="page-prod-cat"
-                    value={activeDraft.category}
-                    onChange={(e) =>
-                      setDraftProduct({
-                        ...activeDraft,
-                        category: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-xs font-medium">
-                    {tProducts("columns.status")}
-                  </span>
-                  <Select
-                    value={activeDraft.status}
-                    onValueChange={(val) => {
-                      if (
-                        val === ProductStatus.ACTIVE ||
-                        val === ProductStatus.ARCHIVED
-                      ) {
-                        setDraftProduct({ ...activeDraft, status: val });
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>
-                        {tProducts(`status.${activeDraft.status}`)}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ProductStatus.ACTIVE}>
-                        {tProducts("statusActive")}
-                      </SelectItem>
-                      <SelectItem value={ProductStatus.ARCHIVED}>
-                        {tProducts("statusArchived")}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="page-prod-desc" className="text-xs font-medium">
-                  {t("descriptionLabel")}
-                </label>
-                <Textarea
-                  id="page-prod-desc"
-                  rows={4}
-                  value={activeDraft.description}
-                  onChange={(e) =>
-                    setDraftProduct({
-                      ...activeDraft,
-                      description: e.target.value,
-                    })
-                  }
-                />
-              </div>
-
-              <Button
-                type="submit"
-                size="sm"
-                className="w-full"
-                disabled={updateProductMutation.isPending}
-              >
-                <Check aria-hidden="true" className="size-3.5" />
-                <span>
-                  {updateProductMutation.isPending ? t("saving") : t("save")}
-                </span>
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6 lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t("variants")}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {product.variants.map((variant) => {
-                const isEditing = editingVariantId === variant.id;
-                if (isEditing) {
-                  return (
-                    <form
-                      key={variant.id}
-                      onSubmit={(e) => handleSaveVariant(e, variant.id)}
-                      className="space-y-3 rounded-lg border bg-muted/20 p-4 text-sm"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold">
-                          {t("editVariantHeading")}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={tCommon("cancel")}
-                          onClick={() => setEditingVariantId(null)}
-                        >
-                          <X aria-hidden="true" className="size-3.5" />
-                        </Button>
-                      </div>
-
-                      {updateVariantMutation.error ? (
-                        <ProblemAlert
-                          error={updateVariantMutation.error}
-                          title={t("editVariantHeading")}
-                        />
-                      ) : null}
-
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="space-y-1 sm:col-span-2">
-                          <label
-                            htmlFor={`page-var-name-${variant.id}`}
-                            className="text-xs font-medium"
-                          >
-                            {tProducts("form.variantName")}
-                          </label>
-                          <Input
-                            id={`page-var-name-${variant.id}`}
-                            required
-                            value={variantName}
-                            onChange={(e) => setVariantName(e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label
-                            htmlFor={`page-var-sku-${variant.id}`}
-                            className="text-xs font-medium"
-                          >
-                            {tProducts("form.sku")}
-                          </label>
-                          <Input
-                            id={`page-var-sku-${variant.id}`}
-                            required
-                            value={variantSku}
-                            onChange={(e) => setVariantSku(e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label
-                            htmlFor={`page-var-ean-${variant.id}`}
-                            className="text-xs font-medium"
-                          >
-                            {tProducts("form.ean")}
-                          </label>
-                          <Input
-                            id={`page-var-ean-${variant.id}`}
-                            value={variantEan}
-                            onChange={(e) => setVariantEan(e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label
-                            htmlFor={`page-var-price-${variant.id}`}
-                            className="text-xs font-medium"
-                          >
-                            {tProducts("form.priceGross")}
-                          </label>
-                          <Input
-                            id={`page-var-price-${variant.id}`}
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            required
-                            value={variantPriceGross}
-                            onChange={(e) =>
-                              setVariantPriceGross(e.target.value)
-                            }
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label
-                            htmlFor={`page-var-img-${variant.id}`}
-                            className="text-xs font-medium"
-                          >
-                            {t("imageUrl")}
-                          </label>
-                          <Input
-                            id={`page-var-img-${variant.id}`}
-                            type="url"
-                            placeholder="https://..."
-                            value={variantImageUrl}
-                            onChange={(e) => setVariantImageUrl(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingVariantId(null)}
-                        >
-                          {tCommon("cancel")}
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={updateVariantMutation.isPending}
-                        >
-                          {updateVariantMutation.isPending
-                            ? t("saving")
-                            : t("save")}
-                        </Button>
-                      </div>
-                    </form>
-                  );
-                }
-
-                return (
-                  <div
-                    key={variant.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <EntityThumbnail
-                        src={variant.imageUrl ?? product.imageUrl}
-                        alt={variant.name}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">
-                          {variant.name}
-                        </div>
-                        <div
-                          translate="no"
-                          className="font-mono text-xs text-muted-foreground"
-                        >
-                          SKU: {variant.sku}
-                          {variant.ean ? ` · EAN: ${variant.ean}` : ""}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-4">
-                      <div className="hidden text-right text-xs text-muted-foreground sm:block">
-                        <div>
-                          {tProducts("columns.sellable")}:{" "}
-                          <span className="font-semibold text-foreground tabular-nums">
-                            {variant.totalSellable}
-                          </span>
-                        </div>
-                        <div className="font-medium text-foreground tabular-nums">
-                          {formatMoney(
-                            variant.priceGross,
-                            variant.currency,
-                            locale,
-                          )}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={t("editVariantButton", {
-                          sku: variant.sku,
-                        })}
-                        onClick={() => startEditVariant(variant)}
-                      >
-                        <Pencil aria-hidden="true" className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          <ProductStockCard product={product} />
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t("listings")}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {listings.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {t("noListings")}
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {listings.map((listing) => {
-                    const syncStatus = computeOfferSyncStatus({
-                      syncStockEnabled: listing.syncStockEnabled,
-                      requestedVersion: listing.requestedVersion,
-                      lastSyncedVersion: listing.lastSyncedVersion,
-                      lastSyncError: listing.lastSyncError,
-                    });
-                    const listingVariant = product.variants.find(
-                      (v) => v.id === listing.variantId,
-                    );
-                    const linkedVariant =
-                      product.variants.length > 1 ? listingVariant : undefined;
-                    const canPullOfferStock =
-                      listing.offerAvailableStock !== null &&
-                      listing.offerAvailableStock !== undefined &&
-                      listingVariant !== undefined &&
-                      listing.offerAvailableStock !==
-                        listingVariant.totalOnHand;
-
-                    return (
-                      <div
-                        key={listing.id}
-                        className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
-                      >
-                        <div className="flex min-w-0 flex-1 items-start gap-3">
-                          <EntityThumbnail
-                            src={listing.offerImageUrl ?? null}
-                            alt={listing.offerTitle ?? listing.externalOfferId}
-                            size="sm"
-                          />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="truncate font-medium">
-                              {listing.offerTitle ??
-                                `#${listing.externalOfferId}`}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                              <span>
-                                {listing.integrationName ??
-                                  listing.integrationProvider ??
-                                  "Marketplace"}
-                              </span>
-                              <Badge
-                                variant="secondary"
-                                className="font-mono text-[11px]"
-                                translate="no"
-                              >
-                                #{listing.externalOfferId}
-                              </Badge>
-                              {listing.externalSku ? (
-                                <span>SKU: {listing.externalSku}</span>
-                              ) : null}
-                              {listing.offerEan ? (
-                                <span>EAN: {listing.offerEan}</span>
-                              ) : null}
-                              {linkedVariant ? (
-                                <span>
-                                  {linkedVariant.sku} ({linkedVariant.name})
-                                </span>
-                              ) : null}
-                              {listing.offerPriceGross ? (
-                                <span className="font-medium text-foreground tabular-nums">
-                                  {formatMoney(
-                                    listing.offerPriceGross,
-                                    listing.offerCurrency ?? "PLN",
-                                    locale,
-                                  )}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                              {listing.offerPublicationStatus ? (
-                                <Badge
-                                  variant={
-                                    listing.offerPublicationStatus === "ACTIVE"
-                                      ? "secondary"
-                                      : "outline"
-                                  }
-                                  translate="no"
-                                >
-                                  {listing.offerPublicationStatus}
-                                </Badge>
-                              ) : null}
-                              <Badge
-                                variant={
-                                  syncStatus === OfferSyncStatus.FAILED
-                                    ? "destructive"
-                                    : syncStatus === OfferSyncStatus.SYNCED
-                                      ? "secondary"
-                                      : "outline"
-                                }
-                              >
-                                {syncStatus === OfferSyncStatus.SYNCED
-                                  ? t("syncSynced")
-                                  : syncStatus === OfferSyncStatus.FAILED
-                                    ? t("syncFailed")
-                                    : syncStatus === OfferSyncStatus.DISABLED
-                                      ? t("syncDisabled")
-                                      : t("syncPending")}
-                              </Badge>
-                              <span>
-                                {listing.lastSyncedStock !== null
-                                  ? `${tProducts("columns.sellable")}: ${listing.lastSyncedStock}`
-                                  : t("syncPending")}
-                              </span>
-                              {listing.offerAvailableStock !== null &&
-                              listing.offerAvailableStock !== undefined ? (
-                                <span>
-                                  {"· "}
-                                  {tProducts("offerPicker.channelStock", {
-                                    count: listing.offerAvailableStock,
-                                  })}
-                                </span>
-                              ) : null}
-                              {listing.lastSyncedAt ? (
-                                <span>
-                                  {"· "}
-                                  {t("lastSynced", {
-                                    date: formatTimestamp(
-                                      listing.lastSyncedAt,
-                                      locale,
-                                    ),
-                                  })}
-                                </span>
-                              ) : null}
-                            </div>
-                            {listing.lastSyncError ? (
-                              <p className="text-xs text-destructive">
-                                {listing.lastSyncError}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          {canPullOfferStock && listingVariant ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={adjustStockMutation.isPending}
-                              onClick={() => {
-                                adjustStockMutation.reset();
-                                setPendingPullListing({
-                                  variantId: listingVariant.id,
-                                  variantSku: listingVariant.sku,
-                                  currentOnHand: listingVariant.totalOnHand,
-                                  currentReserved: listingVariant.totalReserved,
-                                  externalOfferId: listing.externalOfferId,
-                                  offerStock: listing.offerAvailableStock ?? 0,
-                                  idempotencyKey: crypto.randomUUID(),
-                                });
-                              }}
-                              aria-label={t("pullStockFromOffer")}
-                              title={t("pullStockFromOffer")}
-                            >
-                              <ArrowDownToLine
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
-                            </Button>
-                          ) : null}
-                          {listing.offerExternalUrl ? (
-                            <a
-                              href={listing.offerExternalUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={buttonVariants({
-                                size: "sm",
-                                variant: "ghost",
-                              })}
-                              aria-label={t("openOnMarketplace")}
-                              title={t("openOnMarketplace")}
-                            >
-                              <ExternalLink
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
-                            </a>
-                          ) : null}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={syncMutation.isPending}
-                            onClick={() =>
-                              syncMutation.mutate(
-                                {
-                                  integrationId: listing.integrationId,
-                                  listingIds: [listing.id],
-                                },
-                                {
-                                  onSuccess: (res) => {
-                                    toast.success(
-                                      tProducts(
-                                        "toasts.listingSyncEnqueuedTitle",
-                                      ),
-                                      tProducts(
-                                        "toasts.listingSyncEnqueuedDescription",
-                                        { count: res.enqueuedListings },
-                                      ),
-                                    );
-                                  },
-                                  onError: (err) => {
-                                    toast.error(
-                                      tProducts(
-                                        "toasts.listingSyncFailedTitle",
-                                      ),
-                                      isApiProblemError(err)
-                                        ? (err.detail ?? err.title)
-                                        : err.message,
-                                    );
-                                  },
-                                },
-                              )
-                            }
-                            aria-label={t("syncNow")}
-                            title={t("syncNow")}
-                          >
-                            <RefreshCw
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={deleteListingMutation.isPending}
-                            onClick={() =>
-                              deleteListingMutation.mutate(
-                                {
-                                  variantId: listing.variantId,
-                                  listingId: listing.id,
-                                },
-                                {
-                                  onSuccess: () => {
-                                    toast.success(
-                                      tProducts("toasts.listingUnlinkedTitle"),
-                                    );
-                                  },
-                                  onError: (err) => {
-                                    toast.error(
-                                      tProducts(
-                                        "toasts.listingUnlinkFailedTitle",
-                                      ),
-                                      isApiProblemError(err)
-                                        ? (err.detail ?? err.title)
-                                        : err.message,
-                                    );
-                                  },
-                                },
-                              )
-                            }
-                            aria-label={t("unlink")}
-                            title={t("unlink")}
-                          >
-                            <Trash2 aria-hidden="true" className="size-3.5" />
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <ProductOfferPicker
-                productId={product.id}
-                variants={product.variants}
-                marketplaceIntegrations={marketplaceIntegrations}
-              />
-            </CardContent>
-          </Card>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={duplicateMutation.isPending}
+            onClick={handleDuplicate}
+          >
+            <Copy aria-hidden="true" className="size-3.5" />
+            <span>{tProducts("actions.duplicate")}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={bulkStatusMutation.isPending}
+            onClick={handleToggleArchive}
+          >
+            {isArchived ? (
+              <ArchiveRestore aria-hidden="true" className="size-3.5" />
+            ) : (
+              <Archive aria-hidden="true" className="size-3.5" />
+            )}
+            <span>
+              {isArchived
+                ? tProducts("actions.restore")
+                : tProducts("actions.archive")}
+            </span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              deleteProductMutation.reset();
+              setPendingDeleteProduct(true);
+            }}
+            className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 aria-hidden="true" className="size-3.5" />
+            <span>{tProducts("actions.delete")}</span>
+          </Button>
         </div>
       </div>
 
+      <ProductCoreCard product={product} />
+
+      {(() => {
+        const productExpiry = summarizeProductExpiry(product.variants);
+        if (
+          productExpiry.nearExpiryQuantity <= 0 ||
+          !productExpiry.nearestExpiresAt
+        ) {
+          return null;
+        }
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200"
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300"
+              />
+              <div className="min-w-0">
+                <div className="font-semibold">
+                  {tProducts("expiry.productAlertTitle")}
+                </div>
+                <p className="text-xs opacity-90">
+                  {tProducts("expiry.productAlertDescription", {
+                    quantity: productExpiry.nearExpiryQuantity,
+                  })}
+                </p>
+              </div>
+            </div>
+            <ExpiryBadge
+              expiresAt={productExpiry.nearestExpiresAt}
+              quantity={productExpiry.nearExpiryQuantity}
+            />
+          </div>
+        );
+      })()}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="h-fit lg:col-span-4 xl:col-span-3">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <CardTitle className="text-base">
+              {t("variants")} ({product.variants.length})
+            </CardTitle>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setAddVariantOpen(true)}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              <span>{tExpanded("addVariant")}</span>
+            </Button>
+          </CardHeader>
+
+          <CardContent className="space-y-1.5">
+            {product.variants.map((variant) => {
+              const isSelected = activeVariant?.id === variant.id;
+              return (
+                <button
+                  key={variant.id}
+                  type="button"
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => updateUrlState({ variantId: variant.id })}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg border p-2.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    isSelected
+                      ? "border-primary bg-primary/[0.06]"
+                      : "border-transparent hover:bg-muted/50",
+                  )}
+                >
+                  <EntityThumbnail
+                    src={variant.imageUrl ?? product.imageUrl}
+                    alt={variant.name}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium text-foreground">
+                      {variant.name}
+                    </div>
+                    <div
+                      translate="no"
+                      className="truncate font-mono text-[11px] text-muted-foreground"
+                    >
+                      {variant.sku}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 tabular-nums">
+                      <span className="font-medium text-foreground">
+                        {formatMoney(
+                          variant.priceGross,
+                          variant.currency,
+                          locale,
+                        )}
+                      </span>
+                      <Badge
+                        variant={
+                          variant.totalSellable <= 0 ? "destructive" : "outline"
+                        }
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {tProducts("columns.sellable")}: {variant.totalSellable}
+                      </Badge>
+                      <Badge
+                        variant="secondary"
+                        className="gap-0.5 px-1.5 py-0 text-[10px]"
+                      >
+                        <Link2 aria-hidden="true" className="size-2.5" />
+                        <span>{variant.listingsCount}</span>
+                      </Badge>
+                      {variant.nearestExpiresAt ? (
+                        <ExpiryBadge
+                          expiresAt={variant.nearestExpiresAt}
+                          onlyWhenUrgent
+                          className="text-[10px]"
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </CardContent>
+        </Card>
+
+        <div className="lg:col-span-8 xl:col-span-9">
+          {activeVariant ? (
+            <Card>
+              <CardHeader className="space-y-4 border-b pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <EntityThumbnail
+                      src={activeVariant.imageUrl ?? product.imageUrl}
+                      alt={activeVariant.name}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <CardTitle className="truncate text-base">
+                        {activeVariant.name}
+                      </CardTitle>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                        <span translate="no" className="font-mono">
+                          SKU: {activeVariant.sku}
+                        </span>
+                        {activeVariant.ean ? (
+                          <span translate="no" className="font-mono">
+                            · EAN: {activeVariant.ean}
+                          </span>
+                        ) : null}
+                        <span className="font-medium text-foreground tabular-nums">
+                          ·{" "}
+                          {formatMoney(
+                            activeVariant.priceGross,
+                            activeVariant.currency,
+                            locale,
+                          )}
+                        </span>
+                        <Badge
+                          variant={
+                            activeVariant.totalSellable <= 0
+                              ? "destructive"
+                              : "outline"
+                          }
+                          className="px-1.5 py-0 text-[11px] tabular-nums"
+                        >
+                          {tProducts("columns.sellable")}:{" "}
+                          {activeVariant.totalSellable}
+                        </Badge>
+                        {activeVariant.nearestExpiresAt ? (
+                          <ExpiryBadge
+                            expiresAt={activeVariant.nearestExpiresAt}
+                            quantity={
+                              activeVariant.nearExpiryQuantity &&
+                              activeVariant.nearExpiryQuantity > 0
+                                ? activeVariant.nearExpiryQuantity
+                                : undefined
+                            }
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={Boolean(deleteVariantDisabledReason)}
+                    title={deleteVariantDisabledReason}
+                    onClick={() => {
+                      deleteVariantMutation.reset();
+                      setPendingDeleteVariant(activeVariant);
+                    }}
+                    className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
+                  >
+                    <Trash2 aria-hidden="true" className="size-3.5" />
+                    <span>{tExpanded("deleteVariant")}</span>
+                  </Button>
+                </div>
+
+                <div
+                  role="tablist"
+                  aria-label={t("workspaceTabsAria")}
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  <Button
+                    type="button"
+                    role="tab"
+                    size="sm"
+                    variant={activeTab === "details" ? "default" : "outline"}
+                    aria-selected={activeTab === "details"}
+                    onClick={() => updateUrlState({ tab: "details" })}
+                  >
+                    {t("tabs.details")}
+                  </Button>
+                  <Button
+                    type="button"
+                    role="tab"
+                    size="sm"
+                    variant={activeTab === "stock" ? "default" : "outline"}
+                    aria-selected={activeTab === "stock"}
+                    onClick={() => updateUrlState({ tab: "stock" })}
+                  >
+                    {t("tabs.stock")}
+                  </Button>
+                  <Button
+                    type="button"
+                    role="tab"
+                    size="sm"
+                    variant={activeTab === "offers" ? "default" : "outline"}
+                    aria-selected={activeTab === "offers"}
+                    onClick={() => updateUrlState({ tab: "offers" })}
+                  >
+                    {t("tabs.offers", {
+                      count: activeVariantListings.length,
+                    })}
+                  </Button>
+                </div>
+              </CardHeader>
+
+              <CardContent className="pt-5">
+                {activeTab === "details" ? (
+                  <div role="tabpanel">
+                    <VariantFormFields
+                      key={`${activeVariant.id}:${activeVariant.updatedAt}`}
+                      mode="edit"
+                      productName={product.name}
+                      productImageUrl={product.imageUrl}
+                      variant={activeVariant}
+                      isPending={updateVariantMutation.isPending}
+                      error={updateVariantMutation.error}
+                      idPrefix={`workspace-var-${activeVariant.id}`}
+                      submitLabel={t("save")}
+                      pendingLabel={t("saving")}
+                      onSubmit={async (values) => {
+                        await updateVariantMutation.mutateAsync({
+                          variantId: activeVariant.id,
+                          payload: values.updatePayload,
+                        });
+                        toast.success(tProducts("toasts.variantUpdatedTitle"));
+                      }}
+                    />
+                  </div>
+                ) : activeTab === "stock" ? (
+                  <div role="tabpanel" className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {t("stockHeading")}
+                      </h3>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setAdjustStockOpen(true)}
+                      >
+                        <SlidersHorizontal
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                        <span>{t("adjustStock")}</span>
+                      </Button>
+                    </div>
+
+                    <VariantStockCounters variant={activeVariant} />
+
+                    <div className="border-t pt-4">
+                      <VariantLotsList variantId={activeVariant.id} />
+                    </div>
+
+                    <div className="border-t pt-4">
+                      <VariantReservationsList
+                        variantId={activeVariant.id}
+                        totalReserved={activeVariant.totalReserved}
+                      />
+                    </div>
+
+                    <div className="space-y-2 border-t pt-4">
+                      <h4 className="text-xs font-semibold text-muted-foreground">
+                        {t("movementHistory")}
+                      </h4>
+                      <VariantMovementsSection
+                        variantId={activeVariant.id}
+                        limit={20}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div role="tabpanel" className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-foreground">
+                          {t("listings")} ({activeVariantListings.length})
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          {t("offersTargetHint", {
+                            variantName: activeVariant.name,
+                            sku: activeVariant.sku,
+                          })}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setOfferPickerOpen(true)}
+                      >
+                        <Plus aria-hidden="true" className="size-3.5" />
+                        <span>{tExpanded("connectOffer")}</span>
+                      </Button>
+                    </div>
+
+                    <VariantOffersList
+                      productId={product.id}
+                      variant={activeVariant}
+                      listings={activeVariantListings}
+                    />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+
+      <VariantFormDialog
+        open={addVariantOpen}
+        productId={product.id}
+        productName={product.name}
+        productImageUrl={product.imageUrl}
+        variant={null}
+        onOpenChange={setAddVariantOpen}
+        onSaved={(created) =>
+          updateUrlState({ variantId: created.id, tab: "details" })
+        }
+      />
+
+      {activeVariant ? (
+        <>
+          <VariantStockAdjustmentDialog
+            productId={product.id}
+            productName={product.name}
+            variant={adjustStockOpen ? activeVariant : null}
+            onClose={() => setAdjustStockOpen(false)}
+          />
+
+          <VariantOfferPickerDialog
+            open={offerPickerOpen}
+            productId={product.id}
+            productName={product.name}
+            productImageUrl={product.imageUrl}
+            variant={activeVariant}
+            marketplaceIntegrations={marketplaceIntegrations}
+            onOpenChange={setOfferPickerOpen}
+          />
+        </>
+      ) : null}
+
       <ConfirmActionDialog
-        open={Boolean(pendingPullListing)}
+        open={Boolean(pendingDeleteVariant)}
+        title={tProducts("deleteVariantConfirm.title")}
+        description={tProducts("deleteVariantConfirm.description", {
+          name: pendingDeleteVariant?.name ?? "",
+          sku: pendingDeleteVariant?.sku ?? "",
+        })}
+        confirmLabel={tProducts("deleteVariantConfirm.confirm")}
+        pendingLabel={tProducts("deleteVariantConfirm.pending")}
+        errorTitle={tProducts("deleteVariantConfirm.errorTitle")}
+        isPending={deleteVariantMutation.isPending}
+        error={deleteVariantMutation.error}
         onOpenChange={(open) => {
-          if (!open) {
-            setPendingPullListing(null);
-          }
+          if (!open) setPendingDeleteVariant(null);
         }}
-        title={t("pullStockTitle")}
-        description={
-          pendingPullListing
-            ? t("pullStockDescription", {
-                sku: pendingPullListing.variantSku,
-                currentOnHand: pendingPullListing.currentOnHand,
-                reserved: pendingPullListing.currentReserved,
-                offerStock: pendingPullListing.offerStock,
-                offerId: pendingPullListing.externalOfferId,
-              })
-            : ""
-        }
-        confirmLabel={
-          pendingPullListing
-            ? t("pullStockConfirm", {
-                offerStock: pendingPullListing.offerStock,
-              })
-            : t("pullStockFromOffer")
-        }
-        pendingLabel={t("saving")}
-        errorTitle={t("pullStockErrorTitle")}
-        error={adjustStockMutation.error}
-        isPending={adjustStockMutation.isPending || pullLevelQuery.isLoading}
         onConfirm={() => {
-          if (!pendingPullListing) {
-            return;
-          }
-          adjustStockMutation.mutate(
-            {
-              payload: {
-                mode: "SET",
-                variantId: pendingPullListing.variantId,
-                quantity: pendingPullListing.offerStock,
-                expectedStockVersion: pendingPullLevel?.stockVersion ?? 0,
-                reason: `Wyrównanie stanu z oferty #${pendingPullListing.externalOfferId}`,
-              },
-              idempotencyKey: pendingPullListing.idempotencyKey,
+          if (!pendingDeleteVariant) return;
+          const deletedId = pendingDeleteVariant.id;
+          deleteVariantMutation.mutate(deletedId, {
+            onSuccess: () => {
+              setPendingDeleteVariant(null);
+              toast.success(tProducts("toasts.variantDeletedTitle"));
+              const nextVariant = product.variants.find(
+                (v) => v.id !== deletedId,
+              );
+              if (nextVariant) {
+                updateUrlState({ variantId: nextVariant.id });
+              }
             },
-            {
-              onSuccess: () => {
-                toast.success(t("pullStockSuccessTitle"));
-                setPendingPullListing(null);
-              },
-              onError: (err) => {
-                toast.error(
-                  t("pullStockErrorTitle"),
-                  isApiProblemError(err)
-                    ? (err.detail ?? err.title)
-                    : err.message,
-                );
-              },
+          });
+        }}
+      />
+
+      <ConfirmActionDialog
+        open={pendingDeleteProduct}
+        title={tProducts("deleteConfirm.title")}
+        description={tProducts("deleteConfirm.description", {
+          name: product.name,
+        })}
+        confirmLabel={tProducts("deleteConfirm.confirm")}
+        pendingLabel={tProducts("deleteConfirm.pending")}
+        errorTitle={tProducts("deleteConfirm.errorTitle")}
+        isPending={deleteProductMutation.isPending}
+        error={deleteProductMutation.error}
+        onOpenChange={setPendingDeleteProduct}
+        onConfirm={() => {
+          deleteProductMutation.mutate(product.id, {
+            onSuccess: () => {
+              setPendingDeleteProduct(false);
+              toast.success(tProducts("toasts.deletedTitle"));
+              router.push("/products");
             },
-          );
+          });
         }}
       />
     </div>

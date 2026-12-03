@@ -19,6 +19,7 @@ import {
   DataTablePagination,
   DataTableRowActions,
   DataTableToolbar,
+  createExpandColumn,
   createSelectionColumn,
   useEntitySelection,
 } from "@/components/data-table";
@@ -409,5 +410,146 @@ describe("ToastProvider and grouped navigation", () => {
       "/integrations",
       "/api-keys",
     ]);
+  });
+});
+
+function ExpandableInteractiveDemoTable({
+  onRowClickSpy,
+}: {
+  readonly onRowClickSpy?: (row: DemoEntity) => void;
+}) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const selection = useEntitySelection("expandable");
+  const rows = useMemo<DemoEntity[]>(
+    () => [
+      { id: "ent-1", name: "First Entity" },
+      { id: "ent-2", name: "Second Entity" },
+    ],
+    [],
+  );
+
+  const toggle = (item: DemoEntity) => {
+    onRowClickSpy?.(item);
+    setExpandedId((prev) => (prev === item.id ? null : item.id));
+  };
+
+  const columns = useMemo(
+    () => [
+      createSelectionColumn<DemoEntity>({
+        selectAllAriaLabel: "Select all",
+        getRowAriaLabel: (row) => `Select ${row.name}`,
+      }),
+      createExpandColumn<DemoEntity>({
+        isRowExpanded: (row) => expandedId === row.id,
+        onToggleExpand: toggle,
+        getAriaLabel: (row, expanded) =>
+          expanded ? `Collapse ${row.name}` : `Expand ${row.name}`,
+        getControlsId: (row) => `panel-${row.id}`,
+      }),
+      columnHelper.accessor("name", {
+        header: "Name",
+        cell: ({ row }) => (
+          <div>
+            <span>{row.original.name}</span>
+            <a href={`/items/${row.original.id}`}>Link {row.original.id}</a>
+            <button type="button" onClick={() => undefined}>
+              Action {row.original.id}
+            </button>
+          </div>
+        ),
+      }),
+      columnHelper.display({
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        cell: () => <button type="button">Row edit</button>,
+      }),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [expandedId],
+  );
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { rowSelection: selection.rowSelection },
+    getRowId: (row) => row.id,
+    enableRowSelection: true,
+    onRowSelectionChange: selection.onRowSelectionChange,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  return (
+    <DataTable
+      table={table}
+      caption="Expandable demo"
+      captionId="expandable-demo-caption"
+      getRowId={(row) => row.id}
+      expandedRowId={expandedId}
+      getExpandedPanelId={(rowId) => `panel-${rowId}`}
+      onRowClick={toggle}
+      renderExpandedRow={(row) => <div>Expanded content for {row.name}</div>}
+    />
+  );
+}
+
+describe("DataTable global row interaction, tight columns, and single-row focus", () => {
+  it("supports whole-row expand, tight utility widths, single expanded sibling, and interactive target guard", () => {
+    const spy = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+    const { container } = render(
+      <ExpandableInteractiveDemoTable onRowClickSpy={spy} />,
+      { wrapper },
+    );
+
+    const headers = container.querySelectorAll("thead th");
+    expect(headers[0]?.className).toContain("w-10");
+    expect(headers[1]?.className).toContain("w-9");
+    expect(headers[3]?.className).toContain("bg-inherit");
+
+    const firstRowActionsCell = container.querySelector(
+      "tbody tr:first-child td:last-child",
+    );
+    expect(firstRowActionsCell?.className).toContain("bg-inherit");
+    expect(firstRowActionsCell?.className).not.toContain("bg-card");
+
+    // Clicking interactive descendants does NOT trigger row expansion
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select First Entity" }),
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Link ent-1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Action ent-1" }));
+    expect(spy).not.toHaveBeenCalled();
+
+    // Clicking active text selection suppresses row expansion
+    const getSelectionSpy = vi.spyOn(window, "getSelection").mockReturnValue({
+      toString: () => "First",
+    } as Selection);
+    fireEvent.click(screen.getByText("First Entity"));
+    expect(spy).not.toHaveBeenCalled();
+    getSelectionSpy.mockRestore();
+
+    // Clicking anywhere on row text expands the row once
+    fireEvent.click(screen.getByText("First Entity"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Expanded content for First Entity")).toBeDefined();
+
+    // Clicking the expand chevron collapses without double-firing
+    const collapseBtn = screen.getByRole("button", {
+      name: "Collapse First Entity",
+    });
+    expect(collapseBtn.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(collapseBtn);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Expanded content for First Entity")).toBeNull();
+
+    // Expanding second row collapses first row (single expanded row per level)
+    fireEvent.click(screen.getByText("First Entity"));
+    expect(screen.getByText("Expanded content for First Entity")).toBeDefined();
+    fireEvent.click(screen.getByText("Second Entity"));
+    expect(screen.queryByText("Expanded content for First Entity")).toBeNull();
+    expect(
+      screen.getByText("Expanded content for Second Entity"),
+    ).toBeDefined();
   });
 });

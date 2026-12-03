@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { ExpiryBadge } from "./expiry-badge";
 
 export interface ProductMovementsTableProps {
   readonly movements: readonly InventoryMovement[];
@@ -125,8 +126,11 @@ export function ProductMovementsTable({
                 <div className="truncate text-foreground">
                   {mov.reason ?? "-"}
                 </div>
-                <div className="text-[11px] text-muted-foreground">
-                  {t(getReferenceTypeKey(mov.referenceType))}
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span>{t(getReferenceTypeKey(mov.referenceType))}</span>
+                  {mov.expiresAt ? (
+                    <ExpiryBadge expiresAt={mov.expiresAt} />
+                  ) : null}
                 </div>
               </TableCell>
             </TableRow>

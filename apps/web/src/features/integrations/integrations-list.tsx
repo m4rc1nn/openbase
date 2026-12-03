@@ -199,15 +199,48 @@ export function IntegrationsList({
             <TableCaption id="integrations-table-caption" className="sr-only">
               {t("list.heading")}
             </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">{t("list.columns.name")}</TableHead>
-                <TableHead scope="col">{t("list.columns.type")}</TableHead>
-                <TableHead scope="col">{t("list.columns.provider")}</TableHead>
-                <TableHead scope="col">{t("list.columns.status")}</TableHead>
-                <TableHead scope="col">{t("list.columns.lastSync")}</TableHead>
-                <TableHead scope="col">{t("list.columns.createdAt")}</TableHead>
-                <TableHead scope="col" className="text-right">
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead
+                  scope="col"
+                  className="h-9 text-xs font-medium text-muted-foreground"
+                >
+                  {t("list.columns.name")}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="h-9 text-xs font-medium text-muted-foreground"
+                >
+                  {t("list.columns.type")}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="h-9 text-xs font-medium text-muted-foreground"
+                >
+                  {t("list.columns.provider")}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="h-9 text-xs font-medium text-muted-foreground"
+                >
+                  {t("list.columns.status")}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="h-9 text-xs font-medium text-muted-foreground"
+                >
+                  {t("list.columns.lastSync")}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="h-9 text-xs font-medium text-muted-foreground"
+                >
+                  {t("list.columns.createdAt")}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="h-9 text-right text-xs font-medium text-muted-foreground"
+                >
                   {t("list.columns.actions")}
                 </TableHead>
               </TableRow>
@@ -276,7 +309,7 @@ export function IntegrationsList({
                           <Button
                             type="button"
                             variant="outline"
-                            size="xs"
+                            size="sm"
                             disabled={isSyncing}
                             onClick={() => onSync(integration)}
                             aria-label={t("actions.syncAria", {
@@ -286,7 +319,7 @@ export function IntegrationsList({
                             <RefreshCw
                               aria-hidden="true"
                               className={
-                                isSyncing ? "size-3 animate-spin" : "size-3"
+                                isSyncing ? "size-3.5 animate-spin" : "size-3.5"
                               }
                             />
                             <span>
@@ -303,12 +336,12 @@ export function IntegrationsList({
                           <Button
                             type="button"
                             variant="default"
-                            size="xs"
+                            size="sm"
                             onClick={() => onEdit(integration)}
                           >
                             <ExternalLink
                               aria-hidden="true"
-                              className="size-3"
+                              className="size-3.5"
                             />
                             <span>{t("actions.reconnect")}</span>
                           </Button>
@@ -316,26 +349,27 @@ export function IntegrationsList({
                         <Button
                           type="button"
                           variant="outline"
-                          size="xs"
+                          size="sm"
                           onClick={() => onEdit(integration)}
                           aria-label={t("actions.editAria", {
                             name: integration.name,
                           })}
                         >
-                          <Pencil aria-hidden="true" className="size-3" />
+                          <Pencil aria-hidden="true" className="size-3.5" />
                           <span>{t("actions.edit")}</span>
                         </Button>
                         <Button
                           type="button"
                           variant="outline"
-                          size="xs"
+                          size="sm"
                           disabled={isInactive}
                           onClick={() => onDeactivate(integration)}
                           aria-label={t("actions.deactivateAria", {
                             name: integration.name,
                           })}
+                          className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
                         >
-                          <PowerOff aria-hidden="true" className="size-3" />
+                          <PowerOff aria-hidden="true" className="size-3.5" />
                           <span>{t("actions.deactivate")}</span>
                         </Button>
                       </div>

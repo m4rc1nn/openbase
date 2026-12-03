@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
+import Link from "next/link";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -8,22 +9,13 @@ import {
   type OnChangeFn,
   type RowSelectionState,
 } from "@tanstack/react-table";
-import { ProductStatus, type ProductSummary } from "@openbase/contracts";
-import {
-  Archive,
-  ArchiveRestore,
-  Copy,
-  Link2,
-  Pencil,
-  RefreshCw,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide-react";
+import type { ProductSummary } from "@openbase/contracts";
+import { Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
-  DataTableRowActions,
+  createExpandColumn,
   createSelectionColumn,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -32,7 +24,16 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { formatMoney } from "@/lib/formatters";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { summarizeProductExpiry } from "./expiry";
+import { ExpiryBadge } from "./expiry-badge";
+import { summarizeProductPrices, summarizeProductStock } from "./price-summary";
 
 const columnHelper = createColumnHelper<ProductSummary>();
 
@@ -43,13 +44,8 @@ export interface ProductsTableProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
-  readonly onOpenProduct: (productId: string) => void;
-  readonly onAdjustStock: (product: ProductSummary) => void;
-  readonly onSyncChannels?: (product: ProductSummary) => void;
-  readonly onDuplicateProduct: (product: ProductSummary) => void;
-  readonly onToggleArchive: (product: ProductSummary) => void;
-  readonly onRequestDelete: (product: ProductSummary) => void;
-  readonly expandedRowIds?: ReadonlySet<string>;
+  readonly expandedProductId: string | null;
+  readonly onToggleExpand: (productId: string) => void;
   readonly renderExpandedRow?: (product: ProductSummary) => ReactNode;
 }
 
@@ -60,13 +56,8 @@ export function ProductsTable({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
-  onOpenProduct,
-  onAdjustStock,
-  onSyncChannels,
-  onDuplicateProduct,
-  onToggleArchive,
-  onRequestDelete,
-  expandedRowIds,
+  expandedProductId,
+  onToggleExpand,
   renderExpandedRow,
 }: ProductsTableProps) {
   const t = useTranslations("products");
@@ -81,13 +72,24 @@ export function ProductsTable({
         getRowAriaLabel: (product) =>
           tTable("selectRow", { label: product.name }),
       }),
+      createExpandColumn<ProductSummary>({
+        headerLabel: t("table.expandColumn"),
+        isRowExpanded: (product) => expandedProductId === product.id,
+        onToggleExpand: (product) => onToggleExpand(product.id),
+        getControlsId: (product) => `product-variants-${product.id}`,
+        getAriaLabel: (product, expanded) =>
+          expanded
+            ? t("table.collapseVariants", { name: product.name })
+            : t("table.expandVariants", { name: product.name }),
+      }),
       columnHelper.accessor("name", {
         header: t("columns.product"),
         cell: ({ row }) => {
           const product = row.original;
           const primary = product.variants[0];
-          const extraVariants = Math.max(0, product.variants.length - 1);
+          const variantCount = product.variants.length;
           const channels = product.linkedIntegrations ?? [];
+          const expirySummary = summarizeProductExpiry(product.variants);
 
           return (
             <div className="flex min-w-0 max-w-md items-center gap-3">
@@ -97,33 +99,27 @@ export function ProductsTable({
                 size="sm"
               />
               <div className="min-w-0 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenProduct(product.id)}
-                  className="block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
+                <div className="truncate text-sm font-medium text-foreground">
                   {product.name}
-                </button>
+                </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                  {primary ? (
-                    <span translate="no" className="font-mono">
-                      SKU: {primary.sku}
-                    </span>
+                  <Badge
+                    variant="outline"
+                    className="px-1.5 py-0 text-[11px] tabular-nums"
+                  >
+                    {t("table.variantCount", { count: variantCount })}
+                  </Badge>
+                  {product.category ? (
+                    <span className="truncate">{product.category}</span>
                   ) : null}
-                  {primary?.ean ? (
-                    <span translate="no" className="font-mono">
-                      EAN: {primary.ean}
-                    </span>
+                  {expirySummary.nearExpiryQuantity > 0 &&
+                  expirySummary.nearestExpiresAt ? (
+                    <ExpiryBadge
+                      expiresAt={expirySummary.nearestExpiresAt}
+                      quantity={expirySummary.nearExpiryQuantity}
+                      onlyWhenUrgent
+                    />
                   ) : null}
-                  {extraVariants > 0 ? (
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 py-0 text-[11px]"
-                    >
-                      {t("table.moreVariants", { count: extraVariants })}
-                    </Badge>
-                  ) : null}
-                  {product.category ? <span>· {product.category}</span> : null}
                 </div>
                 {channels.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1 pt-0.5">
@@ -149,12 +145,25 @@ export function ProductsTable({
           <span className="block text-right">{t("columns.price")}</span>
         ),
         cell: ({ row }) => {
-          const primary = row.original.variants[0];
+          const summaries = summarizeProductPrices(
+            row.original.variants,
+            locale,
+          );
+          if (summaries.length === 0) {
+            return (
+              <div className="text-right text-muted-foreground tabular-nums">
+                —
+              </div>
+            );
+          }
+
           return (
-            <div className="text-right font-medium tabular-nums">
-              {primary
-                ? formatMoney(primary.priceGross, primary.currency, locale)
-                : "—"}
+            <div className="space-y-0.5 text-right font-medium tabular-nums">
+              {summaries.map((item) => (
+                <div key={item.currency} className="whitespace-nowrap">
+                  {item.formatted}
+                </div>
+              ))}
             </div>
           );
         },
@@ -165,11 +174,8 @@ export function ProductsTable({
           <span className="block text-right">{t("columns.onHand")}</span>
         ),
         cell: ({ row }) => {
-          const totalOnHand = row.original.variants.reduce(
-            (sum, v) => sum + v.totalOnHand,
-            0,
-          );
-          return <div className="text-right tabular-nums">{totalOnHand}</div>;
+          const stock = summarizeProductStock(row.original.variants);
+          return <div className="text-right tabular-nums">{stock.onHand}</div>;
         },
       }),
       columnHelper.display({
@@ -178,13 +184,10 @@ export function ProductsTable({
           <span className="block text-right">{t("columns.reserved")}</span>
         ),
         cell: ({ row }) => {
-          const totalReserved = row.original.variants.reduce(
-            (sum, v) => sum + v.totalReserved,
-            0,
-          );
+          const stock = summarizeProductStock(row.original.variants);
           return (
             <div className="text-right text-muted-foreground tabular-nums">
-              {totalReserved}
+              {stock.reserved}
             </div>
           );
         },
@@ -195,18 +198,15 @@ export function ProductsTable({
           <span className="block text-right">{t("columns.sellable")}</span>
         ),
         cell: ({ row }) => {
-          const totalSellable = row.original.variants.reduce(
-            (sum, v) => sum + v.totalSellable,
-            0,
-          );
+          const stock = summarizeProductStock(row.original.variants);
           return (
             <div className="text-right font-medium tabular-nums">
-              {totalSellable <= 0 ? (
+              {stock.sellable <= 0 ? (
                 <Badge variant="destructive" className="tabular-nums">
-                  {totalSellable}
+                  {stock.sellable}
                 </Badge>
               ) : (
-                totalSellable
+                stock.sellable
               )}
             </div>
           );
@@ -215,7 +215,7 @@ export function ProductsTable({
       columnHelper.display({
         id: "listings",
         header: () => (
-          <span className="block text-right">{t("columns.listings")}</span>
+          <span className="block text-right">{t("columns.offers")}</span>
         ),
         cell: ({ row }) => {
           const totalListings = row.original.variants.reduce(
@@ -239,119 +239,37 @@ export function ProductsTable({
       }),
       columnHelper.display({
         id: "actions",
-        header: () => <span className="sr-only">{tTable("operations")}</span>,
+        header: () => (
+          <span className="sr-only">{t("table.detailsColumn")}</span>
+        ),
         cell: ({ row }) => {
           const product = row.original;
-          const primary = product.variants[0];
-          const isArchived = product.status === ProductStatus.ARCHIVED;
-
+          const label = t("table.openDetails", { name: product.name });
           return (
-            <DataTableRowActions
-              ariaLabel={tTable("rowActionsLabel", { label: product.name })}
-              primaryAction={{
-                id: "inline-stock",
-                label: t("actions.adjustStock"),
-                icon: (
-                  <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-                ),
-                disabled: !primary,
-                onSelect: () => onAdjustStock(product),
-              }}
-              secondaryAction={{
-                id: "inline-edit",
-                label: t("detail.editProduct"),
-                icon: <Pencil aria-hidden="true" className="size-3.5" />,
-                href: `/products/${encodeURIComponent(product.id)}`,
-              }}
-              groups={[
-                {
-                  id: "primary",
-                  items: [
-                    {
-                      id: "link-offer",
-                      label: t("actions.linkOffer"),
-                      icon: <Link2 aria-hidden="true" className="size-4" />,
-                      href: `/products/${encodeURIComponent(product.id)}#link-offer`,
-                    },
-                  ],
-                },
-                {
-                  id: "cross-nav",
-                  items: [
-                    {
-                      id: "view-offers",
-                      label: t("actions.viewMarketplaceOffers"),
-                      icon: <Link2 aria-hidden="true" className="size-4" />,
-                      hidden: !primary,
-                      href: primary
-                        ? `/marketplace-offers?search=${encodeURIComponent(primary.sku)}`
-                        : undefined,
-                    },
-                  ],
-                },
-                {
-                  id: "lifecycle",
-                  items: [
-                    ...(product.variants.some((v) => v.listingsCount > 0) &&
-                    onSyncChannels
-                      ? [
-                          {
-                            id: "sync-channels",
-                            label: t("actions.syncChannels"),
-                            icon: (
-                              <RefreshCw
-                                aria-hidden="true"
-                                className="size-4"
-                              />
-                            ),
-                            onSelect: () => onSyncChannels(product),
-                          },
-                        ]
-                      : []),
-                    {
-                      id: "duplicate",
-                      label: t("actions.duplicate"),
-                      icon: <Copy aria-hidden="true" className="size-4" />,
-                      onSelect: () => onDuplicateProduct(product),
-                    },
-                    {
-                      id: "toggle-archive",
-                      label: isArchived
-                        ? t("actions.restore")
-                        : t("actions.archive"),
-                      icon: isArchived ? (
-                        <ArchiveRestore aria-hidden="true" className="size-4" />
-                      ) : (
-                        <Archive aria-hidden="true" className="size-4" />
-                      ),
-                      onSelect: () => onToggleArchive(product),
-                    },
-                    {
-                      id: "delete",
-                      label: t("actions.delete"),
-                      icon: <Trash2 aria-hidden="true" className="size-4" />,
-                      variant: "destructive",
-                      onSelect: () => onRequestDelete(product),
-                    },
-                  ],
-                },
-              ]}
-            />
+            <div className="flex justify-end">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Link
+                      href={`/products/${encodeURIComponent(product.id)}`}
+                      aria-label={label}
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "sm" }),
+                      )}
+                    >
+                      <Pencil aria-hidden="true" className="size-3.5" />
+                      <span>{t("detail.editProduct")}</span>
+                    </Link>
+                  }
+                />
+                <TooltipContent>{t("table.detailsTooltip")}</TooltipContent>
+              </Tooltip>
+            </div>
           );
         },
       }),
     ],
-    [
-      locale,
-      onAdjustStock,
-      onDuplicateProduct,
-      onOpenProduct,
-      onRequestDelete,
-      onSyncChannels,
-      onToggleArchive,
-      t,
-      tTable,
-    ],
+    [expandedProductId, locale, onToggleExpand, t, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -373,8 +291,10 @@ export function ProductsTable({
         table={table}
         caption={t("table.caption")}
         captionId="products-table-caption"
-        expandedRowIds={expandedRowIds}
+        expandedRowId={expandedProductId}
         getRowId={(row) => row.id}
+        getExpandedPanelId={(rowId) => `product-variants-${rowId}`}
+        onRowClick={(product) => onToggleExpand(product.id)}
         renderExpandedRow={renderExpandedRow}
       />
 

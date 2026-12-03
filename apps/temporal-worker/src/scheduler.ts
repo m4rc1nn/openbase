@@ -222,6 +222,13 @@ export async function deleteOfferSyncSchedule(
   return deleteScheduleById(client, `sync-offers-schedule:${integrationId}`);
 }
 
+export function resolveOfferSyncIntervalMinutes(
+  orderIntervalMinutes: number,
+  explicitOfferIntervalMinutes?: number,
+): number {
+  return explicitOfferIntervalMinutes ?? Math.max(10, orderIntervalMinutes * 2);
+}
+
 export async function reconcileMarketplaceSyncSchedules(
   options: ReconcileMarketplaceSchedulesOptions,
 ): Promise<number> {
@@ -235,8 +242,10 @@ export async function reconcileMarketplaceSyncSchedules(
       ),
     );
 
-  const offerIntervalMinutes =
-    options.offerIntervalMinutes ?? Math.max(10, options.intervalMinutes * 2);
+  const offerIntervalMinutes = resolveOfferSyncIntervalMinutes(
+    options.intervalMinutes,
+    options.offerIntervalMinutes,
+  );
 
   let reconciled = 0;
   for (const integration of activeMarketplaces) {

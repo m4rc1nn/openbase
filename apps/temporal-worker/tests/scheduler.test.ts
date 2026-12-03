@@ -93,7 +93,31 @@ describe("scheduler", () => {
     });
 
     expect(count).toBe(2);
-    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createMock).toHaveBeenCalledTimes(4);
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scheduleId: "sync-orders-schedule:int-1",
+      }),
+    );
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scheduleId: "sync-offers-schedule:int-1",
+        action: expect.objectContaining({
+          workflowType: "syncMarketplaceOffersWorkflow",
+          workflowId: "sync-offers:int-1",
+        }),
+      }),
+    );
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scheduleId: "sync-orders-schedule:int-2",
+      }),
+    );
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scheduleId: "sync-offers-schedule:int-2",
+      }),
+    );
   });
 
   it("deletes an existing order synchronization schedule", async () => {

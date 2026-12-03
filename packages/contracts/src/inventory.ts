@@ -69,6 +69,31 @@ export type ListInventoryLevelsResponse = Static<
   typeof ListInventoryLevelsResponseSchema
 >;
 
+export const ISO_DATE_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
+export const IsoDateSchema = Type.String({
+  format: "date",
+  pattern: ISO_DATE_PATTERN,
+});
+
+export function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [yearStr, monthStr, dayStr] = value.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  return (
+    candidate.getUTCFullYear() === year &&
+    candidate.getUTCMonth() === month - 1 &&
+    candidate.getUTCDate() === day
+  );
+}
+
 export const SetStockAdjustmentRequestSchema = Type.Object(
   {
     mode: Type.Literal("SET"),
@@ -76,6 +101,7 @@ export const SetStockAdjustmentRequestSchema = Type.Object(
     quantity: Type.Integer({ minimum: 0 }),
     expectedStockVersion: Type.Integer({ minimum: 0 }),
     safetyStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     reason: Type.String({ minLength: 1, maxLength: 500 }),
   },
   { additionalProperties: false },
@@ -94,6 +120,7 @@ export const DeltaStockAdjustmentRequestSchema = Type.Object(
       Type.Literal(InventoryMovementType.RETURN),
     ]),
     delta: Type.Integer(),
+    expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     reason: Type.String({ minLength: 1, maxLength: 500 }),
   },
   { additionalProperties: false },
@@ -125,6 +152,7 @@ export const InventoryMovementSchema = Type.Object(
     resultingReserved: Type.Integer(),
     resultingStockVersion: Type.Integer(),
     resultingAggregateRevision: Type.Integer(),
+    expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     reason: Type.Union([Type.String(), Type.Null()]),
     referenceType: InventoryReferenceTypeSchema,
     referenceId: Type.Union([Type.String(), Type.Null()]),
@@ -303,6 +331,49 @@ export const ListInventoryReservationsResponseSchema = Type.Object(
 );
 export type ListInventoryReservationsResponse = Static<
   typeof ListInventoryReservationsResponseSchema
+>;
+
+export const InventoryLotSchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    accountId: Type.String({ format: "uuid" }),
+    variantId: Type.String({ format: "uuid" }),
+    sourceMovementId: Type.Union([
+      Type.String({ format: "uuid" }),
+      Type.Null(),
+    ]),
+    isInherited: Type.Boolean(),
+    receivedAt: Type.String({ format: "date-time" }),
+    expiresAt: Type.Union([IsoDateSchema, Type.Null()]),
+    initialQuantity: Type.Integer({ minimum: 1 }),
+    remainingQuantity: Type.Integer({ minimum: 0 }),
+    createdAt: Type.String({ format: "date-time" }),
+    updatedAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
+export type InventoryLot = Static<typeof InventoryLotSchema>;
+
+export const InventoryLotsQuerySchema = Type.Object(
+  {
+    variantId: Type.Optional(Type.String({ format: "uuid" })),
+    activeOnly: Type.Optional(Type.Boolean({ default: true })),
+    limit: Type.Optional(
+      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type InventoryLotsQuery = Static<typeof InventoryLotsQuerySchema>;
+
+export const ListInventoryLotsResponseSchema = Type.Object(
+  {
+    data: Type.Array(InventoryLotSchema),
+  },
+  { additionalProperties: false },
+);
+export type ListInventoryLotsResponse = Static<
+  typeof ListInventoryLotsResponseSchema
 >;
 
 export function computeUnreservedStock(

@@ -10,6 +10,9 @@ import {
   outboxEvents,
   orderStatusHistory,
   auditLogs,
+  inventoryLots,
+  inventoryMovements,
+  inventoryLotsRelations,
   accountsRelations,
   ordersRelations,
   createDb,
@@ -132,6 +135,22 @@ describe("OpenBase Database Schema and ORM Config", () => {
   it("exports Drizzle relations definitions", () => {
     expect(accountsRelations).toBeDefined();
     expect(ordersRelations).toBeDefined();
+    expect(inventoryLotsRelations).toBeDefined();
+  });
+
+  it("exports inventoryLots table and expiresAt on inventoryMovements", () => {
+    const lotCols = getTableColumns(inventoryLots);
+    expect(lotCols.id).toBeDefined();
+    expect(lotCols.accountId).toBeDefined();
+    expect(lotCols.variantId).toBeDefined();
+    expect(lotCols.sourceMovementId).toBeDefined();
+    expect(lotCols.receivedAt).toBeDefined();
+    expect(lotCols.expiresAt).toBeDefined();
+    expect(lotCols.initialQuantity).toBeDefined();
+    expect(lotCols.remainingQuantity).toBeDefined();
+
+    const movCols = getTableColumns(inventoryMovements);
+    expect(movCols.expiresAt).toBeDefined();
   });
 
   it("initializes createDb client function", () => {

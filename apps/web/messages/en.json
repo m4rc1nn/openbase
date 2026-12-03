@@ -602,6 +602,7 @@
     },
     "toolbar": {
       "pillAll": "All",
+      "nearExpiryPill": "Near expiry (<= 2 mo)",
       "allStock": "All stock levels",
       "allWarehouses": "All warehouses",
       "allChannels": "All channels",
@@ -612,7 +613,14 @@
     },
     "table": {
       "caption": "Products catalog table",
-      "moreVariants": "+{count} more"
+      "moreVariants": "+{count} more",
+      "expandColumn": "Expand variants",
+      "expandVariants": "Expand variants for {name}",
+      "collapseVariants": "Collapse variants for {name}",
+      "variantCount": "{count, plural, one {# variant} other {# variants}}",
+      "detailsColumn": "Details",
+      "openDetails": "Open product details for {name}",
+      "detailsTooltip": "Product details"
     },
     "actions": {
       "viewEdit": "View / edit product",
@@ -641,6 +649,13 @@
       "pending": "Deleting…",
       "errorTitle": "Failed to delete product"
     },
+    "deleteVariantConfirm": {
+      "title": "Delete variant?",
+      "description": "Variant “{name}” ({sku}) will be soft-deleted. The last remaining variant of a product and variants with active reservations or linked offers cannot be deleted.",
+      "confirm": "Delete variant",
+      "pending": "Deleting…",
+      "errorTitle": "Failed to delete variant"
+    },
     "bulkConfirm": {
       "archiveTitle": "Archive {count} selected products?",
       "archiveDescription": "Archived products remain in historical records and can be restored anytime.",
@@ -651,7 +666,9 @@
     },
     "toasts": {
       "updatedTitle": "Product updated",
+      "variantCreatedTitle": "Variant created",
       "variantUpdatedTitle": "Variant updated",
+      "variantDeletedTitle": "Variant deleted",
       "listingLinkedTitle": "Marketplace offer linked",
       "listingSyncEnqueuedTitle": "Stock sync enqueued",
       "listingSyncEnqueuedDescription": "Queued outbound stock sync for {count} listing(s).",
@@ -681,10 +698,8 @@
     },
     "bulkEdit": {
       "pageTitle": "Bulk Edit Products",
-      "pageSubtitle": "Edit variant SKUs, EANs, gross prices, currencies, and warehouse stock in a single spreadsheet view.",
+      "pageSubtitle": "Edit variant SKUs, EANs, gross prices, currencies, and local stock in a single spreadsheet view.",
       "backToProducts": "Back to Products",
-      "warehouseLabel": "Stock warehouse",
-      "noWarehouse": "No warehouse",
       "catalogEditable": "Catalog editable",
       "catalogReadOnly": "Catalog read-only",
       "stockEditable": "Stock editable",
@@ -710,7 +725,7 @@
       "revertRow": "Revert",
       "rowClean": "Unchanged",
       "confirmTitle": "Save {count} modified row(s)?",
-      "confirmDescription": "Updated catalog values and warehouse stock ({warehouse}) will be validated with optimistic concurrency checks.",
+      "confirmDescription": "Updated catalog values and local stock will be validated with optimistic concurrency checks.",
       "confirmSubmit": "Save changes",
       "confirmPending": "Saving…",
       "stockReasonLabel": "Stock adjustment reason (optional)",
@@ -721,7 +736,7 @@
         "ean": "EAN",
         "priceGross": "Price (gross)",
         "currency": "Currency",
-        "stock": "Warehouse Stock",
+        "stock": "Stock (On Hand)",
         "status": "Row Status"
       },
       "validation": {
@@ -743,32 +758,126 @@
       "reserved": "Reserved",
       "sellable": "Sellable",
       "listings": "Channels",
+      "offers": "Offers",
       "status": "Status"
     },
     "form": {
       "title": "Create Product",
-      "description": "Add a product with an initial variant and optional opening stock in your default warehouse.",
+      "description": "Create a product core with an initial sellable variant and optional opening stock.",
+      "coreSection": "Product core",
       "name": "Product name",
       "category": "Category (optional)",
+      "descriptionLabel": "Description (optional)",
+      "initialVariantSection": "Initial variant",
+      "variantsSection": "Initial variants ({count})",
+      "addAnotherVariant": "Add another variant",
+      "variantNumber": "Variant #{index}",
+      "removeVariant": "Remove variant",
+      "defaultVariantPlaceholder": "Default",
       "sku": "SKU",
       "ean": "EAN (optional)",
       "variantName": "Variant name",
-      "priceGross": "Gross price (PLN)",
-      "initialStock": "Initial stock",
+      "priceGross": "Gross price",
+      "currency": "Currency",
+      "initialStock": "Initial stock (opening balance)",
+      "initialStockExpiresAt": "Initial stock expiry date (optional)",
       "submit": "Create Product",
       "submitting": "Creating…"
     },
+    "variantForm": {
+      "createTitle": "Add Variant",
+      "createDescription": "Add a sellable variant to “{productName}”.",
+      "editTitle": "Edit Variant",
+      "editDescription": "Update variant {sku} for “{productName}”.",
+      "namePlaceholder": "e.g. Black / M",
+      "skuPlaceholder": "e.g. NIKE-BLK-M",
+      "priceGrossLabel": "Gross price",
+      "currencyLabel": "Currency",
+      "vatRateLabel": "VAT (%)",
+      "initialStockHint": "Recorded as an OPENING_BALANCE movement on the variant.",
+      "createSubmit": "Add Variant",
+      "creating": "Adding…"
+    },
+    "variantParameters": {
+      "heading": "Optional Parameters",
+      "hint": "Add arbitrary KEY -> NAME -> VALUE attributes tailored to this item (starts empty).",
+      "addButton": "Add parameter",
+      "empty": "No custom parameters added yet.",
+      "removeAria": "Remove parameter",
+      "suggestionsLabel": "Quick presets:",
+      "columns": {
+        "key": "Key",
+        "name": "Name",
+        "value": "Value"
+      },
+      "placeholders": {
+        "key": "color",
+        "name": "Color",
+        "value": "Black"
+      },
+      "errors": {
+        "tooMany": "Maximum 50 parameters per variant.",
+        "keyRequired": "Key is required.",
+        "keyInvalid": "Use lowercase letters, digits, underscores, or hyphens.",
+        "keyDuplicate": "Parameter keys must be unique.",
+        "nameRequired": "Display name is required.",
+        "valueRequired": "Value is required."
+      },
+      "suggestions": {
+        "color": "Color",
+        "size": "Size",
+        "material": "Material",
+        "weight": "Weight",
+        "dimensions": "Dimensions"
+      }
+    },
+    "expandedRow": {
+      "tableCaption": "Variants of {name}",
+      "expandVariantColumn": "Expand variant details",
+      "expandVariantAria": "Expand details for variant {sku}",
+      "collapseVariantAria": "Collapse details for variant {sku}",
+      "addVariant": "Add Variant",
+      "openProductDetails": "Product details",
+      "connectOffer": "Connect offer",
+      "connectOfferAria": "Connect offer to variant {sku}",
+      "deleteVariant": "Delete variant",
+      "deleteVariantAria": "Delete variant {sku}",
+      "offersDrawerTitle": "Connected offers for {sku}",
+      "adjustStockAria": "Adjust stock for variant {sku}",
+      "cannotDeleteLastVariant": "A product must keep at least one variant.",
+      "cannotDeleteReservedVariant": "Release active order reservations before deleting.",
+      "cannotDeleteLinkedVariant": "Unlink connected marketplace offers before deleting.",
+      "variantDetailTabsAria": "Variant details sections",
+      "openVariantWorkspace": "Open in workspace",
+      "tabs": {
+        "offers": "Offers ({count})",
+        "stock": "Stock & History",
+        "parameters": "Parameters"
+      },
+      "columns": {
+        "variant": "Variant",
+        "price": "Price",
+        "stock": "Stock (OH / Res / Sell)",
+        "offers": "Offers",
+        "actions": "Actions"
+      }
+    },
     "detail": {
+      "productCoreSubtitle": "Product core container",
+      "hideProductCore": "Hide product metadata",
       "variants": "Variants",
-      "listings": "Marketplace Listings",
-      "linkOffer": "Link Marketplace Offer",
+      "listings": "Connected Offers",
+      "linkOffer": "Connect Marketplace Offer",
       "integration": "Marketplace Integration",
       "offerId": "External Offer ID",
       "externalSku": "External SKU (optional)",
-      "linkSubmit": "Link Offer",
-      "noListings": "No marketplace offers linked yet.",
+      "linkSubmit": "Connect Offer",
+      "noListings": "No marketplace offers connected to this variant yet.",
       "syncNow": "Sync Stock",
       "unlink": "Unlink",
+      "unlinking": "Unlinking…",
+      "unlinkConfirmTitle": "Unlink marketplace offer?",
+      "unlinkConfirmDescription": "Offer #{offerId} will be disconnected from this variant. Automatic stock synchronization for this offer will stop.",
       "editProduct": "Edit",
       "editProductHeading": "Edit product metadata",
       "editVariantHeading": "Edit variant",
@@ -778,10 +887,9 @@
       "imageUrl": "Image URL (optional)",
       "descriptionLabel": "Description (optional)",
       "adjustStock": "Adjust stock",
-      "stockHeading": "Inventory Stock (MAIN)",
+      "stockHeading": "Inventory Stock",
       "orderReservations": "Order reservations",
       "noReservations": "No active order reservations.",
-      "warehouseBreakdown": "Stock by warehouse",
       "movementHistory": "Movement history",
       "hideMovementHistory": "Hide history",
       "noMovements": "No stock movements recorded yet.",
@@ -795,8 +903,16 @@
       "pullStockTitle": "Set inventory stock from offer?",
       "pullStockDescription": "Variant {sku}: current OpenBase on-hand stock is {currentOnHand} pcs (reserved: {reserved} pcs). Confirming will set stock to {offerStock} pcs from offer #{offerId}.",
       "pullStockConfirm": "Set stock to {offerStock} pcs",
+      "pullStockReason": "Stock aligned from marketplace offer #{offerId}",
       "pullStockSuccessTitle": "Stock updated from offer",
-      "pullStockErrorTitle": "Failed to update stock from offer"
+      "pullStockErrorTitle": "Failed to update stock from offer",
+      "workspaceTabsAria": "Active variant workspace sections",
+      "offersTargetHint": "Offers connected here link directly to variant {variantName} ({sku}).",
+      "tabs": {
+        "details": "Details & Parameters",
+        "stock": "Stock & History",
+        "offers": "Connected Offers ({count})"
+      }
     },
     "movementsTable": {
       "columns": {
@@ -825,6 +941,8 @@
       }
     },
     "offerPicker": {
+      "dialogTitle": "Connect Marketplace Offers",
+      "dialogDescription": "Select one or more offers to connect to variant “{variantName}” ({sku}) of {productName}.",
       "searchPlaceholder": "Search fetched offers by title, ID, SKU, or EAN…",
       "showLinked": "Show already linked",
       "showInactive": "Show ended & inactive",
@@ -840,7 +958,7 @@
       "summaryTitle": "Selected offers summary",
       "selectedCount": "{count} offer(s) selected",
       "linkSelectedButton": "Link selected ({count})",
-      "initSourceLabel": "Initialize MAIN stock from one offer",
+      "initSourceLabel": "Initialize local stock from one offer",
       "initSkipOption": "Do not initialize stock",
       "channelStock": "Allegro stock: {count}",
       "loadMore": "Load more offers"
@@ -848,29 +966,32 @@
     "adjustDialog": {
       "variantLabel": "Variant",
       "selectVariant": "Select variant",
-      "warehouseLabel": "Warehouse",
-      "selectWarehouse": "Select warehouse",
-      "loadingStock": "Loading warehouse stock…"
+      "loadingStock": "Loading stock level…"
     },
-    "importDialog": {
-      "title": "Import Active Offers from Allegro",
-      "description": "Discover active Allegro offers, create catalog products/variants, and link listings in two passes.",
-      "integration": "Marketplace integration",
-      "selectPlaceholder": "Select active marketplace",
-      "skuPolicy": "SKU mapping policy",
-      "skuPolicyGenerate": "Generate internal OpenBase SKU (recommended)",
-      "skuPolicyExternalId": "Use Allegro external.id as SKU when present",
-      "importInitialStock": "Initialize MAIN warehouse stock from Allegro",
-      "importInitialStockHint": "Allegro stock.available will be recorded as initial physical stock in MAIN (multi-offer SKU conflicts are flagged without overwriting).",
-      "start": "Start Import",
-      "starting": "Starting…",
-      "runStatus": "Import Status",
-      "processed": "Processed",
-      "createdProducts": "Created",
-      "linkedListings": "Linked",
-      "skipped": "Skipped",
-      "conflicts": "Conflicts",
-      "failed": "Failed"
+    "expiry": {
+      "expiryDateLabel": "Expiry date (optional)",
+      "expiryDateHint": "Optional. Sales deduct the soonest non-expired lot first (FEFO); manual reductions clear expired lots first.",
+      "clearExpiryAria": "Clear expiry date",
+      "expiresBadge": "Exp. {date}",
+      "expiredBadge": "Expired {date}",
+      "quantityShort": "{count} pcs",
+      "catalogAlertTitle": "Some products are near or past their expiry date",
+      "catalogAlertDescription": "{productsCount, plural, one {# product} other {# products}} ({variantsCount, plural, one {# variant} other {# variants}}) have stock expiring within 2 months or already expired.",
+      "catalogAlertApplyFilter": "Show near expiry",
+      "catalogAlertClearFilter": "Show all products",
+      "productAlertTitle": "Near-expiry or expired stock on this product",
+      "productAlertDescription": "{quantity} pcs expire within 2 months or have already passed their expiry date.",
+      "lotsHeading": "Active delivery lots (FEFO)",
+      "fefoOrderHint": "Sales deduct soonest non-expired lot first; manual reductions clear expired lots first",
+      "noActiveLots": "No active stock lots.",
+      "nextFefoBadge": "#1 · Next on dispatch",
+      "skippedOnSalesBadge": "Skipped on sales",
+      "lotSequenceBadge": "#{index}",
+      "receivedAtLabel": "Received {date}",
+      "inheritedLotLabel": "Inherited opening stock (migrated)",
+      "inheritedLotHint": "Approximate timestamp from stock record ({date}); not a verified supplier delivery date.",
+      "noExpiry": "No expiry date",
+      "lotRemaining": "{remaining} / {initial} pcs"
     }
   },
   "inventory": {
@@ -1040,12 +1161,16 @@
       "ACTIVE": "Active",
       "INACTIVE": "Inactive",
       "ACTIVATING": "Activating",
-      "ENDED": "Ended"
+      "ENDED": "Ended",
+      "ARCHIVED": "Archived"
     },
     "table": {
       "caption": "Marketplace offers table",
       "notLinked": "Not linked",
-      "syncedStock": "Synced: {stock}"
+      "syncedStock": "Synced: {stock}",
+      "expandColumn": "Expand offer details",
+      "expandOffer": "Expand details for offer {id}",
+      "collapseOffer": "Collapse details for offer {id}"
     },
     "actions": {
       "linkToProduct": "Link to product",
@@ -1132,13 +1257,13 @@
       "bulkTitle": "Pair {count} Offers with Catalog Variant",
       "bulkSummary": "{unlinked} unlinked, {linked} already linked.",
       "alreadyLinkedBadge": "Already linked to this offer",
-      "initSourceLabel": "Initialize MAIN stock from one selected offer",
+      "initSourceLabel": "Initialize local stock from one selected offer",
       "initSkipOption": "Do not initialize local stock",
       "confirmBulk": "Pair {count} offer(s)",
       "searchPlaceholder": "Search OpenBase products by name, SKU, or EAN…",
       "syncStock": "Enable automatic stock synchronization",
-      "initializeLocalStock": "Initialize local MAIN stock from marketplace offer ({count} pcs)",
-      "initializeLocalStockWarning": "Sets initial local stock in MAIN as OPENING_BALANCE (only when local stock is 0 and no prior movements exist). Confirm this matches your actual physical stock.",
+      "initializeLocalStock": "Initialize local stock from marketplace offer ({count} pcs)",
+      "initializeLocalStockWarning": "Sets initial local stock as OPENING_BALANCE (only when local stock is 0 and no prior movements exist). Confirm this matches your actual physical stock.",
       "pairSubmit": "Pair Variant",
       "pairing": "Pairing…"
     },

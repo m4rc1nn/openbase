@@ -10,6 +10,7 @@ import type {
   BulkUpdateProductStatusRequest,
   CreateProductListingRequest,
   CreateProductRequest,
+  CreateProductVariantInput,
   ProductListQuery,
   StartImportOffersRequest,
   TriggerInventorySyncRequest,
@@ -20,8 +21,10 @@ import {
   bulkUpdateProductStatus,
   createProduct,
   createProductListing,
+  createProductVariant,
   deleteProduct,
   deleteProductListing,
+  deleteProductVariant,
   duplicateProduct,
   getImportRun,
   getProductDetail,
@@ -98,6 +101,28 @@ export function useUpdateProductMutation(productId: string) {
   });
 }
 
+export function useCreateVariantMutation(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateProductVariantInput) =>
+      createProductVariant(productId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.detail(productId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
+      });
+    },
+  });
+}
+
 export function useUpdateVariantMutation(productId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -117,6 +142,31 @@ export function useUpdateVariantMutation(productId: string) {
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.inventory.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
+      });
+    },
+  });
+}
+
+export function useDeleteVariantMutation(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variantId: string) =>
+      deleteProductVariant(productId, variantId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.detail(productId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inventory.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
       });
     },
   });

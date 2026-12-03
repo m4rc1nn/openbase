@@ -5,9 +5,10 @@ import {
   ProductStockStatus,
   type Integration,
 } from "@openbase/contracts";
-import { Plus } from "lucide-react";
+import { AlertTriangle, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableToolbar } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -16,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import {
   countActiveProductFilters,
   parseProductStatusParam,
@@ -40,6 +42,7 @@ const STOCK_STATUS_OPTIONS: readonly ProductStockStatus[] = [
 export interface ProductsToolbarProps {
   readonly filters: ProductsUrlFilters;
   readonly marketplaceIntegrations: readonly Integration[];
+  readonly nearExpiryProductsCount?: number;
   readonly onFilterChange: (
     patch: ProductsUrlPatch,
     mode: "push" | "replace",
@@ -51,6 +54,7 @@ export interface ProductsToolbarProps {
 export function ProductsToolbar({
   filters,
   marketplaceIntegrations,
+  nearExpiryProductsCount = 0,
   onFilterChange,
   onClearFilters,
   onOpenCreate,
@@ -72,12 +76,16 @@ export function ProductsToolbar({
     ? selectedIntegration.name
     : t("toolbar.allChannels");
 
-  const isAllActive = !filters.status && !filters.stockStatus;
+  const isAllActive =
+    !filters.status && !filters.stockStatus && !filters.nearExpiryOnly;
   const isActivePill =
-    filters.status === ProductStatus.ACTIVE && !filters.stockStatus;
+    filters.status === ProductStatus.ACTIVE &&
+    !filters.stockStatus &&
+    !filters.nearExpiryOnly;
   const isLowStockPill = filters.stockStatus === ProductStockStatus.LOW_STOCK;
   const isOutOfStockPill =
     filters.stockStatus === ProductStockStatus.OUT_OF_STOCK;
+  const isNearExpiryPill = Boolean(filters.nearExpiryOnly);
   const isArchivedPill = filters.status === ProductStatus.ARCHIVED;
 
   return (
@@ -97,7 +105,10 @@ export function ProductsToolbar({
             size="sm"
             variant={isAllActive ? "default" : "outline"}
             onClick={() =>
-              onFilterChange({ status: null, stockStatus: null }, "push")
+              onFilterChange(
+                { status: null, stockStatus: null, nearExpiryOnly: null },
+                "push",
+              )
             }
           >
             {t("toolbar.pillAll")}
@@ -108,7 +119,11 @@ export function ProductsToolbar({
             variant={isActivePill ? "default" : "outline"}
             onClick={() =>
               onFilterChange(
-                { status: ProductStatus.ACTIVE, stockStatus: null },
+                {
+                  status: ProductStatus.ACTIVE,
+                  stockStatus: null,
+                  nearExpiryOnly: null,
+                },
                 "push",
               )
             }
@@ -154,10 +169,43 @@ export function ProductsToolbar({
           <Button
             type="button"
             size="sm"
+            variant={isNearExpiryPill ? "default" : "outline"}
+            className={cn(
+              !isNearExpiryPill &&
+                nearExpiryProductsCount > 0 &&
+                "border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:border-amber-400/40 dark:text-amber-300",
+            )}
+            onClick={() =>
+              onFilterChange(
+                {
+                  nearExpiryOnly: filters.nearExpiryOnly ? null : true,
+                },
+                "push",
+              )
+            }
+          >
+            <AlertTriangle aria-hidden="true" className="size-3.5" />
+            <span>{t("toolbar.nearExpiryPill")}</span>
+            {nearExpiryProductsCount > 0 ? (
+              <Badge
+                variant={isNearExpiryPill ? "secondary" : "outline"}
+                className="ml-0.5 px-1.5 py-0 text-[10px] tabular-nums"
+              >
+                {nearExpiryProductsCount}
+              </Badge>
+            ) : null}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
             variant={isArchivedPill ? "default" : "outline"}
             onClick={() =>
               onFilterChange(
-                { status: ProductStatus.ARCHIVED, stockStatus: null },
+                {
+                  status: ProductStatus.ARCHIVED,
+                  stockStatus: null,
+                  nearExpiryOnly: null,
+                },
                 "push",
               )
             }

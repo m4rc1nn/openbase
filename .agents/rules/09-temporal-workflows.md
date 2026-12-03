@@ -110,7 +110,8 @@ To prevent race conditions where an older inventory snapshot overwrites a newer 
 
 1. **Temporal Schedules:**
    - Recurring marketplace syncs must be registered via the Temporal Schedules API (`client.schedule.create(...)`), NOT implemented as infinite polling loops inside workers.
-   - `apps/temporal-worker` reconciles schedules for all `ACTIVE` `MARKETPLACE` integrations on startup and ensures schedules during `syncOrdersWorkflow`, using `ORDER_SYNC_INTERVAL_MINUTES` (default `5`) and updating existing schedules if the interval changes.
+   - `apps/temporal-worker` reconciles both order and offer sync schedules for all `ACTIVE` `MARKETPLACE` integrations on startup and ensures schedules dynamically during `syncOrdersWorkflow` (`sync-orders-schedule:<integrationId>`) and `syncMarketplaceOffersWorkflow` (`sync-offers-schedule:<integrationId>`), using `ORDER_SYNC_INTERVAL_MINUTES` (default `5`) for orders and `max(10, ORDER_SYNC_INTERVAL_MINUTES * 2)` for offers.
+   - `syncMarketplaceOffersWorkflow` ensures the offer sync schedule at the start of page `0`, passes `syncStartedAtIso` across paginated pages and `continueAsNew`, and runs `archiveMissingMarketplaceOffersActivity` after all pages succeed to mark previously fetched offers absent from the marketplace response as `ARCHIVED` (`availableStock: 0`) without removing `product_listings` links.
    - `fetchMarketplaceOrders` uses `ORDER_SYNC_INITIAL_LOOKBACK_DAYS` (default `30`) when `lastSyncAt` is `null` and a 5-minute overlap buffer otherwise; `lastSyncAt` is updated via `markIntegrationSyncedActivity` only after all pages succeed.
    - `persistOrders` enforces OMS status ownership via `resolveInboundOrderStatus`: `PACKED`, `DISPATCHED`, and `RETURNED` are never regressed, and late marketplace `CANCELLED` events record a structured `metadata.marketplaceConflict` warning without duplicating entries.
 2. **Workflow ID Conventions:**

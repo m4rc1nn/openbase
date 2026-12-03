@@ -6,12 +6,15 @@ import {
   desc,
   enqueueListingInventorySyncsForVariantInTx,
   eq,
+  gt,
   ilike,
   inArray,
   integrations,
   InventoryDomainError,
   inventoryLevels,
+  inventoryLots,
   inventoryReservations,
+  isNotNull,
   isNull,
   lt,
   marketplaceOffers,
@@ -30,8 +33,10 @@ import {
   computeSellableStock,
   computeUnreservedStock,
   InventoryMovementType,
+  isValidIsoCalendarDate,
   ProductStatus,
   ProductStockStatus,
+  validateAndNormalizeVariantAttributes,
   type BulkEditProductLatestValues,
   type BulkEditProductPreviewRow,
   type BulkEditProductRowResult,
@@ -136,6 +141,19 @@ export interface ProductsService {
   ): Promise<void>;
 }
 
+function normalizeVariantAttributesOrThrow(
+  attributes: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!attributes) {
+    return {};
+  }
+  const result = validateAndNormalizeVariantAttributes(attributes);
+  if (!result.ok) {
+    throw new UnprocessableEntityError(result.message);
+  }
+  return result.value;
+}
+
 function toProductStatus(status: string): ProductStatus {
   return status === ProductStatus.ARCHIVED
     ? ProductStatus.ARCHIVED
@@ -193,6 +211,28 @@ function toProductListingDto(
   };
 }
 
+function validateInitialStockExpiresAtOrThrow(
+  initialStock: number | undefined,
+  initialStockExpiresAt: string | null | undefined,
+): string | null {
+  if (initialStockExpiresAt === undefined || initialStockExpiresAt === null) {
+    return null;
+  }
+  if (!isValidIsoCalendarDate(initialStockExpiresAt)) {
+    throw new UnprocessableEntityError(
+      `Invalid initial stock expiry date '${initialStockExpiresAt}'. Expected YYYY-MM-DD.`,
+    );
+  }
+  if (!initialStock || initialStock <= 0) {
+    throw new UnprocessableEntityError(
+      "Initial stock expiry date can only be set when initialStock > 0.",
+    );
+  }
+  return initialStockExpiresAt;
+}
+
+const NEAR_EXPIRY_CUTOFF_SQL = sql`(CURRENT_DATE + INTERVAL '2 months')::date`;
+
 async function hydrateProductSummaries(
   dbOrTx: Pick<DbClient, "select">,
   accountId: string,
@@ -246,6 +286,28 @@ async function hydrateProductSummaries(
               inArray(inventoryLevels.variantId, variantIds),
             ),
           )
+      : [];
+
+  const expirySummaries =
+    variantIds.length > 0
+      ? await dbOrTx
+          .select({
+            variantId: inventoryLots.variantId,
+            nearestExpiresAt: sql<
+              string | null
+            >`MIN(${inventoryLots.expiresAt})::text`,
+            nearExpiryQuantity: sql<number>`COALESCE(SUM(CASE WHEN ${inventoryLots.expiresAt} <= ${NEAR_EXPIRY_CUTOFF_SQL} THEN ${inventoryLots.remainingQuantity} ELSE 0 END), 0)::integer`,
+          })
+          .from(inventoryLots)
+          .where(
+            and(
+              eq(inventoryLots.accountId, accountId),
+              inArray(inventoryLots.variantId, variantIds),
+              gt(inventoryLots.remainingQuantity, 0),
+              isNotNull(inventoryLots.expiresAt),
+            ),
+          )
+          .groupBy(inventoryLots.variantId)
       : [];
 
   const listingIntegrations =
@@ -333,6 +395,16 @@ async function hydrateProductSummaries(
     totalsMap.set(lvl.variantId, cur);
   }
 
+  const expiryMap = new Map(
+    expirySummaries.map((row) => [
+      row.variantId,
+      {
+        nearestExpiresAt: row.nearestExpiresAt,
+        nearExpiryQuantity: Number(row.nearExpiryQuantity ?? 0),
+      },
+    ]),
+  );
+
   const variantsByProduct = new Map<string, ProductVariant[]>();
   for (const v of variantRows) {
     const totals = totalsMap.get(v.id) ?? {
@@ -341,6 +413,7 @@ async function hydrateProductSummaries(
       unreserved: 0,
       sellable: 0,
     };
+    const expiry = expiryMap.get(v.id);
     const dto: ProductVariant = {
       id: v.id,
       accountId: v.accountId,
@@ -362,6 +435,8 @@ async function hydrateProductSummaries(
       totalReserved: totals.reserved,
       totalUnreserved: totals.unreserved,
       totalSellable: totals.sellable,
+      nearestExpiresAt: expiry?.nearestExpiresAt ?? null,
+      nearExpiryQuantity: expiry?.nearExpiryQuantity ?? 0,
       listingsCount: listingCountMap.get(v.id) ?? 0,
       createdAt: v.createdAt.toISOString(),
       updatedAt: v.updatedAt.toISOString(),
@@ -491,6 +566,29 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
         conditions.push(inArray(products.id, stockProductIds));
       }
 
+      if (query.nearExpiryOnly) {
+        const nearExpiryProductIds = db
+          .select({ productId: productVariants.productId })
+          .from(productVariants)
+          .innerJoin(
+            inventoryLots,
+            and(
+              eq(inventoryLots.variantId, productVariants.id),
+              eq(inventoryLots.accountId, productVariants.accountId),
+            ),
+          )
+          .where(
+            and(
+              eq(productVariants.accountId, auth.accountId),
+              isNull(productVariants.deletedAt),
+              gt(inventoryLots.remainingQuantity, 0),
+              isNotNull(inventoryLots.expiresAt),
+              sql`${inventoryLots.expiresAt} <= ${NEAR_EXPIRY_CUTOFF_SQL}`,
+            ),
+          );
+        conditions.push(inArray(products.id, nearExpiryProductIds));
+      }
+
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
         const cursorCond = or(
@@ -518,6 +616,38 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
       const data = await hydrateProductSummaries(db, auth.accountId, pageRows);
 
+      const [summaryRow] = await db
+        .select({
+          nearExpiryProductsCount: sql<number>`COUNT(DISTINCT ${products.id})::integer`,
+          nearExpiryVariantsCount: sql<number>`COUNT(DISTINCT ${productVariants.id})::integer`,
+        })
+        .from(inventoryLots)
+        .innerJoin(
+          productVariants,
+          and(
+            eq(productVariants.id, inventoryLots.variantId),
+            eq(productVariants.accountId, inventoryLots.accountId),
+          ),
+        )
+        .innerJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.accountId, productVariants.accountId),
+          ),
+        )
+        .where(
+          and(
+            eq(inventoryLots.accountId, auth.accountId),
+            eq(products.status, ProductStatus.ACTIVE),
+            isNull(products.deletedAt),
+            isNull(productVariants.deletedAt),
+            gt(inventoryLots.remainingQuantity, 0),
+            isNotNull(inventoryLots.expiresAt),
+            sql`${inventoryLots.expiresAt} <= ${NEAR_EXPIRY_CUTOFF_SQL}`,
+          ),
+        );
+
       return {
         data,
         pageInfo: {
@@ -527,6 +657,14 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               : null,
           hasMore,
           limit,
+        },
+        summary: {
+          nearExpiryProductsCount: Number(
+            summaryRow?.nearExpiryProductsCount ?? 0,
+          ),
+          nearExpiryVariantsCount: Number(
+            summaryRow?.nearExpiryVariantsCount ?? 0,
+          ),
         },
       };
     },
@@ -660,6 +798,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           }
 
           for (const variantInput of input.variants) {
+            const normalizedAttributes = normalizeVariantAttributesOrThrow(
+              variantInput.attributes,
+            );
+            const initialExpiresAt = validateInitialStockExpiresAtOrThrow(
+              variantInput.initialStock,
+              variantInput.initialStockExpiresAt,
+            );
             const [createdVariant] = await tx
               .insert(productVariants)
               .values({
@@ -680,7 +825,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 lengthMm: variantInput.lengthMm ?? null,
                 widthMm: variantInput.widthMm ?? null,
                 heightMm: variantInput.heightMm ?? null,
-                attributes: variantInput.attributes ?? {},
+                attributes: normalizedAttributes,
                 updatedAt: now,
               })
               .returning({ id: productVariants.id });
@@ -709,12 +854,14 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 accountId: auth.accountId,
                 actorId: auth.actorId,
                 actorType: auth.actorType,
+                movementTypeOverride: InventoryMovementType.OPENING_BALANCE,
                 input: {
                   mode: "DELTA",
                   variantId: createdVariant.id,
                   movementType: InventoryMovementType.RECEIPT,
                   delta: variantInput.initialStock,
-                  reason: "Initial stock on product creation",
+                  expiresAt: initialExpiresAt,
+                  reason: "Opening balance on product creation",
                 },
               });
             }
@@ -1070,6 +1217,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           }
 
           const now = new Date();
+          const normalizedAttributes = normalizeVariantAttributesOrThrow(
+            input.attributes,
+          );
+          const initialExpiresAt = validateInitialStockExpiresAtOrThrow(
+            input.initialStock,
+            input.initialStockExpiresAt,
+          );
 
           const [createdVariant] = await tx
             .insert(productVariants)
@@ -1090,7 +1244,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               lengthMm: input.lengthMm ?? null,
               widthMm: input.widthMm ?? null,
               heightMm: input.heightMm ?? null,
-              attributes: input.attributes ?? {},
+              attributes: normalizedAttributes,
               updatedAt: now,
             })
             .returning({ id: productVariants.id });
@@ -1119,12 +1273,14 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               accountId: auth.accountId,
               actorId: auth.actorId,
               actorType: auth.actorType,
+              movementTypeOverride: InventoryMovementType.OPENING_BALANCE,
               input: {
                 mode: "DELTA",
                 variantId: createdVariant.id,
                 movementType: InventoryMovementType.RECEIPT,
                 delta: input.initialStock,
-                reason: "Initial stock on variant creation",
+                expiresAt: initialExpiresAt,
+                reason: "Opening balance on variant creation",
               },
             });
           }
@@ -1172,6 +1328,11 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           throw new NotFoundError(`Variant '${variantId}' not found.`);
         }
 
+        const nextAttributes =
+          input.attributes !== undefined
+            ? normalizeVariantAttributesOrThrow(input.attributes)
+            : existing.attributes;
+
         await db
           .update(productVariants)
           .set({
@@ -1201,7 +1362,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               input.widthMm === undefined ? existing.widthMm : input.widthMm,
             heightMm:
               input.heightMm === undefined ? existing.heightMm : input.heightMm,
-            attributes: input.attributes ?? existing.attributes,
+            attributes: nextAttributes,
             updatedAt: new Date(),
           })
           .where(eq(productVariants.id, variantId));
@@ -1226,21 +1387,29 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       variantId: string,
     ): Promise<void> {
       await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select()
+        const activeVariants = await tx
+          .select({ id: productVariants.id })
           .from(productVariants)
           .where(
             and(
               eq(productVariants.accountId, auth.accountId),
               eq(productVariants.productId, productId),
-              eq(productVariants.id, variantId),
               isNull(productVariants.deletedAt),
             ),
           )
+          .orderBy(asc(productVariants.id))
           .for("update");
+
+        const existing = activeVariants.find((v) => v.id === variantId);
 
         if (!existing) {
           throw new NotFoundError(`Variant '${variantId}' not found.`);
+        }
+
+        if (activeVariants.length <= 1) {
+          throw new ConflictError(
+            "Cannot delete the last remaining variant of a product. Archive or delete the product instead.",
+          );
         }
 
         const [activeRes] = await tx

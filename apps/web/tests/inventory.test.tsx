@@ -1,13 +1,14 @@
 import {
   InventoryMovementType,
   InventoryReferenceType,
-  ProductStatus,
-  type ProductSummary,
+  type ProductVariant,
 } from "@openbase/contracts";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { VariantMovementsSection } from "@/features/products/variant-movements-section";
+import { VariantReservationsList } from "@/features/products/variant-reservations-list";
+import { VariantStockCounters } from "@/features/products/variant-stock-counters";
 import type * as ApiModule from "@/lib/api";
-import { ProductStockCard } from "@/features/products/product-stock-card";
 import { createTestWrapper } from "./test-utils";
 
 const mockListInventoryReservations = vi.fn();
@@ -24,51 +25,37 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-const product: ProductSummary = {
-  id: "prod-1",
+const variant: ProductVariant = {
+  id: "var-1",
   accountId: "acc-1",
-  name: "Logitech MX Master 3S",
-  description: null,
-  category: "Mice",
-  status: ProductStatus.ACTIVE,
-  metadata: {},
-  variants: [
-    {
-      id: "var-1",
-      accountId: "acc-1",
-      productId: "prod-1",
-      sku: "LOG-MX3S",
-      ean: "5901234567890",
-      name: "Graphite",
-      priceGross: "399.00",
-      currency: "PLN",
-      vatRate: "23.00",
-      weightGrams: 141,
-      lengthMm: null,
-      widthMm: null,
-      heightMm: null,
-      attributes: {},
-      aggregateRevision: 2,
-      totalOnHand: 25,
-      totalReserved: 5,
-      totalUnreserved: 20,
-      totalSellable: 20,
-      listingsCount: 1,
-      createdAt: "2026-11-28T12:00:00.000Z",
-      updatedAt: "2026-11-28T12:00:00.000Z",
-    },
-  ],
-  linkedIntegrations: [],
+  productId: "prod-1",
+  sku: "LOG-MX3S",
+  ean: "5901234567890",
+  name: "Graphite",
+  priceGross: "399.00",
+  currency: "PLN",
+  vatRate: "23.00",
+  weightGrams: null,
+  lengthMm: null,
+  widthMm: null,
+  heightMm: null,
+  attributes: {},
+  aggregateRevision: 2,
+  totalOnHand: 23,
+  totalReserved: 0,
+  totalUnreserved: 23,
+  totalSellable: 23,
+  listingsCount: 1,
   createdAt: "2026-11-28T12:00:00.000Z",
   updatedAt: "2026-11-28T12:00:00.000Z",
 };
 
-describe("ProductStockCard (single MAIN warehouse on Product)", () => {
+describe("Variant stock primitives (single stock per variant + immutable history snapshots)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("renders onHand, reserved, sellable, active order reservations, and movement history", async () => {
+  it("renders counters, active order reservations, and immutable historical movement snapshots without warehouse concepts", async () => {
     mockListInventoryReservations.mockResolvedValue({
       data: [
         {
@@ -79,7 +66,7 @@ describe("ProductStockCard (single MAIN warehouse on Product)", () => {
           externalOrderId: "ALLEGRO-ORD-99",
           orderStatus: "PAID",
           variantId: "var-1",
-          quantity: 5,
+          quantity: 2,
           status: "ACTIVE",
           createdAt: "2026-11-29T10:00:00.000Z",
           updatedAt: "2026-11-29T10:00:00.000Z",
@@ -89,25 +76,46 @@ describe("ProductStockCard (single MAIN warehouse on Product)", () => {
     mockListInventoryMovements.mockResolvedValue({
       data: [
         {
-          id: "mov-1",
+          id: "mov-dispatch",
           accountId: "acc-1",
           variantId: "var-1",
           productId: "prod-1",
           productName: "Logitech MX Master 3S",
           sku: "LOG-MX3S",
-          type: InventoryMovementType.OPENING_BALANCE,
-          deltaOnHand: 25,
-          deltaReserved: 0,
-          resultingOnHand: 25,
+          type: InventoryMovementType.DISPATCH,
+          deltaOnHand: -2,
+          deltaReserved: -2,
+          resultingOnHand: 23,
           resultingReserved: 0,
-          resultingStockVersion: 1,
-          resultingAggregateRevision: 1,
-          reason: "Initial MAIN stock",
-          referenceType: InventoryReferenceType.MANUAL,
-          referenceId: null,
+          resultingStockVersion: 3,
+          resultingAggregateRevision: 3,
+          reason: "Order fulfilled",
+          referenceType: InventoryReferenceType.ORDER,
+          referenceId: "ord-1",
           actorId: "user-1",
           actorType: "user",
-          createdAt: "2026-11-29T09:00:00.000Z",
+          createdAt: "2026-11-29T11:00:00.000Z",
+        },
+        {
+          id: "mov-reserve",
+          accountId: "acc-1",
+          variantId: "var-1",
+          productId: "prod-1",
+          productName: "Logitech MX Master 3S",
+          sku: "LOG-MX3S",
+          type: InventoryMovementType.RESERVATION,
+          deltaOnHand: 0,
+          deltaReserved: 2,
+          resultingOnHand: 25,
+          resultingReserved: 2,
+          resultingStockVersion: 2,
+          resultingAggregateRevision: 2,
+          reason: "Reserved for order #ALLEGRO-ORD-99",
+          referenceType: InventoryReferenceType.ORDER,
+          referenceId: "ord-1",
+          actorId: "user-1",
+          actorType: "user",
+          createdAt: "2026-11-29T10:00:00.000Z",
         },
       ],
       pageInfo: { nextCursor: null, hasMore: false, limit: 10 },
@@ -116,20 +124,29 @@ describe("ProductStockCard (single MAIN warehouse on Product)", () => {
     const Wrapper = createTestWrapper({ locale: "en" });
     render(
       <Wrapper>
-        <ProductStockCard product={product} />
+        <div>
+          <VariantStockCounters variant={variant} />
+          <VariantReservationsList variantId="var-1" totalReserved={2} />
+          <VariantMovementsSection variantId="var-1" />
+        </div>
       </Wrapper>,
     );
 
-    expect(screen.getByText("MAIN")).toBeTruthy();
-    expect(screen.getByText("25")).toBeTruthy();
-    expect(screen.getByText("20")).toBeTruthy();
+    expect(screen.queryByText("MAIN")).toBeNull();
+    expect(screen.getAllByText("23")).toHaveLength(2);
 
     expect(await screen.findByText("#ALLEGRO-ORD-99")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Movement history" }));
-
     await waitFor(() => {
-      expect(screen.getByText("Initial MAIN stock")).toBeTruthy();
+      // Historical snapshot on reservation preserves pre-dispatch 25 pcs and res. 2
+      expect(screen.getByText("25 pcs")).toBeTruthy();
+      expect(screen.getByText("(res. 2)")).toBeTruthy();
+      expect(screen.getByText("23 pcs")).toBeTruthy();
+      expect(screen.getByText("Order fulfilled")).toBeTruthy();
+      expect(
+        screen.getByText("Reserved for order #ALLEGRO-ORD-99"),
+      ).toBeTruthy();
+      expect(screen.queryByText("(res. 0)")).toBeNull();
     });
   });
 });

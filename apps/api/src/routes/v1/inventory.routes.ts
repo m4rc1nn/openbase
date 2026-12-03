@@ -4,9 +4,11 @@ import {
   BulkStockAdjustmentRequestSchema,
   BulkStockAdjustmentResponseSchema,
   InventoryLevelsQuerySchema,
+  InventoryLotsQuerySchema,
   InventoryMovementsQuerySchema,
   InventoryReservationsQuerySchema,
   ListInventoryLevelsResponseSchema,
+  ListInventoryLotsResponseSchema,
   ListInventoryMovementsResponseSchema,
   ListInventoryReservationsResponseSchema,
   ProblemDetailsSchema,
@@ -49,7 +51,7 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Inventory"],
-        summary: "List warehouse inventory levels with stock calculations",
+        summary: "List variant inventory levels with stock calculations",
         querystring: InventoryLevelsQuerySchema,
         response: {
           200: ListInventoryLevelsResponseSchema,
@@ -192,6 +194,33 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
         request.auth,
         request.query,
       );
+    },
+  );
+
+  fastify.get(
+    "/inventory/lots",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["inventory:read"]),
+      ],
+      schema: {
+        tags: ["Inventory"],
+        summary: "List virtual FIFO inventory lots for variants",
+        querystring: InventoryLotsQuerySchema,
+        response: {
+          200: ListInventoryLotsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().listInventoryLots(request.auth, request.query);
     },
   );
 

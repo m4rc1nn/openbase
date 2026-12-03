@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { CursorPageInfoSchema } from "./common";
+import { IsoDateSchema } from "./inventory";
 
 export enum ProductStatus {
   ACTIVE = "ACTIVE",
@@ -90,6 +91,136 @@ export type UpdateProductListingRequest = Static<
   typeof UpdateProductListingRequestSchema
 >;
 
+export const VARIANT_PARAMETER_KEY_PATTERN = "^[a-z0-9][a-z0-9_-]{0,63}$";
+export const VARIANT_PARAMETER_KEY_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+export const MAX_VARIANT_PARAMETERS = 50;
+
+export const VariantParameterEntrySchema = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: 120 }),
+    value: Type.String({ minLength: 1, maxLength: 500 }),
+  },
+  { additionalProperties: false },
+);
+export type VariantParameterEntry = Static<typeof VariantParameterEntrySchema>;
+
+export const VariantAttributesSchema = Type.Record(
+  Type.String({ minLength: 1, maxLength: 64 }),
+  Type.Unknown(),
+);
+export type VariantAttributes = Record<string, VariantParameterEntry>;
+
+export const VariantParameterRowSchema = Type.Object(
+  {
+    key: Type.String({
+      minLength: 1,
+      maxLength: 64,
+      pattern: VARIANT_PARAMETER_KEY_PATTERN,
+    }),
+    name: Type.String({ minLength: 1, maxLength: 120 }),
+    value: Type.String({ minLength: 1, maxLength: 500 }),
+  },
+  { additionalProperties: false },
+);
+export type VariantParameterRow = Static<typeof VariantParameterRowSchema>;
+
+export type VariantAttributesValidationResult =
+  | { readonly ok: true; readonly value: VariantAttributes }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Validates and normalizes variant parameters into the canonical
+ * `{ [normalizedKey]: { name, value } }` JSONB shape, enforcing unique
+ * normalized keys and length bounds. Preserves compatibility when reading or
+ * normalizing scalar string/number legacy values into `{ name, value }`.
+ */
+export function validateAndNormalizeVariantAttributes(
+  raw: Record<string, unknown>,
+): VariantAttributesValidationResult {
+  const entries = Object.entries(raw);
+  if (entries.length > MAX_VARIANT_PARAMETERS) {
+    return {
+      ok: false,
+      message: `A variant can have at most ${MAX_VARIANT_PARAMETERS} parameters.`,
+    };
+  }
+
+  const normalized: VariantAttributes = {};
+  const seenKeys = new Set<string>();
+
+  for (const [rawKey, rawEntry] of entries) {
+    const key = rawKey.trim().toLowerCase();
+    if (!VARIANT_PARAMETER_KEY_REGEX.test(key)) {
+      return {
+        ok: false,
+        message: `Invalid parameter key '${rawKey}'. Keys must match ${VARIANT_PARAMETER_KEY_PATTERN}.`,
+      };
+    }
+
+    if (seenKeys.has(key)) {
+      return {
+        ok: false,
+        message: `Duplicate variant parameter key '${key}'.`,
+      };
+    }
+    seenKeys.add(key);
+
+    if (
+      typeof rawEntry === "object" &&
+      rawEntry !== null &&
+      !Array.isArray(rawEntry)
+    ) {
+      const rawName = "name" in rawEntry ? rawEntry.name : undefined;
+      const rawValue = "value" in rawEntry ? rawEntry.value : undefined;
+      if (typeof rawName !== "string" || typeof rawValue !== "string") {
+        return {
+          ok: false,
+          message: `Parameter '${key}' must specify string 'name' and 'value'.`,
+        };
+      }
+      const name = rawName.trim();
+      const value = rawValue.trim();
+      if (name.length === 0 || name.length > 120) {
+        return {
+          ok: false,
+          message: `Parameter '${key}' name must be between 1 and 120 characters.`,
+        };
+      }
+      if (value.length === 0 || value.length > 500) {
+        return {
+          ok: false,
+          message: `Parameter '${key}' value must be between 1 and 500 characters.`,
+        };
+      }
+      normalized[key] = { name, value };
+      continue;
+    }
+
+    if (
+      typeof rawEntry === "string" ||
+      typeof rawEntry === "number" ||
+      typeof rawEntry === "boolean"
+    ) {
+      const value = String(rawEntry).trim();
+      if (value.length === 0 || value.length > 500) {
+        return {
+          ok: false,
+          message: `Parameter '${key}' value must be between 1 and 500 characters.`,
+        };
+      }
+      normalized[key] = { name: rawKey.trim(), value };
+      continue;
+    }
+
+    return {
+      ok: false,
+      message: `Parameter '${key}' must be a { name, value } object.`,
+    };
+  }
+
+  return { ok: true, value: normalized };
+}
+
 export const ProductVariantSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
@@ -112,6 +243,8 @@ export const ProductVariantSchema = Type.Object(
     totalReserved: Type.Integer(),
     totalUnreserved: Type.Integer(),
     totalSellable: Type.Integer(),
+    nearestExpiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
+    nearExpiryQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
     listingsCount: Type.Integer(),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -141,6 +274,9 @@ export const CreateProductVariantInputSchema = Type.Object(
     heightMm: Type.Optional(Type.Integer({ minimum: 0 })),
     attributes: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     initialStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    initialStockExpiresAt: Type.Optional(
+      Type.Union([IsoDateSchema, Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -251,6 +387,7 @@ export const ProductListQuerySchema = Type.Object(
     status: Type.Optional(ProductStatusSchema),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     hasLowStock: Type.Optional(Type.Boolean()),
+    nearExpiryOnly: Type.Optional(Type.Boolean()),
     stockStatus: Type.Optional(ProductStockStatusSchema),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
   },
@@ -284,10 +421,22 @@ export type BulkUpdateProductStatusResponse = Static<
   typeof BulkUpdateProductStatusResponseSchema
 >;
 
+export const ProductsCatalogSummarySchema = Type.Object(
+  {
+    nearExpiryProductsCount: Type.Integer({ minimum: 0 }),
+    nearExpiryVariantsCount: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type ProductsCatalogSummary = Static<
+  typeof ProductsCatalogSummarySchema
+>;
+
 export const ListProductsResponseSchema = Type.Object(
   {
     data: Type.Array(ProductSummarySchema),
     pageInfo: CursorPageInfoSchema,
+    summary: Type.Optional(ProductsCatalogSummarySchema),
   },
   { additionalProperties: false },
 );

@@ -12,6 +12,7 @@ import { products, productVariants } from "./products";
 import {
   variantInventoryRevisions,
   inventoryLevels,
+  inventoryLots,
   inventoryMovements,
   inventoryReservations,
 } from "./inventory";
@@ -135,6 +136,7 @@ export const productVariantsRelations = relations(
       ],
     }),
     inventoryLevels: many(inventoryLevels),
+    inventoryLots: many(inventoryLots),
     inventoryMovements: many(inventoryMovements),
     inventoryReservations: many(inventoryReservations),
     listings: many(productListings),
@@ -182,6 +184,21 @@ export const inventoryMovementsRelations = relations(
     }),
   }),
 );
+
+export const inventoryLotsRelations = relations(inventoryLots, ({ one }) => ({
+  account: one(accounts, {
+    fields: [inventoryLots.accountId],
+    references: [accounts.id],
+  }),
+  variant: one(productVariants, {
+    fields: [inventoryLots.variantId],
+    references: [productVariants.id],
+  }),
+  sourceMovement: one(inventoryMovements, {
+    fields: [inventoryLots.sourceMovementId],
+    references: [inventoryMovements.id],
+  }),
+}));
 
 export const inventoryReservationsRelations = relations(
   inventoryReservations,

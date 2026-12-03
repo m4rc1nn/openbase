@@ -249,7 +249,10 @@ export function PairOfferDialog({
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="truncate font-medium">{v.productName}</div>
+                    <div className="truncate font-medium">
+                      {v.productName}
+                      {v.name && v.name !== v.productName ? ` · ${v.name}` : ""}
+                    </div>
                     <div className="font-mono text-xs text-muted-foreground">
                       {v.sku}
                       {v.ean ? ` · EAN: ${v.ean}` : ""}

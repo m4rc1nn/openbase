@@ -1,5 +1,6 @@
 import type {
   InventoryLevelsQuery,
+  InventoryLotsQuery,
   InventoryMovementsQuery,
   InventoryReservationsQuery,
   MarketplaceOffersQuery,
@@ -124,6 +125,13 @@ export const queryKeys = {
     ): readonly ["inventory", "reservations", InventoryReservationsQuery] => [
       "inventory",
       "reservations",
+      filters,
+    ],
+    lots: (
+      filters: InventoryLotsQuery = {},
+    ): readonly ["inventory", "lots", InventoryLotsQuery] => [
+      "inventory",
+      "lots",
       filters,
     ],
   },

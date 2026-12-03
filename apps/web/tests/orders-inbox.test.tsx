@@ -150,6 +150,43 @@ describe("BatchStatusBar", () => {
   });
 });
 
+describe("OrdersTable", () => {
+  it("opens the order detail sheet on whole-row click without firing on interactive checkboxes or menus", () => {
+    const onOpenOrder = vi.fn();
+    const order = makeOrder("ord-1", OrderStatus.PAID, "EXT-9001");
+
+    render(
+      <OrdersTable
+        orders={[order]}
+        integrationNames={new Map([["int-1", "Allegro"]])}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        onOpenOrder={onOpenOrder}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const row = screen.getByText("EXT-9001").closest("tr");
+    expect(row).toBeTruthy();
+
+    // Checkbox click should not open detail sheet
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select order EXT-9001" }),
+    );
+    expect(onOpenOrder).not.toHaveBeenCalled();
+
+    // Clicking anywhere on the row opens the order detail sheet
+    if (row) {
+      fireEvent.click(row);
+    }
+    expect(onOpenOrder).toHaveBeenCalledWith("ord-1");
+  });
+});
+
 describe("OrderDetailSheet", () => {
   it("shows shipment label download link only when shipment.hasLabel is true", async () => {
     const order = makeOrder("ord-1", OrderStatus.DISPATCHED, "EXT-9001");
