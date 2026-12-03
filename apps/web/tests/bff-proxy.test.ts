@@ -84,22 +84,22 @@ describe("BFF proxy handler", () => {
       readonly url: string;
       readonly segments: readonly string[];
     }> = [
-        {
-          method: "GET",
-          url: "http://localhost:3000/api/proxy/v1/api-keys",
-          segments: ["v1", "api-keys"],
-        },
-        {
-          method: "POST",
-          url: "http://localhost:3000/api/proxy/v1/api-keys",
-          segments: ["v1", "api-keys"],
-        },
-        {
-          method: "DELETE",
-          url: "http://localhost:3000/api/proxy/v1/api-keys/key-1",
-          segments: ["v1", "api-keys", "key-1"],
-        },
-      ];
+      {
+        method: "GET",
+        url: "http://localhost:3000/api/proxy/v1/api-keys",
+        segments: ["v1", "api-keys"],
+      },
+      {
+        method: "POST",
+        url: "http://localhost:3000/api/proxy/v1/api-keys",
+        segments: ["v1", "api-keys"],
+      },
+      {
+        method: "DELETE",
+        url: "http://localhost:3000/api/proxy/v1/api-keys/key-1",
+        segments: ["v1", "api-keys", "key-1"],
+      },
+    ];
 
     for (const testCase of cases) {
       const request = new Request(testCase.url, { method: testCase.method });

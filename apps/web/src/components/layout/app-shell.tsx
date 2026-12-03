@@ -117,7 +117,7 @@ export function AppShell({ children }: AppShellProps) {
                         item.href === "/"
                           ? pathname === "/"
                           : pathname === item.href ||
-                          pathname.startsWith(`${item.href}/`);
+                            pathname.startsWith(`${item.href}/`);
                       const label = tNav(`${item.key}.label`);
 
                       return (
