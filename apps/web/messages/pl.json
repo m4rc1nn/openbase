@@ -9,8 +9,7 @@
     "marketplaceOffersTitle": "Oferty",
     "inventoryTitle": "Magazyn",
     "integrationsTitle": "Integracje",
-    "warehousesTitle": "Magazyny",
-    "apiKeysTitle": "Deweloper / Klucze API"
+    "warehousesTitle": "Magazyny"
   },
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
@@ -64,10 +63,6 @@
     "warehouses": {
       "label": "Magazyny",
       "description": "Zarządzaj lokalizacjami magazynów i magazynem domyślnym."
-    },
-    "apiKeys": {
-      "label": "Deweloper / Klucze API",
-      "description": "Klucze REST API do zewnętrznych skryptów i systemów ERP."
     }
   },
   "theme": {
@@ -490,96 +485,6 @@
       "connectedToastTitle": "Połączono z Allegro",
       "reconnectedToastTitle": "Ponownie połączono z Allegro",
       "connectedToastDescription": "Zaszyfrowano poświadczenia OAuth2 i włączono automatyczne odświeżanie tokena."
-    }
-  },
-  "apiKeys": {
-    "pageTitle": "Klucze API",
-    "pageSubtitle": "Wydawaj klucze API z uprawnieniami opartymi na rolach i unieważniaj skompromitowane poświadczenia.",
-    "actions": {
-      "createKey": "Utwórz klucz API",
-      "refresh": "Odśwież",
-      "revoke": "Unieważnij",
-      "revokeAria": "Unieważnij {name}"
-    },
-    "roles": {
-      "admin": "Administrator",
-      "manager": "Menedżer",
-      "warehouse_picker": "Magazynier"
-    },
-    "status": {
-      "active": "Aktywny",
-      "revoked": "Unieważniony",
-      "expired": "Wygasły"
-    },
-    "authNotice": {
-      "title": "Wymagana sesja użytkownika do zarządzania kluczami API",
-      "description": "Endpointy kluczy API wymagają interaktywnej sesji JWT użytkownika i odrzucają klucze maszynowe kodem 403 Forbidden.",
-      "explanation": "Jeśli OpenBase Web działa z OPENBASE_DEV_API_KEY, listowanie, wydawanie i unieważnianie kluczy API jest celowo blokowane przez serwer."
-    },
-    "table": {
-      "heading": "Wydane klucze API",
-      "countLabel": "{count, plural, one {# klucz API na tym koncie} few {# klucze API na tym koncie} many {# kluczy API na tym koncie} other {# klucza API na tym koncie}}",
-      "loadingLabel": "Ładowanie kluczy API",
-      "permissionDeniedTitle": "Brak uprawnień do zarządzania kluczami API",
-      "permissionDeniedDescription": "Twoje konto użytkownika nie posiada wymaganego uprawnienia api_keys:read lub api_keys:write.",
-      "errorTitle": "Nie udało się pobrać kluczy API",
-      "emptyTitle": "Brak wydanych kluczy API",
-      "emptyDescription": "Utwórz klucz API o ograniczonych uprawnieniach dla skryptów automatyzacji lub integracji.",
-      "neverUsed": "Nigdy nie użyty",
-      "neverExpires": "Bezterminowy",
-      "columns": {
-        "name": "Nazwa",
-        "prefix": "Prefiks klucza",
-        "role": "Rola",
-        "scopes": "Zakresy uprawnień",
-        "lastUsed": "Ostatnie użycie",
-        "expires": "Wygasa",
-        "status": "Status",
-        "actions": "Akcje"
-      }
-    },
-    "form": {
-      "dialogTitle": "Utwórz klucz API",
-      "dialogDescription": "Wybierz preset roli, dostosuj zakresy uprawnień i opcjonalnie ustaw datę wygaśnięcia.",
-      "nameLabel": "Nazwa klucza",
-      "namePlaceholder": "np. Stanowisko pakowania #2",
-      "roleLabel": "Rola",
-      "expiresAtLabel": "Data wygaśnięcia (opcjonalnie)",
-      "scopesLabel": "Przyznane zakresy",
-      "applyPreset": "Zastosuj preset roli",
-      "scopesHint": "Dostosuj poszczególne uprawnienia. Walidacja po stronie backendu pozostaje nadrzędna.",
-      "submitErrorTitle": "Nie udało się utworzyć klucza API",
-      "submitting": "Tworzenie klucza…",
-      "submitButton": "Utwórz klucz API"
-    },
-    "validation": {
-      "nameRequired": "Wprowadź nazwę dla tego klucza API.",
-      "scopesRequired": "Wybierz co najmniej jeden zakres uprawnień.",
-      "disallowedScopesForRole": "Rola „{role}” nie dopuszcza zakresów: {scopes}.",
-      "invalidExpiration": "Wprowadź poprawną datę i godzinę wygaśnięcia.",
-      "pastExpiration": "Data wygaśnięcia musi być w przyszłości."
-    },
-    "reveal": {
-      "title": "Zapisz nowy klucz API",
-      "description": "Skopiuj klucz jawny teraz i przechowuj go bezpiecznie.",
-      "oneTimeWarning": "Ten sekretny klucz jest wyświetlany tylko raz i nie będzie można go odzyskać po zamknięciu okna.",
-      "keyLabel": "Tajny klucz dla „{name}”",
-      "copyButton": "Kopiuj",
-      "copyAria": "Kopiuj tajny klucz API do schowka",
-      "copied": "Skopiowano",
-      "copyFailed": "Błąd kopiowania",
-      "doneButton": "Gotowe",
-      "closeWarningTitle": "Zamknąć bez skopiowania sekretu?",
-      "closeWarningDescription": "Nie skopiowano jeszcze tego klucza API. Po zamknięciu nie będzie można go odzyskać.",
-      "keepOpenButton": "Wróć",
-      "confirmCloseButton": "Zamknij bez kopiowania"
-    },
-    "revokeDialog": {
-      "title": "Unieważnić klucz API?",
-      "description": "Klucz „{name}” ({prefix}) natychmiast straci dostęp do API. Tej operacji nie można cofnąć.",
-      "errorTitle": "Nie udało się unieważnić klucza API",
-      "submitting": "Unieważnianie…",
-      "confirm": "Unieważnij klucz API"
     }
   },
   "products": {

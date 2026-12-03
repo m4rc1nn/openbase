@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Boxes,
-  KeyRound,
   LayoutDashboard,
   Link2,
   Package,
@@ -54,8 +53,6 @@ function renderNavIcon(icon: NavIconName): ReactNode {
       return <Link2 aria-hidden="true" className="size-4" />;
     case "integrations":
       return <Plug aria-hidden="true" className="size-4" />;
-    case "api-keys":
-      return <KeyRound aria-hidden="true" className="size-4" />;
   }
 }
 
@@ -120,7 +117,7 @@ export function AppShell({ children }: AppShellProps) {
                         item.href === "/"
                           ? pathname === "/"
                           : pathname === item.href ||
-                            pathname.startsWith(`${item.href}/`);
+                          pathname.startsWith(`${item.href}/`);
                       const label = tNav(`${item.key}.label`);
 
                       return (

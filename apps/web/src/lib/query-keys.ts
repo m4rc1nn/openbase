@@ -19,10 +19,10 @@ export const queryKeys = {
     list: (
       filters: OrderListQuery = {},
     ): readonly ["orders", "list", OrderListQuery] => [
-      "orders",
-      "list",
-      filters,
-    ],
+        "orders",
+        "list",
+        filters,
+      ],
     detail: (orderId: string): readonly ["orders", "detail", string] => [
       "orders",
       "detail",
@@ -35,19 +35,19 @@ export const queryKeys = {
     detail: (
       integrationId: string,
     ): readonly ["integrations", "detail", string] => [
-      "integrations",
-      "detail",
-      integrationId,
-    ],
+        "integrations",
+        "detail",
+        integrationId,
+      ],
     syncStatus: (
       integrationId: string,
       outboxEventId: string,
     ): readonly ["integrations", "sync", string, string] => [
-      "integrations",
-      "sync",
-      integrationId,
-      outboxEventId,
-    ],
+        "integrations",
+        "sync",
+        integrationId,
+        outboxEventId,
+      ],
     allegroOAuthConfig: (): readonly [
       "integrations",
       "allegro",
@@ -59,29 +59,25 @@ export const queryKeys = {
     dispatch: (
       dispatchId: string,
     ): readonly ["shipments", "dispatch", string] => [
-      "shipments",
-      "dispatch",
-      dispatchId,
-    ],
+        "shipments",
+        "dispatch",
+        dispatchId,
+      ],
     tracking: (orderId: string): readonly ["shipments", "tracking", string] => [
       "shipments",
       "tracking",
       orderId,
     ],
   },
-  apiKeys: {
-    all: (): readonly ["apiKeys"] => ["apiKeys"],
-    list: (): readonly ["apiKeys", "list"] => ["apiKeys", "list"],
-  },
   products: {
     all: (): readonly ["products"] => ["products"],
     list: (
       filters: ProductListQuery = {},
     ): readonly ["products", "list", ProductListQuery] => [
-      "products",
-      "list",
-      filters,
-    ],
+        "products",
+        "list",
+        filters,
+      ],
     detail: (productId: string): readonly ["products", "detail", string] => [
       "products",
       "detail",
@@ -91,81 +87,81 @@ export const queryKeys = {
       integrationId: string,
       runId: string,
     ): readonly ["products", "importRun", string, string] => [
-      "products",
-      "importRun",
-      integrationId,
-      runId,
-    ],
+        "products",
+        "importRun",
+        integrationId,
+        runId,
+      ],
     bulkEditPreview: (
       productIds: readonly string[],
     ): readonly ["products", "bulkEditPreview", readonly string[]] => [
-      "products",
-      "bulkEditPreview",
-      productIds,
-    ],
+        "products",
+        "bulkEditPreview",
+        productIds,
+      ],
   },
   inventory: {
     all: (): readonly ["inventory"] => ["inventory"],
     levels: (
       filters: InventoryLevelsQuery = {},
     ): readonly ["inventory", "levels", InventoryLevelsQuery] => [
-      "inventory",
-      "levels",
-      filters,
-    ],
+        "inventory",
+        "levels",
+        filters,
+      ],
     movements: (
       filters: InventoryMovementsQuery = {},
     ): readonly ["inventory", "movements", InventoryMovementsQuery] => [
-      "inventory",
-      "movements",
-      filters,
-    ],
+        "inventory",
+        "movements",
+        filters,
+      ],
     reservations: (
       filters: InventoryReservationsQuery = {},
     ): readonly ["inventory", "reservations", InventoryReservationsQuery] => [
-      "inventory",
-      "reservations",
-      filters,
-    ],
+        "inventory",
+        "reservations",
+        filters,
+      ],
     lots: (
       filters: InventoryLotsQuery = {},
     ): readonly ["inventory", "lots", InventoryLotsQuery] => [
-      "inventory",
-      "lots",
-      filters,
-    ],
+        "inventory",
+        "lots",
+        filters,
+      ],
   },
   marketplaceOffers: {
     all: (): readonly ["marketplaceOffers"] => ["marketplaceOffers"],
     list: (
       filters: MarketplaceOffersQuery = {},
     ): readonly ["marketplaceOffers", "list", MarketplaceOffersQuery] => [
-      "marketplaceOffers",
-      "list",
-      filters,
-    ],
+        "marketplaceOffers",
+        "list",
+        filters,
+      ],
     detail: (
       offerId: string,
     ): readonly ["marketplaceOffers", "detail", string] => [
-      "marketplaceOffers",
-      "detail",
-      offerId,
-    ],
+        "marketplaceOffers",
+        "detail",
+        offerId,
+      ],
     syncRuns: (
       integrationId: string,
     ): readonly ["marketplaceOffers", "syncRuns", string] => [
-      "marketplaceOffers",
-      "syncRuns",
-      integrationId,
-    ],
+        "marketplaceOffers",
+        "syncRuns",
+        integrationId,
+      ],
     syncRun: (
       integrationId: string,
       syncRunId: string,
     ): readonly ["marketplaceOffers", "syncRun", string, string] => [
-      "marketplaceOffers",
-      "syncRun",
-      integrationId,
-      syncRunId,
-    ],
+        "marketplaceOffers",
+        "syncRun",
+        integrationId,
+        syncRunId,
+      ],
   },
 };

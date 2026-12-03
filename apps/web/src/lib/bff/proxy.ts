@@ -151,16 +151,6 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/api-keys$/,
-    methods: ["GET", "POST"],
-    upstreamPrefix: "/api",
-  },
-  {
-    pattern: /^v1\/api-keys\/[^/]+$/,
-    methods: ["DELETE"],
-    upstreamPrefix: "/api",
-  },
-  {
     pattern: /^v1\/inventory\/reservations$/,
     methods: ["GET"],
     upstreamPrefix: "/api",
