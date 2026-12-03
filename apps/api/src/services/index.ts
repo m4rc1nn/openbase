@@ -7,10 +7,6 @@ import {
 } from "@openbase/storage";
 import type { Env } from "../config/env";
 import {
-  createDrizzleApiKeysService,
-  type ApiKeysService,
-} from "./api-keys.service";
-import {
   createDrizzleIntegrationsService,
   type IntegrationsService,
 } from "./integrations.service";
@@ -44,7 +40,6 @@ import {
 } from "./marketplace-offers.service";
 
 export interface AppServices {
-  apiKeys?: ApiKeysService;
   integrations?: IntegrationsService;
   orders?: OrdersService;
   shipments?: ShipmentsService;
@@ -91,7 +86,6 @@ export function createAppServices(
   }
 
   return {
-    apiKeys: overrides.apiKeys ?? createDrizzleApiKeysService(db),
     integrations:
       overrides.integrations ??
       createDrizzleIntegrationsService(db, getVault, {
@@ -114,7 +108,6 @@ export function createAppServices(
 }
 
 export type {
-  ApiKeysService,
   IntegrationsService,
   OrdersService,
   ShipmentsService,

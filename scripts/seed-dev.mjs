@@ -20,8 +20,6 @@ const ADMIN_SCOPES = [
   "shipments:cancel",
   "integrations:read",
   "integrations:write",
-  "api_keys:read",
-  "api_keys:write",
   "webhooks:read",
 ];
 
@@ -173,25 +171,6 @@ async function main() {
           role = EXCLUDED.role,
           revoked_at = NULL,
           expires_at = NULL
-    `;
-
-    await sql`
-      INSERT INTO warehouses (id, account_id, code, name, is_default, is_active)
-      SELECT
-        '01900000-0000-7000-8000-000000000003',
-        ${account.id},
-        'MAIN',
-        'Main Warehouse',
-        true,
-        true
-      WHERE NOT EXISTS (
-        SELECT 1
-        FROM warehouses
-        WHERE account_id = ${account.id}
-          AND deleted_at IS NULL
-          AND (is_default = true OR code = 'MAIN')
-      )
-      ON CONFLICT DO NOTHING
     `;
 
     console.log(
