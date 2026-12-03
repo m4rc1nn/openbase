@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   InventoryMovementType,
@@ -70,6 +71,7 @@ function VariantStockAdjustmentBody({
   >(InventoryMovementType.RECEIPT);
   const [delta, setDelta] = useState("1");
   const [quantity, setQuantity] = useState(() => String(variant.totalOnHand));
+  const [expiresAt, setExpiresAt] = useState("");
   const [reason, setReason] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     crypto.randomUUID(),
@@ -88,6 +90,19 @@ function VariantStockAdjustmentBody({
   const displayReserved = effectiveLevel?.reserved ?? variant.totalReserved;
   const displaySellable = effectiveLevel?.sellable ?? variant.totalSellable;
 
+  const parsedDelta = Number.parseInt(delta, 10);
+  const parsedQuantity = Number.parseInt(quantity, 10);
+  const isPositiveStockChange =
+    mode === "DELTA"
+      ? Number.isFinite(parsedDelta) && parsedDelta > 0
+      : Number.isFinite(parsedQuantity) && parsedQuantity > displayOnHand;
+
+  const trimmedExpiresAt = expiresAt.trim();
+  const effectiveExpiresAt =
+    isPositiveStockChange && trimmedExpiresAt.length > 0
+      ? trimmedExpiresAt
+      : undefined;
+
   const canSubmit =
     !levelsQuery.isLoading &&
     reason.trim().length > 0 &&
@@ -101,15 +116,17 @@ function VariantStockAdjustmentBody({
         ? {
             mode: "SET",
             variantId: variant.id,
-            quantity: Number.parseInt(quantity, 10) || 0,
+            quantity: Number.isFinite(parsedQuantity) ? parsedQuantity : 0,
             expectedStockVersion: effectiveLevel?.stockVersion ?? 0,
+            ...(effectiveExpiresAt ? { expiresAt: effectiveExpiresAt } : {}),
             reason: reason.trim(),
           }
         : {
             mode: "DELTA",
             variantId: variant.id,
             movementType,
-            delta: Number.parseInt(delta, 10) || 0,
+            delta: Number.isFinite(parsedDelta) ? parsedDelta : 0,
+            ...(effectiveExpiresAt ? { expiresAt: effectiveExpiresAt } : {}),
             reason: reason.trim(),
           };
 
@@ -137,6 +154,7 @@ function VariantStockAdjustmentBody({
     );
 
     setReason("");
+    setExpiresAt("");
     setIdempotencyKey(crypto.randomUUID());
     onClose();
   };
@@ -279,6 +297,40 @@ function VariantStockAdjustmentBody({
           />
         </div>
       )}
+
+      {isPositiveStockChange ? (
+        <div className="space-y-1.5">
+          <label
+            htmlFor="variant-adjust-expires-at"
+            className="text-xs font-medium"
+          >
+            {tProducts("expiry.expiryDateLabel")}
+          </label>
+          <div className="flex items-center gap-1.5">
+            <Input
+              id="variant-adjust-expires-at"
+              type="date"
+              value={expiresAt}
+              onChange={(e) => setExpiresAt(e.target.value)}
+              className="tabular-nums"
+            />
+            {expiresAt ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label={tProducts("expiry.clearExpiryAria")}
+                onClick={() => setExpiresAt("")}
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {tProducts("expiry.expiryDateHint")}
+          </p>
+        </div>
+      ) : null}
 
       <div className="space-y-1.5">
         <label htmlFor="variant-adjust-reason" className="text-xs font-medium">

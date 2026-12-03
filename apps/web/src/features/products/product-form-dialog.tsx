@@ -30,6 +30,7 @@ interface InitialVariantDraft {
   readonly priceGross: string;
   readonly currency: string;
   readonly initialStock: string;
+  readonly initialStockExpiresAt: string;
 }
 
 function createEmptyVariantDraft(index: number): InitialVariantDraft {
@@ -41,6 +42,7 @@ function createEmptyVariantDraft(index: number): InitialVariantDraft {
     priceGross: "0.00",
     currency: "PLN",
     initialStock: "0",
+    initialStockExpiresAt: "",
   };
 }
 
@@ -92,6 +94,8 @@ export function ProductFormDialog({
         const parsedPrice = Number.parseFloat(v.priceGross);
         const parsedStock = Number.parseInt(v.initialStock, 10);
         const trimmedCurrency = v.currency.trim().toUpperCase();
+        const hasInitialStock = Number.isFinite(parsedStock) && parsedStock > 0;
+        const trimmedExpiry = v.initialStockExpiresAt.trim();
         return {
           sku: v.sku.trim(),
           ean: v.ean.trim() || undefined,
@@ -100,10 +104,10 @@ export function ProductFormDialog({
           currency: /^[A-Z]{3}$/.test(trimmedCurrency)
             ? trimmedCurrency
             : "PLN",
-          initialStock:
-            Number.isFinite(parsedStock) && parsedStock > 0
-              ? parsedStock
-              : undefined,
+          initialStock: hasInitialStock ? parsedStock : undefined,
+          ...(hasInitialStock && trimmedExpiry.length > 0
+            ? { initialStockExpiresAt: trimmedExpiry }
+            : {}),
         };
       }),
     });
@@ -352,6 +356,30 @@ export function ProductFormDialog({
                       className="tabular-nums"
                     />
                   </div>
+
+                  {Number.parseInt(variant.initialStock, 10) > 0 ? (
+                    <div className="space-y-1 sm:col-span-2">
+                      <label
+                        className="text-xs font-medium"
+                        htmlFor={`product-initial-stock-expiry-${index}`}
+                      >
+                        {t("initialStockExpiresAt")}
+                      </label>
+                      <Input
+                        id={`product-initial-stock-expiry-${index}`}
+                        type="date"
+                        value={variant.initialStockExpiresAt}
+                        onChange={(e) =>
+                          updateVariantField(
+                            variant.id,
+                            "initialStockExpiresAt",
+                            e.target.value,
+                          )
+                        }
+                        className="tabular-nums"
+                      />
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}

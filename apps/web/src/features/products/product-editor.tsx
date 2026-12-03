@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ProductStatus, type ProductVariant } from "@openbase/contracts";
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -33,6 +34,8 @@ import { useIntegrationsListQuery } from "@/features/integrations/use-integratio
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { summarizeProductExpiry } from "./expiry";
+import { ExpiryBadge } from "./expiry-badge";
 import { ProductCoreCard } from "./product-core-card";
 import {
   useBulkUpdateProductStatusMutation,
@@ -44,6 +47,7 @@ import {
 } from "./use-products-queries";
 import { VariantFormDialog } from "./variant-form-dialog";
 import { VariantFormFields } from "./variant-form-fields";
+import { VariantLotsList } from "./variant-lots-list";
 import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
 import { VariantOffersList } from "./variant-offers-list";
@@ -265,6 +269,44 @@ export function ProductEditor({ productId }: ProductEditorProps) {
 
       <ProductCoreCard product={product} />
 
+      {(() => {
+        const productExpiry = summarizeProductExpiry(product.variants);
+        if (
+          productExpiry.nearExpiryQuantity <= 0 ||
+          !productExpiry.nearestExpiresAt
+        ) {
+          return null;
+        }
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200"
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300"
+              />
+              <div className="min-w-0">
+                <div className="font-semibold">
+                  {tProducts("expiry.productAlertTitle")}
+                </div>
+                <p className="text-xs opacity-90">
+                  {tProducts("expiry.productAlertDescription", {
+                    quantity: productExpiry.nearExpiryQuantity,
+                  })}
+                </p>
+              </div>
+            </div>
+            <ExpiryBadge
+              expiresAt={productExpiry.nearestExpiresAt}
+              quantity={productExpiry.nearExpiryQuantity}
+            />
+          </div>
+        );
+      })()}
+
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="h-fit lg:col-span-4 xl:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
@@ -335,6 +377,13 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                         <Link2 aria-hidden="true" className="size-2.5" />
                         <span>{variant.listingsCount}</span>
                       </Badge>
+                      {variant.nearestExpiresAt ? (
+                        <ExpiryBadge
+                          expiresAt={variant.nearestExpiresAt}
+                          onlyWhenUrgent
+                          className="text-[10px]"
+                        />
+                      ) : null}
                     </div>
                   </div>
                 </button>
@@ -386,6 +435,17 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                           {tProducts("columns.sellable")}:{" "}
                           {activeVariant.totalSellable}
                         </Badge>
+                        {activeVariant.nearestExpiresAt ? (
+                          <ExpiryBadge
+                            expiresAt={activeVariant.nearestExpiresAt}
+                            quantity={
+                              activeVariant.nearExpiryQuantity &&
+                              activeVariant.nearExpiryQuantity > 0
+                                ? activeVariant.nearExpiryQuantity
+                                : undefined
+                            }
+                          />
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -491,6 +551,10 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                     </div>
 
                     <VariantStockCounters variant={activeVariant} />
+
+                    <div className="border-t pt-4">
+                      <VariantLotsList variantId={activeVariant.id} />
+                    </div>
 
                     <div className="border-t pt-4">
                       <VariantReservationsList

@@ -31,6 +31,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { summarizeProductExpiry } from "./expiry";
+import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductPrices, summarizeProductStock } from "./price-summary";
 
 const columnHelper = createColumnHelper<ProductSummary>();
@@ -87,6 +89,7 @@ export function ProductsTable({
           const primary = product.variants[0];
           const variantCount = product.variants.length;
           const channels = product.linkedIntegrations ?? [];
+          const expirySummary = summarizeProductExpiry(product.variants);
 
           return (
             <div className="flex min-w-0 max-w-md items-center gap-3">
@@ -108,6 +111,14 @@ export function ProductsTable({
                   </Badge>
                   {product.category ? (
                     <span className="truncate">{product.category}</span>
+                  ) : null}
+                  {expirySummary.nearExpiryQuantity > 0 &&
+                  expirySummary.nearestExpiresAt ? (
+                    <ExpiryBadge
+                      expiresAt={expirySummary.nearestExpiresAt}
+                      quantity={expirySummary.nearExpiryQuantity}
+                      onlyWhenUrgent
+                    />
                   ) : null}
                 </div>
                 {channels.length > 0 ? (

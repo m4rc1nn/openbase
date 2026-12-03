@@ -25,6 +25,7 @@ const mockCreateProductVariant = vi.fn();
 const mockListIntegrations = vi.fn();
 const mockListInventoryReservations = vi.fn();
 const mockListInventoryMovements = vi.fn();
+const mockListInventoryLots = vi.fn();
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>();
@@ -38,6 +39,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       mockListInventoryReservations(...args),
     listInventoryMovements: (...args: unknown[]) =>
       mockListInventoryMovements(...args),
+    listInventoryLots: (...args: unknown[]) => mockListInventoryLots(...args),
   };
 });
 
@@ -185,6 +187,7 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
       ],
     });
     mockListInventoryReservations.mockResolvedValue({ data: [] });
+    mockListInventoryLots.mockResolvedValue({ data: [] });
     mockListInventoryMovements.mockResolvedValue({
       data: [],
       pageInfo: { nextCursor: null, hasMore: false, limit: 10 },
@@ -284,6 +287,14 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
     fireEvent.change(priceInput, { target: { value: "34.99" } });
     fireEvent.change(stockInput, { target: { value: "15" } });
 
+    const expiryInput = await screen.findByLabelText(
+      "Initial stock expiry date (optional)",
+      {
+        selector: "#variant-dialog-initial-stock-expiry",
+      },
+    );
+    fireEvent.change(expiryInput, { target: { value: "2027-02-01" } });
+
     const submitButtons = screen.getAllByRole("button", {
       name: "Add Variant",
     });
@@ -301,6 +312,7 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
           sku: "NIKE-BLK-XL",
           priceGross: 34.99,
           initialStock: 15,
+          initialStockExpiresAt: "2027-02-01",
         }),
       );
     });

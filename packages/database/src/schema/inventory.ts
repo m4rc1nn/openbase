@@ -3,6 +3,7 @@ import {
   pgTable,
   text,
   timestamp,
+  date,
   uuid,
   integer,
   jsonb,
@@ -132,6 +133,7 @@ export const inventoryMovements = pgTable(
     resultingAggregateRevision: integer(
       "resulting_aggregate_revision",
     ).notNull(),
+    expiresAt: date("expires_at"),
     reason: text("reason"),
     referenceType: text("reference_type", {
       enum: INVENTORY_REFERENCE_TYPES,
@@ -158,6 +160,61 @@ export const inventoryMovements = pgTable(
       table.accountId,
       table.variantId,
       table.createdAt.desc(),
+    ),
+  ],
+);
+
+export const inventoryLots = pgTable(
+  "inventory_lots",
+  {
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    variantId: uuid("variant_id").notNull(),
+    sourceMovementId: uuid("source_movement_id").references(
+      () => inventoryMovements.id,
+      { onDelete: "set null" },
+    ),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: date("expires_at"),
+    initialQuantity: integer("initial_quantity").notNull(),
+    remainingQuantity: integer("remaining_quantity").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "inventory_lots_variant_fk",
+      columns: [table.accountId, table.variantId],
+      foreignColumns: [productVariants.accountId, productVariants.id],
+    }).onDelete("restrict"),
+    index("inventory_lots_fifo_active_idx")
+      .on(
+        table.accountId,
+        table.variantId,
+        table.receivedAt.asc(),
+        table.id.asc(),
+      )
+      .where(sql`${table.remainingQuantity} > 0`),
+    index("inventory_lots_expiry_active_idx")
+      .on(table.accountId, table.variantId, table.expiresAt.asc())
+      .where(
+        sql`${table.remainingQuantity} > 0 AND ${table.expiresAt} IS NOT NULL`,
+      ),
+    check(
+      "inventory_lots_initial_quantity_positive_chk",
+      sql`${table.initialQuantity} > 0`,
+    ),
+    check(
+      "inventory_lots_remaining_quantity_bounds_chk",
+      sql`${table.remainingQuantity} >= 0 AND ${table.remainingQuantity} <= ${table.initialQuantity}`,
     ),
   ],
 );

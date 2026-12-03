@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   computeSellableStock,
   computeUnreservedStock,
   InventoryMovementType,
   InventoryReferenceType,
+  isValidIsoCalendarDate,
   OUTBOX_WORKFLOW_MAP,
   type InventoryLevel,
+  type InventoryLot,
   type InventoryMovement,
   type StockAdjustmentRequest,
 } from "@openbase/contracts";
@@ -14,6 +16,7 @@ import type { DbClient } from "../client";
 import { integrations } from "../schema/integrations";
 import {
   inventoryLevels,
+  inventoryLots,
   inventoryMovements,
   inventoryReservations,
   variantInventoryRevisions,
@@ -32,6 +35,7 @@ export type InventoryDomainErrorCode =
   | "INSUFFICIENT_PHYSICAL_STOCK"
   | "NEGATIVE_ON_HAND"
   | "INVALID_ADJUSTMENT_DELTA"
+  | "INVALID_EXPIRY_DATE"
   | "IDEMPOTENCY_KEY_REUSED";
 
 export class InventoryDomainError extends Error {
@@ -80,6 +84,7 @@ export function hashStockAdjustmentRequest(
           quantity: input.quantity,
           expectedStockVersion: input.expectedStockVersion,
           safetyStock: input.safetyStock ?? null,
+          expiresAt: input.expiresAt ?? null,
           reason: input.reason,
         }
       : {
@@ -87,6 +92,7 @@ export function hashStockAdjustmentRequest(
           variantId: input.variantId,
           movementType: input.movementType,
           delta: input.delta,
+          expiresAt: input.expiresAt ?? null,
           reason: input.reason,
         };
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
@@ -277,6 +283,7 @@ function toInventoryMovementDto(
     resultingReserved: row.resultingReserved,
     resultingStockVersion: row.resultingStockVersion,
     resultingAggregateRevision: row.resultingAggregateRevision,
+    expiresAt: row.expiresAt ?? null,
     reason: row.reason,
     referenceType: toReferenceType(row.referenceType),
     referenceId: row.referenceId,
@@ -284,6 +291,199 @@ function toInventoryMovementDto(
     actorType: row.actorType,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+export function toInventoryLotDto(
+  row: typeof inventoryLots.$inferSelect,
+): InventoryLot {
+  return {
+    id: row.id,
+    accountId: row.accountId,
+    variantId: row.variantId,
+    sourceMovementId: row.sourceMovementId,
+    isInherited: row.sourceMovementId === null,
+    receivedAt: row.receivedAt.toISOString(),
+    expiresAt: row.expiresAt ?? null,
+    initialQuantity: row.initialQuantity,
+    remainingQuantity: row.remainingQuantity,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * Persists a new virtual delivery lot for a positive physical `onHand` change.
+ * Runs inside the caller's inventory transaction so any write error rolls back
+ * the entire stock mutation atomically.
+ */
+export async function createInventoryLotInTx(
+  tx: DbExecutor,
+  params: {
+    accountId: string;
+    variantId: string;
+    sourceMovementId: string | null;
+    receivedAt: Date;
+    expiresAt: string | null;
+    quantity: number;
+    now: Date;
+  },
+): Promise<typeof inventoryLots.$inferSelect> {
+  const [lot] = await tx
+    .insert(inventoryLots)
+    .values({
+      accountId: params.accountId,
+      variantId: params.variantId,
+      sourceMovementId: params.sourceMovementId,
+      receivedAt: params.receivedAt,
+      expiresAt: params.expiresAt,
+      initialQuantity: params.quantity,
+      remainingQuantity: params.quantity,
+      createdAt: params.now,
+      updatedAt: params.now,
+    })
+    .returning();
+
+  if (!lot) {
+    throw new Error("Failed to persist inventory lot.");
+  }
+  return lot;
+}
+
+function toUtcIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Compares two inventory lots in deterministic FEFO order:
+ * 1. Dated lots first (`expires_at ASC`, NULLS LAST)
+ * 2. Oldest delivery first (`received_at ASC`)
+ * 3. UUIDv7 primary key tie-breaker (`id ASC`)
+ */
+export function compareInventoryLotsFefo(
+  a: Pick<typeof inventoryLots.$inferSelect, "expiresAt" | "receivedAt" | "id">,
+  b: Pick<typeof inventoryLots.$inferSelect, "expiresAt" | "receivedAt" | "id">,
+): number {
+  if (a.expiresAt !== null && b.expiresAt !== null) {
+    if (a.expiresAt !== b.expiresAt) {
+      return a.expiresAt < b.expiresAt ? -1 : 1;
+    }
+  } else if (a.expiresAt !== null) {
+    return -1;
+  } else if (b.expiresAt !== null) {
+    return 1;
+  }
+
+  const receivedDiff = a.receivedAt.getTime() - b.receivedAt.getTime();
+  if (receivedDiff !== 0) {
+    return receivedDiff;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Deducts `quantity` from active virtual delivery lots in deterministic FEFO
+ * order (`expires_at ASC NULLS LAST, received_at ASC, id ASC`) with `FOR UPDATE`
+ * row locks inside the caller's transaction.
+ *
+ * Expiry policy:
+ * - `includeExpired: false` (customer order `DISPATCH`): excludes already-expired
+ *   lots (`expires_at < today` UTC) completely so expired stock is never consumed
+ *   by customer sales. Deducts soonest-expiring valid lots (`expires_at >= today`)
+ *   first, then undated lots (`expires_at IS NULL`) oldest-received first.
+ * - `includeExpired: true` (manual stock reductions: `DELTA < 0` / `SET` lower):
+ *   includes already-expired lots so operators clear expired stock first,
+ *   followed by soonest-expiring valid lots, then undated lots oldest-received first.
+ *
+ * Reconciliation invariant:
+ * - `inventory_levels` remains the authoritative stock source of truth.
+ * - If eligible lots hold fewer units than `quantity` (e.g., historical drift or
+ *   when only expired lots remain on `DISPATCH`), all eligible lots are zeroed
+ *   cleanly (`shortfall > 0`) without blocking the operation or inventing lots.
+ * - Database or constraint write errors are NEVER swallowed and roll back the
+ *   entire enclosing transaction.
+ */
+export async function deductInventoryLotsFefoInTx(
+  tx: DbExecutor,
+  params: {
+    accountId: string;
+    variantId: string;
+    quantity: number;
+    now: Date;
+    includeExpired: boolean;
+  },
+): Promise<{ deducted: number; shortfall: number }> {
+  if (params.quantity <= 0) {
+    return { deducted: 0, shortfall: 0 };
+  }
+
+  const todayIso = toUtcIsoDate(params.now);
+  const eligibilityConditions = [
+    eq(inventoryLots.accountId, params.accountId),
+    eq(inventoryLots.variantId, params.variantId),
+    gt(inventoryLots.remainingQuantity, 0),
+  ];
+
+  if (!params.includeExpired) {
+    const nonExpiredPredicate = or(
+      isNull(inventoryLots.expiresAt),
+      gte(inventoryLots.expiresAt, todayIso),
+    );
+    if (nonExpiredPredicate) {
+      eligibilityConditions.push(nonExpiredPredicate);
+    }
+  }
+
+  const activeLots = await tx
+    .select()
+    .from(inventoryLots)
+    .where(and(...eligibilityConditions))
+    .orderBy(
+      sql`${inventoryLots.expiresAt} ASC NULLS LAST`,
+      asc(inventoryLots.receivedAt),
+      asc(inventoryLots.id),
+    )
+    .for("update");
+
+  const eligibleLots = activeLots
+    .filter(
+      (lot) =>
+        lot.remainingQuantity > 0 &&
+        (params.includeExpired ||
+          lot.expiresAt === null ||
+          lot.expiresAt >= todayIso),
+    )
+    .sort(compareInventoryLotsFefo);
+
+  let remainingToDeduct = params.quantity;
+  let deducted = 0;
+
+  for (const lot of eligibleLots) {
+    if (remainingToDeduct <= 0) {
+      break;
+    }
+    const take = Math.min(remainingToDeduct, lot.remainingQuantity);
+    if (take <= 0) {
+      continue;
+    }
+
+    await tx
+      .update(inventoryLots)
+      .set({
+        remainingQuantity: lot.remainingQuantity - take,
+        updatedAt: params.now,
+      })
+      .where(
+        and(
+          eq(inventoryLots.accountId, params.accountId),
+          eq(inventoryLots.id, lot.id),
+        ),
+      );
+
+    deducted += take;
+    remainingToDeduct -= take;
+  }
+
+  return { deducted, shortfall: remainingToDeduct };
 }
 
 export async function applyStockAdjustmentInTx(
@@ -305,6 +505,17 @@ export async function applyStockAdjustmentInTx(
   replayed: boolean;
 }> {
   const { accountId, actorId, actorType, idempotencyKey, input } = params;
+  const normalizedExpiresAt = input.expiresAt ?? null;
+  if (
+    normalizedExpiresAt !== null &&
+    !isValidIsoCalendarDate(normalizedExpiresAt)
+  ) {
+    throw new InventoryDomainError(
+      "INVALID_EXPIRY_DATE",
+      `Invalid expiry date '${normalizedExpiresAt}'. Expected a valid YYYY-MM-DD calendar date.`,
+    );
+  }
+
   const requestHash = idempotencyKey
     ? hashStockAdjustmentRequest(input)
     : undefined;
@@ -481,6 +692,13 @@ export async function applyStockAdjustmentInTx(
     );
   }
 
+  if (normalizedExpiresAt !== null && deltaOnHand <= 0) {
+    throw new InventoryDomainError(
+      "INVALID_EXPIRY_DATE",
+      "Expiry date can only be specified when increasing physical stock (delta > 0).",
+    );
+  }
+
   const newStockVersion = level.stockVersion + 1;
   const now = new Date();
 
@@ -514,6 +732,7 @@ export async function applyStockAdjustmentInTx(
       resultingReserved: level.reserved,
       resultingStockVersion: newStockVersion,
       resultingAggregateRevision: newRevision,
+      expiresAt: deltaOnHand > 0 ? normalizedExpiresAt : null,
       reason: input.reason,
       referenceType: params.referenceType ?? InventoryReferenceType.MANUAL,
       referenceId: params.referenceId ?? null,
@@ -526,6 +745,26 @@ export async function applyStockAdjustmentInTx(
 
   if (!updatedLevel || !movement) {
     throw new Error("Failed to persist inventory adjustment.");
+  }
+
+  if (deltaOnHand > 0) {
+    await createInventoryLotInTx(tx, {
+      accountId,
+      variantId: input.variantId,
+      sourceMovementId: movement.id,
+      receivedAt: movement.createdAt,
+      expiresAt: normalizedExpiresAt,
+      quantity: deltaOnHand,
+      now,
+    });
+  } else if (deltaOnHand < 0) {
+    await deductInventoryLotsFefoInTx(tx, {
+      accountId,
+      variantId: input.variantId,
+      quantity: Math.abs(deltaOnHand),
+      now,
+      includeExpired: true,
+    });
   }
 
   return {
@@ -1193,11 +1432,20 @@ export async function fulfillOrderInventoryInTx(
       resultingReserved: newReserved,
       resultingStockVersion: newStockVersion,
       resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
+      expiresAt: null,
       reason: `Order dispatched (${orderId})`,
       referenceType: InventoryReferenceType.ORDER,
       referenceId: orderId,
       actorId,
       actorType,
+    });
+
+    await deductInventoryLotsFefoInTx(tx, {
+      accountId,
+      variantId: res.variantId,
+      quantity: res.quantity,
+      now,
+      includeExpired: false,
     });
 
     await tx

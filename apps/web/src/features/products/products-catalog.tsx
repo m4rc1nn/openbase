@@ -9,6 +9,7 @@ import {
   type ProductVariant,
 } from "@openbase/contracts";
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   Download,
@@ -117,6 +118,9 @@ export function ProductsCatalog() {
     () => productsQuery.data?.pages.flatMap((p) => p.data) ?? [],
     [productsQuery.data],
   );
+  const catalogSummary = productsQuery.data?.pages[0]?.summary;
+  const nearExpiryProductsCount = catalogSummary?.nearExpiryProductsCount ?? 0;
+  const nearExpiryVariantsCount = catalogSummary?.nearExpiryVariantsCount ?? 0;
   const marketplaceIntegrations = useMemo(
     () =>
       (integrationsQuery.data?.data ?? []).filter(
@@ -157,6 +161,7 @@ export function ProductsCatalog() {
     const nextUrl = buildProductsUrl(pathname, searchParams, {
       status: null,
       stockStatus: null,
+      nearExpiryOnly: null,
       integrationId: null,
       search: null,
     });
@@ -247,9 +252,51 @@ export function ProductsCatalog() {
 
   return (
     <div className={cn("space-y-4", selection.selectedCount > 0 && "pb-20")}>
+      {nearExpiryProductsCount > 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200"
+        >
+          <div className="flex min-w-0 items-start gap-2.5">
+            <AlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300"
+            />
+            <div className="min-w-0">
+              <div className="font-semibold">
+                {t("expiry.catalogAlertTitle")}
+              </div>
+              <p className="text-xs opacity-90">
+                {t("expiry.catalogAlertDescription", {
+                  productsCount: nearExpiryProductsCount,
+                  variantsCount: nearExpiryVariantsCount,
+                })}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant={filters.nearExpiryOnly ? "secondary" : "outline"}
+            onClick={() =>
+              handleFilterChange(
+                { nearExpiryOnly: filters.nearExpiryOnly ? null : true },
+                "push",
+              )
+            }
+          >
+            {filters.nearExpiryOnly
+              ? t("expiry.catalogAlertClearFilter")
+              : t("expiry.catalogAlertApplyFilter")}
+          </Button>
+        </div>
+      ) : null}
+
       <ProductsToolbar
         filters={filters}
         marketplaceIntegrations={marketplaceIntegrations}
+        nearExpiryProductsCount={nearExpiryProductsCount}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
         onOpenCreate={() => setCreateOpen(true)}

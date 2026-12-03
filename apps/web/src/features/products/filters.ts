@@ -3,6 +3,7 @@ import { ProductStatus, ProductStockStatus } from "@openbase/contracts";
 export interface ProductsUrlFilters {
   readonly status?: ProductStatus;
   readonly stockStatus?: ProductStockStatus;
+  readonly nearExpiryOnly?: boolean;
   readonly integrationId?: string;
   readonly search?: string;
 }
@@ -15,6 +16,7 @@ export interface ProductsUrlState {
 export interface ProductsUrlPatch {
   readonly status?: ProductStatus | null;
   readonly stockStatus?: ProductStockStatus | null;
+  readonly nearExpiryOnly?: boolean | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
   readonly productId?: string | null;
@@ -57,6 +59,9 @@ export function parseProductsSearchParams(
 ): ProductsUrlState {
   const status = parseProductStatusParam(params.get("status"));
   const stockStatus = parseProductStockStatusParam(params.get("stockStatus"));
+  const nearExpiryRaw = params.get("nearExpiry");
+  const nearExpiryOnly =
+    nearExpiryRaw === "true" || nearExpiryRaw === "1" ? true : undefined;
 
   const rawIntegrationId = params.get("integrationId")?.trim();
   const integrationId =
@@ -75,6 +80,7 @@ export function parseProductsSearchParams(
     filters: {
       ...(status ? { status } : {}),
       ...(stockStatus ? { stockStatus } : {}),
+      ...(nearExpiryOnly ? { nearExpiryOnly } : {}),
       ...(integrationId ? { integrationId } : {}),
       ...(search ? { search } : {}),
     },
@@ -100,6 +106,13 @@ export function buildProductsUrl(
 
   applyField("status", patch.status);
   applyField("stockStatus", patch.stockStatus);
+  if (patch.nearExpiryOnly !== undefined) {
+    if (patch.nearExpiryOnly) {
+      next.set("nearExpiry", "true");
+    } else {
+      next.delete("nearExpiry");
+    }
+  }
   applyField("integrationId", patch.integrationId);
   applyField("search", patch.search);
   applyField("productId", patch.productId);
@@ -112,6 +125,7 @@ export function countActiveProductFilters(filters: ProductsUrlFilters): number {
   let count = 0;
   if (filters.status) count += 1;
   if (filters.stockStatus) count += 1;
+  if (filters.nearExpiryOnly) count += 1;
   if (filters.integrationId) count += 1;
   if (filters.search) count += 1;
   return count;
@@ -123,6 +137,7 @@ export function serializeProductFiltersKey(
   return JSON.stringify({
     status: filters.status ?? null,
     stockStatus: filters.stockStatus ?? null,
+    nearExpiryOnly: filters.nearExpiryOnly ?? false,
     integrationId: filters.integrationId ?? null,
     search: filters.search ?? null,
   });

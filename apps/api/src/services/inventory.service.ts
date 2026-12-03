@@ -2,14 +2,17 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   and,
   applyStockAdjustmentInTx,
+  asc,
   desc,
   eq,
+  gt,
   ilike,
   inArray,
   integrations,
   inventoryBulkAdjustments,
   InventoryDomainError,
   inventoryLevels,
+  inventoryLots,
   inventoryMovements,
   inventoryReservations,
   isNull,
@@ -21,6 +24,7 @@ import {
   products,
   productVariants,
   sql,
+  toInventoryLotDto,
   variantInventoryRevisions,
   type DbClient,
   type SQL,
@@ -37,11 +41,13 @@ import {
   type BulkStockAdjustmentResponse,
   type InventoryLevel,
   type InventoryLevelsQuery,
+  type InventoryLotsQuery,
   type InventoryMovement,
   type InventoryMovementsQuery,
   type InventoryReservation,
   type InventoryReservationsQuery,
   type ListInventoryLevelsResponse,
+  type ListInventoryLotsResponse,
   type ListInventoryMovementsResponse,
   type ListInventoryReservationsResponse,
   type StockAdjustmentRequest,
@@ -82,6 +88,10 @@ export interface InventoryService {
     auth: AuthContext,
     query: InventoryReservationsQuery,
   ): Promise<ListInventoryReservationsResponse>;
+  listInventoryLots(
+    auth: AuthContext,
+    query: InventoryLotsQuery,
+  ): Promise<ListInventoryLotsResponse>;
   triggerInventorySync(
     auth: AuthContext,
     input: TriggerInventorySyncRequest,
@@ -465,6 +475,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         resultingReserved: row.movement.resultingReserved,
         resultingStockVersion: row.movement.resultingStockVersion,
         resultingAggregateRevision: row.movement.resultingAggregateRevision,
+        expiresAt: row.movement.expiresAt ?? null,
         reason: row.movement.reason,
         referenceType: toReferenceType(row.movement.referenceType),
         referenceId: row.movement.referenceId,
@@ -540,6 +551,35 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       }));
 
       return { data };
+    },
+
+    async listInventoryLots(
+      auth: AuthContext,
+      query: InventoryLotsQuery,
+    ): Promise<ListInventoryLotsResponse> {
+      const limit = query.limit ?? 50;
+      const conditions: SQL[] = [eq(inventoryLots.accountId, auth.accountId)];
+      if (query.variantId) {
+        conditions.push(eq(inventoryLots.variantId, query.variantId));
+      }
+      if (query.activeOnly !== false) {
+        conditions.push(gt(inventoryLots.remainingQuantity, 0));
+      }
+
+      const rows = await db
+        .select()
+        .from(inventoryLots)
+        .where(and(...conditions))
+        .orderBy(
+          sql`${inventoryLots.expiresAt} ASC NULLS LAST`,
+          asc(inventoryLots.receivedAt),
+          asc(inventoryLots.id),
+        )
+        .limit(limit);
+
+      return {
+        data: rows.map((row) => toInventoryLotDto(row)),
+      };
     },
 
     async triggerInventorySync(

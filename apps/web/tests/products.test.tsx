@@ -122,20 +122,22 @@ describe("Product price and stock aggregation helpers", () => {
 describe("Products URL filters", () => {
   it("parses and builds Saved-Views-compatible URL query params", () => {
     const params = new URLSearchParams(
-      "status=ACTIVE&stockStatus=LOW_STOCK&integrationId=int-1&search=nike&productId=prod-1",
+      "status=ACTIVE&stockStatus=LOW_STOCK&nearExpiry=true&integrationId=int-1&search=nike&productId=prod-1",
     );
     const parsed = parseProductsSearchParams(params);
     expect(parsed.productId).toBe("prod-1");
     expect(parsed.filters).toEqual({
       status: ProductStatus.ACTIVE,
       stockStatus: ProductStockStatus.LOW_STOCK,
+      nearExpiryOnly: true,
       integrationId: "int-1",
       search: "nike",
     });
-    expect(countActiveProductFilters(parsed.filters)).toBe(4);
+    expect(countActiveProductFilters(parsed.filters)).toBe(5);
 
     const cleared = buildProductsUrl("/products", params, {
       stockStatus: null,
+      nearExpiryOnly: null,
       search: null,
     });
     expect(cleared).toBe(
@@ -154,6 +156,7 @@ describe("ProductsToolbar", () => {
       <ProductsToolbar
         filters={{}}
         marketplaceIntegrations={[]}
+        nearExpiryProductsCount={2}
         onFilterChange={onFilterChange}
         onClearFilters={vi.fn()}
         onOpenCreate={onOpenCreate}
@@ -164,6 +167,12 @@ describe("ProductsToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Low stock" }));
     expect(onFilterChange).toHaveBeenCalledWith(
       { stockStatus: ProductStockStatus.LOW_STOCK },
+      "push",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /near expiry/i }));
+    expect(onFilterChange).toHaveBeenCalledWith(
+      { nearExpiryOnly: true },
       "push",
     );
 

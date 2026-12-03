@@ -35,6 +35,7 @@ export function listProducts(
       status: query.status,
       search: query.search,
       hasLowStock: query.hasLowStock,
+      nearExpiryOnly: query.nearExpiryOnly,
       stockStatus: query.stockStatus,
       integrationId: query.integrationId,
     },

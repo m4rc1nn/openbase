@@ -20,6 +20,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { useProductDetail } from "./use-products-queries";
+import { ExpiryBadge } from "./expiry-badge";
+import { VariantLotsList } from "./variant-lots-list";
 import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOffersList } from "./variant-offers-list";
 import { VariantParametersList } from "./variant-parameters-list";
@@ -126,6 +128,19 @@ export function ProductExpandedRow({
                   SKU: {variant.sku}
                   {variant.ean ? ` · EAN: ${variant.ean}` : ""}
                 </div>
+                {variant.nearestExpiresAt ? (
+                  <div className="mt-1">
+                    <ExpiryBadge
+                      expiresAt={variant.nearestExpiresAt}
+                      quantity={
+                        variant.nearExpiryQuantity &&
+                        variant.nearExpiryQuantity > 0
+                          ? variant.nearExpiryQuantity
+                          : undefined
+                      }
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
           );
@@ -356,7 +371,15 @@ export function ProductExpandedRow({
                     </Button>
                   </div>
                   <VariantStockCounters variant={variant} />
-                  <VariantMovementsSection variantId={variant.id} limit={10} />
+                  <div className="border-t pt-3">
+                    <VariantLotsList variantId={variant.id} />
+                  </div>
+                  <div className="border-t pt-3">
+                    <VariantMovementsSection
+                      variantId={variant.id}
+                      limit={10}
+                    />
+                  </div>
                 </div>
               ) : (
                 <div role="tabpanel" className="space-y-3">

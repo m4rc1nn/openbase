@@ -22,6 +22,7 @@ import { productListings } from "../schema/product-listings";
 import { products, productVariants } from "../schema/products";
 import { generateUuidV7 } from "../uuid";
 import {
+  createInventoryLotInTx,
   enqueueListingInventorySyncsForVariantInTx,
   type DbExecutor,
 } from "./domain";
@@ -310,22 +311,39 @@ export async function pairMarketplaceOfferInTx(
           },
         });
 
-      await tx.insert(inventoryMovements).values({
+      const [openingMovement] = await tx
+        .insert(inventoryMovements)
+        .values({
+          accountId,
+          variantId,
+          type: "OPENING_BALANCE",
+          deltaOnHand: offer.availableStock,
+          deltaReserved: 0,
+          resultingOnHand: offer.availableStock,
+          resultingReserved: 0,
+          resultingStockVersion: nextStockVersion,
+          resultingAggregateRevision: effectiveRevision,
+          expiresAt: null,
+          reason: `Opening balance initialized from marketplace offer ${offer.externalOfferId}`,
+          referenceType: "MANUAL",
+          referenceId: offer.id,
+          idempotencyKey: trimmedKey,
+          actorId,
+          actorType,
+        })
+        .returning({
+          id: inventoryMovements.id,
+          createdAt: inventoryMovements.createdAt,
+        });
+
+      await createInventoryLotInTx(tx, {
         accountId,
         variantId,
-        type: "OPENING_BALANCE",
-        deltaOnHand: offer.availableStock,
-        deltaReserved: 0,
-        resultingOnHand: offer.availableStock,
-        resultingReserved: 0,
-        resultingStockVersion: nextStockVersion,
-        resultingAggregateRevision: effectiveRevision,
-        reason: `Opening balance initialized from marketplace offer ${offer.externalOfferId}`,
-        referenceType: "MANUAL",
-        referenceId: offer.id,
-        idempotencyKey: trimmedKey,
-        actorId,
-        actorType,
+        sourceMovementId: openingMovement?.id ?? null,
+        receivedAt: openingMovement?.createdAt ?? now,
+        expiresAt: null,
+        quantity: offer.availableStock,
+        now,
       });
     }
   }
@@ -1202,22 +1220,39 @@ export async function bulkPairMarketplaceOffers(
               },
             });
 
-          await stockTx.insert(inventoryMovements).values({
+          const [openingMovement] = await stockTx
+            .insert(inventoryMovements)
+            .values({
+              accountId,
+              variantId,
+              type: "OPENING_BALANCE",
+              deltaOnHand: sourceOffer.availableStock,
+              deltaReserved: 0,
+              resultingOnHand: sourceOffer.availableStock,
+              resultingReserved: 0,
+              resultingStockVersion: nextStockVersion,
+              resultingAggregateRevision: effectiveRevision,
+              expiresAt: null,
+              reason: `Opening balance initialized from marketplace offer ${sourceOffer.externalOfferId}`,
+              referenceType: "MANUAL",
+              referenceId: sourceOffer.id,
+              idempotencyKey: trimmedKey,
+              actorId,
+              actorType,
+            })
+            .returning({
+              id: inventoryMovements.id,
+              createdAt: inventoryMovements.createdAt,
+            });
+
+          await createInventoryLotInTx(stockTx, {
             accountId,
             variantId,
-            type: "OPENING_BALANCE",
-            deltaOnHand: sourceOffer.availableStock,
-            deltaReserved: 0,
-            resultingOnHand: sourceOffer.availableStock,
-            resultingReserved: 0,
-            resultingStockVersion: nextStockVersion,
-            resultingAggregateRevision: effectiveRevision,
-            reason: `Opening balance initialized from marketplace offer ${sourceOffer.externalOfferId}`,
-            referenceType: "MANUAL",
-            referenceId: sourceOffer.id,
-            idempotencyKey: trimmedKey,
-            actorId,
-            actorType,
+            sourceMovementId: openingMovement?.id ?? null,
+            receivedAt: openingMovement?.createdAt ?? now,
+            expiresAt: null,
+            quantity: sourceOffer.availableStock,
+            now,
           });
 
           stockInitialized = true;

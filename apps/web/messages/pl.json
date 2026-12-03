@@ -602,6 +602,7 @@
     },
     "toolbar": {
       "pillAll": "Wszystkie",
+      "nearExpiryPill": "Krótki termin (<= 2 mies.)",
       "allStock": "Wszystkie stany",
       "allWarehouses": "Wszystkie magazyny",
       "allChannels": "Wszystkie kanały",
@@ -779,6 +780,7 @@
       "priceGross": "Cena brutto",
       "currency": "Waluta",
       "initialStock": "Stan początkowy (bilans otwarcia)",
+      "initialStockExpiresAt": "Data ważności stanu początkowego (opcjonalnie)",
       "submit": "Utwórz produkt",
       "submitting": "Tworzenie…"
     },
@@ -965,6 +967,31 @@
       "variantLabel": "Wariant",
       "selectVariant": "Wybierz wariant",
       "loadingStock": "Ładowanie stanu magazynowego…"
+    },
+    "expiry": {
+      "expiryDateLabel": "Data ważności (opcjonalnie)",
+      "expiryDateHint": "Opcjonalnie. Sprzedaż zdejmuje najpierw najbliższy ważny termin (FEFO); ręczne korekty najpierw czyszczą przeterminowane partie.",
+      "clearExpiryAria": "Wyczyść datę ważności",
+      "expiresBadge": "Ważne: {date}",
+      "expiredBadge": "Przeterminowane: {date}",
+      "quantityShort": "{count} szt.",
+      "catalogAlertTitle": "Część produktów zbliża się do daty ważności lub jest przeterminowana",
+      "catalogAlertDescription": "{productsCount, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} ({variantsCount, plural, one {# wariant} few {# warianty} many {# wariantów} other {# wariantu}}) ma stan z terminem ważności <= 2 miesiące lub po terminie.",
+      "catalogAlertApplyFilter": "Pokaż z krótkim terminem",
+      "catalogAlertClearFilter": "Pokaż wszystkie produkty",
+      "productAlertTitle": "Ten produkt ma stan z krótkim terminem ważności lub po terminie",
+      "productAlertDescription": "{quantity} szt. traci ważność w ciągu 2 miesięcy lub jest już po terminie.",
+      "lotsHeading": "Aktywne partie dostaw (FEFO)",
+      "fefoOrderHint": "Sprzedaż zdejmuje najbliższy ważny termin; korekty ręczne czyszczą najpierw przeterminowane",
+      "noActiveLots": "Brak aktywnych partii magazynowych.",
+      "nextFefoBadge": "#1 · Następna do wysyłki",
+      "skippedOnSalesBadge": "Pomijana w sprzedaży",
+      "lotSequenceBadge": "#{index}",
+      "receivedAtLabel": "Przyjęto {date}",
+      "inheritedLotLabel": "Odziedziczony stan początkowy (migracja)",
+      "inheritedLotHint": "Przybliżona data ze stanu magazynowego ({date}); nie jest potwierdzoną datą dostawy.",
+      "noExpiry": "Bez daty ważności",
+      "lotRemaining": "{remaining} / {initial} szt."
     }
   },
   "inventory": {

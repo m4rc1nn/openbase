@@ -236,6 +236,11 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/inventory\/lots$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/inventory\/sync$/,
     methods: ["POST"],
     upstreamPrefix: "/api",

@@ -602,6 +602,7 @@
     },
     "toolbar": {
       "pillAll": "All",
+      "nearExpiryPill": "Near expiry (<= 2 mo)",
       "allStock": "All stock levels",
       "allWarehouses": "All warehouses",
       "allChannels": "All channels",
@@ -779,6 +780,7 @@
       "priceGross": "Gross price",
       "currency": "Currency",
       "initialStock": "Initial stock (opening balance)",
+      "initialStockExpiresAt": "Initial stock expiry date (optional)",
       "submit": "Create Product",
       "submitting": "Creating…"
     },
@@ -965,6 +967,31 @@
       "variantLabel": "Variant",
       "selectVariant": "Select variant",
       "loadingStock": "Loading stock level…"
+    },
+    "expiry": {
+      "expiryDateLabel": "Expiry date (optional)",
+      "expiryDateHint": "Optional. Sales deduct the soonest non-expired lot first (FEFO); manual reductions clear expired lots first.",
+      "clearExpiryAria": "Clear expiry date",
+      "expiresBadge": "Exp. {date}",
+      "expiredBadge": "Expired {date}",
+      "quantityShort": "{count} pcs",
+      "catalogAlertTitle": "Some products are near or past their expiry date",
+      "catalogAlertDescription": "{productsCount, plural, one {# product} other {# products}} ({variantsCount, plural, one {# variant} other {# variants}}) have stock expiring within 2 months or already expired.",
+      "catalogAlertApplyFilter": "Show near expiry",
+      "catalogAlertClearFilter": "Show all products",
+      "productAlertTitle": "Near-expiry or expired stock on this product",
+      "productAlertDescription": "{quantity} pcs expire within 2 months or have already passed their expiry date.",
+      "lotsHeading": "Active delivery lots (FEFO)",
+      "fefoOrderHint": "Sales deduct soonest non-expired lot first; manual reductions clear expired lots first",
+      "noActiveLots": "No active stock lots.",
+      "nextFefoBadge": "#1 · Next on dispatch",
+      "skippedOnSalesBadge": "Skipped on sales",
+      "lotSequenceBadge": "#{index}",
+      "receivedAtLabel": "Received {date}",
+      "inheritedLotLabel": "Inherited opening stock (migrated)",
+      "inheritedLotHint": "Approximate timestamp from stock record ({date}); not a verified supplier delivery date.",
+      "noExpiry": "No expiry date",
+      "lotRemaining": "{remaining} / {initial} pcs"
     }
   },
   "inventory": {

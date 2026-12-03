@@ -71,6 +71,7 @@ export function VariantFormFields({
   const [currency, setCurrency] = useState(variant?.currency ?? "PLN");
   const [vatRate, setVatRate] = useState(variant?.vatRate ?? "");
   const [initialStock, setInitialStock] = useState("0");
+  const [initialStockExpiresAt, setInitialStockExpiresAt] = useState("");
   const [parameterRows, setParameterRows] = useState<
     VariantParameterEditorRow[]
   >(() => parseVariantParameters(variant?.attributes));
@@ -103,6 +104,9 @@ export function VariantFormFields({
 
     const parsedVat = parseOptionalFloat(vatRate);
     const parsedInitialStock = Number.parseInt(initialStock, 10);
+    const hasInitialStock =
+      Number.isFinite(parsedInitialStock) && parsedInitialStock > 0;
+    const trimmedExpiry = initialStockExpiresAt.trim();
 
     await onSubmit({
       createPayload: {
@@ -114,10 +118,10 @@ export function VariantFormFields({
         currency: trimmedCurrency,
         vatRate: parsedVat ?? undefined,
         attributes: paramValidation.attributes,
-        initialStock:
-          Number.isFinite(parsedInitialStock) && parsedInitialStock > 0
-            ? parsedInitialStock
-            : undefined,
+        initialStock: hasInitialStock ? parsedInitialStock : undefined,
+        ...(hasInitialStock && trimmedExpiry.length > 0
+          ? { initialStockExpiresAt: trimmedExpiry }
+          : {}),
       },
       updatePayload: {
         name: trimmedName,
@@ -265,26 +269,48 @@ export function VariantFormFields({
         </div>
 
         {mode === "create" ? (
-          <div className="space-y-1 sm:col-span-2 lg:col-span-3">
-            <label
-              htmlFor={`${idPrefix}-initial-stock`}
-              className="text-xs font-medium"
-            >
-              {tProducts("form.initialStock")}
-            </label>
-            <Input
-              id={`${idPrefix}-initial-stock`}
-              type="number"
-              inputMode="numeric"
-              min="0"
-              step="1"
-              value={initialStock}
-              onChange={(e) => setInitialStock(e.target.value)}
-              className="tabular-nums"
-            />
-            <p className="text-[11px] text-muted-foreground">
-              {t("initialStockHint")}
-            </p>
+          <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-3">
+            <div className="space-y-1">
+              <label
+                htmlFor={`${idPrefix}-initial-stock`}
+                className="text-xs font-medium"
+              >
+                {tProducts("form.initialStock")}
+              </label>
+              <Input
+                id={`${idPrefix}-initial-stock`}
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                value={initialStock}
+                onChange={(e) => setInitialStock(e.target.value)}
+                className="tabular-nums"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                {t("initialStockHint")}
+              </p>
+            </div>
+            {Number.parseInt(initialStock, 10) > 0 ? (
+              <div className="space-y-1">
+                <label
+                  htmlFor={`${idPrefix}-initial-stock-expiry`}
+                  className="text-xs font-medium"
+                >
+                  {tProducts("form.initialStockExpiresAt")}
+                </label>
+                <Input
+                  id={`${idPrefix}-initial-stock-expiry`}
+                  type="date"
+                  value={initialStockExpiresAt}
+                  onChange={(e) => setInitialStockExpiresAt(e.target.value)}
+                  className="tabular-nums"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  {tProducts("expiry.expiryDateHint")}
+                </p>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

@@ -154,6 +154,7 @@ describe("createDrizzleProductsService variant domain rules", () => {
       priceGross: 29.99,
       currency: "EUR",
       initialStock: 25,
+      initialStockExpiresAt: "2027-02-15",
     });
 
     expect(created.id).toBe(VARIANT_ID_1);
@@ -167,9 +168,21 @@ describe("createDrizzleProductsService variant domain rules", () => {
           mode: "DELTA",
           variantId: VARIANT_ID_1,
           delta: 25,
+          expiresAt: "2027-02-15",
         }),
       }),
     );
+
+    await expect(
+      service.createVariant(AUTH, PRODUCT_ID, {
+        name: "Black / S",
+        sku: "TSHIRT-BLK-S",
+        priceGross: 29.99,
+        currency: "EUR",
+        initialStock: 0,
+        initialStockExpiresAt: "2027-02-15",
+      }),
+    ).rejects.toThrow(UnprocessableEntityError);
   });
 
   it("validates and normalizes KEY -> NAME -> VALUE attributes and rejects duplicate normalized keys", async () => {

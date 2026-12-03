@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { CursorPageInfoSchema } from "./common";
+import { IsoDateSchema } from "./inventory";
 
 export enum ProductStatus {
   ACTIVE = "ACTIVE",
@@ -242,6 +243,8 @@ export const ProductVariantSchema = Type.Object(
     totalReserved: Type.Integer(),
     totalUnreserved: Type.Integer(),
     totalSellable: Type.Integer(),
+    nearestExpiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
+    nearExpiryQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
     listingsCount: Type.Integer(),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -271,6 +274,9 @@ export const CreateProductVariantInputSchema = Type.Object(
     heightMm: Type.Optional(Type.Integer({ minimum: 0 })),
     attributes: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     initialStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    initialStockExpiresAt: Type.Optional(
+      Type.Union([IsoDateSchema, Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -381,6 +387,7 @@ export const ProductListQuerySchema = Type.Object(
     status: Type.Optional(ProductStatusSchema),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     hasLowStock: Type.Optional(Type.Boolean()),
+    nearExpiryOnly: Type.Optional(Type.Boolean()),
     stockStatus: Type.Optional(ProductStockStatusSchema),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
   },
@@ -414,10 +421,22 @@ export type BulkUpdateProductStatusResponse = Static<
   typeof BulkUpdateProductStatusResponseSchema
 >;
 
+export const ProductsCatalogSummarySchema = Type.Object(
+  {
+    nearExpiryProductsCount: Type.Integer({ minimum: 0 }),
+    nearExpiryVariantsCount: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type ProductsCatalogSummary = Static<
+  typeof ProductsCatalogSummarySchema
+>;
+
 export const ListProductsResponseSchema = Type.Object(
   {
     data: Type.Array(ProductSummarySchema),
     pageInfo: CursorPageInfoSchema,
+    summary: Type.Optional(ProductsCatalogSummarySchema),
   },
   { additionalProperties: false },
 );

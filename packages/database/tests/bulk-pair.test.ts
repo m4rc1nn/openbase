@@ -4,6 +4,7 @@ import type { DbClient } from "../src/client";
 import { integrations } from "../src/schema/integrations";
 import {
   inventoryLevels,
+  inventoryLots,
   inventoryMovements,
   inventoryReservations,
   variantInventoryRevisions,
@@ -31,6 +32,7 @@ interface MockDbState {
   simulateRaceForExternalOfferId?: string;
   insertedListings: Array<Record<string, unknown>>;
   insertedMovements: Array<Record<string, unknown>>;
+  insertedLots: Array<Record<string, unknown>>;
   upsertedLevels: Array<{
     target: unknown;
     values: Record<string, unknown>;
@@ -164,7 +166,21 @@ function makeMockDb(state: MockDbState): DbClient {
         }
         if (table === inventoryMovements) {
           state.insertedMovements.push(values);
-          return Promise.resolve([]);
+          const created = {
+            id: `mov-${state.insertedMovements.length}`,
+            createdAt: new Date("2026-12-03T10:00:00.000Z"),
+          };
+          return {
+            returning: async () => [created],
+          };
+        }
+        if (table === inventoryLots) {
+          state.insertedLots.push(values);
+          return {
+            returning: async () => [
+              { id: `lot-${state.insertedLots.length}`, ...values },
+            ],
+          };
         }
         return Promise.resolve([]);
       },
@@ -200,6 +216,7 @@ describe("bulkPairMarketplaceOffers domain", () => {
       priorReservation: false,
       insertedListings: [],
       insertedMovements: [],
+      insertedLots: [],
       upsertedLevels: [],
     };
 
@@ -234,6 +251,14 @@ describe("bulkPairMarketplaceOffers domain", () => {
       deltaOnHand: 15,
       idempotencyKey: "idem-1",
     });
+    expect(state.insertedLots).toHaveLength(1);
+    expect(state.insertedLots[0]).toMatchObject({
+      variantId: "var-1",
+      sourceMovementId: "mov-1",
+      expiresAt: null,
+      initialQuantity: 15,
+      remainingQuantity: 15,
+    });
     expect(state.upsertedLevels).toHaveLength(1);
     expect(state.upsertedLevels[0]?.target).toEqual([
       inventoryLevels.accountId,
@@ -250,6 +275,7 @@ describe("bulkPairMarketplaceOffers domain", () => {
       simulateRaceForExternalOfferId: "EXT-2",
       insertedListings: [],
       insertedMovements: [],
+      insertedLots: [],
       upsertedLevels: [],
     };
 
@@ -268,6 +294,7 @@ describe("bulkPairMarketplaceOffers domain", () => {
     // Existing non-zero stock must never be overwritten
     expect(result.stockInitialized).toBe(false);
     expect(state.insertedMovements).toHaveLength(0);
+    expect(state.insertedLots).toHaveLength(0);
   });
 
   it("replays idempotently without creating duplicate OPENING_BALANCE movements", async () => {
@@ -286,6 +313,7 @@ describe("bulkPairMarketplaceOffers domain", () => {
       priorReservation: false,
       insertedListings: [],
       insertedMovements: [],
+      insertedLots: [],
       upsertedLevels: [],
     };
 
@@ -302,5 +330,6 @@ describe("bulkPairMarketplaceOffers domain", () => {
     expect(result.alreadyLinkedCount).toBe(1);
     expect(result.stockInitialized).toBe(true);
     expect(state.insertedMovements).toHaveLength(0);
+    expect(state.insertedLots).toHaveLength(0);
   });
 });
