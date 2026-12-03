@@ -37,15 +37,15 @@ import {
 
 type PendingTransition =
   | {
-    readonly kind: "single";
-    readonly order: OrderSummary;
-    readonly targetStatus: OrderStatus;
-  }
+      readonly kind: "single";
+      readonly order: OrderSummary;
+      readonly targetStatus: OrderStatus;
+    }
   | {
-    readonly kind: "batch";
-    readonly orders: readonly OrderSummary[];
-    readonly targetStatus: OrderStatus;
-  };
+      readonly kind: "batch";
+      readonly orders: readonly OrderSummary[];
+      readonly targetStatus: OrderStatus;
+    };
 
 export function OrdersInbox() {
   const tOrders = useTranslations("orders");
