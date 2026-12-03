@@ -159,6 +159,11 @@
       "caption": "Wielokanałowa lista zamówień",
       "selectAll": "Zaznacz wszystkie wczytane zamówienia",
       "selectOrder": "Zaznacz zamówienie {externalOrderId}",
+      "expandColumn": "Rozwiń zamówienie",
+      "expandOrder": "Rozwiń zamówienie {externalOrderId}",
+      "collapseOrder": "Zwiń zamówienie {externalOrderId}",
+      "itemsUnitsBadge": "{items, plural, one {# poz.} few {# poz.} many {# poz.} other {# poz.}} · {units} szt.",
+      "itemsBadge": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}",
       "columns": {
         "order": "Zamówienie",
         "customer": "Klient",
@@ -172,6 +177,9 @@
       "noShipment": "—",
       "actionsForOrder": "Akcje dla zamówienia {externalOrderId}",
       "viewDetails": "Zobacz szczegóły",
+      "detailsShort": "Szczegóły",
+      "openDetailsAria": "Otwórz szczegóły zamówienia {externalOrderId}",
+      "packShort": "Pakuj",
       "goToPacking": "Przejdź do pakowania",
       "trackShipment": "Śledź przesyłkę",
       "changeStatus": "Zmień status",
@@ -180,6 +188,18 @@
       "loadMore": "Wczytaj więcej zamówień",
       "loadingMore": "Wczytywanie…",
       "endOfResults": "Koniec wyników"
+    },
+    "expandedRow": {
+      "tabsAria": "Sekcje szczegółów zamówienia",
+      "tabs": {
+        "items": "Pozycje",
+        "itemsCount": "Pozycje ({count})",
+        "shipping": "Dostawa i klient",
+        "history": "Historia",
+        "historyCount": "Historia ({count})"
+      },
+      "openOrderDetails": "Otwórz zamówienie",
+      "loading": "Wczytywanie szczegółów zamówienia…"
     },
     "batch": {
       "regionLabel": "Masowe akcje na zamówieniach",
@@ -207,15 +227,19 @@
       "confirm": "Potwierdź: {status}"
     },
     "detail": {
+      "backToOrders": "Wróć do zamówień",
+      "loadingWorkspace": "Wczytywanie szczegółów zamówienia…",
       "fallbackTitle": "Szczegóły zamówienia",
       "fallbackDescription": "Sprawdź pozycje zamówienia, dostępność etykiety oraz historię zmian statusów.",
       "createdSubtitle": "Utworzono {timestamp}",
+      "updatedSubtitle": "Zaktualizowano {timestamp}",
       "statusSectionLabel": "Status zamówienia i akcje",
       "paymentBadge": "Płatność: {status}",
       "terminalNotice": "To zamówienie ma status końcowy i nie można go już zmienić.",
       "notFoundTitle": "Nie znaleziono zamówienia",
       "loadErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
       "shipmentHeading": "Przesyłka",
+      "noShipmentYet": "Przesyłka nie została jeszcze nadana.",
       "shipmentStatus": {
         "CREATED": "Utworzona",
         "IN_TRANSIT": "W drodze",
@@ -227,6 +251,7 @@
       "downloadLabel": "Pobierz etykietę",
       "labelNotAvailable": "Etykieta niedostępna",
       "customerHeading": "Klient i dostawa",
+      "deliveryAddressLabel": "Adres dostawy",
       "phoneLine": "Telefon: {phone}",
       "nipLine": "NIP: {nip}",
       "pickupPoint": "Punkt odbioru: {id}",
@@ -238,12 +263,29 @@
       "qtyColumn": "Ilość",
       "unitGrossColumn": "Cena brutto",
       "vatColumn": "VAT",
+      "lineTotalColumn": "Razem",
       "eanLine": "EAN: {ean}",
       "historyHeading": "Historia statusów ({count})",
       "noHistory": "Brak zapisanych zmian statusów.",
       "actorLine": "Wykonawca: {actorType} ({actorId})",
       "reasonLine": "Powód: {reason}",
-      "correlationLine": "Korelacja: {correlationId}"
+      "correlationLine": "Korelacja: {correlationId}",
+      "tabsAria": "Zakładki szczegółów zamówienia",
+      "tabs": {
+        "overview": "Przegląd",
+        "items": "Pozycje ({count})",
+        "shipping": "Dostawa i klient",
+        "history": "Historia ({count})"
+      },
+      "overview": {
+        "itemsSnapshotTitle": "Pozycje zamówienia ({count})",
+        "viewAllItems": "Wszystkie pozycje",
+        "moreItems": "+{count, plural, one {# kolejna pozycja} few {# kolejne pozycje} many {# kolejnych pozycji} other {# kolejnej pozycji}}",
+        "fulfillmentTitle": "Dostawa i przesyłka",
+        "viewShippingDetails": "Dostawa i klient",
+        "latestActivityTitle": "Ostatnia zmiana statusu",
+        "viewFullHistory": "Pełna historia ({count})"
+      }
     },
     "toasts": {
       "exportedTitle": "Wyeksportowano CSV",

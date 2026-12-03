@@ -35,6 +35,8 @@ function makeOrderSummary(status: OrderStatus = OrderStatus.NEW): OrderSummary {
     pickupPointId: null,
     totalGross: "199.99",
     currency: "PLN",
+    itemsCount: 2,
+    totalUnits: 3,
     metadata: {},
     externalCreatedAt: null,
     createdAt: "2026-11-26T12:00:00.000Z",
@@ -53,7 +55,23 @@ describe("Orders /api/v1/orders routes", () => {
       }),
       getOrderDetail: vi.fn().mockResolvedValue({
         order,
-        items: [],
+        items: [
+          {
+            id: "550e8400-e29b-41d4-a716-446655440021",
+            orderId: ORDER_ID,
+            productId: "550e8400-e29b-41d4-a716-446655440040",
+            variantId: "550e8400-e29b-41d4-a716-446655440050",
+            sku: "SKU-001",
+            ean: "5901234567890",
+            name: "Widget",
+            imageUrl: null,
+            quantity: 2,
+            unitPriceGross: "99.99",
+            vatRate: "23.00",
+            metadata: {},
+            createdAt: "2026-11-26T12:00:00.000Z",
+          },
+        ],
         statusHistory: [],
         shipment: {
           id: "550e8400-e29b-41d4-a716-446655440099",
@@ -80,6 +98,8 @@ describe("Orders /api/v1/orders routes", () => {
     });
     expect(listRes.statusCode).toBe(200);
     expect(listRes.json().data).toHaveLength(1);
+    expect(listRes.json().data[0].itemsCount).toBe(2);
+    expect(listRes.json().data[0].totalUnits).toBe(3);
     expect(listRes.json().pageInfo.hasMore).toBe(true);
     expect(service.listOrders).toHaveBeenCalledWith(
       expect.anything(),
@@ -97,6 +117,12 @@ describe("Orders /api/v1/orders routes", () => {
     });
     expect(detailRes.statusCode).toBe(200);
     expect(detailRes.json().order.id).toBe(ORDER_ID);
+    expect(detailRes.json().items[0].productId).toBe(
+      "550e8400-e29b-41d4-a716-446655440040",
+    );
+    expect(detailRes.json().items[0].variantId).toBe(
+      "550e8400-e29b-41d4-a716-446655440050",
+    );
 
     await app.close();
   });

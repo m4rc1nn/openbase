@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { OrderStatus, OrderSummary } from "@openbase/contracts";
 import { RefreshCw, ShoppingCart } from "lucide-react";
@@ -24,7 +24,7 @@ import {
   serializeOrderFiltersKey,
   type OrdersUrlPatch,
 } from "./filters";
-import { OrderDetailSheet } from "./order-detail-sheet";
+import { OrderExpandedRow } from "./order-expanded-row";
 import { OrdersTable } from "./orders-table";
 import { OrdersToolbar } from "./orders-toolbar";
 import { StatusTransitionDialog } from "./status-transition-dialog";
@@ -37,15 +37,15 @@ import {
 
 type PendingTransition =
   | {
-      readonly kind: "single";
-      readonly order: OrderSummary;
-      readonly targetStatus: OrderStatus;
-    }
+    readonly kind: "single";
+    readonly order: OrderSummary;
+    readonly targetStatus: OrderStatus;
+  }
   | {
-      readonly kind: "batch";
-      readonly orders: readonly OrderSummary[];
-      readonly targetStatus: OrderStatus;
-    };
+    readonly kind: "batch";
+    readonly orders: readonly OrderSummary[];
+    readonly targetStatus: OrderStatus;
+  };
 
 export function OrdersInbox() {
   const tOrders = useTranslations("orders");
@@ -55,7 +55,7 @@ export function OrdersInbox() {
   const pathname = usePathname() ?? "/orders";
   const searchParams = useSearchParams();
 
-  const { filters, orderId } = useMemo(
+  const { filters, orderId: legacyOrderId } = useMemo(
     () => parseOrdersSearchParams(searchParams),
     [searchParams],
   );
@@ -64,8 +64,18 @@ export function OrdersInbox() {
     [filters],
   );
 
+  // Preserve backward compatibility for legacy /orders?orderId=<id> links.
+  useEffect(() => {
+    if (legacyOrderId) {
+      router.replace(`/orders/${encodeURIComponent(legacyOrderId)}`, {
+        scroll: false,
+      });
+    }
+  }, [legacyOrderId, router]);
+
   const { rowSelection, onRowSelectionChange, clearSelection } =
     useEntitySelection(filtersKey);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
 
@@ -109,6 +119,12 @@ export function OrdersInbox() {
     [loadedOrders, rowSelection],
   );
 
+  const handleToggleExpand = useCallback((targetOrderId: string) => {
+    setExpandedOrderId((prev) =>
+      prev === targetOrderId ? null : targetOrderId,
+    );
+  }, []);
+
   const handleFilterChange = useCallback(
     (patch: OrdersUrlPatch, mode: "push" | "replace") => {
       const nextUrl = buildOrdersUrl(pathname, searchParams, patch);
@@ -141,6 +157,8 @@ export function OrdersInbox() {
       { header: "Payment Status", accessor: (o) => o.paymentStatus },
       { header: "Customer", accessor: (o) => o.customerName },
       { header: "Email", accessor: (o) => o.customerEmail },
+      { header: "Items Count", accessor: (o) => o.itemsCount ?? "" },
+      { header: "Total Units", accessor: (o) => o.totalUnits ?? "" },
       { header: "Total Gross", accessor: (o) => o.totalGross },
       { header: "Currency", accessor: (o) => o.currency },
       { header: "Carrier", accessor: (o) => o.shipment?.carrier ?? "" },
@@ -159,23 +177,6 @@ export function OrdersInbox() {
       tOrders("toasts.exportedDescription", { count: selectedOrders.length }),
     );
   }, [selectedOrders, tOrders, toast]);
-
-  const handleOpenOrder = useCallback(
-    (targetOrderId: string) => {
-      const nextUrl = buildOrdersUrl(pathname, searchParams, {
-        orderId: targetOrderId,
-      });
-      router.push(nextUrl, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
-
-  const handleCloseOrder = useCallback(() => {
-    const nextUrl = buildOrdersUrl(pathname, searchParams, {
-      orderId: null,
-    });
-    router.replace(nextUrl, { scroll: false });
-  }, [pathname, router, searchParams]);
 
   const handleRequestSingleTransition = useCallback(
     (order: OrderSummary, targetStatus: OrderStatus) => {
@@ -313,7 +314,14 @@ export function OrdersInbox() {
           onLoadMore={() => {
             void ordersQuery.fetchNextPage();
           }}
-          onOpenOrder={handleOpenOrder}
+          expandedOrderId={expandedOrderId}
+          onToggleExpand={handleToggleExpand}
+          renderExpandedRow={(order) => (
+            <OrderExpandedRow
+              order={order}
+              onRequestStatusTransition={handleRequestSingleTransition}
+            />
+          )}
           onRequestStatusTransition={handleRequestSingleTransition}
         />
       )}
@@ -325,12 +333,6 @@ export function OrdersInbox() {
         onSelectTransition={handleRequestBatchTransition}
         onClearSelection={clearSelection}
         onExportSelectedCsv={handleExportSelectedCsv}
-      />
-
-      <OrderDetailSheet
-        orderId={orderId}
-        onClose={handleCloseOrder}
-        onRequestStatusTransition={handleRequestSingleTransition}
       />
 
       <StatusTransitionDialog

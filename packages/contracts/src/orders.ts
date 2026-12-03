@@ -165,6 +165,8 @@ export const OrderSummarySchema = Type.Object(
     pickupPointId: Type.Union([Type.String(), Type.Null()]),
     totalGross: Type.String(),
     currency: Type.String(),
+    itemsCount: Type.Optional(Type.Integer({ minimum: 0 })),
+    totalUnits: Type.Optional(Type.Integer({ minimum: 0 })),
     metadata: Type.Record(Type.String(), Type.Unknown()),
     externalCreatedAt: Type.Union([
       Type.String({ format: "date-time" }),
@@ -198,6 +200,12 @@ export const OrderLineItemResponseSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
     orderId: Type.String({ format: "uuid" }),
+    productId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
+    variantId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
     sku: Type.String(),
     ean: Type.Union([Type.String(), Type.Null()]),
     name: Type.String(),

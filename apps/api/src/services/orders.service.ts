@@ -10,15 +10,19 @@ import {
   lt,
   lte,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import {
   auditLogs,
   fulfillOrderInventoryInTx,
+  inventoryReservations,
   orderItems,
   orders,
   orderStatusHistory,
   outboxEvents,
+  products,
+  productVariants,
   releaseOrderInventoryInTx,
   shipments,
   type DbClient,
@@ -124,6 +128,7 @@ export function decodeOrdersCursor(cursor: string): DecodedCursor {
 function toOrderSummary(
   row: typeof orders.$inferSelect,
   shipment: OrderShipmentSummary | null = null,
+  itemTotals?: { readonly itemsCount: number; readonly totalUnits: number },
 ): OrderSummary {
   return {
     id: row.id,
@@ -141,6 +146,12 @@ function toOrderSummary(
     pickupPointId: row.pickupPointId,
     totalGross: row.totalGross,
     currency: row.currency,
+    ...(itemTotals
+      ? {
+          itemsCount: itemTotals.itemsCount,
+          totalUnits: itemTotals.totalUnits,
+        }
+      : {}),
     metadata: row.metadata,
     externalCreatedAt: row.externalCreatedAt
       ? row.externalCreatedAt.toISOString()
@@ -237,20 +248,31 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           : null;
 
       const orderIds = pageRows.map((row) => row.id);
-      const shipmentRows =
+      const [shipmentRows, itemAggregateRows] =
         orderIds.length > 0
-          ? await db
-              .select()
-              .from(shipments)
-              .where(
-                and(
-                  eq(shipments.accountId, auth.accountId),
-                  inArray(shipments.orderId, orderIds),
-                  isNull(shipments.cancelledAt),
-                ),
-              )
-              .orderBy(desc(shipments.createdAt))
-          : [];
+          ? await Promise.all([
+              db
+                .select()
+                .from(shipments)
+                .where(
+                  and(
+                    eq(shipments.accountId, auth.accountId),
+                    inArray(shipments.orderId, orderIds),
+                    isNull(shipments.cancelledAt),
+                  ),
+                )
+                .orderBy(desc(shipments.createdAt)),
+              db
+                .select({
+                  orderId: orderItems.orderId,
+                  itemsCount: sql<number>`COUNT(*)::integer`,
+                  totalUnits: sql<number>`COALESCE(SUM(${orderItems.quantity}), 0)::integer`,
+                })
+                .from(orderItems)
+                .where(inArray(orderItems.orderId, orderIds))
+                .groupBy(orderItems.orderId),
+            ])
+          : [[], []];
 
       const shipmentByOrderId = new Map<string, OrderShipmentSummary>();
       for (const s of shipmentRows) {
@@ -267,9 +289,24 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }
       }
 
+      const itemTotalsByOrderId = new Map<
+        string,
+        { itemsCount: number; totalUnits: number }
+      >();
+      for (const agg of itemAggregateRows) {
+        itemTotalsByOrderId.set(agg.orderId, {
+          itemsCount: Number(agg.itemsCount) || 0,
+          totalUnits: Number(agg.totalUnits) || 0,
+        });
+      }
+
       return {
         data: pageRows.map((row) =>
-          toOrderSummary(row, shipmentByOrderId.get(row.id) ?? null),
+          toOrderSummary(
+            row,
+            shipmentByOrderId.get(row.id) ?? null,
+            itemTotalsByOrderId.get(row.id) ?? { itemsCount: 0, totalUnits: 0 },
+          ),
         ),
         pageInfo: {
           nextCursor,
@@ -299,49 +336,125 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         throw new NotFoundError(`Order '${id}' was not found.`);
       }
 
-      const [items, history, latestShipments] = await Promise.all([
-        db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
-        db
-          .select()
-          .from(orderStatusHistory)
-          .where(
-            and(
-              eq(orderStatusHistory.orderId, order.id),
-              eq(orderStatusHistory.accountId, auth.accountId),
-            ),
-          )
-          .orderBy(asc(orderStatusHistory.createdAt)),
-        db
-          .select()
-          .from(shipments)
-          .where(
-            and(
-              eq(shipments.orderId, order.id),
-              eq(shipments.accountId, auth.accountId),
-              isNull(shipments.cancelledAt),
-            ),
-          )
-          .orderBy(desc(shipments.createdAt))
-          .limit(1),
-      ]);
+      const [items, history, latestShipments, reservationLinks] =
+        await Promise.all([
+          db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
+          db
+            .select()
+            .from(orderStatusHistory)
+            .where(
+              and(
+                eq(orderStatusHistory.orderId, order.id),
+                eq(orderStatusHistory.accountId, auth.accountId),
+              ),
+            )
+            .orderBy(asc(orderStatusHistory.createdAt)),
+          db
+            .select()
+            .from(shipments)
+            .where(
+              and(
+                eq(shipments.orderId, order.id),
+                eq(shipments.accountId, auth.accountId),
+                isNull(shipments.cancelledAt),
+              ),
+            )
+            .orderBy(desc(shipments.createdAt))
+            .limit(1),
+          db
+            .select({
+              orderItemId: inventoryReservations.orderItemId,
+              variantId: productVariants.id,
+              productId: productVariants.productId,
+              status: inventoryReservations.status,
+              updatedAt: inventoryReservations.updatedAt,
+            })
+            .from(inventoryReservations)
+            .innerJoin(
+              productVariants,
+              and(
+                eq(productVariants.accountId, inventoryReservations.accountId),
+                eq(productVariants.id, inventoryReservations.variantId),
+                isNull(productVariants.deletedAt),
+              ),
+            )
+            .innerJoin(
+              products,
+              and(
+                eq(products.accountId, productVariants.accountId),
+                eq(products.id, productVariants.productId),
+                isNull(products.deletedAt),
+              ),
+            )
+            .where(
+              and(
+                eq(inventoryReservations.accountId, auth.accountId),
+                eq(inventoryReservations.orderId, order.id),
+              ),
+            )
+            .orderBy(desc(inventoryReservations.updatedAt)),
+        ]);
+
+      const reservationPriority = (status: string): number => {
+        if (status === "ACTIVE") return 3;
+        if (status === "FULFILLED") return 2;
+        return 1;
+      };
+
+      const itemRelationMap = new Map<
+        string,
+        { productId: string; variantId: string; priority: number }
+      >();
+      for (const link of reservationLinks) {
+        const priority = reservationPriority(link.status);
+        const existing = itemRelationMap.get(link.orderItemId);
+        if (!existing || priority > existing.priority) {
+          itemRelationMap.set(link.orderItemId, {
+            productId: link.productId,
+            variantId: link.variantId,
+            priority,
+          });
+        }
+      }
 
       const latestShipment = latestShipments[0];
+      const shipmentSummary: OrderShipmentSummary | null = latestShipment
+        ? {
+            id: latestShipment.id,
+            carrier: latestShipment.carrier,
+            trackingNumber: latestShipment.trackingNumber,
+            trackingUrl: latestShipment.trackingUrl,
+            status: latestShipment.status,
+            labelFormat: latestShipment.labelFormat,
+            hasLabel: Boolean(latestShipment.labelObjectKey),
+          }
+        : null;
+
+      const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
 
       return {
-        order: toOrderSummary(order),
-        items: items.map((item) => ({
-          id: item.id,
-          orderId: item.orderId,
-          sku: item.sku,
-          ean: item.ean,
-          name: item.name,
-          imageUrl: item.imageUrl,
-          quantity: item.quantity,
-          unitPriceGross: item.unitPriceGross,
-          vatRate: item.vatRate,
-          metadata: item.metadata,
-          createdAt: item.createdAt.toISOString(),
-        })),
+        order: toOrderSummary(order, shipmentSummary, {
+          itemsCount: items.length,
+          totalUnits,
+        }),
+        items: items.map((item) => {
+          const relation = itemRelationMap.get(item.id);
+          return {
+            id: item.id,
+            orderId: item.orderId,
+            productId: relation?.productId ?? null,
+            variantId: relation?.variantId ?? null,
+            sku: item.sku,
+            ean: item.ean,
+            name: item.name,
+            imageUrl: item.imageUrl,
+            quantity: item.quantity,
+            unitPriceGross: item.unitPriceGross,
+            vatRate: item.vatRate,
+            metadata: item.metadata,
+            createdAt: item.createdAt.toISOString(),
+          };
+        }),
         statusHistory: history.map((entry) => ({
           id: entry.id,
           orderId: entry.orderId,
@@ -355,17 +468,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           correlationId: entry.correlationId,
           createdAt: entry.createdAt.toISOString(),
         })),
-        shipment: latestShipment
-          ? {
-              id: latestShipment.id,
-              carrier: latestShipment.carrier,
-              trackingNumber: latestShipment.trackingNumber,
-              trackingUrl: latestShipment.trackingUrl,
-              status: latestShipment.status,
-              labelFormat: latestShipment.labelFormat,
-              hasLabel: Boolean(latestShipment.labelObjectKey),
-            }
-          : null,
+        shipment: shipmentSummary,
       };
     },
 

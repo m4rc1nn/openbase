@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -8,19 +8,13 @@ import {
   type OnChangeFn,
   type RowSelectionState,
 } from "@tanstack/react-table";
-import {
-  ORDER_STATUS_TRANSITIONS,
-  OrderStatus,
-  type OrderSummary,
-} from "@openbase/contracts";
-import { Download, ExternalLink, Eye, PackageCheck, Tag } from "lucide-react";
+import type { OrderStatus, OrderSummary } from "@openbase/contracts";
 import { useLocale, useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
-  DataTableRowActions,
+  createExpandColumn,
   createSelectionColumn,
-  type RowActionGroup,
 } from "@/components/data-table";
 import {
   StatusBadge,
@@ -30,8 +24,8 @@ import {
   mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { OrderRowActions } from "./order-row-actions";
 
 const columnHelper = createColumnHelper<OrderSummary>();
 
@@ -43,7 +37,9 @@ export interface OrdersTableProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
-  readonly onOpenOrder: (orderId: string) => void;
+  readonly expandedOrderId: string | null;
+  readonly onToggleExpand: (orderId: string) => void;
+  readonly renderExpandedRow?: (order: OrderSummary) => ReactNode;
   readonly onRequestStatusTransition: (
     order: OrderSummary,
     nextStatus: OrderStatus,
@@ -58,7 +54,9 @@ export function OrdersTable({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
-  onOpenOrder,
+  expandedOrderId,
+  onToggleExpand,
+  renderExpandedRow,
   onRequestStatusTransition,
 }: OrdersTableProps) {
   const t = useTranslations("orders");
@@ -72,26 +70,61 @@ export function OrdersTable({
         getRowAriaLabel: (order) =>
           t("table.selectOrder", { externalOrderId: order.externalOrderId }),
       }),
+      createExpandColumn<OrderSummary>({
+        headerLabel: t("table.expandColumn"),
+        isRowExpanded: (order) => expandedOrderId === order.id,
+        onToggleExpand: (order) => onToggleExpand(order.id),
+        getControlsId: (order) => `order-details-${order.id}`,
+        getAriaLabel: (order, expanded) =>
+          expanded
+            ? t("table.collapseOrder", {
+              externalOrderId: order.externalOrderId,
+            })
+            : t("table.expandOrder", {
+              externalOrderId: order.externalOrderId,
+            }),
+      }),
       columnHelper.accessor("externalOrderId", {
         header: t("table.columns.order"),
         cell: ({ row }) => {
           const order = row.original;
           const integrationName = integrationNames.get(order.integrationId);
+          const hasItemCounts =
+            typeof order.itemsCount === "number" && order.itemsCount > 0;
+
           return (
-            <div className="min-w-0 max-w-52 space-y-0.5">
-              <button
-                type="button"
+            <div className="min-w-0 max-w-56 space-y-0.5">
+              <div
                 translate="no"
-                onClick={() => onOpenOrder(order.id)}
-                className="block max-w-full truncate text-left font-mono text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="truncate font-mono text-sm font-medium text-foreground"
               >
                 {order.externalOrderId}
-              </button>
-              {integrationName ? (
-                <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
-                  {integrationName}
-                </Badge>
-              ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {integrationName ? (
+                  <Badge
+                    variant="secondary"
+                    className="px-1.5 py-0 text-[10px]"
+                  >
+                    {integrationName}
+                  </Badge>
+                ) : null}
+                {hasItemCounts ? (
+                  <Badge
+                    variant="outline"
+                    className="px-1.5 py-0 text-[10px] tabular-nums"
+                  >
+                    {typeof order.totalUnits === "number"
+                      ? t("table.itemsUnitsBadge", {
+                        items: order.itemsCount ?? 0,
+                        units: order.totalUnits,
+                      })
+                      : t("table.itemsBadge", {
+                        items: order.itemsCount ?? 0,
+                      })}
+                  </Badge>
+                ) : null}
+              </div>
             </div>
           );
         },
@@ -179,7 +212,7 @@ export function OrdersTable({
           <span className="block text-right">{t("table.columns.total")}</span>
         ),
         cell: ({ row }) => (
-          <div className="text-right font-medium tabular-nums">
+          <div className="text-right font-medium whitespace-nowrap tabular-nums">
             {formatMoney(
               row.original.totalGross,
               row.original.currency,
@@ -191,7 +224,7 @@ export function OrdersTable({
       columnHelper.accessor("createdAt", {
         header: t("table.columns.created"),
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
             {formatTimestamp(
               row.original.externalCreatedAt ?? row.original.createdAt,
               locale,
@@ -204,106 +237,22 @@ export function OrdersTable({
         header: () => (
           <span className="sr-only">{t("table.columns.actions")}</span>
         ),
-        cell: ({ row }) => {
-          const order = row.original;
-          const allowedNext = ORDER_STATUS_TRANSITIONS[order.status];
-          const shipment = order.shipment;
-
-          const groups: RowActionGroup[] = [
-            {
-              id: "primary",
-              items: [
-                {
-                  id: "view-details",
-                  label: t("table.viewDetails"),
-                  icon: <Eye aria-hidden="true" className="size-4" />,
-                  onSelect: () => onOpenOrder(order.id),
-                },
-                {
-                  id: "go-packing",
-                  label: t("table.goToPacking"),
-                  icon: <PackageCheck aria-hidden="true" className="size-4" />,
-                  href: `/packing?orderId=${encodeURIComponent(order.id)}`,
-                },
-              ],
-            },
-            {
-              id: "shipment",
-              items: [
-                {
-                  id: "download-label",
-                  label: t("detail.downloadLabel"),
-                  icon: <Download aria-hidden="true" className="size-4" />,
-                  hidden: !shipment?.hasLabel,
-                  href: shipment?.hasLabel
-                    ? getShipmentLabelUrl(order.id)
-                    : undefined,
-                  download: true,
-                },
-                {
-                  id: "track-shipment",
-                  label: t("table.trackShipment"),
-                  icon: <ExternalLink aria-hidden="true" className="size-4" />,
-                  hidden: !shipment?.trackingUrl,
-                  href: shipment?.trackingUrl ?? undefined,
-                  external: true,
-                },
-              ],
-            },
-          ];
-
-          if (allowedNext.length > 0) {
-            groups.push({
-              id: "status-transitions",
-              label: t("table.changeStatus"),
-              items: allowedNext.map((nextStatus) => {
-                const isDestructive =
-                  nextStatus === OrderStatus.CANCELLED ||
-                  nextStatus === OrderStatus.RETURNED;
-                return {
-                  id: `status-${nextStatus}`,
-                  label: t("table.markStatus", {
-                    status: t(`status.${nextStatus}`),
-                  }),
-                  icon: <Tag aria-hidden="true" className="size-4" />,
-                  variant: isDestructive ? "destructive" : "default",
-                  onSelect: () => onRequestStatusTransition(order, nextStatus),
-                };
-              }),
-            });
-          }
-
-          return (
-            <DataTableRowActions
-              ariaLabel={t("table.actionsForOrder", {
-                externalOrderId: order.externalOrderId,
-              })}
-              primaryAction={{
-                id: "inline-pack",
-                label: t("table.goToPacking"),
-                icon: <PackageCheck aria-hidden="true" className="size-3.5" />,
-                href: `/packing?orderId=${encodeURIComponent(order.id)}`,
-                hidden:
-                  order.status !== OrderStatus.PAID &&
-                  order.status !== OrderStatus.PACKED,
-              }}
-              secondaryAction={{
-                id: "inline-label",
-                label: t("detail.downloadLabel"),
-                icon: <Download aria-hidden="true" className="size-3.5" />,
-                href: shipment?.hasLabel
-                  ? getShipmentLabelUrl(order.id)
-                  : undefined,
-                download: true,
-                hidden: !shipment?.hasLabel,
-              }}
-              groups={groups}
-            />
-          );
-        },
+        cell: ({ row }) => (
+          <OrderRowActions
+            order={row.original}
+            onRequestStatusTransition={onRequestStatusTransition}
+          />
+        ),
       }),
     ],
-    [integrationNames, locale, onOpenOrder, onRequestStatusTransition, t],
+    [
+      expandedOrderId,
+      integrationNames,
+      locale,
+      onRequestStatusTransition,
+      onToggleExpand,
+      t,
+    ],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -325,8 +274,11 @@ export function OrdersTable({
         table={table}
         caption={t("table.caption")}
         captionId="orders-table-caption"
+        expandedRowId={expandedOrderId}
         getRowId={(row) => row.id}
-        onRowClick={(order) => onOpenOrder(order.id)}
+        getExpandedPanelId={(rowId) => `order-details-${rowId}`}
+        onRowClick={(order) => onToggleExpand(order.id)}
+        renderExpandedRow={renderExpandedRow}
       />
 
       <DataTablePagination
