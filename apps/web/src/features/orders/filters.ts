@@ -36,6 +36,7 @@ const ORDER_STATUS_LOOKUP: Readonly<Record<string, OrderStatus>> = {
 const PAYMENT_STATUS_LOOKUP: Readonly<Record<string, PaymentStatus>> = {
   [PaymentStatus.UNPAID]: PaymentStatus.UNPAID,
   [PaymentStatus.PAID]: PaymentStatus.PAID,
+  [PaymentStatus.CASH_ON_DELIVERY]: PaymentStatus.CASH_ON_DELIVERY,
   [PaymentStatus.REFUNDED]: PaymentStatus.REFUNDED,
   [PaymentStatus.PARTIALLY_REFUNDED]: PaymentStatus.PARTIALLY_REFUNDED,
 };

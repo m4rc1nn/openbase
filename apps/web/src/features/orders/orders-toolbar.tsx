@@ -54,6 +54,7 @@ const QUICK_STATUS_PILLS: readonly OrderStatus[] = [
 const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
   PaymentStatus.UNPAID,
   PaymentStatus.PAID,
+  PaymentStatus.CASH_ON_DELIVERY,
   PaymentStatus.PARTIALLY_REFUNDED,
   PaymentStatus.REFUNDED,
 ];
@@ -182,7 +183,7 @@ export function OrdersToolbar({
             >
               <SelectTrigger
                 aria-label={t("toolbar.paymentAriaLabel")}
-                className="w-44"
+                className="w-48"
               >
                 <SelectValue>{paymentStatusLabel}</SelectValue>
               </SelectTrigger>

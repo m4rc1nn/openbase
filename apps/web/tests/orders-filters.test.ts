@@ -33,6 +33,14 @@ describe("Orders URL filters and formatters", () => {
     );
     expect(invalid).toEqual({ filters: {}, orderId: null });
     expect(hasActiveOrderFilters(invalid.filters)).toBe(false);
+
+    const cod = parseOrdersSearchParams(
+      new URLSearchParams("paymentStatus=CASH_ON_DELIVERY"),
+    );
+    expect(cod).toEqual({
+      filters: { paymentStatus: PaymentStatus.CASH_ON_DELIVERY },
+      orderId: null,
+    });
   });
 
   it("preserves unrelated query parameters when patching filters or orderId", () => {

@@ -230,6 +230,7 @@ describe("OpenBase Contracts & DTOs Validation", () => {
       expect(OrderStatus.NEW).toBe("NEW");
       expect(OrderStatus.DISPATCHED).toBe("DISPATCHED");
       expect(PaymentStatus.PAID).toBe("PAID");
+      expect(PaymentStatus.CASH_ON_DELIVERY).toBe("CASH_ON_DELIVERY");
       expect(PaymentStatus.PARTIALLY_REFUNDED).toBe("PARTIALLY_REFUNDED");
       expect(LabelFormat.PDF).toBe("PDF");
       expect(WebhookEventStatus.PROCESSED).toBe("PROCESSED");

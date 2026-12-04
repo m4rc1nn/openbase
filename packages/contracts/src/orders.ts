@@ -31,6 +31,7 @@ export const OrderStatusSchema = Type.Enum(OrderStatus);
 export enum PaymentStatus {
   UNPAID = "UNPAID",
   PAID = "PAID",
+  CASH_ON_DELIVERY = "CASH_ON_DELIVERY",
   REFUNDED = "REFUNDED",
   PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED",
 }

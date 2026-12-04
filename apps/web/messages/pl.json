@@ -131,6 +131,7 @@
     "paymentStatus": {
       "UNPAID": "Nieopłacone",
       "PAID": "Opłacone",
+      "CASH_ON_DELIVERY": "Płatność przy odbiorze",
       "REFUNDED": "Zwrócone",
       "PARTIALLY_REFUNDED": "Częściowo zwrócone"
     },

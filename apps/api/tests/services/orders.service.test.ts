@@ -104,6 +104,56 @@ describe("createDrizzleOrdersService enrichment", () => {
     expect(result.data[0]?.totalUnits).toBe(5);
   });
 
+  it("preserves CASH_ON_DELIVERY paymentStatus when serializing order summaries", async () => {
+    const orderRow = {
+      ...makeDbOrderRow(),
+      paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
+    };
+    let selectCall = 0;
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([orderRow]),
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 2) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([]),
+              }),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              groupBy: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        };
+      }),
+    };
+
+    const service = createDrizzleOrdersService(mockDb as unknown as DbClient);
+    const result = await service.listOrders(AUTH, {
+      paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
+      limit: 50,
+    });
+
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0]?.paymentStatus).toBe(PaymentStatus.CASH_ON_DELIVERY);
+  });
+
   it("hydrates productId/variantId strictly from inventoryReservations and leaves unlinked items null", async () => {
     const orderRow = makeDbOrderRow();
     const createdAt = new Date("2026-12-01T12:00:00.000Z");

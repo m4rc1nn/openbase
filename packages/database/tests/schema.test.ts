@@ -163,6 +163,7 @@ describe("OpenBase Database Schema and ORM Config", () => {
     expect(ORDER_STATUSES).toContain("NEW");
     expect(ORDER_STATUSES).toContain("DISPATCHED");
     expect(PAYMENT_STATUSES).toContain("PAID");
+    expect(PAYMENT_STATUSES).toContain("CASH_ON_DELIVERY");
     expect(WEBHOOK_STATUSES).toContain("PENDING");
     expect(OUTBOX_STATUSES).toContain("PENDING");
     expect(AUDIT_ACTOR_TYPES).toContain("USER");
