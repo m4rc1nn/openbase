@@ -182,12 +182,15 @@ describe("orders activities", () => {
   });
 
   it("persists new orders and order items in a transaction", async () => {
+    const emptyWhereResult = Object.assign(Promise.resolve([]), {
+      limit: vi.fn().mockResolvedValue([]),
+    });
     const mockTx = {
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([]),
+          where: vi.fn().mockReturnValue(emptyWhereResult),
           innerJoin: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([]),
+            where: vi.fn().mockReturnValue(emptyWhereResult),
           }),
         }),
       }),
