@@ -131,6 +131,7 @@
     "paymentStatus": {
       "UNPAID": "Unpaid",
       "PAID": "Paid",
+      "CASH_ON_DELIVERY": "Cash on Delivery",
       "REFUNDED": "Refunded",
       "PARTIALLY_REFUNDED": "Partially Refunded"
     },

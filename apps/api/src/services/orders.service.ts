@@ -78,6 +78,7 @@ const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
 const PAYMENT_STATUS_MAP: Readonly<Record<string, PaymentStatus>> = {
   UNPAID: PaymentStatus.UNPAID,
   PAID: PaymentStatus.PAID,
+  CASH_ON_DELIVERY: PaymentStatus.CASH_ON_DELIVERY,
   REFUNDED: PaymentStatus.REFUNDED,
   PARTIALLY_REFUNDED: PaymentStatus.PARTIALLY_REFUNDED,
 };

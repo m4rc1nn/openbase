@@ -6,9 +6,9 @@ import type {
 
 export type AllegroFulfillmentMapping =
   | {
-      readonly type: "UPDATE";
-      readonly status: AllegroOutboundFulfillmentStatus;
-    }
+    readonly type: "UPDATE";
+    readonly status: AllegroOutboundFulfillmentStatus;
+  }
   | { readonly type: "SKIP"; readonly reason: string };
 
 const FULFILLMENT_PROGRESS_RANK: Readonly<Record<string, number>> = {
@@ -118,12 +118,44 @@ export function mapAllegroToOrderStatus(
   }
 }
 
+export function sumAllegroCodBookedAmount(
+  codBookedPayments: AllegroCheckoutForm["codBookedPayments"],
+): number {
+  if (!Array.isArray(codBookedPayments) || codBookedPayments.length === 0) {
+    return 0;
+  }
+
+  let total = 0;
+  for (const entry of codBookedPayments) {
+    const amount = Number.parseFloat(entry.paidAmount?.amount ?? "0");
+    if (Number.isFinite(amount) && amount > 0) {
+      total += amount;
+    }
+  }
+  return total;
+}
+
 export function mapAllegroPaymentStatus(
   payment: AllegroCheckoutForm["payment"],
+  codBookedPayments?: AllegroCheckoutForm["codBookedPayments"],
 ): PaymentStatus {
+  const normalizedType = payment?.type?.trim().toUpperCase();
+  const paidAmount = Number.parseFloat(payment?.paidAmount?.amount ?? "0");
+  const hasPositivePaidAmount = Number.isFinite(paidAmount) && paidAmount > 0;
+
+  if (normalizedType === "CASH_ON_DELIVERY") {
+    const codBookedAmount = sumAllegroCodBookedAmount(codBookedPayments);
+    if (
+      codBookedAmount > 0 ||
+      (Boolean(payment?.finishedAt) && hasPositivePaidAmount)
+    ) {
+      return PaymentStatus.PAID;
+    }
+    return PaymentStatus.CASH_ON_DELIVERY;
+  }
+
   if (!payment?.finishedAt) {
     return PaymentStatus.UNPAID;
   }
-  const amount = parseFloat(payment.paidAmount?.amount || "0");
-  return amount > 0 ? PaymentStatus.PAID : PaymentStatus.UNPAID;
+  return hasPositivePaidAmount ? PaymentStatus.PAID : PaymentStatus.UNPAID;
 }
