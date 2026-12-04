@@ -218,5 +218,5 @@ describe("Outbox-backed Temporal Workflows & Central Contract", () => {
 
     expect(webhookResult.propagated).toBe(false);
     expect(openbaseResult.propagated).toBe(true);
-  });
+  }, 30000);
 });

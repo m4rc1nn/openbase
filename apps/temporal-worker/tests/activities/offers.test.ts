@@ -179,7 +179,7 @@ describe("offer sync activities", () => {
     ).rejects.toThrow(/Invalid syncStartedAtIso/);
   });
 
-  it("ensures recurring offer sync schedule and closes client connection", async () => {
+  it("ensures recurring offer sync schedule using the shared Temporal client without closing it per call", async () => {
     const createScheduleMock = vi.fn().mockResolvedValue({ id: "handle" });
     const closeMock = vi.fn().mockResolvedValue(undefined);
     const mockClient = {
@@ -205,6 +205,6 @@ describe("offer sync activities", () => {
         }),
       }),
     );
-    expect(closeMock).toHaveBeenCalledTimes(1);
+    expect(closeMock).not.toHaveBeenCalled();
   });
 });
