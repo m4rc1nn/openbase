@@ -49,6 +49,8 @@ export function mapPaymentStatusTone(status: PaymentStatus): StatusTone {
   switch (status) {
     case PaymentStatus.PAID:
       return "success";
+    case PaymentStatus.CASH_ON_DELIVERY:
+      return "info";
     case PaymentStatus.UNPAID:
       return "warning";
     case PaymentStatus.PARTIALLY_REFUNDED:

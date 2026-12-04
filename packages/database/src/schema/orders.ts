@@ -26,6 +26,7 @@ export const ORDER_STATUSES = [
 export const PAYMENT_STATUSES = [
   "UNPAID",
   "PAID",
+  "CASH_ON_DELIVERY",
   "REFUNDED",
   "PARTIALLY_REFUNDED",
 ] as const;

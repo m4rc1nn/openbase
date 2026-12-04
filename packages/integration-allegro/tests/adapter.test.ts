@@ -22,6 +22,7 @@ import {
   resolveAllegroExternalCreatedAt,
 } from "../src/mappers/order-mapper";
 import {
+  mapAllegroPaymentStatus,
   mapAllegroToOrderStatus,
   mapOrderStatusToAllegro,
 } from "../src/mappers/status-mapper";
@@ -97,7 +98,8 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     expect(companyOnly.customerName).toBe("acme_corporate");
     expect(companyOnly.deliveryAddress.name).toBe("acme_corporate");
     expect(companyOnly.deliveryAddress.company).toBe("ACME GmbH");
-    expect(companyOnly.paymentStatus).toBe(PaymentStatus.UNPAID);
+    expect(companyOnly.paymentStatus).toBe(PaymentStatus.CASH_ON_DELIVERY);
+    expect(companyOnly.metadata?.allegroPaymentType).toBe("CASH_ON_DELIVERY");
     expect(companyOnly.pickupPointId).toBe("WAW99M");
 
     // 3. Unpaid BOUGHT order with entire payment/delivery/invoice objects set to null
@@ -433,6 +435,115 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       type: "UPDATE",
       status: "SENT",
     });
+  });
+
+  it("maps Allegro CASH_ON_DELIVERY payments to CASH_ON_DELIVERY until settled via codBookedPayments", () => {
+    expect(
+      mapAllegroPaymentStatus({
+        id: null,
+        type: "CASH_ON_DELIVERY",
+        provider: null,
+        finishedAt: null,
+        paidAmount: null,
+      }),
+    ).toBe(PaymentStatus.CASH_ON_DELIVERY);
+
+    // Allegro sets finishedAt when buyer submits the checkout form even though paidAmount is null for COD
+    expect(
+      mapAllegroPaymentStatus({
+        id: "cod-pay-1",
+        type: "CASH_ON_DELIVERY",
+        provider: null,
+        finishedAt: "2026-11-08T16:59:55.845Z",
+        paidAmount: null,
+      }),
+    ).toBe(PaymentStatus.CASH_ON_DELIVERY);
+
+    // Once Allegro Finance books the COD payout in codBookedPayments, paymentStatus becomes PAID
+    expect(
+      mapAllegroPaymentStatus(
+        {
+          id: "cod-pay-1",
+          type: "CASH_ON_DELIVERY",
+          provider: null,
+          finishedAt: "2026-11-08T16:59:55.845Z",
+          paidAmount: null,
+        },
+        [
+          {
+            paymentId: "booked-1",
+            shipmentId: "ship-1",
+            paidAmount: { amount: "136.28", currency: "PLN" },
+            paidAt: "2026-11-12T10:00:00.000Z",
+          },
+        ],
+      ),
+    ).toBe(PaymentStatus.PAID);
+
+    // Standard ONLINE orders stay UNPAID until finishedAt + positive paidAmount
+    expect(
+      mapAllegroPaymentStatus({
+        id: "online-1",
+        type: "ONLINE",
+        provider: "P24",
+        finishedAt: null,
+        paidAmount: { amount: "100.00", currency: "PLN" },
+      }),
+    ).toBe(PaymentStatus.UNPAID);
+
+    expect(
+      mapAllegroPaymentStatus({
+        id: "online-2",
+        type: "ONLINE",
+        provider: "P24",
+        finishedAt: "2026-11-08T16:59:55.845Z",
+        paidAmount: { amount: "100.00", currency: "PLN" },
+      }),
+    ).toBe(PaymentStatus.PAID);
+
+    const mappedSettledCod = mapCheckoutFormToOrder(credentials, {
+      id: "allegro-cod-settled-1",
+      status: "READY_FOR_PROCESSING",
+      buyer: {
+        id: "b-cod-1",
+        email: "cod@example.com",
+        login: "cod_buyer",
+        firstName: "Jan",
+        lastName: "Nowak",
+      },
+      payment: {
+        id: "pay-cod-1",
+        type: "CASH_ON_DELIVERY",
+        provider: null,
+        finishedAt: "2026-11-08T16:59:55.845Z",
+        paidAmount: null,
+      },
+      codBookedPayments: [
+        {
+          paymentId: "booked-1",
+          shipmentId: "ship-1",
+          paidAmount: { amount: "136.28", currency: "PLN" },
+          paidAt: "2026-11-12T10:00:00.000Z",
+        },
+      ],
+      delivery: {
+        method: {
+          id: "dpd_cod",
+          name: "Allegro Odbiór w Punkcie DPD Pickup pobranie (AD)",
+        },
+      },
+      lineItems: [],
+      fulfillment: { status: "SENT" },
+      summary: { totalToPay: { amount: "136.28", currency: "PLN" } },
+      updatedAt: "2026-11-12T10:00:00.000Z",
+    });
+
+    expect(mappedSettledCod.status).toBe(OrderStatus.DISPATCHED);
+    expect(mappedSettledCod.paymentStatus).toBe(PaymentStatus.PAID);
+    expect(mappedSettledCod.metadata?.allegroPaymentType).toBe(
+      "CASH_ON_DELIVERY",
+    );
+    expect(mappedSettledCod.metadata?.allegroCodBookedAmount).toBe(136.28);
   });
 
   it("attaches tracking idempotently using /order/carriers and updates fulfillment separately", async () => {

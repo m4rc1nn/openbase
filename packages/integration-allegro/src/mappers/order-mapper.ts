@@ -3,6 +3,7 @@ import type { AllegroCheckoutForm, AllegroCredentials } from "../schemas/index";
 import {
   mapAllegroToOrderStatus,
   mapAllegroPaymentStatus,
+  sumAllegroCodBookedAmount,
 } from "./status-mapper";
 
 export interface ParsedStreetLine {
@@ -164,13 +165,20 @@ export function mapCheckoutFormToOrder(
   const totalAmount = Number.parseFloat(
     form.summary?.totalToPay?.amount ?? "0",
   );
+  const allegroPaymentType = normalizeOptionalString(form.payment?.type);
+  const allegroCodBookedAmount = sumAllegroCodBookedAmount(
+    form.codBookedPayments,
+  );
 
   return {
     accountId,
     integrationId,
     externalOrderId: form.id,
     status: mapAllegroToOrderStatus(form.status, form.fulfillment?.status),
-    paymentStatus: mapAllegroPaymentStatus(form.payment),
+    paymentStatus: mapAllegroPaymentStatus(
+      form.payment,
+      form.codBookedPayments,
+    ),
     customerName,
     customerEmail: buyerEmail ?? "",
     customerPhone: normalizeOptionalString(form.buyer.phoneNumber),
@@ -200,6 +208,8 @@ export function mapCheckoutFormToOrder(
       allegroDeliveryMethod: normalizeOptionalString(
         form.delivery?.method?.name,
       ),
+      ...(allegroPaymentType ? { allegroPaymentType } : {}),
+      ...(allegroCodBookedAmount > 0 ? { allegroCodBookedAmount } : {}),
     },
   };
 }

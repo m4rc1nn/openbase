@@ -44,6 +44,16 @@ export const AllegroPaymentSchema = Type.Object({
 });
 export type AllegroPayment = Static<typeof AllegroPaymentSchema>;
 
+export const AllegroCodBookedPaymentSchema = Type.Object({
+  paymentId: OptionalNullable(Type.String()),
+  shipmentId: OptionalNullable(Type.String()),
+  paidAmount: OptionalNullable(AllegroPriceSchema),
+  paidAt: OptionalNullable(Type.String()),
+});
+export type AllegroCodBookedPayment = Static<
+  typeof AllegroCodBookedPaymentSchema
+>;
+
 export const AllegroDeliverySchema = Type.Object({
   address: OptionalNullable(AllegroAddressSchema),
   method: OptionalNullable(
@@ -105,6 +115,9 @@ export const AllegroCheckoutFormSchema = Type.Object({
   ]),
   buyer: AllegroBuyerSchema,
   payment: OptionalNullable(AllegroPaymentSchema),
+  codBookedPayments: OptionalNullable(
+    Type.Array(AllegroCodBookedPaymentSchema),
+  ),
   delivery: OptionalNullable(AllegroDeliverySchema),
   invoice: OptionalNullable(AllegroInvoiceSchema),
   lineItems: Type.Array(AllegroLineItemSchema),
