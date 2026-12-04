@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
+import { type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 import type { AuthContext } from "@openbase/authorization";
 import type { DbClient } from "@openbase/database";
-import { createDrizzleOrdersService } from "../../src/services/orders.service";
+import { BadRequestError } from "../../src/lib/errors/domain-errors";
+import {
+  createDrizzleOrdersService,
+  decodeOrdersCursor,
+  encodeOrdersCursor,
+  resolveOrderEffectiveCreatedAt,
+} from "../../src/services/orders.service";
 
 const AUTH: AuthContext = {
   accountId: "550e8400-e29b-41d4-a716-446655440000",
@@ -263,5 +271,360 @@ describe("createDrizzleOrdersService enrichment", () => {
     expect(detail.items[0]?.variantId).toBe(VARIANT_ID_ACTIVE);
     expect(detail.items[1]?.productId).toBeNull();
     expect(detail.items[1]?.variantId).toBeNull();
+  });
+});
+
+type DbOrderRow = ReturnType<typeof makeDbOrderRow>;
+
+function makeCustomDbOrderRow(
+  overrides: Partial<DbOrderRow> & { id: string; externalOrderId: string },
+): DbOrderRow {
+  return {
+    ...makeDbOrderRow(),
+    ...overrides,
+  };
+}
+
+/**
+ * In-memory PostgreSQL query runner for `listOrders` that compiles the real
+ * Drizzle `where` and `orderBy` ASTs via `PgDialect`, asserts the expected
+ * SQL clauses, and evaluates effective-timestamp ordering, date bounds, and
+ * keyset cursor predicates identically to PostgreSQL.
+ */
+function createQueryingOrdersMockDb(dataset: readonly DbOrderRow[]) {
+  const dialect = new PgDialect();
+  const capturedQueries: Array<{
+    whereSql: string;
+    whereParams: unknown[];
+    orderBySql: string[];
+  }> = [];
+
+  const mockDb = {
+    select: vi.fn().mockImplementation((fields?: unknown) => {
+      // Enrichment query #3: orderItems aggregation (passes select object with orderId/itemsCount/totalUnits)
+      if (fields && typeof fields === "object") {
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              groupBy: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        };
+      }
+
+      return {
+        from: vi.fn().mockImplementation((table: unknown) => {
+          // Enrichment query #2: shipments (no `.limit(...)`)
+          const tableName =
+            typeof table === "object" && table !== null
+              ? String(
+                  (table as Record<symbol, unknown>)[
+                    Symbol.for("drizzle:Name")
+                  ] ?? "",
+                )
+              : "";
+          if (tableName === "shipments") {
+            return {
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([]),
+              }),
+            };
+          }
+
+          // Primary query #1: orders list
+          return {
+            where: vi.fn().mockImplementation((whereExpr: SQL) => ({
+              orderBy: vi
+                .fn()
+                .mockImplementation((...orderByExprs: SQL[]) => ({
+                  limit: vi.fn().mockImplementation(async (limitNum: number) => {
+                    const compiledWhere = dialect.sqlToQuery(whereExpr);
+                    const compiledOrderBy = orderByExprs.map(
+                      (expr) => dialect.sqlToQuery(expr).sql,
+                    );
+                    capturedQueries.push({
+                      whereSql: compiledWhere.sql,
+                      whereParams: compiledWhere.params,
+                      orderBySql: compiledOrderBy,
+                    });
+
+                    // Extract bound parameter values directly from the compiled SQL
+                    const paramAt = (sqlFragment: string, pattern: RegExp) => {
+                      const match = pattern.exec(sqlFragment);
+                      if (!match?.[1]) return undefined;
+                      const idx = Number(match[1]) - 1;
+                      return compiledWhere.params[idx];
+                    };
+
+                    const fromParam = paramAt(
+                      compiledWhere.sql,
+                      /COALESCE\("orders"\."external_created_at", "orders"\."created_at"\) >= \$(\d+)::timestamptz/,
+                    );
+                    const toParam = paramAt(
+                      compiledWhere.sql,
+                      /COALESCE\("orders"\."external_created_at", "orders"\."created_at"\) <= \$(\d+)::timestamptz/,
+                    );
+                    const cursorLtParam = paramAt(
+                      compiledWhere.sql,
+                      /COALESCE\("orders"\."external_created_at", "orders"\."created_at"\) < \$(\d+)::timestamptz/,
+                    );
+                    const cursorEqParam = paramAt(
+                      compiledWhere.sql,
+                      /COALESCE\("orders"\."external_created_at", "orders"\."created_at"\) = \$(\d+)::timestamptz/,
+                    );
+                    const cursorIdParam = paramAt(
+                      compiledWhere.sql,
+                      /"orders"\."id" < \$(\d+)/,
+                    );
+
+                    const fromMs =
+                      typeof fromParam === "string"
+                        ? new Date(fromParam).getTime()
+                        : undefined;
+                    const toMs =
+                      typeof toParam === "string"
+                        ? new Date(toParam).getTime()
+                        : undefined;
+                    const cursorLtMs =
+                      typeof cursorLtParam === "string"
+                        ? new Date(cursorLtParam).getTime()
+                        : undefined;
+                    const cursorEqMs =
+                      typeof cursorEqParam === "string"
+                        ? new Date(cursorEqParam).getTime()
+                        : undefined;
+                    const cursorId =
+                      typeof cursorIdParam === "string"
+                        ? cursorIdParam
+                        : undefined;
+
+                    const filtered = dataset.filter((row) => {
+                      if (row.accountId !== AUTH.accountId || row.deletedAt) {
+                        return false;
+                      }
+                      const effectiveMs =
+                        resolveOrderEffectiveCreatedAt(row).getTime();
+
+                      if (fromMs !== undefined && effectiveMs < fromMs) {
+                        return false;
+                      }
+                      if (toMs !== undefined && effectiveMs > toMs) {
+                        return false;
+                      }
+                      if (
+                        cursorLtMs !== undefined &&
+                        cursorEqMs !== undefined &&
+                        cursorId !== undefined
+                      ) {
+                        const matchesCursor =
+                          effectiveMs < cursorLtMs ||
+                          (effectiveMs === cursorEqMs &&
+                            row.id.toLowerCase() < cursorId.toLowerCase());
+                        if (!matchesCursor) {
+                          return false;
+                        }
+                      }
+                      return true;
+                    });
+
+                    const sorted = [...filtered].sort((a, b) => {
+                      const diff =
+                        resolveOrderEffectiveCreatedAt(b).getTime() -
+                        resolveOrderEffectiveCreatedAt(a).getTime();
+                      if (diff !== 0) {
+                        return diff;
+                      }
+                      const aId = a.id.toLowerCase();
+                      const bId = b.id.toLowerCase();
+                      return bId > aId ? 1 : bId < aId ? -1 : 0;
+                    });
+
+                    return sorted.slice(0, limitNum);
+                  }),
+                })),
+            })),
+          };
+        }),
+      };
+    }),
+  };
+
+  return { mockDb: mockDb as unknown as DbClient, capturedQueries, dialect };
+}
+
+describe("createDrizzleOrdersService newest-first sorting, keyset pagination, and date filtering", () => {
+  const dataset: readonly DbOrderRow[] = [
+    // Intentionally scrambled insertion order (older marketplace orders synced later)
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-000000000001",
+      externalOrderId: "ORD-OLDEST",
+      externalCreatedAt: new Date("2026-11-01T00:00:00.000Z"),
+      createdAt: new Date("2026-12-05T03:00:00.000Z"),
+    }),
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-000000000002",
+      externalOrderId: "ORD-OLDER-SYNCED-LATE",
+      externalCreatedAt: new Date("2026-11-25T08:00:00.000Z"),
+      createdAt: new Date("2026-12-05T02:00:00.000Z"),
+    }),
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-00000000000a",
+      externalOrderId: "ORD-TIE-A",
+      externalCreatedAt: new Date("2026-12-03T12:00:00.000Z"),
+      createdAt: new Date("2026-12-05T01:00:05.000Z"),
+    }),
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-00000000000b",
+      externalOrderId: "ORD-TIE-B-NULL-EXTERNAL",
+      externalCreatedAt: null,
+      createdAt: new Date("2026-12-03T12:00:00.000Z"),
+    }),
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-00000000000c",
+      externalOrderId: "ORD-TIE-C",
+      externalCreatedAt: new Date("2026-12-03T12:00:00.000Z"),
+      createdAt: new Date("2026-12-05T01:00:01.000Z"),
+    }),
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-000000000005",
+      externalOrderId: "ORD-MID-FALLBACK",
+      externalCreatedAt: null,
+      createdAt: new Date("2026-12-02T09:00:00.000Z"),
+    }),
+    makeCustomDbOrderRow({
+      id: "01900000-0000-7000-8000-000000000009",
+      externalOrderId: "ORD-NEWEST",
+      externalCreatedAt: new Date("2026-12-04T15:00:00.000Z"),
+      createdAt: new Date("2026-12-05T01:00:00.000Z"),
+    }),
+  ];
+
+  it("compiles COALESCE(external_created_at, created_at) DESC, id DESC order, cursor predicate, and date filters", async () => {
+    const { mockDb, capturedQueries } = createQueryingOrdersMockDb(dataset);
+    const service = createDrizzleOrdersService(mockDb);
+    const cursor = encodeOrdersCursor(
+      new Date("2026-12-03T12:00:00.000Z"),
+      "01900000-0000-7000-8000-00000000000c",
+    );
+
+    await service.listOrders(AUTH, {
+      limit: 2,
+      cursor,
+      createdFrom: "2026-11-10",
+      createdTo: "2026-12-04",
+    });
+
+    expect(capturedQueries).toHaveLength(1);
+    const query = capturedQueries[0];
+    expect(query).toBeDefined();
+    if (!query) return;
+
+    expect(query.orderBySql).toEqual([
+      'COALESCE("orders"."external_created_at", "orders"."created_at") desc',
+      '"orders"."id" desc',
+    ]);
+    expect(query.whereSql).toContain(
+      'COALESCE("orders"."external_created_at", "orders"."created_at") >= $',
+    );
+    expect(query.whereSql).toContain(
+      'COALESCE("orders"."external_created_at", "orders"."created_at") <= $',
+    );
+    expect(query.whereSql).toContain(
+      'COALESCE("orders"."external_created_at", "orders"."created_at") < $',
+    );
+    expect(query.whereSql).toContain(
+      'COALESCE("orders"."external_created_at", "orders"."created_at") = $',
+    );
+    expect(query.whereSql).toContain('"orders"."id" < $');
+    expect(query.whereParams).toContain("2026-11-10T00:00:00.000Z");
+    expect(query.whereParams).toContain("2026-12-04T23:59:59.999Z");
+    expect(query.whereParams).toContain("2026-12-03T12:00:00.000Z");
+    expect(query.whereParams).toContain("01900000-0000-7000-8000-00000000000c");
+  });
+
+  it("paginates across identical effective timestamps and null fallbacks without duplicates or missing records", async () => {
+    const { mockDb } = createQueryingOrdersMockDb(dataset);
+    const service = createDrizzleOrdersService(mockDb);
+
+    const collectedIds: string[] = [];
+    const collectedExternalIds: string[] = [];
+    const pageSizes: number[] = [];
+    let cursor: string | undefined;
+
+    for (let page = 0; page < 10; page += 1) {
+      const response = await service.listOrders(AUTH, {
+        limit: 2,
+        ...(cursor ? { cursor } : {}),
+      });
+      pageSizes.push(response.data.length);
+      for (const item of response.data) {
+        collectedIds.push(item.id);
+        collectedExternalIds.push(item.externalOrderId);
+      }
+
+      if (page === 0) {
+        expect(response.pageInfo.hasMore).toBe(true);
+        expect(response.pageInfo.nextCursor).toBeTruthy();
+        if (response.pageInfo.nextCursor) {
+          const decoded = decodeOrdersCursor(response.pageInfo.nextCursor);
+          expect(decoded).toEqual({
+            createdAt: new Date("2026-12-03T12:00:00.000Z"),
+            id: "01900000-0000-7000-8000-00000000000c",
+          });
+        }
+      }
+
+      if (!response.pageInfo.hasMore) {
+        expect(response.pageInfo.nextCursor).toBeNull();
+        break;
+      }
+      cursor = response.pageInfo.nextCursor ?? undefined;
+    }
+
+    expect(pageSizes).toEqual([2, 2, 2, 1]);
+    expect(new Set(collectedIds).size).toBe(dataset.length);
+    expect(collectedExternalIds).toEqual([
+      "ORD-NEWEST",
+      "ORD-TIE-C",
+      "ORD-TIE-B-NULL-EXTERNAL",
+      "ORD-TIE-A",
+      "ORD-MID-FALLBACK",
+      "ORD-OLDER-SYNCED-LATE",
+      "ORD-OLDEST",
+    ]);
+  });
+
+  it("filters createdFrom and createdTo against effective creation timestamp with inclusive day and ISO bounds", async () => {
+    const { mockDb } = createQueryingOrdersMockDb(dataset);
+    const service = createDrizzleOrdersService(mockDb);
+
+    const dayRangeResult = await service.listOrders(AUTH, {
+      limit: 50,
+      createdFrom: "2026-12-02",
+      createdTo: "2026-12-03",
+    });
+
+    expect(dayRangeResult.data.map((o) => o.externalOrderId)).toEqual([
+      "ORD-TIE-C",
+      "ORD-TIE-B-NULL-EXTERNAL",
+      "ORD-TIE-A",
+      "ORD-MID-FALLBACK",
+    ]);
+
+    const exactInstantResult = await service.listOrders(AUTH, {
+      limit: 50,
+      createdFrom: "2026-12-03T12:00:00.000Z",
+      createdTo: "2026-12-03T12:00:00.000Z",
+    });
+
+    expect(exactInstantResult.data.map((o) => o.externalOrderId)).toEqual([
+      "ORD-TIE-C",
+      "ORD-TIE-B-NULL-EXTERNAL",
+      "ORD-TIE-A",
+    ]);
+
+    await expect(
+      service.listOrders(AUTH, { createdFrom: "not-a-valid-date" }),
+    ).rejects.toBeInstanceOf(BadRequestError);
   });
 });

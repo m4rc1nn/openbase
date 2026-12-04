@@ -25,7 +25,8 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 - **External Order Identifiers:** Fast lookups by marketplace reference:
   - `UNIQUE INDEX ON orders (integration_id, external_order_id)`
 - **Order Status & Workflow State:**
-  - `INDEX ON orders (account_id, created_at DESC, id DESC)` (keyset cursor pagination)
+  - `INDEX ON orders (account_id, (COALESCE(external_created_at, created_at)) DESC, id DESC)` (`orders_account_effective_created_id_idx`, added via zero-downtime migration `0015_steep_nicolaos.sql` for newest-first order listing, keyset cursor pagination, and `createdFrom`/`createdTo` date filtering)
+  - `INDEX ON orders (account_id, created_at DESC, id DESC)` (legacy insert-time keyset index retained for zero-downtime compatibility)
   - `INDEX ON orders (status, created_at DESC)`
 - **Inventory Barcode & SKU:**
   - `UNIQUE INDEX ON product_variants (sku)`

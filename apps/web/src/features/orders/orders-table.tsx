@@ -221,17 +221,18 @@ export function OrdersTable({
           </div>
         ),
       }),
-      columnHelper.accessor("createdAt", {
-        header: t("table.columns.created"),
-        cell: ({ row }) => (
-          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {formatTimestamp(
-              row.original.externalCreatedAt ?? row.original.createdAt,
-              locale,
-            )}
-          </span>
-        ),
-      }),
+      columnHelper.accessor(
+        (row) => row.externalCreatedAt ?? row.createdAt,
+        {
+          id: "createdAt",
+          header: t("table.columns.created"),
+          cell: ({ getValue }) => (
+            <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {formatTimestamp(getValue(), locale)}
+            </span>
+          ),
+        },
+      ),
       columnHelper.display({
         id: "actions",
         header: () => (

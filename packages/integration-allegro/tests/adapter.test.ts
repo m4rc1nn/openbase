@@ -19,6 +19,7 @@ import {
 import {
   mapCheckoutFormToOrder,
   parsePolishStreetLine,
+  resolveAllegroExternalCreatedAt,
 } from "../src/mappers/order-mapper";
 import {
   mapAllegroPaymentStatus,
@@ -297,6 +298,66 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     expect(mapped.deliveryAddress.apartmentNumber).toBe("7");
     expect(mapped.invoiceAddress?.name).toBe("Anna Nowak");
     expect(mapped.invoiceAddress?.buildingNumber).toBe("9");
+    expect(mapped.externalCreatedAt).toBe("2026-11-28T10:00:00.000Z");
+  });
+
+  it("derives externalCreatedAt from the earliest valid lineItems[].boughtAt and falls back to form.updatedAt when absent", () => {
+    const baseForm = {
+      id: "allegro-order-bought-at",
+      status: "READY_FOR_PROCESSING" as const,
+      buyer: {
+        id: "b-1",
+        login: "buyer_1",
+        email: "buyer@example.test",
+      },
+      lineItems: [
+        {
+          id: "li-1",
+          offer: { id: "offer-1", name: "Item 1" },
+          quantity: 1,
+          price: { amount: "10.00", currency: "PLN" },
+          boughtAt: "2026-12-01T10:05:00.000Z",
+        },
+        {
+          id: "li-2",
+          offer: { id: "offer-2", name: "Item 2" },
+          quantity: 1,
+          price: { amount: "20.00", currency: "PLN" },
+          boughtAt: "2026-12-01T10:00:00.000Z",
+        },
+        {
+          id: "li-3",
+          offer: { id: "offer-3", name: "Item 3" },
+          quantity: 1,
+          price: { amount: "30.00", currency: "PLN" },
+          boughtAt: null,
+        },
+      ],
+      updatedAt: "2026-12-04T20:15:00.000Z",
+    };
+
+    expect(resolveAllegroExternalCreatedAt(baseForm)).toBe(
+      "2026-12-01T10:00:00.000Z",
+    );
+
+    const mapped = mapCheckoutFormToOrder(credentials, baseForm);
+    expect(mapped.externalCreatedAt).toBe("2026-12-01T10:00:00.000Z");
+
+    const fallbackForm = {
+      ...baseForm,
+      lineItems: [
+        {
+          id: "li-no-date",
+          offer: { id: "offer-1", name: "Legacy Item" },
+          quantity: 1,
+          price: { amount: "10.00", currency: "PLN" },
+          boughtAt: "invalid-date",
+        },
+      ],
+    };
+    expect(resolveAllegroExternalCreatedAt(fallbackForm)).toBe(
+      "2026-12-04T20:15:00.000Z",
+    );
   });
 
   it("refreshes expiring Allegro OAuth2 credentials under lock and notifies callback", async () => {

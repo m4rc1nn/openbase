@@ -13,6 +13,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackingStation } from "@/features/packing/packing-station";
+import {
+  compareOrdersNewestFirst,
+  mergePackableOrders,
+} from "@/features/packing/packing-state";
 import { usePackableOrdersQuery } from "@/features/packing/use-packing-queries";
 import * as soundModule from "@/features/packing/sound-feedback";
 import { useUiStore } from "@/stores/ui-store";
@@ -273,5 +277,68 @@ describe("PackingStation integration", () => {
     expect(result.current.orders).toBe(firstOrdersRef);
     expect(result.current.refetch).toBe(firstRefetchRef);
     expect(result.current.loadMore).toBe(firstLoadMoreRef);
+  });
+
+  it("sorts merged packable orders newest-first by effective creation timestamp with id DESC tie-breaking", () => {
+    const oldestSyncedLast: OrderSummary = {
+      ...makeSummary(
+        "01900000-0000-7000-8000-000000000099",
+        "ALG-OLDEST",
+        OrderStatus.PAID,
+      ),
+      externalCreatedAt: "2026-11-20T08:00:00.000Z",
+      createdAt: "2026-12-05T03:00:00.000Z",
+    };
+    const tieLowId: OrderSummary = {
+      ...makeSummary(
+        "01900000-0000-7000-8000-00000000000a",
+        "ALG-TIE-A",
+        OrderStatus.PAID,
+      ),
+      externalCreatedAt: "2026-12-03T12:00:00.000Z",
+      createdAt: "2026-12-05T02:00:00.000Z",
+    };
+    const tieNullExternalMidId: OrderSummary = {
+      ...makeSummary(
+        "01900000-0000-7000-8000-00000000000b",
+        "ALG-TIE-B",
+        OrderStatus.PACKED,
+      ),
+      externalCreatedAt: null,
+      createdAt: "2026-12-03T12:00:00.000Z",
+    };
+    const tieHighId: OrderSummary = {
+      ...makeSummary(
+        "01900000-0000-7000-8000-00000000000c",
+        "ALG-TIE-C",
+        OrderStatus.PACKED,
+      ),
+      externalCreatedAt: "2026-12-03T12:00:00.000Z",
+      createdAt: "2026-12-05T01:00:00.000Z",
+    };
+    const newestOrder: OrderSummary = {
+      ...makeSummary(
+        "01900000-0000-7000-8000-000000000001",
+        "ALG-NEWEST",
+        OrderStatus.PAID,
+      ),
+      externalCreatedAt: "2026-12-04T15:00:00.000Z",
+      createdAt: "2026-12-05T00:30:00.000Z",
+    };
+
+    const merged = mergePackableOrders(
+      [oldestSyncedLast, tieLowId, newestOrder],
+      [tieNullExternalMidId, tieHighId],
+    );
+
+    expect(merged.map((o) => o.externalOrderId)).toEqual([
+      "ALG-NEWEST",
+      "ALG-TIE-C",
+      "ALG-TIE-B",
+      "ALG-TIE-A",
+      "ALG-OLDEST",
+    ]);
+    expect(compareOrdersNewestFirst(tieHighId, tieNullExternalMidId)).toBeLessThan(0);
+    expect(compareOrdersNewestFirst(tieNullExternalMidId, tieLowId)).toBeLessThan(0);
   });
 });

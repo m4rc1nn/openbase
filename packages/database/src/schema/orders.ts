@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   text,
@@ -76,6 +77,11 @@ export const orders = pgTable(
     index("orders_account_created_id_idx").on(
       table.accountId,
       table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index("orders_account_effective_created_id_idx").on(
+      table.accountId,
+      sql`(COALESCE(${table.externalCreatedAt}, ${table.createdAt})) DESC`,
       table.id.desc(),
     ),
     index("orders_created_at_idx").on(table.createdAt),

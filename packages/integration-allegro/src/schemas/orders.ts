@@ -26,6 +26,7 @@ export const AllegroLineItemSchema = Type.Object({
   offer: AllegroOfferSchema,
   quantity: Type.Number({ minimum: 1 }),
   price: AllegroPriceSchema,
+  boughtAt: OptionalNullable(Type.String()),
   reconciliation: OptionalNullable(
     Type.Object({
       value: OptionalNullable(AllegroPriceSchema),

@@ -485,6 +485,7 @@ export async function persistOrdersInTx(
             externalOrderId: orders.externalOrderId,
             status: orders.status,
             metadata: orders.metadata,
+            externalCreatedAt: orders.externalCreatedAt,
           })
           .from(orders)
           .where(
@@ -728,6 +729,17 @@ export async function persistOrdersInTx(
 
       const { order, existing, resolution, mergedMetadata } = entry;
 
+      const incomingExternalCreatedAt = order.externalCreatedAt
+        ? new Date(order.externalCreatedAt)
+        : null;
+      const shouldUpdateExternalCreatedAt =
+        incomingExternalCreatedAt !== null &&
+        !Number.isNaN(incomingExternalCreatedAt.getTime()) &&
+        (existing.externalCreatedAt === null ||
+          (existing.externalCreatedAt instanceof Date &&
+            incomingExternalCreatedAt.getTime() <
+              existing.externalCreatedAt.getTime()));
+
       await tx
         .update(orders)
         .set({
@@ -742,6 +754,9 @@ export async function persistOrdersInTx(
           totalGross: String(order.totalGross),
           currency: order.currency || "PLN",
           metadata: mergedMetadata,
+          ...(shouldUpdateExternalCreatedAt && incomingExternalCreatedAt
+            ? { externalCreatedAt: incomingExternalCreatedAt }
+            : {}),
           updatedAt: now,
         })
         .where(eq(orders.id, existing.id));

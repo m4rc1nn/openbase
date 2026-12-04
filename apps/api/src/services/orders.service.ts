@@ -3,12 +3,10 @@ import {
   asc,
   desc,
   eq,
-  gte,
   ilike,
   inArray,
   isNull,
   lt,
-  lte,
   or,
   sql,
   type SQL,
@@ -87,6 +85,15 @@ interface DecodedCursor {
   createdAt: Date;
   id: string;
 }
+
+export function resolveOrderEffectiveCreatedAt(order: {
+  readonly externalCreatedAt: Date | null;
+  readonly createdAt: Date;
+}): Date {
+  return order.externalCreatedAt ?? order.createdAt;
+}
+
+const effectiveOrderCreatedAtSql = sql<Date>`COALESCE(${orders.externalCreatedAt}, ${orders.createdAt})`;
 
 export function encodeOrdersCursor(createdAt: Date, id: string): string {
   return Buffer.from(
@@ -210,21 +217,24 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }
       }
       if (query.createdFrom) {
+        const fromBoundary = parseDateBoundary(query.createdFrom, "start");
         conditions.push(
-          gte(orders.createdAt, parseDateBoundary(query.createdFrom, "start")),
+          sql`${effectiveOrderCreatedAtSql} >= ${fromBoundary.toISOString()}::timestamptz`,
         );
       }
       if (query.createdTo) {
+        const toBoundary = parseDateBoundary(query.createdTo, "end");
         conditions.push(
-          lte(orders.createdAt, parseDateBoundary(query.createdTo, "end")),
+          sql`${effectiveOrderCreatedAtSql} <= ${toBoundary.toISOString()}::timestamptz`,
         );
       }
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
+        const cursorTimestampIso = decoded.createdAt.toISOString();
         const cursorCondition = or(
-          lt(orders.createdAt, decoded.createdAt),
+          sql`${effectiveOrderCreatedAtSql} < ${cursorTimestampIso}::timestamptz`,
           and(
-            eq(orders.createdAt, decoded.createdAt),
+            sql`${effectiveOrderCreatedAtSql} = ${cursorTimestampIso}::timestamptz`,
             lt(orders.id, decoded.id),
           ),
         );
@@ -237,7 +247,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         .select()
         .from(orders)
         .where(and(...conditions))
-        .orderBy(desc(orders.createdAt), desc(orders.id))
+        .orderBy(desc(effectiveOrderCreatedAtSql), desc(orders.id))
         .limit(limit + 1);
 
       const hasMore = rows.length > limit;
@@ -245,7 +255,10 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       const lastRow = pageRows[pageRows.length - 1];
       const nextCursor =
         hasMore && lastRow
-          ? encodeOrdersCursor(lastRow.createdAt, lastRow.id)
+          ? encodeOrdersCursor(
+              resolveOrderEffectiveCreatedAt(lastRow),
+              lastRow.id,
+            )
           : null;
 
       const orderIds = pageRows.map((row) => row.id);

@@ -220,6 +220,46 @@ describe("OrdersTable", () => {
     }
     expect(onToggleExpand).toHaveBeenCalledWith("ord-1");
   });
+
+  it("renders orders in newest-first API order using effective creation timestamp display", () => {
+    const newerOrder: OrderSummary = {
+      ...makeOrder("ord-newer", OrderStatus.PAID, "EXT-NEWER"),
+      externalCreatedAt: "2026-12-04T15:00:00.000Z",
+      createdAt: "2026-12-05T01:00:00.000Z",
+    };
+    const fallbackOrder: OrderSummary = {
+      ...makeOrder("ord-fallback", OrderStatus.PAID, "EXT-FALLBACK"),
+      externalCreatedAt: null,
+      createdAt: "2026-12-03T12:00:00.000Z",
+    };
+    const olderOrder: OrderSummary = {
+      ...makeOrder("ord-older", OrderStatus.PAID, "EXT-OLDER"),
+      externalCreatedAt: "2026-11-20T08:00:00.000Z",
+      createdAt: "2026-12-05T02:00:00.000Z",
+    };
+
+    const { container } = render(
+      <OrdersTable
+        orders={[newerOrder, fallbackOrder, olderOrder]}
+        integrationNames={new Map([["int-1", "Allegro"]])}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedOrderId={null}
+        onToggleExpand={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const bodyRows = Array.from(container.querySelectorAll("tbody tr"));
+    expect(bodyRows).toHaveLength(3);
+    expect(bodyRows[0]?.textContent).toContain("EXT-NEWER");
+    expect(bodyRows[1]?.textContent).toContain("EXT-FALLBACK");
+    expect(bodyRows[2]?.textContent).toContain("EXT-OLDER");
+  });
 });
 
 describe("OrderExpandedRow", () => {
