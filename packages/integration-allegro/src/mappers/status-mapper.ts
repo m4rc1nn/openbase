@@ -6,9 +6,9 @@ import type {
 
 export type AllegroFulfillmentMapping =
   | {
-    readonly type: "UPDATE";
-    readonly status: AllegroOutboundFulfillmentStatus;
-  }
+      readonly type: "UPDATE";
+      readonly status: AllegroOutboundFulfillmentStatus;
+    }
   | { readonly type: "SKIP"; readonly reason: string };
 
 const FULFILLMENT_PROGRESS_RANK: Readonly<Record<string, number>> = {

@@ -29,7 +29,7 @@ import {
 } from "./filters";
 
 const ALL_VALUE = "__all__";
-const emptySubscribe = (): (() => void) => () => { };
+const emptySubscribe = (): (() => void) => () => {};
 
 function useOperatorTimeZone(): string | null {
   return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
