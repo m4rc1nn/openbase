@@ -158,39 +158,63 @@ export type ListIntegrationsResponse = Static<
   typeof ListIntegrationsResponseSchema
 >;
 
-export const SyncIntegrationResponseSchema = Type.Object(
-  {
-    outboxEventId: Type.String({ format: "uuid" }),
-    integrationId: Type.String({ format: "uuid" }),
-    status: Type.Literal("PENDING"),
-  },
-  { additionalProperties: false },
-);
-export type SyncIntegrationResponse = Static<
-  typeof SyncIntegrationResponseSchema
->;
+export enum OrderSyncRunStatus {
+  PENDING = "PENDING",
+  RUNNING = "RUNNING",
+  COMPLETED = "COMPLETED",
+  FAILED = "FAILED",
+}
+export const OrderSyncRunStatusSchema = Type.Enum(OrderSyncRunStatus);
 
-export const SyncIntegrationStatusResponseSchema = Type.Object(
+export enum OrderSyncTriggerSource {
+  MANUAL = "MANUAL",
+  INITIAL = "INITIAL",
+  SCHEDULED = "SCHEDULED",
+}
+export const OrderSyncTriggerSourceSchema = Type.Enum(OrderSyncTriggerSource);
+
+export const OrderSyncRunSchema = Type.Object(
   {
-    outboxEventId: Type.String({ format: "uuid" }),
+    id: Type.String({ format: "uuid" }),
+    accountId: Type.String({ format: "uuid" }),
     integrationId: Type.String({ format: "uuid" }),
-    status: Type.Union([
-      Type.Literal("PENDING"),
-      Type.Literal("PROCESSING"),
-      Type.Literal("PROCESSED"),
-      Type.Literal("FAILED"),
-    ]),
-    lastError: Type.Union([Type.String(), Type.Null()]),
-    processedAt: Type.Union([
+    outboxEventId: Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    workflowId: Type.Union([Type.String(), Type.Null()]),
+    triggerSource: OrderSyncTriggerSourceSchema,
+    status: OrderSyncRunStatusSchema,
+    fetchedCount: Type.Integer(),
+    persistedCount: Type.Integer(),
+    pagesProcessed: Type.Integer(),
+    lastProcessedCursor: Type.Union([Type.String(), Type.Null()]),
+    startedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    completedAt: Type.Union([
       Type.String({ format: "date-time" }),
       Type.Null(),
     ]),
+    errorCode: Type.Union([Type.String(), Type.Null()]),
+    errorMessage: Type.Union([Type.String(), Type.Null()]),
+    createdAt: Type.String({ format: "date-time" }),
+    updatedAt: Type.String({ format: "date-time" }),
   },
   { additionalProperties: false },
 );
-export type SyncIntegrationStatusResponse = Static<
-  typeof SyncIntegrationStatusResponseSchema
+export type OrderSyncRun = Static<typeof OrderSyncRunSchema>;
+
+export const ListOrderSyncRunsResponseSchema = Type.Object(
+  {
+    data: Type.Array(OrderSyncRunSchema),
+  },
+  { additionalProperties: false },
+);
+export type ListOrderSyncRunsResponse = Static<
+  typeof ListOrderSyncRunsResponseSchema
 >;
+
+export const SyncIntegrationResponseSchema = OrderSyncRunSchema;
+export type SyncIntegrationResponse = OrderSyncRun;
+
+export const SyncIntegrationStatusResponseSchema = OrderSyncRunSchema;
+export type SyncIntegrationStatusResponse = OrderSyncRun;
 
 export const AllegroCredentialsSchema = Type.Object({
   accessToken: Type.String({ minLength: 1 }),

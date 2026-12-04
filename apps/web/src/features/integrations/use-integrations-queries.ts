@@ -1,16 +1,18 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  AllegroOAuthConfigResponse,
-  AllegroOAuthExchangeRequest,
-  AllegroOAuthExchangeResponse,
-  AllegroOAuthStartRequest,
-  AllegroOAuthStartResponse,
-  CreateIntegrationRequest,
-  Integration,
-  SyncIntegrationResponse,
-  UpdateIntegrationRequest,
+import {
+  OrderSyncRunStatus,
+  type AllegroOAuthConfigResponse,
+  type AllegroOAuthExchangeRequest,
+  type AllegroOAuthExchangeResponse,
+  type AllegroOAuthStartRequest,
+  type AllegroOAuthStartResponse,
+  type CreateIntegrationRequest,
+  type Integration,
+  type ListOrderSyncRunsResponse,
+  type SyncIntegrationResponse,
+  type UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { useIntegrationsListQuery } from "@/hooks/use-order-queries";
 import {
@@ -19,13 +21,16 @@ import {
   exchangeAllegroOAuth,
   getAllegroOAuthConfig,
   getIntegrationSyncStatus,
+  listIntegrationOrderSyncRuns,
   startAllegroOAuth,
   syncIntegrationOrders,
   updateIntegration,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
-const SYNC_POLL_INTERVAL_MS = 2000;
+const FAST_SYNC_POLL_INTERVAL_MS = 750;
+const STEADY_SYNC_POLL_INTERVAL_MS = 2000;
+const FAST_POLL_WINDOW_MS = 10_000;
 
 export { useIntegrationsListQuery };
 
@@ -82,36 +87,61 @@ export function useSyncIntegrationMutation() {
 
   return useMutation<SyncIntegrationResponse, Error, string>({
     mutationFn: (integrationId) => syncIntegrationOrders(integrationId),
-    onSuccess: () => {
+    onSuccess: (run) => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.integrations.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.integrations.syncRuns(run.integrationId),
       });
     },
   });
 }
 
+export function useIntegrationSyncRunsQuery(integrationId: string | null) {
+  return useQuery<ListOrderSyncRunsResponse, Error>({
+    queryKey: queryKeys.integrations.syncRuns(integrationId ?? "__none__"),
+    queryFn: ({ signal }) => {
+      if (!integrationId) {
+        throw new Error("Integration ID is required.");
+      }
+      return listIntegrationOrderSyncRuns(integrationId, signal);
+    },
+    enabled: Boolean(integrationId),
+  });
+}
+
 export function useIntegrationSyncStatusQuery(
   integrationId: string | null,
-  outboxEventId: string | null,
+  syncRunId: string | null,
 ) {
   return useQuery({
     queryKey: queryKeys.integrations.syncStatus(
       integrationId ?? "__none__",
-      outboxEventId ?? "__none__",
+      syncRunId ?? "__none__",
     ),
     queryFn: ({ signal }) => {
-      if (!integrationId || !outboxEventId) {
-        throw new Error("Integration ID and outboxEventId are required.");
+      if (!integrationId || !syncRunId) {
+        throw new Error("Integration ID and syncRunId are required.");
       }
-      return getIntegrationSyncStatus(integrationId, outboxEventId, signal);
+      return getIntegrationSyncStatus(integrationId, syncRunId, signal);
     },
-    enabled: Boolean(integrationId && outboxEventId),
+    enabled: Boolean(integrationId && syncRunId),
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (status === "PROCESSED" || status === "FAILED") {
+      const data = query.state.data;
+      if (
+        data?.status === OrderSyncRunStatus.COMPLETED ||
+        data?.status === OrderSyncRunStatus.FAILED
+      ) {
         return false;
       }
-      return SYNC_POLL_INTERVAL_MS;
+      if (data?.createdAt) {
+        const ageMs = Date.now() - new Date(data.createdAt).getTime();
+        if (Number.isFinite(ageMs) && ageMs <= FAST_POLL_WINDOW_MS) {
+          return FAST_SYNC_POLL_INTERVAL_MS;
+        }
+      }
+      return STEADY_SYNC_POLL_INTERVAL_MS;
     },
   });
 }

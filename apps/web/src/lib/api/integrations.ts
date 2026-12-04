@@ -7,6 +7,7 @@ import type {
   CreateIntegrationRequest,
   Integration,
   ListIntegrationsResponse,
+  ListOrderSyncRunsResponse,
   SyncIntegrationResponse,
   SyncIntegrationStatusResponse,
   UpdateIntegrationRequest,
@@ -75,13 +76,26 @@ export function syncIntegrationOrders(
   );
 }
 
+export function listIntegrationOrderSyncRuns(
+  integrationId: string,
+  signal?: AbortSignal,
+): Promise<ListOrderSyncRunsResponse> {
+  return apiRequest<ListOrderSyncRunsResponse>(
+    `/v1/integrations/${encodeURIComponent(integrationId)}/sync`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
 export function getIntegrationSyncStatus(
   integrationId: string,
-  outboxEventId: string,
+  syncRunId: string,
   signal?: AbortSignal,
 ): Promise<SyncIntegrationStatusResponse> {
   return apiRequest<SyncIntegrationStatusResponse>(
-    `/v1/integrations/${encodeURIComponent(integrationId)}/sync/${encodeURIComponent(outboxEventId)}`,
+    `/v1/integrations/${encodeURIComponent(integrationId)}/sync/${encodeURIComponent(syncRunId)}`,
     {
       method: "GET",
       signal,

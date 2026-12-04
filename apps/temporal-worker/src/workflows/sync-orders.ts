@@ -1,26 +1,44 @@
-import { proxyActivities } from "@temporalio/workflow";
+import {
+  continueAsNew,
+  proxyActivities,
+  workflowInfo,
+} from "@temporalio/workflow";
 import type * as activities from "../activities/index";
 
 export interface SyncOrdersInput {
   integrationId: string;
+  syncRunId?: string;
   sinceIso?: string;
+  cursor?: string;
+  pageIndex?: number;
+  totalFetched?: number;
+  totalPages?: number;
+  persistedCount?: number;
+  ensureSchedule?: boolean;
 }
 
 export interface SyncOrdersResult {
   integrationId: string;
+  syncRunId?: string;
+  skipped?: boolean;
   totalFetched: number;
   totalPages: number;
   persistedCount: number;
   completedAt: string;
 }
 
+const MAX_PAGES_PER_EXECUTION = 10;
+
 const {
-  fetchMarketplaceOrdersActivity,
-  persistOrdersActivity,
+  startOrderSyncRunActivity,
+  syncOrdersPageActivity,
+  completeOrderSyncRunActivity,
+  failOrderSyncRunActivity,
   markIntegrationSyncedActivity,
   ensureOrderSyncScheduleActivity,
 } = proxyActivities<typeof activities>({
-  startToCloseTimeout: "2 minutes",
+  startToCloseTimeout: "3 minutes",
+  heartbeatTimeout: "30 seconds",
   retry: {
     initialInterval: "2 seconds",
     maximumInterval: "30 seconds",
@@ -28,6 +46,7 @@ const {
     maximumAttempts: 3,
     nonRetryableErrorTypes: [
       "ApplicationFailure",
+      "SchemaValidationError",
       "NotFoundError",
       "InactiveIntegrationError",
       "UnsupportedProviderError",
@@ -35,51 +54,176 @@ const {
   },
 });
 
+function readOptionalStringProp(
+  value: unknown,
+  key: string,
+): string | undefined {
+  if (typeof value !== "object" || value === null || !(key in value)) {
+    return undefined;
+  }
+  const prop = Reflect.get(value, key);
+  return typeof prop === "string" && prop.trim().length > 0
+    ? prop.trim()
+    : undefined;
+}
+
+function extractWorkflowSyncError(err: unknown): {
+  errorCode: string;
+  errorMessage: string;
+} {
+  if (!(err instanceof Error)) {
+    return {
+      errorCode: "SYNC_WORKFLOW_ERROR",
+      errorMessage: "Order synchronization failed.",
+    };
+  }
+
+  const cause = err.cause;
+  if (cause instanceof Error) {
+    const nested = cause.cause;
+    const causeType =
+      readOptionalStringProp(cause, "type") ??
+      (cause.name && cause.name !== "Error" ? cause.name : undefined);
+    if (nested instanceof Error && nested.message) {
+      const nestedType =
+        readOptionalStringProp(nested, "type") ??
+        (nested.name && nested.name !== "Error" ? nested.name : undefined);
+      return {
+        errorCode: nestedType ?? causeType ?? "SYNC_WORKFLOW_ERROR",
+        errorMessage: `${cause.message}: ${nested.message}`,
+      };
+    }
+    return {
+      errorCode: causeType ?? "SYNC_WORKFLOW_ERROR",
+      errorMessage: cause.message || err.message,
+    };
+  }
+
+  const directType =
+    readOptionalStringProp(err, "type") ??
+    (err.name && err.name !== "Error" ? err.name : "SYNC_WORKFLOW_ERROR");
+  return {
+    errorCode: directType,
+    errorMessage: err.message || "Order synchronization failed.",
+  };
+}
+
 export async function syncOrdersWorkflow(
   input: SyncOrdersInput,
 ): Promise<SyncOrdersResult> {
-  await ensureOrderSyncScheduleActivity({
-    integrationId: input.integrationId,
-  });
+  const { workflowId } = workflowInfo();
+  let pageIndex = input.pageIndex ?? 0;
+  let activeSyncRunId = input.syncRunId;
 
-  let cursor: string | undefined = undefined;
-  let totalFetched = 0;
-  let totalPages = 0;
-  let persistedCount = 0;
+  if (pageIndex === 0) {
+    const started = await startOrderSyncRunActivity({
+      integrationId: input.integrationId,
+      syncRunId: input.syncRunId,
+      workflowId,
+    });
 
-  do {
-    const page: activities.FetchMarketplaceOrdersActivityOutput =
-      await fetchMarketplaceOrdersActivity({
+    if (started.skipped) {
+      return {
         integrationId: input.integrationId,
-        sinceIso: input.sinceIso,
-        cursor,
-      });
-
-    totalPages += 1;
-    totalFetched += page.orders.length;
-
-    if (page.orders.length > 0) {
-      const persisted = await persistOrdersActivity({
-        integrationId: input.integrationId,
-        orders: page.orders,
-      });
-      persistedCount += persisted.persistedCount;
+        skipped: true,
+        totalFetched: 0,
+        totalPages: 0,
+        persistedCount: 0,
+        completedAt: new Date().toISOString(),
+      };
     }
 
-    cursor = page.nextCursor;
-  } while (cursor);
+    activeSyncRunId = started.syncRunId;
+  }
 
-  const completedAt = new Date().toISOString();
-  await markIntegrationSyncedActivity({
-    integrationId: input.integrationId,
-    syncedAtIso: completedAt,
-  });
+  try {
+    // Schedules are reconciled on worker startup and ensured explicitly on initial integration activation.
+    if (input.ensureSchedule === true && pageIndex === 0) {
+      await ensureOrderSyncScheduleActivity({
+        integrationId: input.integrationId,
+      });
+    }
 
-  return {
-    integrationId: input.integrationId,
-    totalFetched,
-    totalPages,
-    persistedCount,
-    completedAt,
-  };
+    let cursor = input.cursor;
+    let sinceIso = input.sinceIso;
+    let totalFetched = input.totalFetched ?? 0;
+    let totalPages = input.totalPages ?? 0;
+    let persistedCount = input.persistedCount ?? 0;
+    let pagesInGeneration = 0;
+    let hasMore = true;
+
+    while (hasMore && pagesInGeneration < MAX_PAGES_PER_EXECUTION) {
+      const page = await syncOrdersPageActivity({
+        integrationId: input.integrationId,
+        syncRunId: activeSyncRunId,
+        sinceIso,
+        cursor,
+        pageIndex,
+      });
+
+      sinceIso = page.resolvedSinceIso;
+      if (!page.alreadyRecorded) {
+        totalPages += 1;
+        totalFetched += page.fetchedCount;
+        persistedCount += page.persistedCount;
+      }
+
+      cursor = page.nextCursor;
+      hasMore = page.hasMore;
+      pageIndex += 1;
+      pagesInGeneration += 1;
+    }
+
+    if (hasMore) {
+      await continueAsNew<typeof syncOrdersWorkflow>({
+        integrationId: input.integrationId,
+        syncRunId: activeSyncRunId,
+        sinceIso,
+        cursor,
+        pageIndex,
+        totalFetched,
+        totalPages,
+        persistedCount,
+      });
+      return {
+        integrationId: input.integrationId,
+        syncRunId: activeSyncRunId,
+        totalFetched,
+        totalPages,
+        persistedCount,
+        completedAt: new Date().toISOString(),
+      };
+    }
+
+    const completedAt = new Date().toISOString();
+    await markIntegrationSyncedActivity({
+      integrationId: input.integrationId,
+      syncedAtIso: completedAt,
+    });
+
+    if (activeSyncRunId) {
+      await completeOrderSyncRunActivity({
+        syncRunId: activeSyncRunId,
+      });
+    }
+
+    return {
+      integrationId: input.integrationId,
+      syncRunId: activeSyncRunId,
+      totalFetched,
+      totalPages,
+      persistedCount,
+      completedAt,
+    };
+  } catch (err: unknown) {
+    if (activeSyncRunId) {
+      const { errorCode, errorMessage } = extractWorkflowSyncError(err);
+      await failOrderSyncRunActivity({
+        syncRunId: activeSyncRunId,
+        errorCode,
+        errorMessage,
+      });
+    }
+    throw err;
+  }
 }

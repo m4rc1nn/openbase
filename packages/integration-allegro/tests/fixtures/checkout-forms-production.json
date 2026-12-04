@@ -1,0 +1,177 @@
+{
+  "checkoutForms": [
+    {
+      "id": "allegro-b2b-null-buyer-name",
+      "status": "READY_FOR_PROCESSING",
+      "buyer": {
+        "id": "buyer-b2b-1",
+        "email": "zakupy@slodkafirma.pl",
+        "login": "slodka_firma_b2b",
+        "firstName": null,
+        "lastName": null,
+        "companyName": "Slodka Firma Sp. z o.o.",
+        "phoneNumber": "+48501222333",
+        "personalIdentity": null
+      },
+      "payment": {
+        "id": "pay-b2b-1",
+        "type": "ONLINE",
+        "provider": "P24",
+        "finishedAt": "2026-12-04T20:10:00.000Z",
+        "paidAmount": { "amount": "249.00", "currency": "PLN" }
+      },
+      "delivery": {
+        "address": {
+          "firstName": "Marek",
+          "lastName": "Zielinski",
+          "companyName": "Slodka Firma Sp. z o.o.",
+          "street": "Kwiatowa 14/2",
+          "city": "Gdansk",
+          "zipCode": "80-001",
+          "countryCode": "PL",
+          "phoneNumber": "+48501222333"
+        },
+        "method": {
+          "id": "allegro_dpd",
+          "name": "Allegro Kurier DPD"
+        },
+        "pickupPoint": null,
+        "cost": { "amount": "14.99", "currency": "PLN" }
+      },
+      "invoice": {
+        "required": true,
+        "address": {
+          "street": "Kwiatowa 14/2",
+          "city": "Gdansk",
+          "zipCode": "80-001",
+          "countryCode": "PL",
+          "company": {
+            "name": "Slodka Firma Sp. z o.o.",
+            "taxId": null
+          },
+          "naturalPerson": null
+        }
+      },
+      "lineItems": [
+        {
+          "id": "li-b2b-1",
+          "offer": {
+            "id": "1500000001",
+            "name": "Zestaw Prezentowy Slodka Paka",
+            "external": { "id": "SP-BOX-01" }
+          },
+          "quantity": 2,
+          "price": { "amount": "117.00", "currency": "PLN" }
+        }
+      ],
+      "fulfillment": { "status": "NEW" },
+      "summary": {
+        "totalToPay": { "amount": "249.00", "currency": "PLN" }
+      },
+      "updatedAt": "2026-12-04T20:10:05.000Z"
+    },
+    {
+      "id": "allegro-company-only-no-person",
+      "status": "READY_FOR_PROCESSING",
+      "buyer": {
+        "id": "buyer-b2b-2",
+        "email": "orders@acme.example",
+        "login": "acme_corporate",
+        "firstName": null,
+        "lastName": null,
+        "companyName": "ACME GmbH",
+        "phoneNumber": null
+      },
+      "payment": {
+        "id": null,
+        "type": "CASH_ON_DELIVERY",
+        "provider": null,
+        "finishedAt": null,
+        "paidAmount": null
+      },
+      "delivery": {
+        "address": {
+          "firstName": null,
+          "lastName": null,
+          "companyName": "ACME GmbH",
+          "street": "Mokotowska 5",
+          "city": "Warszawa",
+          "zipCode": "00-640",
+          "countryCode": "PL",
+          "phoneNumber": null
+        },
+        "method": {
+          "id": "inpost_apm",
+          "name": null
+        },
+        "pickupPoint": {
+          "id": "WAW99M",
+          "name": "Paczkomat WAW99M",
+          "description": null,
+          "address": {
+            "street": null,
+            "zipCode": "00-640",
+            "city": "Warszawa"
+          }
+        },
+        "cost": null
+      },
+      "invoice": {
+        "required": false,
+        "address": null
+      },
+      "lineItems": [
+        {
+          "id": "li-b2b-2",
+          "offer": {
+            "id": "1500000001",
+            "name": "Zestaw Prezentowy Slodka Paka",
+            "external": null
+          },
+          "quantity": 1,
+          "price": { "amount": "89.99", "currency": "PLN" }
+        }
+      ],
+      "fulfillment": null,
+      "summary": {
+        "totalToPay": { "amount": "89.99", "currency": "PLN" }
+      },
+      "updatedAt": "2026-12-04T20:15:00.000Z"
+    },
+    {
+      "id": "allegro-unpaid-bought-null-payment",
+      "status": "BOUGHT",
+      "buyer": {
+        "id": "buyer-guest-3",
+        "email": null,
+        "login": "guest_user_99",
+        "firstName": null,
+        "lastName": "Kowalska",
+        "companyName": null,
+        "phoneNumber": null
+      },
+      "payment": null,
+      "delivery": null,
+      "invoice": null,
+      "lineItems": [
+        {
+          "id": "li-guest-3",
+          "offer": {
+            "id": "1500000002",
+            "name": "Licytacja Zestaw Limitowany",
+            "external": { "id": null }
+          },
+          "quantity": 1,
+          "price": { "amount": "55.00", "currency": "PLN" }
+        }
+      ],
+      "fulfillment": null,
+      "summary": {
+        "totalToPay": null
+      },
+      "updatedAt": "2026-12-04T20:20:00.000Z"
+    }
+  ],
+  "count": 3,
+  "totalCount": 3
+}

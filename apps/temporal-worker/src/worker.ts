@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { loadEnv } from "./config/env";
 import * as activities from "./activities/index";
 import { closeActivityContext, getActivityContext } from "./activities/context";
-import { createTemporalClient } from "./client";
 import { reconcileMarketplaceSyncSchedules } from "./scheduler";
 
 export async function createWorker(): Promise<Worker> {
@@ -45,9 +44,9 @@ export async function runWorker(): Promise<void> {
 
   try {
     const context = getActivityContext();
-    if (context.db) {
+    if (context.db && context.getTemporalClient) {
       try {
-        const temporalClient = await createTemporalClient();
+        const temporalClient = await context.getTemporalClient();
         const reconciled = await reconcileMarketplaceSyncSchedules({
           client: temporalClient,
           db: context.db,

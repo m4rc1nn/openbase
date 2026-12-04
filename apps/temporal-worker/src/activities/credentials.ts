@@ -12,7 +12,10 @@ import {
   refreshAllegroOAuthToken,
   resolveAllegroAuthBaseUrl,
 } from "@openbase/integration-allegro";
-import { isRecord } from "@openbase/integrations-core";
+import {
+  isRecord,
+  SchemaValidationError,
+} from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { loadEnv } from "../config/env";
 
@@ -276,6 +279,13 @@ export async function withFreshIntegrationCredentials<T>(
   try {
     return await fn(credentials);
   } catch (err: unknown) {
+    if (err instanceof SchemaValidationError) {
+      throw ApplicationFailure.nonRetryable(
+        err.message,
+        "SchemaValidationError",
+      );
+    }
+
     if (err instanceof AllegroAuthorizationError) {
       throw ApplicationFailure.nonRetryable(
         err.message,
@@ -294,6 +304,12 @@ export async function withFreshIntegrationCredentials<T>(
       try {
         return await fn(refreshed);
       } catch (retryErr: unknown) {
+        if (retryErr instanceof SchemaValidationError) {
+          throw ApplicationFailure.nonRetryable(
+            retryErr.message,
+            "SchemaValidationError",
+          );
+        }
         if (retryErr instanceof AllegroAuthenticationError) {
           await markIntegrationAuthError(
             db,

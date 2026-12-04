@@ -4,6 +4,7 @@ import { resolveWorkflowForOutboxEvent } from "@openbase/contracts";
 import {
   outboxEvents,
   marketplaceOfferSyncRuns,
+  orderSyncRuns,
   type DbClient,
 } from "@openbase/database";
 
@@ -256,6 +257,27 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
             and(
               eq(marketplaceOfferSyncRuns.id, failedRow.aggregateId),
               sql`${marketplaceOfferSyncRuns.status} IN ('PENDING', 'RUNNING')`,
+            ),
+          );
+      }
+
+      if (failedRow?.aggregateType === "order_sync_run") {
+        const sanitizedError = lastError
+          .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
+          .slice(0, 500);
+        await db
+          .update(orderSyncRuns)
+          .set({
+            status: "FAILED",
+            errorCode: "OUTBOX_DISPATCH_FAILED",
+            errorMessage: sanitizedError,
+            completedAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(orderSyncRuns.id, failedRow.aggregateId),
+              eq(orderSyncRuns.status, "PENDING"),
             ),
           );
       }

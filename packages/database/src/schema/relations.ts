@@ -17,6 +17,7 @@ import {
   inventoryReservations,
 } from "./inventory";
 import { productListings } from "./product-listings";
+import { orderSyncRuns } from "./order-sync-runs";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
   apiKeys: many(apiKeys),
@@ -42,6 +43,7 @@ export const integrationsRelations = relations(
       references: [accounts.id],
     }),
     orders: many(orders),
+    orderSyncRuns: many(orderSyncRuns),
   }),
 );
 
@@ -239,3 +241,18 @@ export const productListingsRelations = relations(
     }),
   }),
 );
+
+export const orderSyncRunsRelations = relations(orderSyncRuns, ({ one }) => ({
+  account: one(accounts, {
+    fields: [orderSyncRuns.accountId],
+    references: [accounts.id],
+  }),
+  integration: one(integrations, {
+    fields: [orderSyncRuns.integrationId],
+    references: [integrations.id],
+  }),
+  outboxEvent: one(outboxEvents, {
+    fields: [orderSyncRuns.outboxEventId],
+    references: [outboxEvents.id],
+  }),
+}));

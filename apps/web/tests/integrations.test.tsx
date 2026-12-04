@@ -126,6 +126,12 @@ describe("IntegrationsManager", () => {
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
       );
 
     render(<IntegrationsManager />, {
@@ -144,7 +150,10 @@ describe("IntegrationsManager", () => {
     expect(screen.getByText("ALLEGRO")).toBeDefined();
     expect(screen.getByText("INPOST")).toBeDefined();
     expect(screen.getByText("Never")).toBeDefined();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const listCalls = fetchSpy.mock.calls.filter((call) =>
+      String(call[0]).endsWith("/v1/integrations"),
+    );
+    expect(listCalls).toHaveLength(2);
   });
 
   it("validates ALLEGRO, INPOST, and CUSTOM provider forms on create", async () => {
@@ -551,14 +560,38 @@ describe("IntegrationsManager", () => {
 
       if (
         url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
+        method === "GET"
+      ) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (
+        url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
         method === "POST"
       ) {
         syncCalls.push(INT_ALLEGRO_ID);
         return new Response(
           JSON.stringify({
-            outboxEventId: "01900000-0000-7000-8000-000000000999",
+            id: "01900000-0000-7000-8000-000000000999",
+            accountId: "01900000-0000-7000-8000-000000000001",
             integrationId: INT_ALLEGRO_ID,
+            outboxEventId: "01900000-0000-7000-8000-000000000998",
+            workflowId: "sync-orders:01900000-0000-7000-8000-000000000999",
+            triggerSource: "MANUAL",
             status: "PENDING",
+            fetchedCount: 0,
+            persistedCount: 0,
+            pagesProcessed: 0,
+            lastProcessedCursor: null,
+            startedAt: null,
+            completedAt: null,
+            errorCode: null,
+            errorMessage: null,
+            createdAt: "2026-12-04T20:00:00.000Z",
+            updatedAt: "2026-12-04T20:00:00.000Z",
           }),
           { status: 202, headers: { "content-type": "application/json" } },
         );
@@ -627,9 +660,9 @@ describe("IntegrationsManager", () => {
     );
   });
 
-  it("surfaces background sync failure and completion from sync status polling", async () => {
-    const outboxIdFail = "01900000-0000-7000-8000-000000000991";
-    const outboxIdSuccess = "01900000-0000-7000-8000-000000000992";
+  it("surfaces background sync failure and completion from durable order sync run polling", async () => {
+    const syncRunIdFail = "01900000-0000-7000-8000-000000000991";
+    const syncRunIdSuccess = "01900000-0000-7000-8000-000000000992";
     let syncAttempt = 0;
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -645,14 +678,39 @@ describe("IntegrationsManager", () => {
 
       if (
         url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
+        method === "GET"
+      ) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (
+        url.endsWith(`/v1/integrations/${INT_ALLEGRO_ID}/sync`) &&
         method === "POST"
       ) {
         syncAttempt += 1;
+        const runId = syncAttempt === 1 ? syncRunIdFail : syncRunIdSuccess;
         return new Response(
           JSON.stringify({
-            outboxEventId: syncAttempt === 1 ? outboxIdFail : outboxIdSuccess,
+            id: runId,
+            accountId: "01900000-0000-7000-8000-000000000001",
             integrationId: INT_ALLEGRO_ID,
+            outboxEventId: "01900000-0000-7000-8000-000000000990",
+            workflowId: `sync-orders:${runId}`,
+            triggerSource: "MANUAL",
             status: "PENDING",
+            fetchedCount: 0,
+            persistedCount: 0,
+            pagesProcessed: 0,
+            lastProcessedCursor: null,
+            startedAt: null,
+            completedAt: null,
+            errorCode: null,
+            errorMessage: null,
+            createdAt: "2026-12-04T20:00:00.000Z",
+            updatedAt: "2026-12-04T20:00:00.000Z",
           }),
           { status: 202, headers: { "content-type": "application/json" } },
         );
@@ -660,17 +718,29 @@ describe("IntegrationsManager", () => {
 
       if (
         url.endsWith(
-          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${outboxIdFail}`,
+          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${syncRunIdFail}`,
         ) &&
         method === "GET"
       ) {
         return new Response(
           JSON.stringify({
-            outboxEventId: outboxIdFail,
+            id: syncRunIdFail,
+            accountId: "01900000-0000-7000-8000-000000000001",
             integrationId: INT_ALLEGRO_ID,
+            outboxEventId: "01900000-0000-7000-8000-000000000990",
+            workflowId: `sync-orders:${syncRunIdFail}`,
+            triggerSource: "MANUAL",
             status: "FAILED",
-            lastError: "Allegro OAuth token expired (401).",
-            processedAt: "2026-11-28T16:45:00.000Z",
+            fetchedCount: 0,
+            persistedCount: 0,
+            pagesProcessed: 0,
+            lastProcessedCursor: null,
+            startedAt: "2026-12-04T20:00:01.000Z",
+            completedAt: "2026-12-04T20:00:02.000Z",
+            errorCode: "AllegroAuthenticationError",
+            errorMessage: "Allegro OAuth token expired (401).",
+            createdAt: "2026-12-04T20:00:00.000Z",
+            updatedAt: "2026-12-04T20:00:02.000Z",
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
@@ -678,17 +748,29 @@ describe("IntegrationsManager", () => {
 
       if (
         url.endsWith(
-          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${outboxIdSuccess}`,
+          `/v1/integrations/${INT_ALLEGRO_ID}/sync/${syncRunIdSuccess}`,
         ) &&
         method === "GET"
       ) {
         return new Response(
           JSON.stringify({
-            outboxEventId: outboxIdSuccess,
+            id: syncRunIdSuccess,
+            accountId: "01900000-0000-7000-8000-000000000001",
             integrationId: INT_ALLEGRO_ID,
-            status: "PROCESSED",
-            lastError: null,
-            processedAt: "2026-11-28T16:46:00.000Z",
+            outboxEventId: "01900000-0000-7000-8000-000000000990",
+            workflowId: `sync-orders:${syncRunIdSuccess}`,
+            triggerSource: "MANUAL",
+            status: "COMPLETED",
+            fetchedCount: 15,
+            persistedCount: 15,
+            pagesProcessed: 1,
+            lastProcessedCursor: null,
+            startedAt: "2026-12-04T20:01:00.000Z",
+            completedAt: "2026-12-04T20:01:02.000Z",
+            errorCode: null,
+            errorMessage: null,
+            createdAt: "2026-12-04T20:01:00.000Z",
+            updatedAt: "2026-12-04T20:01:02.000Z",
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
@@ -705,20 +787,21 @@ describe("IntegrationsManager", () => {
       name: /sync orders for main allegro/i,
     });
 
-    // First sync transitions to FAILED -> alert displays lastError
+    // First sync transitions to FAILED -> alert displays errorCode and errorMessage
     fireEvent.click(syncBtn);
     expect(
       await screen.findByText(/allegro oauth token expired \(401\)/i),
     ).toBeDefined();
     expect(screen.queryByText(/order synchronization queued/i)).toBeNull();
 
-    // Second sync transitions to PROCESSED -> completed notice appears
+    // Second sync transitions to COMPLETED -> completed notice + counters appear
     fireEvent.click(syncBtn);
     expect(
       await screen.findByText(
-        /order synchronization dispatched to background worker for “main allegro”/i,
+        /order synchronization completed for “main allegro”/i,
       ),
     ).toBeDefined();
+    expect(screen.getByText(/fetched: 15/i)).toBeDefined();
   });
 
   it("wires InPost sender address error descriptions and Polish ICU integration count", async () => {

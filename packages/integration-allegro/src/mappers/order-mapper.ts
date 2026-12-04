@@ -42,6 +42,20 @@ export function parsePolishStreetLine(
   };
 }
 
+function normalizeOptionalString(value?: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+function joinPersonalName(
+  firstName?: string | null,
+  lastName?: string | null,
+): string {
+  return [firstName?.trim(), lastName?.trim()]
+    .filter((part): part is string => Boolean(part && part.length > 0))
+    .join(" ");
+}
+
 export function mapCheckoutFormToOrder(
   credentials: AllegroCredentials,
   form: AllegroCheckoutForm,
@@ -49,50 +63,65 @@ export function mapCheckoutFormToOrder(
   const accountId = credentials.accountId || crypto.randomUUID();
   const integrationId = credentials.integrationId || crypto.randomUUID();
 
-  const buyerFullName =
-    `${form.buyer.firstName} ${form.buyer.lastName}`.trim() || form.buyer.login;
-
   const rawDeliveryAddress = form.delivery?.address;
+  const buyerPersonalName = joinPersonalName(
+    form.buyer.firstName,
+    form.buyer.lastName,
+  );
+  const deliveryPersonalName = joinPersonalName(
+    rawDeliveryAddress?.firstName,
+    rawDeliveryAddress?.lastName,
+  );
+  // Keep personal name fields semantically personal (never copy companyName into customerName or deliveryAddress.name).
+  const customerName =
+    buyerPersonalName || deliveryPersonalName || form.buyer.login;
+  const buyerEmail = normalizeOptionalString(form.buyer.email);
+
   const parsedDeliveryStreet = parsePolishStreetLine(
     rawDeliveryAddress?.street,
   );
   const deliveryAddress: Address = {
-    name:
-      `${rawDeliveryAddress?.firstName || form.buyer.firstName} ${
-        rawDeliveryAddress?.lastName || form.buyer.lastName
-      }`.trim() || buyerFullName,
+    name: deliveryPersonalName || buyerPersonalName || form.buyer.login,
     company:
-      rawDeliveryAddress?.companyName || form.buyer.companyName || undefined,
+      normalizeOptionalString(rawDeliveryAddress?.companyName) ??
+      normalizeOptionalString(form.buyer.companyName),
     street: parsedDeliveryStreet.street,
     buildingNumber: parsedDeliveryStreet.buildingNumber,
     apartmentNumber: parsedDeliveryStreet.apartmentNumber,
-    postalCode: rawDeliveryAddress?.zipCode || "00-000",
-    city: rawDeliveryAddress?.city || "Nieznane",
-    countryCode: rawDeliveryAddress?.countryCode || "PL",
+    postalCode: normalizeOptionalString(rawDeliveryAddress?.zipCode) ?? "00-000",
+    city: normalizeOptionalString(rawDeliveryAddress?.city) ?? "Nieznane",
+    countryCode: normalizeOptionalString(rawDeliveryAddress?.countryCode) ?? "PL",
     phoneNumber:
-      rawDeliveryAddress?.phoneNumber || form.buyer.phoneNumber || undefined,
-    email: form.buyer.email,
+      normalizeOptionalString(rawDeliveryAddress?.phoneNumber) ??
+      normalizeOptionalString(form.buyer.phoneNumber),
+    email: buyerEmail,
   };
 
   let invoiceAddress: Address | undefined;
   if (form.invoice?.required && form.invoice.address) {
     const inv = form.invoice.address;
     const parsedInvoiceStreet = parsePolishStreetLine(inv.street);
-    const naturalPersonName = inv.naturalPerson
-      ? `${inv.naturalPerson.firstName} ${inv.naturalPerson.lastName}`.trim()
-      : "";
+    const naturalPersonName = joinPersonalName(
+      inv.naturalPerson?.firstName,
+      inv.naturalPerson?.lastName,
+    );
+    const invoiceCompanyName = normalizeOptionalString(inv.company?.name);
     invoiceAddress = {
-      name: inv.company?.name || naturalPersonName || buyerFullName,
-      company: inv.company?.name,
-      nip: inv.company?.taxId,
+      name: naturalPersonName || invoiceCompanyName || customerName,
+      company: invoiceCompanyName,
+      nip: normalizeOptionalString(inv.company?.taxId),
       street: parsedInvoiceStreet.street,
       buildingNumber: parsedInvoiceStreet.buildingNumber,
       apartmentNumber: parsedInvoiceStreet.apartmentNumber,
-      postalCode: inv.zipCode,
-      city: inv.city,
-      countryCode: inv.countryCode || "PL",
+      postalCode: normalizeOptionalString(inv.zipCode) ?? "00-000",
+      city: normalizeOptionalString(inv.city) ?? "Nieznane",
+      countryCode: normalizeOptionalString(inv.countryCode) ?? "PL",
     };
   }
+
+  const totalAmount = Number.parseFloat(
+    form.summary?.totalToPay?.amount ?? "0",
+  );
 
   return {
     accountId,
@@ -100,18 +129,18 @@ export function mapCheckoutFormToOrder(
     externalOrderId: form.id,
     status: mapAllegroToOrderStatus(form.status, form.fulfillment?.status),
     paymentStatus: mapAllegroPaymentStatus(form.payment),
-    customerName: buyerFullName,
-    customerEmail: form.buyer.email,
-    customerPhone: form.buyer.phoneNumber ?? undefined,
+    customerName,
+    customerEmail: buyerEmail ?? "",
+    customerPhone: normalizeOptionalString(form.buyer.phoneNumber),
     deliveryAddress,
     invoiceAddress,
-    pickupPointId: form.delivery?.pickupPoint?.id,
-    totalGross: parseFloat(form.summary.totalToPay.amount),
-    currency: form.summary.totalToPay.currency || "PLN",
+    pickupPointId: normalizeOptionalString(form.delivery?.pickupPoint?.id),
+    totalGross: Number.isFinite(totalAmount) ? totalAmount : 0,
+    currency: normalizeOptionalString(form.summary?.totalToPay?.currency) ?? "PLN",
     items: form.lineItems.map((item) => ({
       id: crypto.randomUUID(),
       orderId: crypto.randomUUID(),
-      sku: item.offer.external?.id || item.offer.id,
+      sku: normalizeOptionalString(item.offer.external?.id) ?? item.offer.id,
       name: item.offer.name,
       quantity: item.quantity,
       unitPriceGross: parseFloat(item.price.amount),
@@ -125,7 +154,9 @@ export function mapCheckoutFormToOrder(
     externalCreatedAt: form.updatedAt,
     metadata: {
       allegroBuyerLogin: form.buyer.login,
-      allegroDeliveryMethod: form.delivery?.method?.name,
+      allegroDeliveryMethod: normalizeOptionalString(
+        form.delivery?.method?.name,
+      ),
     },
   };
 }

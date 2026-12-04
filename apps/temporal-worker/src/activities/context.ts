@@ -25,6 +25,7 @@ export interface ActivityContext {
 }
 
 let activeContext: ActivityContext | null = null;
+let sharedTemporalClientPromise: Promise<Client> | null = null;
 
 export function setActivityContext(context: ActivityContext): void {
   activeContext = context;
@@ -32,13 +33,34 @@ export function setActivityContext(context: ActivityContext): void {
 
 export function resetActivityContext(): void {
   activeContext = null;
+  sharedTemporalClientPromise = null;
 }
 
 export async function closeActivityContext(): Promise<void> {
+  if (sharedTemporalClientPromise) {
+    const pending = sharedTemporalClientPromise;
+    sharedTemporalClientPromise = null;
+    const client = await pending.catch(() => null);
+    if (client) {
+      await client.connection?.close?.().catch(() => undefined);
+    }
+  }
   if (activeContext?.db) {
     await activeContext.db.close();
   }
   activeContext = null;
+}
+
+async function getSharedTemporalClient(): Promise<Client> {
+  if (!sharedTemporalClientPromise) {
+    sharedTemporalClientPromise = createTemporalClient().catch(
+      (err: unknown) => {
+        sharedTemporalClientPromise = null;
+        throw err;
+      },
+    );
+  }
+  return sharedTemporalClientPromise;
 }
 
 export function getActivityContext(): ActivityContext {
@@ -82,7 +104,7 @@ export function getActivityContext(): ActivityContext {
     vault,
     registry,
     storage,
-    getTemporalClient: () => createTemporalClient(),
+    getTemporalClient: () => getSharedTemporalClient(),
   };
 
   return activeContext;

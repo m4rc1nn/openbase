@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
-import { InMemoryRefreshLock, isRecord } from "@openbase/integrations-core";
+import {
+  InMemoryRefreshLock,
+  isRecord,
+  SchemaValidationError,
+} from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "../src/adapter";
 import {
   AllegroAuthenticationError,
@@ -21,6 +25,7 @@ import {
   mapOrderStatusToAllegro,
 } from "../src/mappers/status-mapper";
 import checkoutFormsFixture from "./fixtures/checkout-forms.json" with { type: "json" };
+import checkoutFormsProductionFixture from "./fixtures/checkout-forms-production.json" with { type: "json" };
 
 describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
   const credentials = {
@@ -45,9 +50,68 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     };
 
     const adapter = new AllegroMarketplaceAdapter({ fetcher: mockFetcher });
-    await expect(
-      adapter.fetchOrders(credentials, new Date("2026-11-23T00:00:00.000Z")),
-    ).rejects.toThrow("Validation failed for Allegro checkout-forms response");
+    const rejection = adapter.fetchOrders(
+      credentials,
+      new Date("2026-11-23T00:00:00.000Z"),
+    );
+    await expect(rejection).rejects.toBeInstanceOf(SchemaValidationError);
+    await expect(rejection).rejects.toThrow(
+      "Validation failed for Allegro checkout-forms response",
+    );
+  });
+
+  it("handles real production checkout forms with nullable buyer/payment/invoice fields without leaking company names into personal names", async () => {
+    const mockFetcher: typeof fetch = async () =>
+      new Response(JSON.stringify(checkoutFormsProductionFixture), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    const adapter = new AllegroMarketplaceAdapter({ fetcher: mockFetcher });
+    const result = await adapter.fetchOrders(
+      credentials,
+      new Date("2026-12-01T00:00:00.000Z"),
+    );
+
+    expect(result.orders).toHaveLength(3);
+
+    // 1. B2B buyer with null personal name on buyer, personal recipient on delivery, null invoice taxId
+    const b2bWithRecipient = result.orders[0];
+    expect(b2bWithRecipient).toBeDefined();
+    if (!b2bWithRecipient) return;
+    expect(b2bWithRecipient.customerName).toBe("Marek Zielinski");
+    expect(b2bWithRecipient.deliveryAddress.name).toBe("Marek Zielinski");
+    expect(b2bWithRecipient.deliveryAddress.company).toBe(
+      "Slodka Firma Sp. z o.o.",
+    );
+    expect(b2bWithRecipient.invoiceAddress?.company).toBe(
+      "Slodka Firma Sp. z o.o.",
+    );
+    expect(b2bWithRecipient.invoiceAddress?.nip).toBeUndefined();
+
+    // 2. Company-only buyer with null personal names everywhere: must fall back to login, NEVER companyName
+    const companyOnly = result.orders[1];
+    expect(companyOnly).toBeDefined();
+    if (!companyOnly) return;
+    expect(companyOnly.customerName).toBe("acme_corporate");
+    expect(companyOnly.deliveryAddress.name).toBe("acme_corporate");
+    expect(companyOnly.deliveryAddress.company).toBe("ACME GmbH");
+    expect(companyOnly.paymentStatus).toBe(PaymentStatus.UNPAID);
+    expect(companyOnly.pickupPointId).toBe("WAW99M");
+
+    // 3. Unpaid BOUGHT order with entire payment/delivery/invoice objects set to null
+    const unpaidBought = result.orders[2];
+    expect(unpaidBought).toBeDefined();
+    if (!unpaidBought) return;
+    expect(unpaidBought.status).toBe(OrderStatus.NEW);
+    expect(unpaidBought.paymentStatus).toBe(PaymentStatus.UNPAID);
+    expect(unpaidBought.customerName).toBe("Kowalska");
+    expect(unpaidBought.customerName).not.toContain("null");
+    expect(unpaidBought.customerEmail).toBe("");
+    expect(unpaidBought.totalGross).toBe(0);
+    expect(unpaidBought.deliveryAddress.street).toBe("Brak ulicy");
+
+    adapter.destroy();
   });
 
   it("fetches and parses checkout forms into OpenBase CreateOrderRequest format", async () => {

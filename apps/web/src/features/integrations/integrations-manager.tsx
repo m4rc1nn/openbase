@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import type {
-  CreateIntegrationRequest,
-  Integration,
-  UpdateIntegrationRequest,
+import {
+  IntegrationStatus,
+  IntegrationType,
+  OrderSyncRunStatus,
+  type CreateIntegrationRequest,
+  type Integration,
+  type UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -22,6 +25,7 @@ import {
   useCreateIntegrationMutation,
   useDeactivateIntegrationMutation,
   useIntegrationsListQuery,
+  useIntegrationSyncRunsQuery,
   useIntegrationSyncStatusQuery,
   useSyncIntegrationMutation,
   useUpdateIntegrationMutation,
@@ -66,32 +70,81 @@ export function IntegrationsManager() {
     useState<Integration | null>(null);
   const [activeSyncJob, setActiveSyncJob] = useState<{
     readonly integrationId: string;
-    readonly outboxEventId: string;
+    readonly syncRunId: string;
     readonly name: string;
   } | null>(null);
+  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
+
+  const primaryActiveMarketplace = useMemo(
+    () =>
+      (listQuery.data?.data ?? []).find(
+        (item) =>
+          item.type === IntegrationType.MARKETPLACE &&
+          item.status === IntegrationStatus.ACTIVE,
+      ) ?? null,
+    [listQuery.data],
+  );
+
+  const recentRunsQuery = useIntegrationSyncRunsQuery(
+    primaryActiveMarketplace?.id ?? null,
+  );
+
+  const resumedSyncJob = useMemo(() => {
+    if (!primaryActiveMarketplace) {
+      return null;
+    }
+    const runs = recentRunsQuery.data?.data ?? [];
+    const active = runs.find(
+      (run) =>
+        run.status === OrderSyncRunStatus.PENDING ||
+        run.status === OrderSyncRunStatus.RUNNING,
+    );
+    if (active) {
+      return {
+        integrationId: active.integrationId,
+        syncRunId: active.id,
+        name: primaryActiveMarketplace.name,
+      };
+    }
+    const latest = runs[0];
+    if (
+      latest &&
+      latest.status === OrderSyncRunStatus.FAILED &&
+      latest.id !== dismissedRunId
+    ) {
+      return {
+        integrationId: latest.integrationId,
+        syncRunId: latest.id,
+        name: primaryActiveMarketplace.name,
+      };
+    }
+    return null;
+  }, [dismissedRunId, primaryActiveMarketplace, recentRunsQuery.data]);
+
+  const effectiveSyncJob = activeSyncJob ?? resumedSyncJob;
 
   const syncStatusQuery = useIntegrationSyncStatusQuery(
-    activeSyncJob?.integrationId ?? null,
-    activeSyncJob?.outboxEventId ?? null,
+    effectiveSyncJob?.integrationId ?? null,
+    effectiveSyncJob?.syncRunId ?? null,
   );
   const lastInvalidatedSyncIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const status = syncStatusQuery.data?.status;
-    if (!activeSyncJob || status !== "PROCESSED") {
+    if (!effectiveSyncJob || status !== OrderSyncRunStatus.COMPLETED) {
       return;
     }
-    if (lastInvalidatedSyncIdRef.current === activeSyncJob.outboxEventId) {
+    if (lastInvalidatedSyncIdRef.current === effectiveSyncJob.syncRunId) {
       return;
     }
-    lastInvalidatedSyncIdRef.current = activeSyncJob.outboxEventId;
+    lastInvalidatedSyncIdRef.current = effectiveSyncJob.syncRunId;
     void queryClient.invalidateQueries({
       queryKey: queryKeys.integrations.all(),
     });
     void queryClient.invalidateQueries({
       queryKey: queryKeys.orders.all(),
     });
-  }, [activeSyncJob, queryClient, syncStatusQuery.data?.status]);
+  }, [effectiveSyncJob, queryClient, syncStatusQuery.data?.status]);
 
   const handleOpenCreate = () => {
     createMutation.reset();
@@ -157,12 +210,17 @@ export function IntegrationsManager() {
 
   const handleSync = (integration: Integration) => {
     syncMutation.reset();
+    setDismissedRunId(null);
     setActiveSyncJob(null);
     syncMutation.mutate(integration.id, {
-      onSuccess: (queued) => {
+      onSuccess: (run) => {
+        queryClient.setQueryData(
+          queryKeys.integrations.syncStatus(run.integrationId, run.id),
+          run,
+        );
         setActiveSyncJob({
-          integrationId: queued.integrationId,
-          outboxEventId: queued.outboxEventId,
+          integrationId: run.integrationId,
+          syncRunId: run.id,
           name: integration.name,
         });
       },
@@ -171,6 +229,15 @@ export function IntegrationsManager() {
 
   const canCreate = !isIntegrationsPermissionDenied(listQuery.error);
   const syncStatus = syncStatusQuery.data;
+  const isSyncRunning =
+    syncStatus?.status === OrderSyncRunStatus.PENDING ||
+    syncStatus?.status === OrderSyncRunStatus.RUNNING;
+  const dismissSyncBanner = () => {
+    if (effectiveSyncJob) {
+      setDismissedRunId(effectiveSyncJob.syncRunId);
+    }
+    setActiveSyncJob(null);
+  };
 
   return (
     <div className="space-y-4">
@@ -181,8 +248,8 @@ export function IntegrationsManager() {
         </Button>
       </div>
 
-      {activeSyncJob ? (
-        syncStatus?.status === "FAILED" ? (
+      {effectiveSyncJob ? (
+        syncStatus?.status === OrderSyncRunStatus.FAILED ? (
           <div
             role="alert"
             className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
@@ -194,9 +261,10 @@ export function IntegrationsManager() {
               />
               <div className="space-y-0.5">
                 <p className="font-medium">
-                  {t("syncFailedTitle", { name: activeSyncJob.name })}
+                  {t("syncFailedTitle", { name: effectiveSyncJob.name })}
+                  {syncStatus.errorCode ? ` (${syncStatus.errorCode})` : ""}
                 </p>
-                <p>{syncStatus.lastError ?? t("syncFailedFallback")}</p>
+                <p>{syncStatus.errorMessage ?? t("syncFailedFallback")}</p>
               </div>
             </div>
             <Button
@@ -204,12 +272,12 @@ export function IntegrationsManager() {
               variant="ghost"
               size="icon-xs"
               aria-label={t("actions.dismissSyncNotice")}
-              onClick={() => setActiveSyncJob(null)}
+              onClick={dismissSyncBanner}
             >
               <X aria-hidden="true" className="size-3.5" />
             </Button>
           </div>
-        ) : syncStatus?.status === "PROCESSED" ? (
+        ) : syncStatus?.status === OrderSyncRunStatus.COMPLETED ? (
           <div
             role="status"
             aria-live="polite"
@@ -217,16 +285,25 @@ export function IntegrationsManager() {
           >
             <div className="flex items-center gap-2">
               <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-              <span>
-                {t("syncCompletedNotice", { name: activeSyncJob.name })}
-              </span>
+              <div className="space-y-0.5">
+                <p className="font-medium">
+                  {t("syncCompletedNotice", { name: effectiveSyncJob.name })}
+                </p>
+                <p className="tabular-nums opacity-90">
+                  {t("syncCounters", {
+                    fetched: syncStatus.fetchedCount,
+                    persisted: syncStatus.persistedCount,
+                    pages: syncStatus.pagesProcessed,
+                  })}
+                </p>
+              </div>
             </div>
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
               aria-label={t("actions.dismissSyncNotice")}
-              onClick={() => setActiveSyncJob(null)}
+              onClick={dismissSyncBanner}
             >
               <X aria-hidden="true" className="size-3.5" />
             </Button>
@@ -235,29 +312,36 @@ export function IntegrationsManager() {
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300"
+            className="flex items-center justify-between gap-3 rounded-lg border border-blue-500/40 bg-blue-500/10 p-3 text-xs text-blue-900 dark:text-blue-200"
           >
             <div className="flex items-center gap-2">
-              {syncStatus?.status === "PROCESSING" ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="size-4 shrink-0 animate-spin"
-                />
-              ) : (
-                <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-              )}
-              <span>
-                {syncStatus?.status === "PROCESSING"
-                  ? t("syncProcessingNotice", { name: activeSyncJob.name })
-                  : t("syncQueuedNotice", { name: activeSyncJob.name })}
-              </span>
+              <Loader2
+                aria-hidden="true"
+                className="size-4 shrink-0 animate-spin"
+              />
+              <div className="space-y-0.5">
+                <p className="font-medium">
+                  {syncStatus?.status === OrderSyncRunStatus.RUNNING
+                    ? t("syncProcessingNotice", { name: effectiveSyncJob.name })
+                    : t("syncQueuedNotice", { name: effectiveSyncJob.name })}
+                </p>
+                {syncStatus && syncStatus.pagesProcessed > 0 ? (
+                  <p className="tabular-nums opacity-90">
+                    {t("syncCounters", {
+                      fetched: syncStatus.fetchedCount,
+                      persisted: syncStatus.persistedCount,
+                      pages: syncStatus.pagesProcessed,
+                    })}
+                  </p>
+                ) : null}
+              </div>
             </div>
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
               aria-label={t("actions.dismissSyncNotice")}
-              onClick={() => setActiveSyncJob(null)}
+              onClick={dismissSyncBanner}
             >
               <X aria-hidden="true" className="size-3.5" />
             </Button>
@@ -274,7 +358,11 @@ export function IntegrationsManager() {
         isPending={listQuery.isPending}
         isFetching={listQuery.isFetching}
         syncingIntegrationId={
-          syncMutation.isPending ? (syncMutation.variables ?? null) : null
+          syncMutation.isPending
+            ? (syncMutation.variables ?? null)
+            : isSyncRunning
+              ? (effectiveSyncJob?.integrationId ?? null)
+              : null
         }
         error={listQuery.error}
         onRetry={() => {

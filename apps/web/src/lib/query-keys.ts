@@ -39,14 +39,21 @@ export const queryKeys = {
       "detail",
       integrationId,
     ],
+    syncRuns: (
+      integrationId: string,
+    ): readonly ["integrations", "syncRuns", string] => [
+      "integrations",
+      "syncRuns",
+      integrationId,
+    ],
     syncStatus: (
       integrationId: string,
-      outboxEventId: string,
+      syncRunId: string,
     ): readonly ["integrations", "sync", string, string] => [
       "integrations",
       "sync",
       integrationId,
-      outboxEventId,
+      syncRunId,
     ],
     allegroOAuthConfig: (): readonly [
       "integrations",

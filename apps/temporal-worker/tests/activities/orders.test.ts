@@ -6,6 +6,8 @@ import {
   persistOrders,
   resolveInboundOrderStatus,
   resolveOrderSyncSince,
+  startOrderSyncRun,
+  syncOrdersPage,
 } from "../../src/activities/orders";
 import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/integrations-core";
@@ -183,19 +185,37 @@ describe("orders activities", () => {
     const mockTx = {
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
-          }),
+          where: vi.fn().mockResolvedValue([]),
           innerJoin: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
           }),
         }),
       }),
-      insert: vi.fn().mockReturnValue({
-        values: vi.fn().mockReturnValue({
-          returning: vi.fn().mockResolvedValue([{ id: "order-uuid-1" }]),
+      insert: vi
+        .fn()
+        .mockReturnValueOnce({
+          values: vi.fn().mockReturnValue({
+            returning: vi
+              .fn()
+              .mockResolvedValue([
+                { id: "order-uuid-1", externalOrderId: "ext-1" },
+              ]),
+          }),
+        })
+        .mockReturnValue({
+          values: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([
+              {
+                id: "item-uuid-1",
+                orderId: "order-uuid-1",
+                sku: "SKU-1",
+                ean: null,
+                quantity: 2,
+                metadata: {},
+              },
+            ]),
+          }),
         }),
-      }),
       delete: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([]),
       }),
@@ -320,15 +340,14 @@ describe("orders activities", () => {
     const mockTx = {
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([
-              {
-                id: "order-packed-1",
-                status: OrderStatus.PACKED,
-                metadata: { marketplaceConflict: existingConflict },
-              },
-            ]),
-          }),
+          where: vi.fn().mockResolvedValue([
+            {
+              id: "order-packed-1",
+              externalOrderId: "ext-packed-1",
+              status: OrderStatus.PACKED,
+              metadata: { marketplaceConflict: existingConflict },
+            },
+          ]),
         }),
       }),
       update: vi.fn().mockReturnValue({
@@ -429,5 +448,138 @@ describe("orders activities", () => {
         lastSyncAt: new Date("2026-11-28T16:05:00.000Z"),
       }),
     );
+  });
+
+  it("skips scheduled startOrderSyncRun cleanly when an active run already exists", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "int-1",
+                accountId: "acc-1",
+                status: "ACTIVE",
+                type: "MARKETPLACE",
+              },
+            ]),
+          }),
+        }),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoNothing: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      }),
+    } as unknown as ActivityContext["db"];
+
+    const result = await startOrderSyncRun(
+      { db: mockDb, registry: {} as ActivityContext["registry"], storage: {} as ActivityContext["storage"] },
+      {
+        integrationId: "int-1",
+        workflowId: "sync-orders:int-1-2026-12-04T22:25:00Z",
+      },
+    );
+
+    expect(result).toEqual({ syncRunId: undefined, skipped: true });
+  });
+
+  it("keeps syncOrdersPage idempotent on post-commit crash retry without duplicating writes or counters", async () => {
+    const encrypted = vault.encrypt({ accessToken: "allegro-secret-token" });
+    const txInsertMock = vi.fn();
+    const txUpdateMock = vi.fn();
+
+    const mockTx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            for: vi.fn().mockResolvedValue([
+              {
+                id: "run-1",
+                status: "RUNNING",
+                pagesProcessed: 1, // Page 0 already committed!
+                lastProcessedCursor: "100",
+              },
+            ]),
+          }),
+        }),
+      }),
+      insert: txInsertMock,
+      update: txUpdateMock,
+    };
+
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([
+            {
+              id: "int-1",
+              accountId: "acc-1",
+              status: "ACTIVE",
+              provider: "ALLEGRO",
+              encryptedCredentials: encrypted,
+              lastSyncAt: null,
+              config: { sandbox: false },
+            },
+          ]),
+        }),
+      }),
+      transaction: vi.fn().mockImplementation(async (cb) => cb(mockTx)),
+    } as unknown as ActivityContext["db"];
+
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue({
+        id: "ALLEGRO",
+        fetchOrders: vi.fn().mockResolvedValue({
+          orders: [
+            {
+              accountId: "acc-1",
+              integrationId: "int-1",
+              externalOrderId: "ext-1",
+              status: OrderStatus.PAID,
+              paymentStatus: PaymentStatus.PAID,
+              customerName: "Jan",
+              customerEmail: "jan@example.com",
+              deliveryAddress: {
+                name: "Jan",
+                street: "Prosta",
+                buildingNumber: "1",
+                postalCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+              },
+              totalGross: 50,
+              currency: "PLN",
+              items: [],
+            },
+          ],
+          nextCursor: "100",
+        }),
+      }),
+    } as unknown as ActivityContext["registry"];
+
+    const res = await syncOrdersPage(
+      {
+        db: mockDb,
+        vault,
+        registry: mockRegistry,
+        storage: {} as ActivityContext["storage"],
+      },
+      {
+        integrationId: "int-1",
+        syncRunId: "run-1",
+        sinceIso: "2026-12-01T00:00:00.000Z",
+        pageIndex: 0,
+      },
+    );
+
+    expect(res.alreadyRecorded).toBe(true);
+    expect(res.fetchedCount).toBe(0);
+    expect(res.persistedCount).toBe(0);
+    expect(res.nextCursor).toBe("100");
+    expect(txInsertMock).not.toHaveBeenCalled();
+    expect(txUpdateMock).not.toHaveBeenCalled();
   });
 });

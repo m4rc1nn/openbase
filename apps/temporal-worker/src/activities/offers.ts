@@ -1,3 +1,4 @@
+import pino from "pino";
 import { ApplicationFailure, Context } from "@temporalio/activity";
 import { SkuMappingPolicy, type ImportRunConflict } from "@openbase/contracts";
 import {
@@ -41,6 +42,8 @@ export interface FailImportRunActivityInput {
   importRunId: string;
   errorSummary: string;
 }
+
+const offersActivityLogger = pino({ name: "temporal-worker:offers" });
 
 function toSkuMappingPolicy(value: string): SkuMappingPolicy {
   return value === SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU
@@ -457,12 +460,16 @@ export async function syncMarketplaceOffersPage(
     );
   }
 
+  const pageStartMs = Date.now();
+  const apiStartMs = Date.now();
   const page = await withFreshIntegrationCredentials(
     db,
     vault,
     integration,
     (decrypted) => fetchOffers.call(adapter, decrypted, String(input.offset)),
   );
+  const allegroApiMs = Date.now() - apiStartMs;
+  const dbStartMs = Date.now();
   const now = new Date();
   const fetchTimestamp =
     now.getTime() < syncStartedAt.getTime() ? syncStartedAt : now;
@@ -536,6 +543,22 @@ export async function syncMarketplaceOffersPage(
       );
   }
 
+  const dbPersistMs = Date.now() - dbStartMs;
+  const pageTotalMs = Date.now() - pageStartMs;
+  offersActivityLogger.info(
+    {
+      integrationId: integration.id,
+      syncRunId: input.syncRunId ?? null,
+      offset: input.offset,
+      fetchedCount: page.offers.length,
+      hasMore: Boolean(page.nextCursor),
+      allegroApiMs,
+      dbPersistMs,
+      pageTotalMs,
+    },
+    "Synced marketplace offers page",
+  );
+
   return {
     hasMore: Boolean(page.nextCursor),
     nextOffset,
@@ -599,18 +622,14 @@ export async function ensureOfferSyncSchedule(
 
   const env = loadEnv();
   const client = await context.getTemporalClient();
-  try {
-    await registerOfferSyncSchedule({
-      client,
-      integrationId: input.integrationId,
-      intervalMinutes: resolveOfferSyncIntervalMinutes(
-        env.ORDER_SYNC_INTERVAL_MINUTES,
-      ),
-      taskQueue: env.TEMPORAL_TASK_QUEUE,
-    });
-  } finally {
-    await client.connection?.close?.().catch(() => undefined);
-  }
+  await registerOfferSyncSchedule({
+    client,
+    integrationId: input.integrationId,
+    intervalMinutes: resolveOfferSyncIntervalMinutes(
+      env.ORDER_SYNC_INTERVAL_MINUTES,
+    ),
+    taskQueue: env.TEMPORAL_TASK_QUEUE,
+  });
 }
 
 export async function completeMarketplaceOfferSyncRun(

@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { createSchemaValidator } from "@openbase/integrations-core";
+import { OptionalNullable } from "./common";
 
 export const AllegroSaleOfferPriceSchema = Type.Object(
   {
@@ -13,51 +14,45 @@ export const AllegroSaleOfferSchema = Type.Object(
   {
     id: Type.String(),
     name: Type.String(),
-    external: Type.Optional(
-      Type.Union([
-        Type.Object(
-          {
-            id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-          },
-          { additionalProperties: true },
-        ),
-        Type.Null(),
-      ]),
-    ),
-    sellingMode: Type.Optional(
+    external: OptionalNullable(
       Type.Object(
         {
-          price: Type.Optional(AllegroSaleOfferPriceSchema),
+          id: OptionalNullable(Type.String()),
         },
         { additionalProperties: true },
       ),
     ),
-    stock: Type.Optional(
+    sellingMode: OptionalNullable(
       Type.Object(
         {
-          available: Type.Integer(),
+          price: OptionalNullable(AllegroSaleOfferPriceSchema),
         },
         { additionalProperties: true },
       ),
     ),
-    publication: Type.Optional(
+    stock: OptionalNullable(
       Type.Object(
         {
-          status: Type.Optional(Type.String()),
+          available: OptionalNullable(Type.Integer()),
         },
         { additionalProperties: true },
       ),
     ),
-    primaryImage: Type.Optional(
-      Type.Union([
-        Type.Object(
-          {
-            url: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-          },
-          { additionalProperties: true },
-        ),
-        Type.Null(),
-      ]),
+    publication: OptionalNullable(
+      Type.Object(
+        {
+          status: OptionalNullable(Type.String()),
+        },
+        { additionalProperties: true },
+      ),
+    ),
+    primaryImage: OptionalNullable(
+      Type.Object(
+        {
+          url: OptionalNullable(Type.String()),
+        },
+        { additionalProperties: true },
+      ),
     ),
   },
   { additionalProperties: true },

@@ -6,6 +6,7 @@ export interface SyncMarketplaceOffersInput {
   syncRunId?: string;
   offset?: number;
   syncStartedAtIso?: string;
+  ensureSchedule?: boolean;
 }
 
 const MAX_PAGES_PER_EXECUTION = 10;
@@ -26,6 +27,7 @@ const {
     maximumAttempts: 3,
     nonRetryableErrorTypes: [
       "ApplicationFailure",
+      "SchemaValidationError",
       "IntegrationNotFoundError",
       "InactiveIntegrationError",
       "UnsupportedOfferImportError",
@@ -59,7 +61,8 @@ export async function syncMarketplaceOffersWorkflow(
   let hasMore = true;
 
   try {
-    if (offset === 0 && !syncStartedAtIso) {
+    // Schedules are reconciled on worker startup and ensured explicitly on initial integration activation.
+    if (input.ensureSchedule === true && offset === 0 && !syncStartedAtIso) {
       await ensureOfferSyncScheduleActivity({
         integrationId: input.integrationId,
       });
