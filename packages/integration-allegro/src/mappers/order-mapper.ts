@@ -56,6 +56,46 @@ function joinPersonalName(
     .join(" ");
 }
 
+/**
+ * Resolves the external creation timestamp for an Allegro checkout form.
+ *
+ * Allegro's GET /order/checkout-forms root payload only exposes `updatedAt`
+ * (last modification time), not a root `createdAt` field. Individual entries
+ * in `lineItems` expose `boughtAt` (actual purchase timestamp), which Allegro
+ * itself uses for purchase-date sorting (`-lineItems.boughtAt`).
+ *
+ * We prefer the earliest valid `lineItems[].boughtAt` timestamp so later edits
+ * to an older order do not shift its creation time forward. When no line item
+ * contains a valid `boughtAt` timestamp (e.g. legacy pre-2019 orders or minimal
+ * payloads), we fall back to `form.updatedAt` with the known limitation that
+ * `updatedAt` represents last modification time.
+ */
+export function resolveAllegroExternalCreatedAt(
+  form: AllegroCheckoutForm,
+): string {
+  let earliestTime = Number.POSITIVE_INFINITY;
+
+  for (const item of form.lineItems) {
+    const candidate = normalizeOptionalString(item.boughtAt);
+    if (!candidate) {
+      continue;
+    }
+    const parsedMs = Date.parse(candidate);
+    if (Number.isNaN(parsedMs)) {
+      continue;
+    }
+    if (parsedMs < earliestTime) {
+      earliestTime = parsedMs;
+    }
+  }
+
+  if (Number.isFinite(earliestTime)) {
+    return new Date(earliestTime).toISOString();
+  }
+
+  return form.updatedAt;
+}
+
 export function mapCheckoutFormToOrder(
   credentials: AllegroCredentials,
   form: AllegroCheckoutForm,
@@ -154,7 +194,7 @@ export function mapCheckoutFormToOrder(
         allegroLineItemId: item.id,
       },
     })),
-    externalCreatedAt: form.updatedAt,
+    externalCreatedAt: resolveAllegroExternalCreatedAt(form),
     metadata: {
       allegroBuyerLogin: form.buyer.login,
       allegroDeliveryMethod: normalizeOptionalString(

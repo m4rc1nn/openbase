@@ -35,6 +35,33 @@ export function filterActiveCourierIntegrations(
   );
 }
 
+export function getOrderEffectiveCreatedAt(
+  order: Pick<OrderSummary, "createdAt" | "externalCreatedAt">,
+): string {
+  return order.externalCreatedAt ?? order.createdAt;
+}
+
+export function compareOrdersNewestFirst(
+  a: Pick<OrderSummary, "id" | "createdAt" | "externalCreatedAt">,
+  b: Pick<OrderSummary, "id" | "createdAt" | "externalCreatedAt">,
+): number {
+  const dateDiff =
+    new Date(getOrderEffectiveCreatedAt(b)).getTime() -
+    new Date(getOrderEffectiveCreatedAt(a)).getTime();
+  if (dateDiff !== 0) {
+    return dateDiff;
+  }
+  const aId = a.id.toLowerCase();
+  const bId = b.id.toLowerCase();
+  if (bId > aId) {
+    return 1;
+  }
+  if (bId < aId) {
+    return -1;
+  }
+  return 0;
+}
+
 export function mergePackableOrders(
   paidOrders: readonly OrderSummary[],
   packedOrders: readonly OrderSummary[],
@@ -53,14 +80,7 @@ export function mergePackableOrders(
     }
   }
 
-  return combined.sort((a, b) => {
-    const dateDiff =
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    if (dateDiff !== 0) {
-      return dateDiff;
-    }
-    return b.id.localeCompare(a.id);
-  });
+  return combined.sort(compareOrdersNewestFirst);
 }
 
 export function buildPackagePayloadFromInputs(fields: {

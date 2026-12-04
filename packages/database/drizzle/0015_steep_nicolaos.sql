@@ -1,0 +1,1 @@
+CREATE INDEX "orders_account_effective_created_id_idx" ON "orders" USING btree ("account_id",(COALESCE("external_created_at", "created_at")) DESC,"id" DESC NULLS LAST);

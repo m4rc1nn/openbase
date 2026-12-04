@@ -78,11 +78,11 @@ export function OrdersTable({
         getAriaLabel: (order, expanded) =>
           expanded
             ? t("table.collapseOrder", {
-                externalOrderId: order.externalOrderId,
-              })
+              externalOrderId: order.externalOrderId,
+            })
             : t("table.expandOrder", {
-                externalOrderId: order.externalOrderId,
-              }),
+              externalOrderId: order.externalOrderId,
+            }),
       }),
       columnHelper.accessor("externalOrderId", {
         header: t("table.columns.order"),
@@ -116,12 +116,12 @@ export function OrdersTable({
                   >
                     {typeof order.totalUnits === "number"
                       ? t("table.itemsUnitsBadge", {
-                          items: order.itemsCount ?? 0,
-                          units: order.totalUnits,
-                        })
+                        items: order.itemsCount ?? 0,
+                        units: order.totalUnits,
+                      })
                       : t("table.itemsBadge", {
-                          items: order.itemsCount ?? 0,
-                        })}
+                        items: order.itemsCount ?? 0,
+                      })}
                   </Badge>
                 ) : null}
               </div>
@@ -221,17 +221,18 @@ export function OrdersTable({
           </div>
         ),
       }),
-      columnHelper.accessor("createdAt", {
-        header: t("table.columns.created"),
-        cell: ({ row }) => (
-          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {formatTimestamp(
-              row.original.externalCreatedAt ?? row.original.createdAt,
-              locale,
-            )}
-          </span>
-        ),
-      }),
+      columnHelper.accessor(
+        (row) => row.externalCreatedAt ?? row.createdAt,
+        {
+          id: "createdAt",
+          header: t("table.columns.created"),
+          cell: ({ getValue }) => (
+            <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {formatTimestamp(getValue(), locale)}
+            </span>
+          ),
+        },
+      ),
       columnHelper.display({
         id: "actions",
         header: () => (
