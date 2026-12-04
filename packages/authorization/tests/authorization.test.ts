@@ -43,9 +43,13 @@ describe("@openbase/authorization", () => {
     expect(hasScope(auth, "orders:read")).toBe(true);
     expect(hasScope(auth, "integrations:write")).toBe(false);
     expect(hasAllScopes(auth, ["orders:read", "shipments:create"])).toBe(true);
-    expect(hasAllScopes(auth, ["orders:read", "api_keys:write"])).toBe(false);
-    expect(hasAnyScope(auth, ["api_keys:write", "orders:write"])).toBe(true);
-    expect(hasAnyScope(auth, ["api_keys:write", "integrations:read"])).toBe(
+    expect(hasAllScopes(auth, ["orders:read", "integrations:write"])).toBe(
+      false,
+    );
+    expect(hasAnyScope(auth, ["integrations:write", "orders:write"])).toBe(
+      true,
+    );
+    expect(hasAnyScope(auth, ["integrations:write", "integrations:read"])).toBe(
       false,
     );
   });
@@ -53,18 +57,21 @@ describe("@openbase/authorization", () => {
   it("enforces role scope presets and boundaries", () => {
     expect(ROLE_SCOPE_PRESETS.admin).toEqual([...PERMISSIONS]);
     expect(ROLE_ALLOWED_SCOPES.warehouse_picker.has("orders:read")).toBe(true);
-    expect(ROLE_ALLOWED_SCOPES.warehouse_picker.has("api_keys:write")).toBe(
+    expect(ROLE_ALLOWED_SCOPES.warehouse_picker.has("integrations:write")).toBe(
       false,
     );
     expect(
       getDisallowedScopesForRole("warehouse_picker", [
         "orders:read",
-        "api_keys:write",
+        "webhooks:read",
         "integrations:write",
       ]),
-    ).toEqual(["api_keys:write", "integrations:write"]);
+    ).toEqual(["webhooks:read", "integrations:write"]);
     expect(
-      getDisallowedScopesForRole("admin", ["api_keys:write", "orders:read"]),
+      getDisallowedScopesForRole("admin", [
+        "integrations:write",
+        "orders:read",
+      ]),
     ).toEqual([]);
   });
 });

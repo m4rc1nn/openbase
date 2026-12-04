@@ -69,10 +69,6 @@ export const queryKeys = {
       orderId,
     ],
   },
-  apiKeys: {
-    all: (): readonly ["apiKeys"] => ["apiKeys"],
-    list: (): readonly ["apiKeys", "list"] => ["apiKeys", "list"],
-  },
   products: {
     all: (): readonly ["products"] => ["products"],
     list: (

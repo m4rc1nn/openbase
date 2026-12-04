@@ -77,6 +77,48 @@ describe("BFF proxy handler", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("rejects v1/api-keys routes on the PoC BFF with 403 problem+json", async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const cases: ReadonlyArray<{
+      readonly method: string;
+      readonly url: string;
+      readonly segments: readonly string[];
+    }> = [
+      {
+        method: "GET",
+        url: "http://localhost:3000/api/proxy/v1/api-keys",
+        segments: ["v1", "api-keys"],
+      },
+      {
+        method: "POST",
+        url: "http://localhost:3000/api/proxy/v1/api-keys",
+        segments: ["v1", "api-keys"],
+      },
+      {
+        method: "DELETE",
+        url: "http://localhost:3000/api/proxy/v1/api-keys/key-1",
+        segments: ["v1", "api-keys", "key-1"],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const request = new Request(testCase.url, { method: testCase.method });
+      const response = await handleProxyRequest(request, testCase.segments, {
+        env: { NODE_ENV: "development" },
+        fetchImpl: fetchSpy,
+      });
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get("content-type")).toContain(
+        "application/problem+json",
+      );
+      const body = (await response.json()) as { type: string };
+      expect(body.type).toBe("urn:problem-type:proxy-path-not-allowed");
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("rejects disallowed HTTP methods on allowlisted paths with 405 and Allow header", async () => {
     const fetchSpy = vi.fn<typeof fetch>();
     const request = new Request("http://localhost:3000/api/proxy/v1/orders", {
@@ -251,13 +293,13 @@ describe("BFF proxy handler", () => {
       new Response(null, { status: 204 });
 
     const request = new Request(
-      "http://localhost:3000/api/proxy/v1/api-keys/key-1",
+      "http://localhost:3000/api/proxy/v1/integrations/int-1",
       { method: "DELETE" },
     );
 
     const response = await handleProxyRequest(
       request,
-      ["v1", "api-keys", "key-1"],
+      ["v1", "integrations", "int-1"],
       {
         env: { NODE_ENV: "development" },
         fetchImpl: mockFetch,

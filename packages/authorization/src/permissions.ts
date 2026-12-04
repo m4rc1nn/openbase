@@ -12,8 +12,6 @@ export const PERMISSIONS = [
   "shipments:cancel",
   "integrations:read",
   "integrations:write",
-  "api_keys:read",
-  "api_keys:write",
   "webhooks:read",
 ] as const;
 

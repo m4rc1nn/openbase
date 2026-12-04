@@ -408,7 +408,6 @@ describe("ToastProvider and grouped navigation", () => {
       "/products",
       "/marketplace-offers",
       "/integrations",
-      "/api-keys",
     ]);
   });
 });

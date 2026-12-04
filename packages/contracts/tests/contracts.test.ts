@@ -17,7 +17,6 @@ import {
   IntegrationStatus,
   CoreIntegrationProvider,
   IntegrationSchema,
-  PROBLEM_TYPES,
   PROVIDER_BASE_URLS,
   getExpectedIntegrationTypeForProvider,
   resolveIntegrationBaseUrl,
@@ -332,9 +331,6 @@ describe("OpenBase Contracts & DTOs Validation", () => {
           .valid,
       ).toBe(true);
       expect(validateInPostCredentials({ token: "tok-1" }).valid).toBe(false);
-      expect(PROBLEM_TYPES.USER_IDENTITY_REQUIRED).toBe(
-        "urn:problem-type:user-identity-required",
-      );
     });
   });
 });

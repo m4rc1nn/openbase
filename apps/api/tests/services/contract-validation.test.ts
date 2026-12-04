@@ -1,13 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { PERMISSIONS, type AuthContext } from "@openbase/authorization";
-import { IntegrationType, PROBLEM_TYPES } from "@openbase/contracts";
+import { IntegrationType } from "@openbase/contracts";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
-import {
-  ForbiddenError,
-  UnprocessableEntityError,
-} from "../../src/lib/errors/domain-errors";
-import { createDrizzleApiKeysService } from "../../src/services/api-keys.service";
+import { UnprocessableEntityError } from "../../src/lib/errors/domain-errors";
 import {
   assertSafeIntegrationBaseUrl,
   createDrizzleIntegrationsService,
@@ -17,14 +13,6 @@ const ADMIN_USER_AUTH: AuthContext = {
   actorId: "01900000-0000-7000-8000-000000000001",
   accountId: "01900000-0000-7000-8000-000000000010",
   actorType: "user",
-  role: "admin",
-  scopes: [...PERMISSIONS],
-};
-
-const MACHINE_KEY_AUTH: AuthContext = {
-  actorId: "01900000-0000-7000-8000-000000000002",
-  accountId: "01900000-0000-7000-8000-000000000010",
-  actorType: "api_key",
   role: "admin",
   scopes: [...PERMISSIONS],
 };
@@ -66,31 +54,6 @@ describe("API service contract boundary validation", () => {
         type: IntegrationType.COURIER,
         provider: "INPOST",
         credentials: { token: "tok-only" },
-      }),
-    ).rejects.toThrow(UnprocessableEntityError);
-  });
-
-  it("returns USER_IDENTITY_REQUIRED for machine actors and enforces role scope ceilings on createApiKey", async () => {
-    const service = createDrizzleApiKeysService(MOCK_DB);
-
-    let caughtMachineErr: unknown;
-    try {
-      await service.listApiKeys(MACHINE_KEY_AUTH);
-    } catch (err) {
-      caughtMachineErr = err;
-    }
-
-    expect(caughtMachineErr).toBeInstanceOf(ForbiddenError);
-    if (caughtMachineErr instanceof ForbiddenError) {
-      expect(caughtMachineErr.type).toBe(PROBLEM_TYPES.USER_IDENTITY_REQUIRED);
-      expect(caughtMachineErr.statusCode).toBe(403);
-    }
-
-    await expect(
-      service.createApiKey(ADMIN_USER_AUTH, {
-        name: "Over-scoped Picker Key",
-        role: "warehouse_picker",
-        scopes: ["orders:read", "api_keys:write"],
       }),
     ).rejects.toThrow(UnprocessableEntityError);
   });
