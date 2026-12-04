@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import {
   IntegrationStatus,
   IntegrationType,
+  OrderSyncRunStatus,
+  OrderSyncTriggerSource,
   type Integration,
+  type OrderSyncRun,
 } from "@openbase/contracts";
 import type { IntegrationsService } from "../../../src/services/integrations.service";
 import { NotFoundError } from "../../../src/lib/errors/domain-errors";
@@ -10,6 +13,30 @@ import { createJwtTestContext } from "./test-helpers";
 
 const SAMPLE_ID = "550e8400-e29b-41d4-a716-446655440010";
 const ACCOUNT_ID = "550e8400-e29b-41d4-a716-446655440000";
+const SYNC_RUN_ID = "550e8400-e29b-41d4-a716-446655440099";
+
+function makeOrderSyncRun(overrides: Partial<OrderSyncRun> = {}): OrderSyncRun {
+  return {
+    id: SYNC_RUN_ID,
+    accountId: ACCOUNT_ID,
+    integrationId: SAMPLE_ID,
+    outboxEventId: "550e8400-e29b-41d4-a716-446655440098",
+    workflowId: `sync-orders:${SYNC_RUN_ID}`,
+    triggerSource: OrderSyncTriggerSource.MANUAL,
+    status: OrderSyncRunStatus.PENDING,
+    fetchedCount: 0,
+    persistedCount: 0,
+    pagesProcessed: 0,
+    lastProcessedCursor: null,
+    startedAt: null,
+    completedAt: null,
+    errorCode: null,
+    errorMessage: null,
+    createdAt: "2026-12-04T20:00:00.000Z",
+    updatedAt: "2026-12-04T20:00:00.000Z",
+    ...overrides,
+  };
+}
 
 function makeIntegration(): Integration {
   return {
@@ -40,6 +67,16 @@ describe("Integrations /api/v1/integrations routes", () => {
       createIntegration: vi.fn().mockResolvedValue(makeIntegration()),
       updateIntegration: vi.fn().mockResolvedValue(makeIntegration()),
       deactivateIntegration: vi.fn().mockResolvedValue(undefined),
+      triggerOrderSync: vi.fn().mockResolvedValue(makeOrderSyncRun()),
+      listOrderSyncRuns: vi.fn().mockResolvedValue({
+        data: [makeOrderSyncRun({ status: OrderSyncRunStatus.COMPLETED, fetchedCount: 12, persistedCount: 12, pagesProcessed: 1 })],
+      }),
+      getOrderSyncStatus: vi.fn().mockResolvedValue(
+        makeOrderSyncRun({ status: OrderSyncRunStatus.COMPLETED, fetchedCount: 12, persistedCount: 12, pagesProcessed: 1 }),
+      ),
+      getAllegroOAuthConfig: vi.fn().mockReturnValue({ configured: false, defaultRedirectUri: null }),
+      startAllegroOAuth: vi.fn(),
+      exchangeAllegroOAuth: vi.fn(),
     };
 
     const app = await ctx.createApp({ integrations: service });
@@ -95,6 +132,32 @@ describe("Integrations /api/v1/integrations routes", () => {
       SAMPLE_ID,
     );
 
+    const triggerSyncRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/integrations/${SAMPLE_ID}/sync`,
+      headers: { authorization: `Bearer ${fullToken}` },
+    });
+    expect(triggerSyncRes.statusCode).toBe(202);
+    expect(triggerSyncRes.json().id).toBe(SYNC_RUN_ID);
+    expect(triggerSyncRes.json().status).toBe("PENDING");
+
+    const listRunsRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/integrations/${SAMPLE_ID}/sync`,
+      headers: { authorization: `Bearer ${readOnlyToken}` },
+    });
+    expect(listRunsRes.statusCode).toBe(200);
+    expect(listRunsRes.json().data).toHaveLength(1);
+
+    const statusRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/integrations/${SAMPLE_ID}/sync/${SYNC_RUN_ID}`,
+      headers: { authorization: `Bearer ${readOnlyToken}` },
+    });
+    expect(statusRes.statusCode).toBe(200);
+    expect(statusRes.json().status).toBe("COMPLETED");
+    expect(statusRes.json().persistedCount).toBe(12);
+
     await app.close();
   });
 
@@ -108,6 +171,12 @@ describe("Integrations /api/v1/integrations routes", () => {
       createIntegration: vi.fn(),
       updateIntegration: vi.fn(),
       deactivateIntegration: vi.fn(),
+      triggerOrderSync: vi.fn(),
+      listOrderSyncRuns: vi.fn(),
+      getOrderSyncStatus: vi.fn(),
+      getAllegroOAuthConfig: vi.fn(),
+      startAllegroOAuth: vi.fn(),
+      exchangeAllegroOAuth: vi.fn(),
     };
     const app = await ctx.createApp({ integrations: service });
     const token = await ctx.signUserToken({

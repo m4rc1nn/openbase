@@ -9,6 +9,7 @@ import {
   CreateIntegrationRequestSchema,
   IntegrationSchema,
   ListIntegrationsResponseSchema,
+  ListOrderSyncRunsResponseSchema,
   ProblemDetailsSchema,
   SyncIntegrationResponseSchema,
   SyncIntegrationStatusResponseSchema,
@@ -218,7 +219,7 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
   );
 
   fastify.get(
-    "/integrations/:id/sync/:outboxEventId",
+    "/integrations/:id/sync",
     {
       onRequest: [
         fastify.authenticate,
@@ -226,11 +227,43 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Integrations"],
-        summary: "Get status of an enqueued integration order sync job",
+        summary: "List recent durable order sync runs for an integration",
+        params: UuidParamSchema,
+        response: {
+          200: ListOrderSyncRunsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const runs = await getService().listOrderSyncRuns(
+        request.auth,
+        request.params.id,
+      );
+      return reply.code(200).send(runs);
+    },
+  );
+
+  fastify.get(
+    "/integrations/:id/sync/:syncRunId",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["integrations:read"]),
+      ],
+      schema: {
+        tags: ["Integrations"],
+        summary: "Get durable status of an integration order sync run",
         params: Type.Object(
           {
             id: Type.String({ format: "uuid" }),
-            outboxEventId: Type.String({ format: "uuid" }),
+            syncRunId: Type.String({ format: "uuid" }),
           },
           { additionalProperties: false },
         ),
@@ -250,7 +283,7 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       const status = await getService().getOrderSyncStatus(
         request.auth,
         request.params.id,
-        request.params.outboxEventId,
+        request.params.syncRunId,
       );
       return reply.code(200).send(status);
     },

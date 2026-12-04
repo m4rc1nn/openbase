@@ -171,9 +171,31 @@ describe("API service contract boundary validation", () => {
     expect(updated.config).toEqual(capturedSetPayload?.["config"]);
   });
 
-  it("returns existing inflight outbox event idempotently in triggerOrderSync", async () => {
-    const selectMock = vi
+  it("returns existing active order_sync_run idempotently in triggerOrderSync", async () => {
+    const now = new Date("2026-12-04T20:00:00.000Z");
+    const activeRunRow = {
+      id: "01900000-0000-7000-8000-000000000555",
+      accountId: ADMIN_USER_AUTH.accountId,
+      integrationId: "01900000-0000-7000-8000-000000000077",
+      outboxEventId: "01900000-0000-7000-8000-000000000556",
+      workflowId: "sync-orders:01900000-0000-7000-8000-000000000555",
+      triggerSource: "MANUAL",
+      status: "PENDING",
+      fetchedCount: 0,
+      persistedCount: 0,
+      pagesProcessed: 0,
+      lastProcessedCursor: null,
+      startedAt: null,
+      completedAt: null,
+      errorCode: null,
+      errorMessage: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const dbSelectMock = vi
       .fn()
+      // 1. Verify integration exists and is ACTIVE MARKETPLACE
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -188,25 +210,48 @@ describe("API service contract boundary validation", () => {
           }),
         }),
       })
+      // 2. reconcileActiveOrderSyncRuns: select active runs
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([activeRunRow]),
+        }),
+      })
+      // 3. reconcileActiveOrderSyncRuns: select linked outbox event (still PENDING)
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
             limit: vi.fn().mockResolvedValue([
               {
-                id: "01900000-0000-7000-8000-000000000555",
+                id: activeRunRow.outboxEventId,
+                status: "PENDING",
+                lastError: null,
               },
             ]),
           }),
         }),
       });
 
+    const txSelectMock = vi.fn().mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          orderBy: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([activeRunRow]),
+          }),
+        }),
+      }),
+    });
+
     const insertMock = vi.fn();
+    const updateMock = vi.fn();
     const fakeTx = {
-      select: selectMock,
+      select: txSelectMock,
       insert: insertMock,
+      update: updateMock,
     };
 
     const db = {
+      select: dbSelectMock,
+      update: updateMock,
       transaction: vi.fn(async (fn: (tx: typeof fakeTx) => Promise<unknown>) =>
         fn(fakeTx),
       ),
@@ -218,12 +263,12 @@ describe("API service contract boundary validation", () => {
       "01900000-0000-7000-8000-000000000077",
     );
 
-    expect(result).toEqual({
-      outboxEventId: "01900000-0000-7000-8000-000000000555",
-      integrationId: "01900000-0000-7000-8000-000000000077",
-      status: "PENDING",
-    });
+    expect(result.id).toBe(activeRunRow.id);
+    expect(result.outboxEventId).toBe(activeRunRow.outboxEventId);
+    expect(result.integrationId).toBe("01900000-0000-7000-8000-000000000077");
+    expect(result.status).toBe("PENDING");
     expect(insertMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it("enforces SSRF and protocol boundaries on credentials.baseUrl", () => {
@@ -339,9 +384,31 @@ describe("API service contract boundary validation", () => {
     expect(updated.config).toEqual(capturedSetPayload?.["config"]);
   });
 
-  it("returns existing inflight outbox event idempotently in triggerOrderSync", async () => {
-    const selectMock = vi
+  it("returns existing active order_sync_run idempotently in triggerOrderSync", async () => {
+    const now = new Date("2026-12-04T20:00:00.000Z");
+    const activeRunRow = {
+      id: "01900000-0000-7000-8000-000000000555",
+      accountId: ADMIN_USER_AUTH.accountId,
+      integrationId: "01900000-0000-7000-8000-000000000077",
+      outboxEventId: "01900000-0000-7000-8000-000000000556",
+      workflowId: "sync-orders:01900000-0000-7000-8000-000000000555",
+      triggerSource: "MANUAL",
+      status: "PENDING",
+      fetchedCount: 0,
+      persistedCount: 0,
+      pagesProcessed: 0,
+      lastProcessedCursor: null,
+      startedAt: null,
+      completedAt: null,
+      errorCode: null,
+      errorMessage: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const dbSelectMock = vi
       .fn()
+      // 1. Verify integration exists and is ACTIVE MARKETPLACE
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -356,25 +423,48 @@ describe("API service contract boundary validation", () => {
           }),
         }),
       })
+      // 2. reconcileActiveOrderSyncRuns: select active runs
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([activeRunRow]),
+        }),
+      })
+      // 3. reconcileActiveOrderSyncRuns: select linked outbox event (still PENDING)
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
             limit: vi.fn().mockResolvedValue([
               {
-                id: "01900000-0000-7000-8000-000000000555",
+                id: activeRunRow.outboxEventId,
+                status: "PENDING",
+                lastError: null,
               },
             ]),
           }),
         }),
       });
 
+    const txSelectMock = vi.fn().mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          orderBy: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([activeRunRow]),
+          }),
+        }),
+      }),
+    });
+
     const insertMock = vi.fn();
+    const updateMock = vi.fn();
     const fakeTx = {
-      select: selectMock,
+      select: txSelectMock,
       insert: insertMock,
+      update: updateMock,
     };
 
     const db = {
+      select: dbSelectMock,
+      update: updateMock,
       transaction: vi.fn(async (fn: (tx: typeof fakeTx) => Promise<unknown>) =>
         fn(fakeTx),
       ),
@@ -386,11 +476,109 @@ describe("API service contract boundary validation", () => {
       "01900000-0000-7000-8000-000000000077",
     );
 
-    expect(result).toEqual({
-      outboxEventId: "01900000-0000-7000-8000-000000000555",
-      integrationId: "01900000-0000-7000-8000-000000000077",
-      status: "PENDING",
-    });
+    expect(result.id).toBe(activeRunRow.id);
+    expect(result.outboxEventId).toBe(activeRunRow.outboxEventId);
+    expect(result.integrationId).toBe("01900000-0000-7000-8000-000000000077");
+    expect(result.status).toBe("PENDING");
     expect(insertMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("reconciles PENDING run against FAILED outbox event and RUNNING run against terminated Temporal workflow", async () => {
+    const now = new Date("2026-12-04T20:05:00.000Z");
+    const integrationId = "01900000-0000-7000-8000-000000000077";
+    const runId = "01900000-0000-7000-8000-000000000777";
+    const runningRow = {
+      id: runId,
+      accountId: ADMIN_USER_AUTH.accountId,
+      integrationId,
+      outboxEventId: "01900000-0000-7000-8000-000000000778",
+      workflowId: `sync-orders:${runId}`,
+      triggerSource: "MANUAL",
+      status: "RUNNING",
+      fetchedCount: 100,
+      persistedCount: 100,
+      pagesProcessed: 1,
+      lastProcessedCursor: "100",
+      startedAt: now,
+      completedAt: null,
+      errorCode: null,
+      errorMessage: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    let updatedValues: Record<string, unknown> | undefined;
+    const dbSelectMock = vi
+      .fn()
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ id: integrationId }]),
+          }),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([runningRow]),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                ...runningRow,
+                status: "FAILED",
+                errorCode: "WORKFLOW_TERMINATED",
+                errorMessage:
+                  "Order synchronization workflow was terminated unexpectedly.",
+                completedAt: now,
+              },
+            ]),
+          }),
+        }),
+      });
+
+    const dbUpdateMock = vi.fn().mockReturnValue({
+      set: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+        updatedValues = vals;
+        return {
+          where: vi.fn().mockResolvedValue(undefined),
+        };
+      }),
+    });
+
+    const db = {
+      select: dbSelectMock,
+      update: dbUpdateMock,
+    } as unknown as DbClient;
+
+    const temporalInspector = {
+      describeWorkflow: vi.fn().mockResolvedValue({
+        kind: "FAILED" as const,
+        errorCode: "WORKFLOW_TERMINATED",
+        errorMessage:
+          "Order synchronization workflow was terminated unexpectedly.",
+      }),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const service = createDrizzleIntegrationsService(db, () => TEST_VAULT, {
+      temporalInspector,
+    });
+    const status = await service.getOrderSyncStatus(
+      ADMIN_USER_AUTH,
+      integrationId,
+      runId,
+    );
+
+    expect(temporalInspector.describeWorkflow).toHaveBeenCalledWith(
+      `sync-orders:${runId}`,
+    );
+    expect(updatedValues?.["status"]).toBe("FAILED");
+    expect(updatedValues?.["errorCode"]).toBe("WORKFLOW_TERMINATED");
+    expect(status.status).toBe("FAILED");
+    expect(status.errorCode).toBe("WORKFLOW_TERMINATED");
   });
 });

@@ -2,9 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { ApplicationFailure } from "@temporalio/activity";
 import type { DbClient } from "@openbase/database";
 import {
+  AllegroApiError,
   AllegroAuthenticationError,
   AllegroAuthorizationError,
 } from "@openbase/integration-allegro";
+import { SchemaValidationError } from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
 import {
   resolveFreshIntegrationRuntimeCredentials,
@@ -229,5 +231,63 @@ describe("Allegro DB-locked OAuth2 token refresh & error classification", () => 
     ).rejects.toMatchObject({
       type: "AllegroAuthorizationError",
     });
+  });
+
+  it("translates SchemaValidationError to non-retryable ApplicationFailure while leaving transient 5xx and network errors retryable", async () => {
+    const encrypted = vault.encrypt({
+      accessToken: "valid-access",
+      refreshToken: "valid-refresh",
+      tokenExpiresAt: Date.now() + 3_600_000,
+      clientId: "cid",
+      clientSecret: "csec",
+    });
+
+    const integration: IntegrationCredentialSource = {
+      id: "int-4",
+      accountId: "acc-1",
+      provider: "ALLEGRO",
+      encryptedCredentials: encrypted,
+      config: { sandbox: false },
+    };
+
+    const { db } = createFakeDb({
+      ...integration,
+      config: { sandbox: false },
+    });
+
+    try {
+      await withFreshIntegrationCredentials(db, vault, integration, async () => {
+        throw new SchemaValidationError(
+          "Allegro sale offers response",
+          "/offers/15/sellingMode/price",
+          "/offers/15/sellingMode/price: Expected object",
+        );
+      });
+      expect.unreachable("Expected ApplicationFailure to be thrown");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApplicationFailure);
+      const failure = err as ApplicationFailure;
+      expect(failure.nonRetryable).toBe(true);
+      expect(failure.type).toBe("SchemaValidationError");
+    }
+
+    const transient503 = new AllegroApiError(
+      "getOffers",
+      503,
+      "Service Unavailable",
+      "Temporary outage",
+    );
+    await expect(
+      withFreshIntegrationCredentials(db, vault, integration, async () => {
+        throw transient503;
+      }),
+    ).rejects.toBe(transient503);
+
+    const networkErr = new TypeError("fetch failed");
+    await expect(
+      withFreshIntegrationCredentials(db, vault, integration, async () => {
+        throw networkErr;
+      }),
+    ).rejects.toBe(networkErr);
   });
 });

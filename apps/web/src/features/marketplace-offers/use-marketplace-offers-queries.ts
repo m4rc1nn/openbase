@@ -80,12 +80,18 @@ export function useMarketplaceOfferSyncRun(
       getMarketplaceOfferSyncRun(integrationId ?? "", syncRunId ?? "", signal),
     enabled: Boolean(integrationId && syncRunId),
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
+      const data = query.state.data;
       if (
-        status === MarketplaceOfferSyncRunStatus.COMPLETED ||
-        status === MarketplaceOfferSyncRunStatus.FAILED
+        data?.status === MarketplaceOfferSyncRunStatus.COMPLETED ||
+        data?.status === MarketplaceOfferSyncRunStatus.FAILED
       ) {
         return false;
+      }
+      if (data?.createdAt) {
+        const ageMs = Date.now() - new Date(data.createdAt).getTime();
+        if (Number.isFinite(ageMs) && ageMs <= 10_000) {
+          return 750;
+        }
       }
       return 2000;
     },

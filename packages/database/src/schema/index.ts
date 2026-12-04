@@ -13,4 +13,5 @@ export * from "./inventory";
 export * from "./product-listings";
 export * from "./import-runs";
 export * from "./marketplace-offers";
+export * from "./order-sync-runs";
 export * from "./relations";

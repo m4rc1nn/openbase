@@ -1,0 +1,55 @@
+{
+  "offers": [
+    {
+      "id": "1500000001",
+      "name": "Zestaw Prezentowy Slodka Paka",
+      "external": { "id": "SP-BOX-01" },
+      "primaryImage": {
+        "url": "https://a.allegroimg.com/original/111111/sp-box-01"
+      },
+      "sellingMode": {
+        "format": "BUY_NOW",
+        "price": { "amount": "89.99", "currency": "PLN" },
+        "startingPrice": null,
+        "minimalPrice": null
+      },
+      "stock": { "available": 24, "sold": 12 },
+      "publication": { "status": "ACTIVE" }
+    },
+    {
+      "id": "1500000002",
+      "name": "Licytacja Zestaw Limitowany",
+      "external": { "id": null },
+      "primaryImage": { "url": null },
+      "sellingMode": {
+        "format": "AUCTION",
+        "price": null,
+        "startingPrice": { "amount": "49.00", "currency": "PLN" }
+      },
+      "stock": { "available": 1 },
+      "publication": { "status": "ACTIVE" }
+    },
+    {
+      "id": "1500000003",
+      "name": "Szkic Oferty Bez Ceny",
+      "external": null,
+      "primaryImage": null,
+      "sellingMode": null,
+      "stock": null,
+      "publication": { "status": "INACTIVE" }
+    },
+    {
+      "id": "1500000004",
+      "name": "Oferta Zakonczona",
+      "external": { "id": "SP-OLD-04" },
+      "sellingMode": {
+        "format": "BUY_NOW",
+        "price": { "amount": "19.50", "currency": "PLN" }
+      },
+      "stock": { "available": 0 },
+      "publication": { "status": "ENDED" }
+    }
+  ],
+  "count": 4,
+  "totalCount": 4
+}

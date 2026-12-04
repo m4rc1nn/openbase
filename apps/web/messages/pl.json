@@ -349,9 +349,10 @@
       "deactivateAria": "Dezaktywuj {name}",
       "dismissSyncNotice": "Zamknij powiadomienie o synchronizacji"
     },
-    "syncQueuedNotice": "Zakolejkowano synchronizację zamówień dla „{name}”. Pobrane zamówienia pojawią się wkrótce w zakładce Zamówienia.",
+    "syncQueuedNotice": "Zakolejkowano synchronizację zamówień dla „{name}”…",
     "syncProcessingNotice": "Trwa synchronizacja zamówień dla „{name}”…",
-    "syncCompletedNotice": "Synchronizacja zamówień dla „{name}” przekazana do kolejki w tle. Nowe zamówienia pojawią się wkrótce.",
+    "syncCompletedNotice": "Synchronizacja zamówień dla „{name}” zakończona.",
+    "syncCounters": "Pobrano: {fetched} · Zapisano: {persisted} · Strony: {pages}",
     "syncFailedTitle": "Synchronizacja zamówień dla „{name}” nie powiodła się",
     "syncFailedFallback": "Przepływ synchronizacji w tle zakończył się błędem bez szczegółowego komunikatu.",
     "syncErrorTitle": "Nie udało się uruchomić synchronizacji zamówień",

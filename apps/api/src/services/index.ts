@@ -6,6 +6,7 @@ import {
   type ObjectStorage,
 } from "@openbase/storage";
 import type { Env } from "../config/env";
+import type { TemporalWorkflowInspector } from "../lib/temporal-status";
 import {
   createDrizzleIntegrationsService,
   type IntegrationsService,
@@ -54,6 +55,7 @@ export function createAppServices(
   db: DbClient | undefined,
   env: Env,
   overrides: AppServices = {},
+  options: { temporalInspector?: TemporalWorkflowInspector } = {},
 ): AppServices {
   let cachedVault: CredentialVault | undefined;
 
@@ -93,6 +95,7 @@ export function createAppServices(
         allegroClientSecret: env.ALLEGRO_CLIENT_SECRET,
         allegroRedirectUri: env.ALLEGRO_REDIRECT_URI,
         stateSecret: env.OPENBASE_SECRET_KEY,
+        temporalInspector: options.temporalInspector,
       }),
     orders: overrides.orders ?? createDrizzleOrdersService(db),
     shipments:

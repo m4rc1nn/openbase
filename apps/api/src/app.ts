@@ -13,11 +13,13 @@ import { authPlugin, type AuthPluginOptions } from "./plugins/auth";
 import { swaggerPlugin } from "./plugins/swagger";
 import { createAppServices, type AppServices } from "./services/index";
 import { v1Routes } from "./routes/v1/index";
+import type { TemporalWorkflowInspector } from "./lib/temporal-status";
 
 export interface BuildAppOptions {
   env?: Env;
   db?: DbClient;
   checkTemporal?: () => Promise<boolean>;
+  temporalInspector?: TemporalWorkflowInspector;
   auth?: Omit<AuthPluginOptions, "env" | "getDb">;
   services?: AppServices;
 }
@@ -85,7 +87,9 @@ export async function buildApp(
     checkTemporal: options.checkTemporal,
   });
 
-  const services = createAppServices(options.db, env, options.services);
+  const services = createAppServices(options.db, env, options.services, {
+    temporalInspector: options.temporalInspector,
+  });
   await app.register(v1Routes, {
     prefix: "/api/v1",
     services,

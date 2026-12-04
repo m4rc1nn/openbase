@@ -72,7 +72,7 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   },
   {
     pattern: /^v1\/integrations\/[^/]+\/sync$/,
-    methods: ["POST"],
+    methods: ["GET", "POST"],
     upstreamPrefix: "/api",
   },
   {

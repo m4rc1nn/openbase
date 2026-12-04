@@ -1,4 +1,4 @@
-import { Type, type Static, type TSchema } from "@sinclair/typebox";
+import { Type, type Static } from "@sinclair/typebox";
 import {
   createSchemaValidator,
   type SchemaValidator,
@@ -7,17 +7,15 @@ import {
   AllegroAddressSchema,
   AllegroBuyerSchema,
   AllegroPriceSchema,
+  OptionalNullable,
 } from "./common";
-
-const Nullable = <T extends TSchema>(schema: T) =>
-  Type.Optional(Type.Union([schema, Type.Null()]));
 
 export const AllegroOfferSchema = Type.Object({
   id: Type.String(),
   name: Type.String(),
-  external: Nullable(
+  external: OptionalNullable(
     Type.Object({
-      id: Nullable(Type.String()),
+      id: OptionalNullable(Type.String()),
     }),
   ),
 });
@@ -28,67 +26,67 @@ export const AllegroLineItemSchema = Type.Object({
   offer: AllegroOfferSchema,
   quantity: Type.Number({ minimum: 1 }),
   price: AllegroPriceSchema,
-  reconciliation: Nullable(
+  reconciliation: OptionalNullable(
     Type.Object({
-      value: Nullable(AllegroPriceSchema),
+      value: OptionalNullable(AllegroPriceSchema),
     }),
   ),
 });
 export type AllegroLineItem = Static<typeof AllegroLineItemSchema>;
 
 export const AllegroPaymentSchema = Type.Object({
-  id: Type.String(),
-  type: Type.String(),
-  provider: Nullable(Type.String()),
-  finishedAt: Nullable(Type.String()),
-  paidAmount: Nullable(AllegroPriceSchema),
+  id: OptionalNullable(Type.String()),
+  type: OptionalNullable(Type.String()),
+  provider: OptionalNullable(Type.String()),
+  finishedAt: OptionalNullable(Type.String()),
+  paidAmount: OptionalNullable(AllegroPriceSchema),
 });
 export type AllegroPayment = Static<typeof AllegroPaymentSchema>;
 
 export const AllegroDeliverySchema = Type.Object({
-  address: Nullable(AllegroAddressSchema),
-  method: Nullable(
+  address: OptionalNullable(AllegroAddressSchema),
+  method: OptionalNullable(
     Type.Object({
       id: Type.String(),
-      name: Type.String(),
+      name: OptionalNullable(Type.String()),
     }),
   ),
-  pickupPoint: Nullable(
+  pickupPoint: OptionalNullable(
     Type.Object({
       id: Type.String(),
-      name: Type.String(),
-      description: Nullable(Type.String()),
-      address: Nullable(
+      name: OptionalNullable(Type.String()),
+      description: OptionalNullable(Type.String()),
+      address: OptionalNullable(
         Type.Object({
-          street: Type.String(),
-          zipCode: Type.String(),
-          city: Type.String(),
+          street: OptionalNullable(Type.String()),
+          zipCode: OptionalNullable(Type.String()),
+          city: OptionalNullable(Type.String()),
         }),
       ),
     }),
   ),
-  cost: Nullable(AllegroPriceSchema),
+  cost: OptionalNullable(AllegroPriceSchema),
 });
 export type AllegroDelivery = Static<typeof AllegroDeliverySchema>;
 
 export const AllegroInvoiceSchema = Type.Object({
   required: Type.Boolean(),
-  address: Nullable(
+  address: OptionalNullable(
     Type.Object({
-      street: Type.String(),
-      city: Type.String(),
-      zipCode: Type.String(),
-      countryCode: Type.String(),
-      company: Nullable(
+      street: OptionalNullable(Type.String()),
+      city: OptionalNullable(Type.String()),
+      zipCode: OptionalNullable(Type.String()),
+      countryCode: OptionalNullable(Type.String()),
+      company: OptionalNullable(
         Type.Object({
-          name: Type.String(),
-          taxId: Type.String(),
+          name: OptionalNullable(Type.String()),
+          taxId: OptionalNullable(Type.String()),
         }),
       ),
-      naturalPerson: Nullable(
+      naturalPerson: OptionalNullable(
         Type.Object({
-          firstName: Type.String(),
-          lastName: Type.String(),
+          firstName: OptionalNullable(Type.String()),
+          lastName: OptionalNullable(Type.String()),
         }),
       ),
     }),
@@ -105,18 +103,20 @@ export const AllegroCheckoutFormSchema = Type.Object({
     Type.Literal("CANCELLED"),
   ]),
   buyer: AllegroBuyerSchema,
-  payment: Nullable(AllegroPaymentSchema),
-  delivery: Nullable(AllegroDeliverySchema),
-  invoice: Nullable(AllegroInvoiceSchema),
+  payment: OptionalNullable(AllegroPaymentSchema),
+  delivery: OptionalNullable(AllegroDeliverySchema),
+  invoice: OptionalNullable(AllegroInvoiceSchema),
   lineItems: Type.Array(AllegroLineItemSchema),
-  fulfillment: Nullable(
+  fulfillment: OptionalNullable(
     Type.Object({
-      status: Nullable(Type.String()),
+      status: OptionalNullable(Type.String()),
     }),
   ),
-  summary: Type.Object({
-    totalToPay: AllegroPriceSchema,
-  }),
+  summary: OptionalNullable(
+    Type.Object({
+      totalToPay: OptionalNullable(AllegroPriceSchema),
+    }),
+  ),
   updatedAt: Type.String(),
 });
 export type AllegroCheckoutForm = Static<typeof AllegroCheckoutFormSchema>;

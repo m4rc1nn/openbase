@@ -85,7 +85,8 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     const client = this.pool.get(validated);
 
     const offset = cursor ? Number.parseInt(cursor, 10) : 0;
-    const limit = 100;
+    // Allegro GET /sale/offers officially supports limit 1..1000 (offset + limit <= 10,000,000).
+    const limit = 1000;
 
     const response = await client.offers.getOffers({
       limit,

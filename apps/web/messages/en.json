@@ -349,9 +349,10 @@
       "deactivateAria": "Deactivate {name}",
       "dismissSyncNotice": "Dismiss sync notification"
     },
-    "syncQueuedNotice": "Order synchronization queued for “{name}”. Imported orders will appear in Orders Inbox shortly.",
+    "syncQueuedNotice": "Order synchronization queued for “{name}”…",
     "syncProcessingNotice": "Order synchronization in progress for “{name}”…",
-    "syncCompletedNotice": "Order synchronization dispatched to background worker for “{name}”. New orders will appear shortly.",
+    "syncCompletedNotice": "Order synchronization completed for “{name}”.",
+    "syncCounters": "Fetched: {fetched} · Persisted: {persisted} · Pages: {pages}",
     "syncFailedTitle": "Order synchronization failed for “{name}”",
     "syncFailedFallback": "The background synchronization workflow failed without a detailed error message.",
     "syncErrorTitle": "Could not queue order synchronization",

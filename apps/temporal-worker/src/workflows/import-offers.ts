@@ -22,6 +22,7 @@ const {
     maximumAttempts: 3,
     nonRetryableErrorTypes: [
       "ApplicationFailure",
+      "SchemaValidationError",
       "ImportRunNotFoundError",
       "IntegrationNotFoundError",
       "InactiveIntegrationError",

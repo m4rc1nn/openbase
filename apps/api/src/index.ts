@@ -4,6 +4,7 @@ import closeWithGrace from "close-with-grace";
 import { createDb, type DbClient } from "@openbase/database";
 import { loadEnv } from "./config/env";
 import { buildApp } from "./app";
+import { createTemporalWorkflowInspector } from "./lib/temporal-status";
 
 function checkTcpConnectivity(
   address: string,
@@ -44,10 +45,16 @@ export async function startServer(): Promise<void> {
     db = createDb(env.DATABASE_URL);
   }
 
+  const temporalInspector = createTemporalWorkflowInspector({
+    address: env.TEMPORAL_ADDRESS,
+    namespace: env.TEMPORAL_NAMESPACE,
+  });
+
   const app = await buildApp({
     env,
     db,
     checkTemporal: () => checkTcpConnectivity(env.TEMPORAL_ADDRESS),
+    temporalInspector,
   });
 
   closeWithGrace({ delay: 5000 }, async ({ signal, err }) => {
@@ -56,6 +63,7 @@ export async function startServer(): Promise<void> {
     }
     app.log.info({ signal }, "Gracefully closing Fastify API server...");
     await app.close();
+    await temporalInspector.close();
     if (db) {
       await db.close();
     }
@@ -71,6 +79,7 @@ export async function startServer(): Promise<void> {
     );
   } catch (err) {
     app.log.fatal({ err }, "Failed to start OpenBase API server");
+    await temporalInspector.close();
     if (db) {
       await db.close();
     }
