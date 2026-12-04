@@ -256,13 +256,18 @@ describe("Allegro DB-locked OAuth2 token refresh & error classification", () => 
     });
 
     try {
-      await withFreshIntegrationCredentials(db, vault, integration, async () => {
-        throw new SchemaValidationError(
-          "Allegro sale offers response",
-          "/offers/15/sellingMode/price",
-          "/offers/15/sellingMode/price: Expected object",
-        );
-      });
+      await withFreshIntegrationCredentials(
+        db,
+        vault,
+        integration,
+        async () => {
+          throw new SchemaValidationError(
+            "Allegro sale offers response",
+            "/offers/15/sellingMode/price",
+            "/offers/15/sellingMode/price: Expected object",
+          );
+        },
+      );
       expect.unreachable("Expected ApplicationFailure to be thrown");
     } catch (err) {
       expect(err).toBeInstanceOf(ApplicationFailure);

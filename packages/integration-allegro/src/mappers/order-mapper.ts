@@ -88,9 +88,11 @@ export function mapCheckoutFormToOrder(
     street: parsedDeliveryStreet.street,
     buildingNumber: parsedDeliveryStreet.buildingNumber,
     apartmentNumber: parsedDeliveryStreet.apartmentNumber,
-    postalCode: normalizeOptionalString(rawDeliveryAddress?.zipCode) ?? "00-000",
+    postalCode:
+      normalizeOptionalString(rawDeliveryAddress?.zipCode) ?? "00-000",
     city: normalizeOptionalString(rawDeliveryAddress?.city) ?? "Nieznane",
-    countryCode: normalizeOptionalString(rawDeliveryAddress?.countryCode) ?? "PL",
+    countryCode:
+      normalizeOptionalString(rawDeliveryAddress?.countryCode) ?? "PL",
     phoneNumber:
       normalizeOptionalString(rawDeliveryAddress?.phoneNumber) ??
       normalizeOptionalString(form.buyer.phoneNumber),
@@ -136,7 +138,8 @@ export function mapCheckoutFormToOrder(
     invoiceAddress,
     pickupPointId: normalizeOptionalString(form.delivery?.pickupPoint?.id),
     totalGross: Number.isFinite(totalAmount) ? totalAmount : 0,
-    currency: normalizeOptionalString(form.summary?.totalToPay?.currency) ?? "PLN",
+    currency:
+      normalizeOptionalString(form.summary?.totalToPay?.currency) ?? "PLN",
     items: form.lineItems.map((item) => ({
       id: crypto.randomUUID(),
       orderId: crypto.randomUUID(),

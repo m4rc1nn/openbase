@@ -650,8 +650,7 @@ export async function persistOrdersInTx(
             orderItemId: row.id,
             sku: row.sku,
             ean: row.ean,
-            externalOfferId:
-              typeof rawOfferId === "string" ? rawOfferId : null,
+            externalOfferId: typeof rawOfferId === "string" ? rawOfferId : null,
             quantity: row.quantity,
           };
         }),
@@ -660,9 +659,7 @@ export async function persistOrdersInTx(
       });
 
       if (warnings.length > 0) {
-        const baseMeta = isRecord(order.metadata)
-          ? { ...order.metadata }
-          : {};
+        const baseMeta = isRecord(order.metadata) ? { ...order.metadata } : {};
         baseMeta["inventoryWarnings"] = warnings;
         await tx
           .update(orders)
@@ -778,7 +775,8 @@ export async function persistOrdersInTx(
         resolution.status === OrderStatus.NEW ||
         resolution.status === OrderStatus.PAID
       ) {
-        const orderExistingItems = existingItemsByOrderId.get(existing.id) ?? [];
+        const orderExistingItems =
+          existingItemsByOrderId.get(existing.id) ?? [];
         const existingBySku = new Map(
           orderExistingItems.map((r) => [r.sku, r]),
         );

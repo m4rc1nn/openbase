@@ -335,7 +335,10 @@ type DbTransaction = Parameters<Parameters<DbClient["transaction"]>[0]>[0];
 function sanitizeSyncErrorMessage(raw: string): string {
   const cleaned = raw
     .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
-    .replace(/(access_token|refresh_token|client_secret)=[^&\s]+/gi, "$1=[REDACTED]")
+    .replace(
+      /(access_token|refresh_token|client_secret)=[^&\s]+/gi,
+      "$1=[REDACTED]",
+    )
     .trim();
   if (cleaned.length === 0) {
     return "Order synchronization failed.";
@@ -554,7 +557,9 @@ async function reconcileActiveOrderSyncRuns(
     }
 
     if (run.status === "RUNNING" && run.workflowId && temporalInspector) {
-      const execution = await temporalInspector.describeWorkflow(run.workflowId);
+      const execution = await temporalInspector.describeWorkflow(
+        run.workflowId,
+      );
       if (execution.kind === "FAILED") {
         await db
           .update(orderSyncRuns)

@@ -479,7 +479,11 @@ describe("orders activities", () => {
     } as unknown as ActivityContext["db"];
 
     const result = await startOrderSyncRun(
-      { db: mockDb, registry: {} as ActivityContext["registry"], storage: {} as ActivityContext["storage"] },
+      {
+        db: mockDb,
+        registry: {} as ActivityContext["registry"],
+        storage: {} as ActivityContext["storage"],
+      },
       {
         integrationId: "int-1",
         workflowId: "sync-orders:int-1-2026-12-04T22:25:00Z",

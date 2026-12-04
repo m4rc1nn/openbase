@@ -1,8 +1,4 @@
-import {
-  Client,
-  Connection,
-  WorkflowNotFoundError,
-} from "@temporalio/client";
+import { Client, Connection, WorkflowNotFoundError } from "@temporalio/client";
 
 export type TemporalExecutionState =
   | { readonly kind: "RUNNING" }

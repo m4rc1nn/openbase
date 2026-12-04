@@ -69,12 +69,28 @@ describe("Integrations /api/v1/integrations routes", () => {
       deactivateIntegration: vi.fn().mockResolvedValue(undefined),
       triggerOrderSync: vi.fn().mockResolvedValue(makeOrderSyncRun()),
       listOrderSyncRuns: vi.fn().mockResolvedValue({
-        data: [makeOrderSyncRun({ status: OrderSyncRunStatus.COMPLETED, fetchedCount: 12, persistedCount: 12, pagesProcessed: 1 })],
+        data: [
+          makeOrderSyncRun({
+            status: OrderSyncRunStatus.COMPLETED,
+            fetchedCount: 12,
+            persistedCount: 12,
+            pagesProcessed: 1,
+          }),
+        ],
       }),
-      getOrderSyncStatus: vi.fn().mockResolvedValue(
-        makeOrderSyncRun({ status: OrderSyncRunStatus.COMPLETED, fetchedCount: 12, persistedCount: 12, pagesProcessed: 1 }),
-      ),
-      getAllegroOAuthConfig: vi.fn().mockReturnValue({ configured: false, defaultRedirectUri: null }),
+      getOrderSyncStatus: vi
+        .fn()
+        .mockResolvedValue(
+          makeOrderSyncRun({
+            status: OrderSyncRunStatus.COMPLETED,
+            fetchedCount: 12,
+            persistedCount: 12,
+            pagesProcessed: 1,
+          }),
+        ),
+      getAllegroOAuthConfig: vi
+        .fn()
+        .mockReturnValue({ configured: false, defaultRedirectUri: null }),
       startAllegroOAuth: vi.fn(),
       exchangeAllegroOAuth: vi.fn(),
     };

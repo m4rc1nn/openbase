@@ -12,10 +12,7 @@ import {
   refreshAllegroOAuthToken,
   resolveAllegroAuthBaseUrl,
 } from "@openbase/integration-allegro";
-import {
-  isRecord,
-  SchemaValidationError,
-} from "@openbase/integrations-core";
+import { isRecord, SchemaValidationError } from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { loadEnv } from "../config/env";
 

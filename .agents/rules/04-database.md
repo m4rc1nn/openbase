@@ -42,6 +42,9 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
     - **Order `DISPATCH`** excludes already-expired lots (`expires_at < CURRENT_DATE` UTC) completely so customer sales only consume non-expired stock (soonest-expiring valid dated lots first, then undated lots oldest-received first).
     - **Manual stock reductions** (`DELTA < 0`, `SET` decrease) include already-expired lots so operators clear expired stock first (earliest expiry first, then undated lots oldest-received first).
     - Reservations and releases never mutate lots. Historical shortfall or expired-only remaining lots on `DISPATCH` never block stock operations and never invent synthetic lots, while database write errors always roll back the entire transaction.
+- **Durable Order Sync Tracking (`order_sync_runs`):**
+  - Added via zero-downtime migration `0014_purple_sebastian_shaw.sql` (`id` UUIDv7, `account_id`, `integration_id` composite FK, nullable `outbox_event_id` FK with `ON DELETE SET NULL`, `workflow_id`, `trigger_source` `MANUAL | INITIAL | SCHEDULED`, `status` `PENDING | RUNNING | COMPLETED | FAILED`, `fetched_count`, `persisted_count`, `pages_processed`, `last_processed_cursor`, `started_at`, `completed_at`, `error_code`, `error_message`).
+  - Partial unique index `order_sync_runs_active_integration_uidx (account_id, integration_id) WHERE status IN ('PENDING', 'RUNNING')` prevents overlapping active runs per integration, alongside history index `order_sync_runs_account_integration_created_idx (account_id, integration_id, created_at DESC)` and `order_sync_runs_outbox_event_idx (outbox_event_id)`.
 
 ---
 

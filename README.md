@@ -120,6 +120,7 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `webhook_events` - Inbound webhooks with unique compound deduplication indexes `(source, integration_id, external_event_id)`
 - `outbox_events` - Transactional outbox events with lease locking (`locked_by`, `locked_until`), retry counters, and deduplication keys
 - `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
+- `order_sync_runs` - Durable order synchronization run history (`PENDING`, `RUNNING`, `COMPLETED`, `FAILED`) with partial unique active-run protection, outbox/Temporal correlation, progress counters, and sanitized error diagnostics
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
 - `products`, `product_variants` - Product catalog with partial unique SKU indexes and composite tenant foreign keys
 - `variant_inventory_revisions`, `inventory_levels`, `inventory_movements`, `inventory_reservations`, `product_listings` - Two-tier versioned single-stock (`MAIN`) engine per tenant, immutable movement ledger, order reservations, and marketplace listing sync tracking
@@ -143,7 +144,7 @@ Unified connector SDK and security foundation:
 - `InMemoryRefreshLock` - Concurrency lock preventing OAuth2 token refresh stampedes
 - `verifyWebhookSignature` - Timing-safe HMAC-SHA256 signature verification for inbound webhooks
 - `IntegrationRegistry` - Pluggable registry supporting dynamic connector registration and lookup
-- `createSchemaValidator` - Compiled TypeBox runtime validator (`check`, `assert`, `parse`) for external boundaries
+- `createSchemaValidator` - Compiled TypeBox runtime validator (`check`, `assert`, `parse`) raising typed `SchemaValidationError` for external boundaries
 - `ClientPool` - Keyed client lifecycle manager preserving rate limiter state across calls
 
 ### `@openbase/integration-allegro`
@@ -173,8 +174,8 @@ Temporal background orchestration engine and activity worker:
 - Deterministic workflow execution sandbox (`syncOrdersWorkflow`, `fulfillOrderWorkflow`, `syncInventoryWorkflow`)
 - Zero credentials in workflow history: activity-level decryption via `CredentialVault`
 - Saga pattern courier compensation pipeline with explicit compensation failure escalation
-- Workflow-level page-by-page synchronization with durable checkpointing
-- Recurring marketplace syncs managed via Temporal Schedules API with ScheduleOverlapPolicy.SKIP
+- Workflow-level page-by-page synchronization with single-activity idempotent order page processing (`syncOrdersPageActivity` with `FOR UPDATE` page-index guard and `continueAsNew`), keeping full order payloads and PII out of Temporal history
+- Recurring marketplace syncs managed via Temporal Schedules API with `ScheduleOverlapPolicy.SKIP`, reconciled at worker startup and ensured explicitly on initial integration activation using a shared Temporal client closed on graceful shutdown
 - Monotonic version guard and periodic activity heartbeats for inventory batch synchronization
 - Multi-stage production container build with graceful shutdown on SIGTERM/SIGINT
 
@@ -221,7 +222,7 @@ Next.js 16 App Router operator console and WMS interface:
 - Standardized operational data tables (`components/data-table/` with TanStack Table v8, entity-ID selection across pages, sticky bulk action bars, inline primary/secondary row action buttons alongside right-edge Operations menus, URL-driven filters, and formula-safe CSV export) plus accessible Base UI `ToastProvider` notifications
 - Orders Inbox & Detail Workspace (`/orders`, `/orders/[id]`) with URL-driven filters (including `createdFrom`/`createdTo` date range), `useInfiniteQuery` cursor pagination ("Load more"), batch-aggregated item/unit counts, cross-page row selection, atomic batch status transitions, shipment summary column, visible `Pack` / forward-status / `Label` / `Details` row actions, single-row inline expansion (`OrderExpandedRow` with lazy-loaded `Items` | `Shipping & Customer` | `History` tabs), and dedicated `/orders/[id]` workspace with persistent Order Identity Header, URL-synced `Overview` | `Items` | `Shipping & Customer` | `History` tabs, reservation-backed product variant deep links, and BFF label downloads
 - Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), `?orderId=` deep-linking, manual UUID/external ID lookup, line-item thumbnails and quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
-- Integrations Management (`/integrations`, `/integrations/allegro/callback`) with connector status table, token health badges, one-click Allegro OAuth2 connect/reconnect (server-side `ALLEGRO_CLIENT_ID`/`ALLEGRO_CLIENT_SECRET` + DB row-locked automatic token refresh), guided InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, on-demand marketplace sync, explicit credential rotation preserving blanks, and graceful deactivation confirmation
+- Integrations Management (`/integrations`, `/integrations/allegro/callback`) with connector status table, token health badges, one-click Allegro OAuth2 connect/reconnect (server-side `ALLEGRO_CLIENT_ID`/`ALLEGRO_CLIENT_SECRET` + DB row-locked automatic token refresh), guided InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, durable `order_sync_runs` tracking with outbox/Temporal reconciliation and live progress/error notices, explicit credential rotation preserving blanks, and graceful deactivation confirmation
 - Self-service API Keys Management (UI, BFF proxy rules, `/v1/api-keys` CRUD endpoints/service, contracts, and `api_keys:*` scopes) is deferred for the PoC until interactive user JWT sessions are implemented (the underlying `api_keys` table and `apps/api` dual JWT/API-key auth plugin remain active for BFF `OPENBASE_DEV_API_KEY` authentication)
 - Products Catalog (`/products`, `/products/[id]`, & `/products/bulk-edit`) with product thumbnails, aggregated `MAIN` stock columns, integration/stock-status filters, icon-only `Adjust stock` / `Edit` row actions, inline expandable row details (`ProductExpandedRow` with per-variant `MAIN` stock breakdown, movement history, and direct stock adjustment), dedicated `/products/[id]` full editor with `ProductStockCard` (stock counters, active order reservations, movement history, and stock adjustment), searchable unlinked Offer Picker, and safe `OPENING_BALANCE` stock initialization, duplication, bulk archive/restore, and spreadsheet-style bulk editor with optimistic concurrency conflict resolution
 - Offers (`/marketplace-offers`) with offer thumbnails, durable sync-run progress polling with stale-run recovery and outbox failure propagation, inline expandable row details (`OfferExpandedRow`), scoped auto-pairing, manual pairing with optional `OPENING_BALANCE` stock initialization, icon-only `Link` / `Sync stock now` row actions, and bulk unpair
