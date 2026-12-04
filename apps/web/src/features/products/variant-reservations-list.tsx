@@ -40,7 +40,7 @@ export function VariantReservationsList({
               className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
             >
               <Link
-                href={`/orders?orderId=${encodeURIComponent(res.orderId)}`}
+                href={`/orders/${encodeURIComponent(res.orderId)}`}
                 className="font-mono font-medium underline-offset-4 hover:underline"
               >
                 #{res.externalOrderId ?? res.orderId.slice(0, 8)}

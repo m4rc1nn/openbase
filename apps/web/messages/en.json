@@ -154,6 +154,11 @@
       "caption": "Multi-channel orders inbox",
       "selectAll": "Select all loaded orders",
       "selectOrder": "Select order {externalOrderId}",
+      "expandColumn": "Expand order",
+      "expandOrder": "Expand order {externalOrderId}",
+      "collapseOrder": "Collapse order {externalOrderId}",
+      "itemsUnitsBadge": "{items, plural, one {# item} other {# items}} · {units} pcs",
+      "itemsBadge": "{items, plural, one {# item} other {# items}}",
       "columns": {
         "order": "Order",
         "customer": "Customer",
@@ -167,6 +172,9 @@
       "noShipment": "—",
       "actionsForOrder": "Actions for order {externalOrderId}",
       "viewDetails": "View details",
+      "detailsShort": "Details",
+      "openDetailsAria": "Open details for order {externalOrderId}",
+      "packShort": "Pack",
       "goToPacking": "Go to Packing",
       "trackShipment": "Track shipment",
       "changeStatus": "Change status",
@@ -175,6 +183,18 @@
       "loadMore": "Load more orders",
       "loadingMore": "Loading more…",
       "endOfResults": "End of results"
+    },
+    "expandedRow": {
+      "tabsAria": "Order detail sections",
+      "tabs": {
+        "items": "Items",
+        "itemsCount": "Items ({count})",
+        "shipping": "Shipping & Customer",
+        "history": "History",
+        "historyCount": "History ({count})"
+      },
+      "openOrderDetails": "Open order details",
+      "loading": "Loading order details…"
     },
     "batch": {
       "regionLabel": "Batch order actions",
@@ -202,15 +222,19 @@
       "confirm": "Confirm {status}"
     },
     "detail": {
+      "backToOrders": "Back to orders",
+      "loadingWorkspace": "Loading order workspace…",
       "fallbackTitle": "Order Details",
       "fallbackDescription": "Inspect line items, shipment label availability, and audit status history.",
       "createdSubtitle": "Created {timestamp}",
+      "updatedSubtitle": "Updated {timestamp}",
       "statusSectionLabel": "Order status and actions",
       "paymentBadge": "Payment: {status}",
       "terminalNotice": "This order is in a terminal state and cannot be transitioned further.",
       "notFoundTitle": "Order not found",
       "loadErrorTitle": "Unable to load order details",
       "shipmentHeading": "Shipment",
+      "noShipmentYet": "No shipment dispatched yet.",
       "shipmentStatus": {
         "CREATED": "Created",
         "IN_TRANSIT": "In transit",
@@ -222,6 +246,7 @@
       "downloadLabel": "Download label",
       "labelNotAvailable": "Label not available",
       "customerHeading": "Customer & Delivery",
+      "deliveryAddressLabel": "Delivery address",
       "phoneLine": "Phone: {phone}",
       "nipLine": "NIP: {nip}",
       "pickupPoint": "Pickup point: {id}",
@@ -233,12 +258,29 @@
       "qtyColumn": "Qty",
       "unitGrossColumn": "Unit Gross",
       "vatColumn": "VAT",
+      "lineTotalColumn": "Line Total",
       "eanLine": "EAN: {ean}",
       "historyHeading": "Status History ({count})",
       "noHistory": "No status transitions recorded yet.",
       "actorLine": "Actor: {actorType} ({actorId})",
       "reasonLine": "Reason: {reason}",
-      "correlationLine": "Correlation: {correlationId}"
+      "correlationLine": "Correlation: {correlationId}",
+      "tabsAria": "Order workspace tabs",
+      "tabs": {
+        "overview": "Overview",
+        "items": "Items ({count})",
+        "shipping": "Shipping & Customer",
+        "history": "History ({count})"
+      },
+      "overview": {
+        "itemsSnapshotTitle": "Order Items ({count})",
+        "viewAllItems": "View all items",
+        "moreItems": "+{count, plural, one {# more item} other {# more items}}",
+        "fulfillmentTitle": "Delivery & Shipment",
+        "viewShippingDetails": "Shipping & customer",
+        "latestActivityTitle": "Latest Status Update",
+        "viewFullHistory": "Full history ({count})"
+      }
     },
     "toasts": {
       "exportedTitle": "CSV exported",

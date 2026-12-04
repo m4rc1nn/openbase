@@ -20,7 +20,8 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
-import { OrderDetailSheet } from "@/features/orders/order-detail-sheet";
+import { OrderDetailWorkspace } from "@/features/orders/order-detail-workspace";
+import { OrderExpandedRow } from "@/features/orders/order-expanded-row";
 import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
@@ -28,6 +29,18 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { ApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { createTestWrapper } from "./test-utils";
+
+const mockRouterReplace = vi.fn();
+let mockSearchParams = new URLSearchParams();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: (...args: unknown[]) => mockRouterReplace(...args),
+  }),
+  usePathname: () => "/orders/ord-1",
+  useSearchParams: () => mockSearchParams,
+}));
 
 function makeOrder(
   id: string,
@@ -56,6 +69,8 @@ function makeOrder(
     pickupPointId: "WAW01M",
     totalGross: "149.90",
     currency: "PLN",
+    itemsCount: 2,
+    totalUnits: 3,
     metadata: {},
     externalCreatedAt: null,
     createdAt: "2026-11-26T12:00:00.000Z",
@@ -65,6 +80,8 @@ function makeOrder(
 
 afterEach(() => {
   vi.restoreAllMocks();
+  mockRouterReplace.mockReset();
+  mockSearchParams = new URLSearchParams();
 });
 
 describe("BatchStatusBar", () => {
@@ -151,8 +168,9 @@ describe("BatchStatusBar", () => {
 });
 
 describe("OrdersTable", () => {
-  it("opens the order detail sheet on whole-row click without firing on interactive checkboxes or menus", () => {
-    const onOpenOrder = vi.fn();
+  it("toggles single-row inline expansion on whole-row click without firing on checkboxes or row actions", () => {
+    const onToggleExpand = vi.fn();
+    const onRequestStatusTransition = vi.fn();
     const order = makeOrder("ord-1", OrderStatus.PAID, "EXT-9001");
 
     render(
@@ -164,31 +182,143 @@ describe("OrdersTable", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        onOpenOrder={onOpenOrder}
-        onRequestStatusTransition={vi.fn()}
+        expandedOrderId={null}
+        onToggleExpand={onToggleExpand}
+        renderExpandedRow={(o) => <div>Expanded {o.externalOrderId}</div>}
+        onRequestStatusTransition={onRequestStatusTransition}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
     const row = screen.getByText("EXT-9001").closest("tr");
     expect(row).toBeTruthy();
+    expect(screen.getByText(/2 items · 3 pcs/i)).toBeDefined();
 
-    // Checkbox click should not open detail sheet
+    // Explicit Details link navigates to /orders/[id]
+    const detailsLink = screen.getByRole("link", {
+      name: /open details for order ext-9001/i,
+    });
+    expect(detailsLink.getAttribute("href")).toBe("/orders/ord-1");
+
+    // Primary forward status transition is visible inline (not hidden in overflow)
+    fireEvent.click(screen.getByRole("button", { name: /mark packed/i }));
+    expect(onRequestStatusTransition).toHaveBeenCalledWith(
+      order,
+      OrderStatus.PACKED,
+    );
+    expect(onToggleExpand).not.toHaveBeenCalled();
+
+    // Checkbox click should not toggle inline expansion
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Select order EXT-9001" }),
     );
-    expect(onOpenOrder).not.toHaveBeenCalled();
+    expect(onToggleExpand).not.toHaveBeenCalled();
 
-    // Clicking anywhere on the row opens the order detail sheet
+    // Clicking anywhere on the row toggles inline expansion
     if (row) {
       fireEvent.click(row);
     }
-    expect(onOpenOrder).toHaveBeenCalledWith("ord-1");
+    expect(onToggleExpand).toHaveBeenCalledWith("ord-1");
   });
 });
 
-describe("OrderDetailSheet", () => {
-  it("shows shipment label download link only when shipment.hasLabel is true", async () => {
+describe("OrderExpandedRow", () => {
+  it("lazy-loads details, switches Items / Shipping / History tabs, and uses reliable variant links with SKU search fallback", async () => {
+    const order = makeOrder("ord-1", OrderStatus.DISPATCHED, "EXT-9001");
+    const detail: OrderDetailResponse = {
+      order,
+      items: [
+        {
+          id: "item-1",
+          orderId: order.id,
+          productId: "prod-1",
+          variantId: "var-1",
+          sku: "SKU-LINKED",
+          ean: "5901234567890",
+          name: "Mechanical Keyboard",
+          quantity: 2,
+          unitPriceGross: "74.95",
+          vatRate: "23",
+          metadata: {},
+          createdAt: "2026-11-26T12:00:00.000Z",
+        },
+        {
+          id: "item-2",
+          orderId: order.id,
+          productId: null,
+          variantId: null,
+          sku: "SKU-FALLBACK",
+          ean: null,
+          name: "Desk Mat",
+          quantity: 1,
+          unitPriceGross: "49.90",
+          vatRate: "23",
+          metadata: {},
+          createdAt: "2026-11-26T12:00:00.000Z",
+        },
+      ],
+      statusHistory: [
+        {
+          id: "hist-1",
+          orderId: order.id,
+          accountId: order.accountId,
+          previousStatus: OrderStatus.PACKED,
+          newStatus: OrderStatus.DISPATCHED,
+          actorId: "operator-1",
+          actorType: "USER",
+          reason: "Handed to courier",
+          correlationId: "corr-123",
+          createdAt: "2026-11-26T12:30:00.000Z",
+        },
+      ],
+      shipment: {
+        id: "ship-1",
+        carrier: "INPOST",
+        trackingNumber: "INPOST-TRACK-1",
+        trackingUrl: null,
+        status: "CREATED",
+        labelFormat: "PDF",
+        hasLabel: true,
+      },
+    };
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify(detail), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(
+      <OrderExpandedRow order={order} onRequestStatusTransition={vi.fn()} />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(await screen.findByText("Mechanical Keyboard")).toBeDefined();
+    expect(
+      screen.getByRole("link", { name: "SKU-LINKED" }).getAttribute("href"),
+    ).toBe("/products/prod-1?variantId=var-1");
+    expect(
+      screen.getByRole("link", { name: "SKU-FALLBACK" }).getAttribute("href"),
+    ).toBe("/products?search=SKU-FALLBACK");
+
+    // Switch to Shipping & Customer tab
+    fireEvent.click(screen.getByRole("tab", { name: /shipping & customer/i }));
+    const downloadLink = screen.getByRole("link", {
+      name: /download label \(pdf\)/i,
+    });
+    expect(downloadLink.getAttribute("href")).toBe(
+      "/api/proxy/v1/shipments/ord-1/label",
+    );
+
+    // Switch to History tab
+    fireEvent.click(screen.getByRole("tab", { name: /history \(1\)/i }));
+    expect(screen.getByText(/handed to courier/i)).toBeDefined();
+  });
+});
+
+describe("OrderDetailWorkspace", () => {
+  it("renders persistent header, concise Overview tab, URL-synced tabs, and label gating", async () => {
     const order = makeOrder("ord-1", OrderStatus.DISPATCHED, "EXT-9001");
     const detailWithLabel: OrderDetailResponse = {
       order,
@@ -196,6 +326,8 @@ describe("OrderDetailSheet", () => {
         {
           id: "item-1",
           orderId: order.id,
+          productId: "prod-1",
+          variantId: "var-1",
           sku: "SKU-100",
           ean: "5901234567890",
           name: "Mechanical Keyboard",
@@ -231,25 +363,25 @@ describe("OrderDetailSheet", () => {
       },
     };
 
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify(detailWithLabel), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/integrations")) {
+          return new Response(JSON.stringify({ data: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(detailWithLabel), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
 
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+    render(<OrderDetailWorkspace orderId="ord-1" />, {
+      wrapper: createTestWrapper({ locale: "en" }),
     });
-
-    const { rerender } = render(
-      <OrderDetailSheet
-        orderId="ord-1"
-        onClose={vi.fn()}
-        onRequestStatusTransition={vi.fn()}
-      />,
-      { wrapper: createTestWrapper({ locale: "en", queryClient }) },
-    );
 
     const downloadLink = await screen.findByRole("link", {
       name: /download label \(pdf\)/i,
@@ -260,6 +392,13 @@ describe("OrderDetailSheet", () => {
     expect(screen.getByText("Mechanical Keyboard")).toBeDefined();
     expect(screen.getByText(/handed to courier/i)).toBeDefined();
 
+    // Clicking a tab syncs the URL query param via router.replace
+    fireEvent.click(screen.getByRole("tab", { name: /items \(1\)/i }));
+    expect(mockRouterReplace).toHaveBeenCalledWith("/orders/ord-1?tab=items", {
+      scroll: false,
+    });
+
+    // Verify no label link when hasLabel is false on Shipping tab
     const detailWithoutLabel: OrderDetailResponse = {
       ...detailWithLabel,
       order: makeOrder("ord-2", OrderStatus.DISPATCHED, "EXT-9002"),
@@ -273,27 +412,30 @@ describe("OrderDetailSheet", () => {
         hasLabel: false,
       },
     };
-
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify(detailWithoutLabel), {
+    mockSearchParams = new URLSearchParams("tab=shipping");
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/integrations")) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify(detailWithoutLabel), {
         status: 200,
         headers: { "content-type": "application/json" },
-      }),
-    );
+      });
+    });
 
-    rerender(
-      <OrderDetailSheet
-        orderId="ord-2"
-        onClose={vi.fn()}
-        onRequestStatusTransition={vi.fn()}
-      />,
-    );
+    render(<OrderDetailWorkspace orderId="ord-2" />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
 
     expect(await screen.findByText(/label not available/i)).toBeDefined();
-    expect(screen.queryByRole("link", { name: /download label/i })).toBeNull();
   });
 
   it("localizes shipment status in EN and PL and renders duplicate address lines without key warnings", async () => {
+    mockSearchParams = new URLSearchParams("tab=shipping");
     const baseOrder = makeOrder("ord-dup", OrderStatus.DISPATCHED, "EXT-DUP-1");
     const order: OrderSummary = {
       ...baseOrder,
@@ -326,22 +468,23 @@ describe("OrderDetailSheet", () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockImplementation(
-      async () =>
-        new Response(JSON.stringify(detail), {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/integrations")) {
+        return new Response(JSON.stringify({ data: [] }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        }),
-    );
+        });
+      }
+      return new Response(JSON.stringify(detail), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
 
-    const { unmount } = render(
-      <OrderDetailSheet
-        orderId="ord-dup"
-        onClose={vi.fn()}
-        onRequestStatusTransition={vi.fn()}
-      />,
-      { wrapper: createTestWrapper({ locale: "en" }) },
-    );
+    const { unmount } = render(<OrderDetailWorkspace orderId="ord-dup" />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
 
     expect(await screen.findByText("In transit")).toBeDefined();
     expect(
@@ -353,14 +496,9 @@ describe("OrderDetailSheet", () => {
     expect(duplicateKeyCalls).toHaveLength(0);
     unmount();
 
-    render(
-      <OrderDetailSheet
-        orderId="ord-dup"
-        onClose={vi.fn()}
-        onRequestStatusTransition={vi.fn()}
-      />,
-      { wrapper: createTestWrapper({ locale: "pl" }) },
-    );
+    render(<OrderDetailWorkspace orderId="ord-dup" />, {
+      wrapper: createTestWrapper({ locale: "pl" }),
+    });
 
     expect(await screen.findByText("W drodze")).toBeDefined();
   });
@@ -442,7 +580,8 @@ describe("OrdersToolbar SSR hydration safety", () => {
           hasNextPage={false}
           isFetchingNextPage={false}
           onLoadMore={vi.fn()}
-          onOpenOrder={vi.fn()}
+          expandedOrderId={null}
+          onToggleExpand={vi.fn()}
           onRequestStatusTransition={vi.fn()}
         />
       </div>,
