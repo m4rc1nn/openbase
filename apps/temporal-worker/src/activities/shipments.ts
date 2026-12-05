@@ -480,16 +480,16 @@ export async function createCourierShipment(
                   ],
                   ...(codResolution.status === "RESOLVED"
                     ? {
-                      cashOnDelivery: {
-                        amount: codResolution.amount.toFixed(2),
-                        currency: codResolution.currency,
-                        ...(codIban ? { iban: codIban } : {}),
-                      },
-                      insurance: {
-                        amount: codResolution.amount.toFixed(2),
-                        currency: codResolution.currency,
-                      },
-                    }
+                        cashOnDelivery: {
+                          amount: codResolution.amount.toFixed(2),
+                          currency: codResolution.currency,
+                          ...(codIban ? { iban: codIban } : {}),
+                        },
+                        insurance: {
+                          amount: codResolution.amount.toFixed(2),
+                          currency: codResolution.currency,
+                        },
+                      }
                     : {}),
                   labelFormat: "PDF",
                 },
@@ -594,16 +594,16 @@ export async function createCourierShipment(
     .where(
       input.courierIntegrationId
         ? and(
-          eq(integrations.id, input.courierIntegrationId),
-          eq(integrations.accountId, order.accountId),
-          eq(integrations.type, "COURIER"),
-          eq(integrations.status, "ACTIVE"),
-        )
+            eq(integrations.id, input.courierIntegrationId),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.type, "COURIER"),
+            eq(integrations.status, "ACTIVE"),
+          )
         : and(
-          eq(integrations.accountId, order.accountId),
-          eq(integrations.provider, fallbackProvider),
-          eq(integrations.status, "ACTIVE"),
-        ),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, fallbackProvider),
+            eq(integrations.status, "ACTIVE"),
+          ),
     );
 
   if (!courierIntegration) {
@@ -667,9 +667,9 @@ export async function createCourierShipment(
     ],
     ...(codResolution.status === "RESOLVED"
       ? {
-        codAmount: codResolution.amount,
-        codCurrency: codResolution.currency,
-      }
+          codAmount: codResolution.amount,
+          codCurrency: codResolution.currency,
+        }
       : {}),
   };
 
@@ -1030,15 +1030,15 @@ export async function cancelCourierShipment(
     .where(
       input.courierIntegrationId
         ? and(
-          eq(integrations.id, input.courierIntegrationId),
-          eq(integrations.accountId, order.accountId),
-          eq(integrations.type, "COURIER"),
-        )
+            eq(integrations.id, input.courierIntegrationId),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.type, "COURIER"),
+          )
         : and(
-          eq(integrations.accountId, order.accountId),
-          eq(integrations.provider, fallbackProvider),
-          eq(integrations.type, "COURIER"),
-        ),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, fallbackProvider),
+            eq(integrations.type, "COURIER"),
+          ),
     );
 
   if (!courierIntegration) {

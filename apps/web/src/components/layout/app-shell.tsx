@@ -171,7 +171,7 @@ export function AppShell({ children }: AppShellProps) {
                         item.href === "/"
                           ? pathname === "/"
                           : pathname === item.href ||
-                          pathname.startsWith(`${item.href}/`);
+                            pathname.startsWith(`${item.href}/`);
                       const label = tNav(`${item.key}.label`);
 
                       return (
@@ -258,9 +258,7 @@ export function AppShell({ children }: AppShellProps) {
                     </DropdownMenuLabel>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    render={<Link href="/change-password" />}
-                  >
+                  <DropdownMenuItem render={<Link href="/change-password" />}>
                     <KeyRound aria-hidden="true" className="size-4" />
                     <span>{tAuth("userMenu.changePassword")}</span>
                   </DropdownMenuItem>
