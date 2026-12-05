@@ -32,13 +32,29 @@ Marketplaces (e.g., Allegro) and couriers (e.g., InPost) send webhooks to notify
 
 ---
 
-## 3. API & Operator Security
+## 3. First-Installation Lock, Authentication & Operator Security
 
-1. **Input Validation (TypeBox / Zod):**
-   - Every route MUST declare strict input schemas.
-   - Unknown request properties must be stripped or rejected (`additionalProperties: false`).
-2. **Authentication & RBAC:**
-   - All management endpoints must require valid JWT session tokens or hashed API tokens.
-   - Roles (`admin`, `manager`, `warehouse_picker`) restrict access to sensitive actions (e.g., viewing API credentials vs. scanning packages in WMS).
-3. **Audit Logging:**
-   - Every state change on an order, stock adjustment, or integration credential change must produce an immutable audit log entry recording: `actor_id`, `actor_type`, `action`, `resource`, `timestamp`, `ip_address`, and `changes`.
+1. **Fail-Closed First Installation (`/setup`):**
+   - A fresh OpenBase installation with zero active users MUST block all operational UI routes and APIs, redirecting every browser navigation server-side to `/setup`.
+   - Initial setup accepts strictly `email` and `password` (minimum 12 characters, maximum 128 characters) and runs inside an advisory-locked PostgreSQL transaction (`pg_advisory_xact_lock`) guarded by the singleton `instance_setup` table so concurrent requests can never create duplicate admin accounts.
+   - Once completed, `POST /api/v1/setup/complete` permanently returns `410 Gone`, `/setup` redirects away, and no public self-registration endpoint exists. Headless deployments can pre-create the initial admin before exposing port `3000` via `pnpm run admin:bootstrap`.
+2. **Password Hashing & Interactive Sessions:**
+   - Passwords are hashed using Node.js `crypto.scrypt` (`N=65536, r=8, p=1`, 16-byte random salt, 64-byte key) with `timingSafeEqual` and constant-time dummy verification for unknown/pending emails.
+   - Interactive console sessions use 256-bit cryptographically random opaque tokens stored SHA-256 hashed in `user_sessions` and delivered strictly via `HttpOnly; SameSite=Lax; Path=/` cookies (`Secure` in production/HTTPS), never in `localStorage`.
+   - `OPENBASE_DEV_API_KEY` BFF auto-injection is prohibited; interactive console access uses real user sessions in both development and production.
+   - Cookie-authenticated state-changing BFF requests (`POST`, `PATCH`, `DELETE`) enforce `Origin`/`Referer` and `Sec-Fetch-Site` CSRF validation.
+   - Users authenticated with temporary passwords (`must_change_password = true`) are blocked (`403 urn:problem-type:password-change-required`) from all operational routes until they change their password.
+   - Disabling a user (`status = 'DISABLED'`) immediately revokes all active `user_sessions` and invalidates unused reset tokens.
+3. **Self-Hosted Password Recovery & Team Onboarding:**
+   - Administrators recover forgotten passwords via host CLI (`pnpm run admin:reset-password`, direct hidden prompt/`--password-file` or `--link` for a 30-minute single-use `/reset-password?token=...` URL).
+   - Team accounts (`admin`, `manager`, `warehouse_picker`) are created and managed exclusively by `admin` users (`users:read`, `users:write`) via `/settings/users`, using single-use 24-hour invite links (default) or optional temporary passwords, plus one-time 30-minute password reset links.
+   - Last-active-admin protection (`409 Conflict`) prevents demoting or disabling the sole active administrator.
+4. **Input Validation (TypeBox):**
+   - Every route MUST declare strict input schemas (`additionalProperties: false`).
+5. **Authentication, RBAC & Rate Limiting:**
+   - All management endpoints require a valid DB session, external-IdP JWT (`RS256`/`EdDSA`), or hashed API key normalized into `request.auth`.
+   - Roles (`admin`, `manager`, `warehouse_picker`) restrict access to sensitive actions (`users:read`/`users:write` are `admin`-only).
+   - Auth and setup endpoints enforce strict Redis-backed rate limiting (`@fastify/rate-limit` + `ioredis`) and per-user temporary lockout after repeated login failures.
+   - Production startup (`NODE_ENV=production`) fails fast if `OPENBASE_SECRET_KEY` is missing or a placeholder, if `CORS_ORIGIN` is `*`, or if `DATABASE_URL` is unset.
+6. **Audit Logging:**
+   - Every state change on an order, stock adjustment, integration credential change, initial setup, login success/failure, password change/reset, or user lifecycle action must produce an immutable `audit_logs` entry recording `actor_id`, `actor_type`, `action`, `resource`, `timestamp`, `ip_address`, and `changes`.

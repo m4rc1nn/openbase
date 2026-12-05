@@ -1,11 +1,27 @@
 const DEFAULT_DEV_API_URL = "http://localhost:4001";
 const DEFAULT_PROXY_TIMEOUT_MS = 30_000;
+export const DEFAULT_SESSION_COOKIE_NAME = "openbase_session";
 
 export interface BffConfig {
   readonly apiBaseUrl: string;
-  readonly devApiKey?: string;
   readonly isDevelopment: boolean;
+  readonly sessionCookieName: string;
+  readonly cookieSecure: boolean;
   readonly timeoutMs: number;
+}
+
+function parseOptionalBoolean(value: string | undefined): boolean | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "true" || normalized === "1") {
+    return true;
+  }
+  if (normalized === "false" || normalized === "0") {
+    return false;
+  }
+  return undefined;
 }
 
 export function getBffConfig(env: NodeJS.ProcessEnv = process.env): BffConfig {
@@ -26,16 +42,17 @@ export function getBffConfig(env: NodeJS.ProcessEnv = process.env): BffConfig {
     );
   }
 
-  const rawDevApiKey = env.OPENBASE_DEV_API_KEY?.trim();
-  const devApiKey =
-    isDevelopment && rawDevApiKey && rawDevApiKey.length > 0
-      ? rawDevApiKey
-      : undefined;
+  const sessionCookieName =
+    env.SESSION_COOKIE_NAME?.trim() || DEFAULT_SESSION_COOKIE_NAME;
+  const explicitSecure = parseOptionalBoolean(env.COOKIE_SECURE);
+  const cookieSecure =
+    explicitSecure !== undefined ? explicitSecure : nodeEnv === "production";
 
   return {
     apiBaseUrl,
-    devApiKey,
     isDevelopment,
+    sessionCookieName,
+    cookieSecure,
     timeoutMs: DEFAULT_PROXY_TIMEOUT_MS,
   };
 }

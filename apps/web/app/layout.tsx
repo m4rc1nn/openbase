@@ -3,7 +3,6 @@ import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import { AppShell } from "@/components/layout/app-shell";
 import { AppProviders } from "@/providers/app-providers";
 import "./globals.css";
 
@@ -51,9 +50,7 @@ export default async function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} min-h-svh bg-background font-sans text-foreground antialiased`}
       >
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <AppProviders>
-            <AppShell>{children}</AppShell>
-          </AppProviders>
+          <AppProviders>{children}</AppProviders>
         </NextIntlClientProvider>
       </body>
     </html>

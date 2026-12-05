@@ -8,6 +8,9 @@ import { productsRoutes } from "./products.routes";
 import { inventoryRoutes } from "./inventory.routes";
 import { importRunsRoutes } from "./import-runs.routes";
 import { marketplaceOffersRoutes } from "./marketplace-offers.routes";
+import { setupRoutes } from "./setup.routes";
+import { authRoutes } from "./auth.routes";
+import { usersRoutes } from "./users.routes";
 
 export interface V1RoutesOptions {
   services: AppServices;
@@ -17,6 +20,15 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
   fastify,
   options,
 ) => {
+  await fastify.register(setupRoutes, {
+    service: options.services.setup,
+  });
+  await fastify.register(authRoutes, {
+    service: options.services.auth,
+  });
+  await fastify.register(usersRoutes, {
+    service: options.services.users,
+  });
   await fastify.register(integrationsRoutes, {
     service: options.services.integrations,
   });

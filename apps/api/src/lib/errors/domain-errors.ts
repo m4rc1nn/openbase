@@ -79,6 +79,30 @@ export class ConflictError extends DomainError {
   }
 }
 
+export class GoneError extends DomainError {
+  constructor(detail: string, type: string = PROBLEM_TYPES.GONE) {
+    super({
+      statusCode: 410,
+      type,
+      title: "Gone",
+      detail,
+    });
+    this.name = "GoneError";
+  }
+}
+
+export class TooManyRequestsError extends DomainError {
+  constructor(detail: string) {
+    super({
+      statusCode: 429,
+      type: PROBLEM_TYPES.TOO_MANY_REQUESTS,
+      title: "Too Many Requests",
+      detail,
+    });
+    this.name = "TooManyRequestsError";
+  }
+}
+
 export class UnprocessableEntityError extends DomainError {
   constructor(detail: string) {
     super({

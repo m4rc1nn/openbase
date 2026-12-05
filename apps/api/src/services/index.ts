@@ -39,8 +39,14 @@ import {
   createDrizzleMarketplaceOffersService,
   type MarketplaceOffersService,
 } from "./marketplace-offers.service";
+import { createDrizzleSetupService, type SetupService } from "./setup.service";
+import { createDrizzleAuthService, type AuthService } from "./auth.service";
+import { createDrizzleUsersService, type UsersService } from "./users.service";
 
 export interface AppServices {
+  setup?: SetupService;
+  auth?: AuthService;
+  users?: UsersService;
   integrations?: IntegrationsService;
   orders?: OrdersService;
   shipments?: ShipmentsService;
@@ -88,6 +94,19 @@ export function createAppServices(
   }
 
   return {
+    setup:
+      overrides.setup ??
+      createDrizzleSetupService(db, {
+        sessionIdleTtlMs: env.SESSION_IDLE_TTL_MS,
+        sessionAbsoluteTtlMs: env.SESSION_ABSOLUTE_TTL_MS,
+      }),
+    auth:
+      overrides.auth ??
+      createDrizzleAuthService(db, {
+        sessionIdleTtlMs: env.SESSION_IDLE_TTL_MS,
+        sessionAbsoluteTtlMs: env.SESSION_ABSOLUTE_TTL_MS,
+      }),
+    users: overrides.users ?? createDrizzleUsersService(db),
     integrations:
       overrides.integrations ??
       createDrizzleIntegrationsService(db, getVault, {
@@ -111,6 +130,9 @@ export function createAppServices(
 }
 
 export type {
+  SetupService,
+  AuthService,
+  UsersService,
   IntegrationsService,
   OrdersService,
   ShipmentsService,

@@ -683,7 +683,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
         error={err}
         showIcon
         title="Authentication required"
-        hint="Set OPENBASE_DEV_API_KEY in .env.local."
+        hint="Sign in again to continue."
         action={<button type="button">Retry</button>}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
@@ -692,7 +692,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("Authentication required");
     expect(alert.textContent).toContain("Missing API key.");
-    expect(alert.textContent).toContain("OPENBASE_DEV_API_KEY");
+    expect(alert.textContent).toContain("Sign in again to continue.");
     expect(alert.textContent).toContain("corr-401");
     expect(screen.getByRole("button", { name: /^retry$/i })).toBeDefined();
   });

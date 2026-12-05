@@ -3,27 +3,26 @@ import { getBffConfig } from "@/lib/bff/config";
 import { handleProxyRequest } from "@/lib/bff/proxy";
 
 describe("BFF proxy configuration", () => {
-  it("defaults OPENBASE_API_URL in development and exposes devApiKey only in development", () => {
+  it("defaults OPENBASE_API_URL in development and resolves session cookie defaults", () => {
     const devConfig = getBffConfig({
       NODE_ENV: "development",
-      OPENBASE_DEV_API_KEY: "ob_live_dev_secret",
     });
 
     expect(devConfig.apiBaseUrl).toBe("http://localhost:4001");
     expect(devConfig.isDevelopment).toBe(true);
-    expect(devConfig.devApiKey).toBe("ob_live_dev_secret");
+    expect(devConfig.sessionCookieName).toBe("openbase_session");
+    expect(devConfig.cookieSecure).toBe(false);
   });
 
-  it("never exposes devApiKey in production even when OPENBASE_DEV_API_KEY is set", () => {
+  it("enables secure cookies by default in production and strips trailing slashes", () => {
     const prodConfig = getBffConfig({
       NODE_ENV: "production",
       OPENBASE_API_URL: "http://api:4001/",
-      OPENBASE_DEV_API_KEY: "ob_live_should_not_be_used",
     });
 
     expect(prodConfig.apiBaseUrl).toBe("http://api:4001");
     expect(prodConfig.isDevelopment).toBe(false);
-    expect(prodConfig.devApiKey).toBeUndefined();
+    expect(prodConfig.cookieSecure).toBe(true);
   });
 
   it("throws when OPENBASE_API_URL is missing outside development", () => {
@@ -138,7 +137,7 @@ describe("BFF proxy handler", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("maps health and v1 paths accurately and injects dev API key only in development", async () => {
+  it("maps health and v1 paths, forwards session cookies via x-openbase-session, and never injects dev API keys", async () => {
     const capturedCalls: Array<{ url: string; headers: Headers }> = [];
     const mockFetch: typeof fetch = async (input, init) => {
       capturedCalls.push({
@@ -158,7 +157,10 @@ describe("BFF proxy handler", () => {
       "http://localhost:3000/api/proxy/v1/orders?limit=25&status=NEW",
       {
         method: "GET",
-        headers: { "x-request-id": "client-req-1" },
+        headers: {
+          "x-request-id": "client-req-1",
+          cookie: "openbase_session=ob_ses_test_token_123",
+        },
       },
     );
 
@@ -166,7 +168,6 @@ describe("BFF proxy handler", () => {
       env: {
         NODE_ENV: "development",
         OPENBASE_API_URL: "http://api.internal:4001",
-        OPENBASE_DEV_API_KEY: "dev-key-123",
       },
       fetchImpl: mockFetch,
     });
@@ -176,7 +177,10 @@ describe("BFF proxy handler", () => {
     expect(capturedCalls[0]?.url).toBe(
       "http://api.internal:4001/api/v1/orders?limit=25&status=NEW",
     );
-    expect(capturedCalls[0]?.headers.get("x-api-key")).toBe("dev-key-123");
+    expect(capturedCalls[0]?.headers.get("x-api-key")).toBeNull();
+    expect(capturedCalls[0]?.headers.get("x-openbase-session")).toBe(
+      "ob_ses_test_token_123",
+    );
     expect(capturedCalls[0]?.headers.get("x-request-id")).toBe("client-req-1");
 
     const prodReq = new Request(
@@ -190,7 +194,6 @@ describe("BFF proxy handler", () => {
       env: {
         NODE_ENV: "production",
         OPENBASE_API_URL: "http://api.internal:4001",
-        OPENBASE_DEV_API_KEY: "dev-key-must-never-leak",
       },
       fetchImpl: mockFetch,
     });
@@ -198,6 +201,30 @@ describe("BFF proxy handler", () => {
     expect(prodRes.status).toBe(200);
     expect(capturedCalls[1]?.url).toBe("http://api.internal:4001/health/ready");
     expect(capturedCalls[1]?.headers.get("x-api-key")).toBeNull();
+    expect(capturedCalls[1]?.headers.get("x-openbase-session")).toBeNull();
+  });
+
+  it("blocks cross-origin cookie-authenticated mutations with 403 CSRF problem+json", async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const request = new Request("http://localhost:3000/api/proxy/v1/users", {
+      method: "POST",
+      headers: {
+        cookie: "openbase_session=ob_ses_test_token",
+        origin: "https://attacker.example",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email: "evil@example.com", role: "admin" }),
+    });
+
+    const response = await handleProxyRequest(request, ["v1", "users"], {
+      env: { NODE_ENV: "development" },
+      fetchImpl: fetchSpy,
+    });
+
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { type: string };
+    expect(body.type).toBe("urn:problem-type:csrf-validation-failed");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("preserves explicit caller authorization and idempotency-key headers", async () => {
@@ -226,7 +253,6 @@ describe("BFF proxy handler", () => {
     const response = await handleProxyRequest(request, ["v1", "shipments"], {
       env: {
         NODE_ENV: "development",
-        OPENBASE_DEV_API_KEY: "dev-key-123",
       },
       fetchImpl: mockFetch,
     });

@@ -13,6 +13,8 @@ export const PERMISSIONS = [
   "integrations:read",
   "integrations:write",
   "webhooks:read",
+  "users:read",
+  "users:write",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

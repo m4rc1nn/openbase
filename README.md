@@ -55,42 +55,57 @@ openbase/
 - pnpm >= 11
 - Docker and Docker Compose
 
-### 1. Start Local Infrastructure
+### 1. Environment Configuration & Secret Generation
 
-Start PostgreSQL, Redis, Temporal Server, and MinIO in the background:
-
-```bash
-docker compose up -d                      # Infrastructure only (PostgreSQL, Redis, Temporal, MinIO)
-docker compose --profile full up -d --build  # Infrastructure + API, outbox-dispatcher, temporal-worker
-```
-
-Service endpoints:
-
-- PostgreSQL: `localhost:5432` (db: `openbase`, user: `openbase`, password: `openbase_dev_password`)
-- Redis: `localhost:6379`
-- Temporal UI: `http://localhost:8233`
-- MinIO S3 API: `http://localhost:9000`
-- MinIO Web Console: `http://localhost:9001` (user: `openbase_minio`, password: `openbase_minio_password`)
-
-To stop infrastructure:
-
-```bash
-docker compose down
-```
-
-### 2. Environment Configuration & Database Bootstrap
-
-Run the interactive environment setup script to generate `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/outbox-dispatcher/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`), and optionally apply migrations and seed the local dev API key when PostgreSQL is running:
+Generate local `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/outbox-dispatcher/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`) with strong auto-generated `OPENBASE_SECRET_KEY`, PostgreSQL, Redis, and MinIO passwords:
 
 ```bash
 pnpm run env:setup
 ```
 
-Or run migrations and dev API key seeding separately:
+### 2. Start Infrastructure & Apply Migrations
+
+Start PostgreSQL, password-protected Redis, Temporal Server, and MinIO in the background (dev ports are bound strictly to `127.0.0.1`; `docker-compose.prod.yml` publishes only the web console and zero internal infrastructure ports):
+
+```bash
+docker compose up -d                                                                # Local dev infrastructure (127.0.0.1 only)
+docker compose --profile full up -d --build                                         # Infrastructure + API, Web, outbox-dispatcher, temporal-worker
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d --build  # Hardened production stack
+```
+
+Apply pending PostgreSQL migrations:
 
 ```bash
 pnpm run db:migrate
-pnpm run db:seed:dev
+```
+
+### 3. First-Installation Admin Setup & Recovery
+
+On a fresh installation with zero users, OpenBase boots fail-closed: every console route redirects to `/setup`, where you create the initial administrator account with an email and password (minimum 12 characters). Once created, `/setup` closes permanently (`410 Gone`).
+
+- **Headless / VPS pre-boot setup (optional):** Create the initial admin before exposing port `3000`:
+  ```bash
+  pnpm run admin:bootstrap
+  ```
+- **Forgot password (admin recovery without SMTP):** Reset any active user's password or mint a single-use 30-minute `/reset-password?token=...` link from the host:
+  ```bash
+  pnpm run admin:reset-password
+  pnpm run admin:reset-password -- --email admin@company.com --link
+  ```
+- **Team onboarding:** Sign in as an administrator and open **Settings -> Users** (`/settings/users`) to create `manager`, `warehouse_picker`, or additional `admin` accounts using one-time 24-hour invite links or optional temporary passwords, and issue one-time password reset links for team members.
+
+Local dev service endpoints (loopback `127.0.0.1` only):
+
+- PostgreSQL: `127.0.0.1:5432`
+- Redis: `127.0.0.1:6379` (password-authenticated via `REDIS_PASSWORD`)
+- Temporal UI: `http://127.0.0.1:8233`
+- MinIO S3 API: `http://127.0.0.1:9000`
+- MinIO Web Console: `http://127.0.0.1:9001`
+
+To stop infrastructure:
+
+```bash
+docker compose down
 ```
 
 ---
@@ -113,6 +128,10 @@ TypeBox schema declarations for runtime validation and static TypeScript types:
 PostgreSQL schemas and relational client built on Drizzle ORM:
 
 - `accounts` - Tenant organizations and account boundaries
+- `instance_setup` - Singleton first-installation completion lock preventing duplicate admin setup
+- `users` - Operator accounts (`admin`, `manager`, `warehouse_picker`) with `scrypt` password hashes, active/disabled status, lockout tracking, and forced password change flag
+- `user_sessions` - Revocable opaque user sessions storing SHA-256 token hashes with idle and absolute expiration timestamps
+- `password_reset_tokens` - Single-use SHA-256 hashed tokens for team invites (`INVITE`) and password recovery (`RESET`)
 - `api_keys` - SHA-256 hashed machine-to-machine API keys with prefix, role, scopes, expiration, and revocation
 - `integrations` - Marketplace, courier, and invoice connections with AES-256-GCM encrypted credentials
 - `orders` - Order records with external platform mapping and status indexes
@@ -184,7 +203,9 @@ Temporal background orchestration engine and activity worker:
 Fastify backend REST API gateway microservice:
 
 - 100% TypeBox schema validation with `@fastify/type-provider-typebox`
-- Dual authentication: stateless asymmetric JWT verification (`RS256` / `EdDSA` via JWKS or public key) and SHA-256 hashed API keys normalized into `request.auth`
+- Multi-mode authentication: opaque SHA-256 DB-backed user sessions (`x-openbase-session` / cookie), stateless external-IdP JWT verification (`RS256` / `EdDSA` via JWKS or public key), and SHA-256 hashed machine-to-machine API keys normalized into `request.auth`
+- Redis-backed distributed rate limiting (`@fastify/rate-limit` + `ioredis`) with strict auth/setup limits and production startup fail-closed env validation
+- First-install setup (`/api/v1/setup/*`), interactive auth & recovery (`/api/v1/auth/*`), and admin-only team user management (`/api/v1/users/*`) endpoints with immutable audit logging
 - Explicit scope-based RBAC authorization (`fastify.requireScopes`)
 - Raw request body preservation (`fastify-raw-body`) for webhook HMAC verification
 - RFC 9457 Problem Details error handler with structured parameter validation and correlation IDs
@@ -208,14 +229,17 @@ Shared security and authorization primitives:
 
 - `CredentialVault` - AES-256-GCM envelope encryption with unique 12-byte IVs and authentication tags
 - `verifyWebhookSignature` - Timing-safe HMAC-SHA256 signature verification for inbound webhooks
+- `hashPassword` / `verifyPassword` - Constant-time `node:crypto` `scrypt` password hashing with random salts and dummy verification against timing enumeration
+- `generateOpaqueToken` / `hashOpaqueToken` / `verifyOpaqueTokenHash` - Cryptographically random 256-bit session and invite/reset tokens with SHA-256 hashing and timing-safe checks
 - Cryptographically random API key generation (>= 256-bit entropy) with SHA-256 hashing and timing-safe verification
-- Organizational roles (`admin`, `manager`, `warehouse_picker`), explicit `Permission` scopes, runtime guards (`isRole`, `isPermission`, `parsePermissions`), and strictly typed `AuthContext`
+- Organizational roles (`admin`, `manager`, `warehouse_picker`), explicit `Permission` scopes (including admin-only `users:read` and `users:write`), runtime guards (`isRole`, `isPermission`, `parsePermissions`), and strictly typed `AuthContext`
 
 ### `apps/web` (Operator Console)
 
 Next.js 16 App Router operator console and WMS interface:
 
-- Server-side BFF proxy (`/api/proxy/[...path]`) forwarding strictly allowlisted API paths and HTTP methods to `OPENBASE_API_URL` (never `NEXT_PUBLIC_API_URL`), with streaming support for waybill downloads and development-only `OPENBASE_DEV_API_KEY` injection
+- Server-side BFF proxy (`/api/proxy/[...path]`) and Auth BFF (`/api/auth/*`) forwarding strictly allowlisted API paths and HTTP methods to `OPENBASE_API_URL` (never `NEXT_PUBLIC_API_URL`), managing `HttpOnly; SameSite=Lax; Secure` session cookies, enforcing CSRF `Origin`/`Sec-Fetch-Site` validation, and streaming waybill downloads
+- Fail-closed first-installation `/setup` gate (email + password only), `/login` with self-hosted recovery guidance, `/reset-password` for one-time invite/reset tokens, `/change-password` for temporary passwords, and admin-only **Users & Access** (`/settings/users`) workspace for onboarding managers and warehouse pickers
 - Typed API client built on `@openbase/contracts` with structured RFC 9457 `ApiProblemError` normalization and centralized TanStack Query v5 key factory
 - Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
 - Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
@@ -223,15 +247,16 @@ Next.js 16 App Router operator console and WMS interface:
 - Orders Inbox & Detail Workspace (`/orders`, `/orders/[id]`) with URL-driven filters (including `createdFrom`/`createdTo` date range), `useInfiniteQuery` cursor pagination ("Load more"), batch-aggregated item/unit counts, cross-page row selection, atomic batch status transitions, shipment summary column, visible `Pack` / forward-status / `Label` / `Details` row actions, single-row inline expansion (`OrderExpandedRow` with lazy-loaded `Items` | `Shipping & Customer` | `History` tabs), and dedicated `/orders/[id]` workspace with persistent Order Identity Header, URL-synced `Overview` | `Items` | `Shipping & Customer` | `History` tabs, reservation-backed product variant deep links, and BFF label downloads
 - Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`), `?orderId=` deep-linking, manual UUID/external ID lookup, line-item thumbnails and quantity verification, Web Audio acoustic feedback, idempotent courier shipment dispatch, dispatch status polling, and BFF label download
 - Integrations Management (`/integrations`, `/integrations/allegro/callback`) with connector status table, token health badges, one-click Allegro OAuth2 connect/reconnect (server-side `ALLEGRO_CLIENT_ID`/`ALLEGRO_CLIENT_SECRET` + DB row-locked automatic token refresh), guided InPost credential forms (including courier `config.senderAddress`), custom-provider JSON fallback, durable `order_sync_runs` tracking with outbox/Temporal reconciliation and live progress/error notices, explicit credential rotation preserving blanks, and graceful deactivation confirmation
-- Self-service API Keys Management (UI, BFF proxy rules, `/v1/api-keys` CRUD endpoints/service, contracts, and `api_keys:*` scopes) is deferred for the PoC until interactive user JWT sessions are implemented (the underlying `api_keys` table and `apps/api` dual JWT/API-key auth plugin remain active for BFF `OPENBASE_DEV_API_KEY` authentication)
+- Self-service API Keys Management (`/api-keys` UI and `/v1/api-keys` CRUD endpoints) remains planned as a dedicated follow-up milestone (the underlying `api_keys` table and `apps/api` API key auth remain active for machine-to-machine integrations)
 - Products Catalog (`/products`, `/products/[id]`, & `/products/bulk-edit`) with product thumbnails, aggregated `MAIN` stock columns, integration/stock-status filters, icon-only `Adjust stock` / `Edit` row actions, inline expandable row details (`ProductExpandedRow` with per-variant `MAIN` stock breakdown, movement history, and direct stock adjustment), dedicated `/products/[id]` full editor with `ProductStockCard` (stock counters, active order reservations, movement history, and stock adjustment), searchable unlinked Offer Picker, and safe `OPENING_BALANCE` stock initialization, duplication, bulk archive/restore, and spreadsheet-style bulk editor with optimistic concurrency conflict resolution
 - Offers (`/marketplace-offers`) with offer thumbnails, durable sync-run progress polling with stale-run recovery and outbox failure propagation, inline expandable row details (`OfferExpandedRow`), scoped auto-pairing, manual pairing with optional `OPENING_BALANCE` stock initialization, icon-only `Link` / `Sync stock now` row actions, and bulk unpair
 
 ### Helper Scripts
 
-- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, generates `OPENBASE_SECRET_KEY` and `OPENBASE_DEV_API_KEY`, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/outbox-dispatcher`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate` + `db:seed:dev`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
+- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, auto-generates strong random `OPENBASE_SECRET_KEY`, PostgreSQL, Redis, and MinIO passwords, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/outbox-dispatcher`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
 - `pnpm run db:migrate`: Applies pending Drizzle migrations in `packages/database`.
-- `pnpm run db:seed:dev` (`scripts/seed-dev.mjs`): Idempotently seeds the `local-dev` account and an `admin` API key matching `OPENBASE_DEV_API_KEY` (generating one in `apps/web/.env.local` if missing).
+- `pnpm run admin:bootstrap` (`scripts/bootstrap-admin.mjs`): Optional headless CLI to create the initial administrator account before exposing the web console (permanently closing `/setup`).
+- `pnpm run admin:reset-password` (`scripts/reset-password.mjs`): Host-level password recovery CLI to set a new password directly (hidden prompt or `--password-file`) or generate a single-use 30-minute `/reset-password?token=...` link (`--link`), revoking all active sessions.
 - `pnpm run allegro:token` (`scripts/allegro-token.mjs`): Interactive local OAuth2 authorization code flow helper for obtaining Allegro production or sandbox `access_token` and `refresh_token` credentials.
 
 ---

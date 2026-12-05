@@ -5,6 +5,7 @@ import { createDb, type DbClient } from "@openbase/database";
 import { loadEnv } from "./config/env";
 import { buildApp } from "./app";
 import { createTemporalWorkflowInspector } from "./lib/temporal-status";
+import { createDrizzleSetupService } from "./services/setup.service";
 
 function checkTcpConnectivity(
   address: string,
@@ -77,6 +78,26 @@ export async function startServer(): Promise<void> {
     app.log.info(
       `OpenBase API server listening on http://${env.HOST}:${env.PORT}`,
     );
+
+    if (db) {
+      try {
+        const setupService = createDrizzleSetupService(db, {
+          sessionIdleTtlMs: env.SESSION_IDLE_TTL_MS,
+          sessionAbsoluteTtlMs: env.SESSION_ABSOLUTE_TTL_MS,
+        });
+        const status = await setupService.getStatus();
+        if (!status.initialized) {
+          app.log.warn(
+            "OpenBase initial administrator setup is pending. Open /setup in the web console (or run 'pnpm run admin:bootstrap') to create the admin account.",
+          );
+        }
+      } catch (setupCheckErr) {
+        app.log.warn(
+          { err: setupCheckErr },
+          "Unable to determine initial setup status at startup (database migrations may still be pending).",
+        );
+      }
+    }
   } catch (err) {
     app.log.fatal({ err }, "Failed to start OpenBase API server");
     await temporalInspector.close();

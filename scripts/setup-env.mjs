@@ -261,15 +261,46 @@ function isTcpReachable(host, port, timeoutMs = 800) {
   });
 }
 
-function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
+function generateStrongPassword() {
+  return randomBytes(24).toString("base64url");
+}
+
+function buildSteps(
+  mergedExisting,
+  generatedSecretKey,
+  generatedPgPassword,
+  generatedRedisPassword,
+  generatedMinioPassword,
+) {
   const existingSecret = mergedExisting.OPENBASE_SECRET_KEY;
   const isExamplePlaceholder =
     existingSecret ===
-    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" ||
+    existingSecret?.startsWith("replace-with-");
   const defaultSecretKey =
     existingSecret && existingSecret.length >= 64 && !isExamplePlaceholder
       ? existingSecret
       : generatedSecretKey;
+
+  const existingPgPassword =
+    mergedExisting.POSTGRES_PASSWORD &&
+    mergedExisting.POSTGRES_PASSWORD !== "openbase_dev_password" &&
+    !mergedExisting.POSTGRES_PASSWORD.startsWith("replace-with-")
+      ? mergedExisting.POSTGRES_PASSWORD
+      : generatedPgPassword;
+
+  const existingRedisPassword =
+    mergedExisting.REDIS_PASSWORD &&
+    !mergedExisting.REDIS_PASSWORD.startsWith("replace-with-")
+      ? mergedExisting.REDIS_PASSWORD
+      : generatedRedisPassword;
+
+  const existingMinioPassword =
+    mergedExisting.MINIO_ROOT_PASSWORD &&
+    mergedExisting.MINIO_ROOT_PASSWORD !== "openbase_minio_password" &&
+    !mergedExisting.MINIO_ROOT_PASSWORD.startsWith("replace-with-")
+      ? mergedExisting.MINIO_ROOT_PASSWORD
+      : generatedMinioPassword;
 
   return [
     // 1. Core & Security
@@ -321,13 +352,10 @@ function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
     {
       key: "pgPassword",
       type: "text",
-      label: "POSTGRES_PASSWORD",
+      label: "POSTGRES_PASSWORD (Enter to keep/auto-generate strong password)",
       secret: true,
       required: true,
-      defaultValue: (s) =>
-        s.pgPassword ??
-        mergedExisting.POSTGRES_PASSWORD ??
-        "openbase_dev_password",
+      defaultValue: (s) => s.pgPassword ?? existingPgPassword,
     },
     {
       key: "pgDb",
@@ -370,6 +398,14 @@ function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
       required: true,
       defaultValue: (s) => s.redisPort ?? mergedExisting.REDIS_PORT ?? "6379",
       validate: (val) => validatePort(val, "REDIS_PORT"),
+    },
+    {
+      key: "redisPassword",
+      type: "text",
+      label: "REDIS_PASSWORD (Enter to keep/auto-generate strong password)",
+      secret: true,
+      required: true,
+      defaultValue: (s) => s.redisPassword ?? existingRedisPassword,
     },
 
     // 3. Temporal & Outbox Dispatcher
@@ -542,13 +578,10 @@ function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
     {
       key: "minioPassword",
       type: "text",
-      label: "MINIO_ROOT_PASSWORD",
+      label: "MINIO_ROOT_PASSWORD (Enter to keep/auto-generate strong password)",
       secret: true,
       required: true,
-      defaultValue: (s) =>
-        s.minioPassword ??
-        mergedExisting.MINIO_ROOT_PASSWORD ??
-        "openbase_minio_password",
+      defaultValue: (s) => s.minioPassword ?? existingMinioPassword,
     },
     {
       key: "minioPort",
@@ -634,9 +667,7 @@ function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
       label: "CORS_ORIGIN",
       required: true,
       defaultValue: (s) =>
-        s.corsOrigin ??
-        mergedExisting.CORS_ORIGIN ??
-        (s.nodeEnv === "production" ? "http://localhost:3000" : "*"),
+        s.corsOrigin ?? mergedExisting.CORS_ORIGIN ?? "http://localhost:3000",
     },
     {
       key: "enableSwagger",
@@ -644,9 +675,7 @@ function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
       label: "ENABLE_SWAGGER (true/false)",
       required: true,
       defaultValue: (s) =>
-        s.enableSwagger ??
-        mergedExisting.ENABLE_SWAGGER ??
-        (s.nodeEnv === "production" ? "false" : "true"),
+        s.enableSwagger ?? mergedExisting.ENABLE_SWAGGER ?? "false",
       validate: (val) =>
         val === "true" || val === "false"
           ? null
@@ -664,14 +693,15 @@ function buildSteps(mergedExisting, generatedSecretKey, generatedDevApiKey) {
       validate: (val) => validateHttpUrl(val, "OPENBASE_API_URL"),
     },
     {
-      key: "openbaseDevApiKey",
+      key: "openbasePublicUrl",
       type: "text",
-      label: "OPENBASE_DEV_API_KEY (dev BFF key, Enter to keep/auto-generate)",
-      secret: true,
-      when: (s) => s.nodeEnv === "development",
+      label: "OPENBASE_PUBLIC_URL (Public URL of the Web Console)",
+      required: true,
       defaultValue: (s) =>
-        s.openbaseDevApiKey ??
-        (mergedExisting.OPENBASE_DEV_API_KEY || generatedDevApiKey),
+        s.openbasePublicUrl ??
+        mergedExisting.OPENBASE_PUBLIC_URL ??
+        "http://localhost:3000",
+      validate: (val) => validateHttpUrl(val, "OPENBASE_PUBLIC_URL"),
     },
 
     // 6. Optional External JWT
@@ -753,11 +783,15 @@ async function main() {
   };
 
   const generatedSecretKey = randomBytes(32).toString("hex");
-  const generatedDevApiKey = `ob_live_${randomBytes(32).toString("base64url")}`;
+  const generatedPgPassword = generateStrongPassword();
+  const generatedRedisPassword = generateStrongPassword();
+  const generatedMinioPassword = generateStrongPassword();
   const steps = buildSteps(
     mergedExisting,
     generatedSecretKey,
-    generatedDevApiKey,
+    generatedPgPassword,
+    generatedRedisPassword,
+    generatedMinioPassword,
   );
   const rl = createInterface({ input, output });
 
@@ -831,7 +865,7 @@ async function main() {
         index += 1;
       }
 
-      const redisUrl = `redis://${state.redisHost}:${state.redisPort}`;
+      const redisUrl = `redis://:${encodeURIComponent(state.redisPassword)}@${state.redisHost}:${state.redisPort}`;
       const outboxPollIntervalMs =
         state.outboxPollIntervalMs ??
         mergedExisting.OUTBOX_POLL_INTERVAL_MS ??
@@ -866,8 +900,18 @@ async function main() {
         "30";
       const rateLimitMax = mergedExisting.RATE_LIMIT_MAX || "100";
       const rateLimitWindowMs = mergedExisting.RATE_LIMIT_WINDOW_MS || "60000";
-      const openbaseDevApiKey =
-        state.nodeEnv === "development" ? state.openbaseDevApiKey || "" : "";
+      const trustProxy =
+        mergedExisting.TRUST_PROXY ||
+        (state.nodeEnv === "production" ? "true" : "false");
+      const cookieSecure =
+        mergedExisting.COOKIE_SECURE ||
+        (state.nodeEnv === "production" ? "true" : "false");
+
+      if (state.nodeEnv === "production" && state.corsOrigin.trim() === "*") {
+        throw new Error(
+          "CORS_ORIGIN cannot be '*' when NODE_ENV=production. Provide an explicit origin (e.g. https://openbase.example.com).",
+        );
+      }
 
       console.log("\nConfiguration Summary (secrets masked):");
       console.log(`  NODE_ENV:            ${state.nodeEnv}`);
@@ -931,6 +975,7 @@ async function main() {
               ["HOST", state.apiHost],
               ["CORS_ORIGIN", state.corsOrigin],
               ["ENABLE_SWAGGER", state.enableSwagger],
+              ["TRUST_PROXY", trustProxy],
               ["RATE_LIMIT_MAX", rateLimitMax],
               ["RATE_LIMIT_WINDOW_MS", rateLimitWindowMs],
             ],
@@ -945,6 +990,7 @@ async function main() {
               ["DATABASE_URL", state.databaseUrl],
               ["REDIS_HOST", state.redisHost],
               ["REDIS_PORT", state.redisPort],
+              ["REDIS_PASSWORD", state.redisPassword],
               ["REDIS_URL", redisUrl],
             ],
           },
@@ -985,7 +1031,8 @@ async function main() {
             title: "Operator Console BFF",
             entries: [
               ["OPENBASE_API_URL", state.openbaseApiUrl],
-              ["OPENBASE_DEV_API_KEY", openbaseDevApiKey],
+              ["OPENBASE_PUBLIC_URL", state.openbasePublicUrl],
+              ["COOKIE_SECURE", cookieSecure],
             ],
           },
           {
@@ -1011,14 +1058,16 @@ async function main() {
               ["HOST", state.apiHost],
               ["CORS_ORIGIN", state.corsOrigin],
               ["ENABLE_SWAGGER", state.enableSwagger],
+              ["TRUST_PROXY", trustProxy],
               ["RATE_LIMIT_MAX", rateLimitMax],
               ["RATE_LIMIT_WINDOW_MS", rateLimitWindowMs],
             ],
           },
           {
-            title: "Database, Security & Temporal",
+            title: "Database, Redis, Security & Temporal",
             entries: [
               ["DATABASE_URL", state.databaseUrl],
+              ["REDIS_URL", redisUrl],
               ["OPENBASE_SECRET_KEY", state.openbaseSecretKey],
               ["TEMPORAL_ADDRESS", state.temporalAddress],
               ["TEMPORAL_NAMESPACE", state.temporalNamespace],
@@ -1098,7 +1147,8 @@ async function main() {
             title: "Operator Console BFF (apps/web)",
             entries: [
               ["OPENBASE_API_URL", state.openbaseApiUrl],
-              ["OPENBASE_DEV_API_KEY", openbaseDevApiKey],
+              ["OPENBASE_PUBLIC_URL", state.openbasePublicUrl],
+              ["COOKIE_SECURE", cookieSecure],
             ],
           },
         ]),
@@ -1137,28 +1187,26 @@ async function main() {
       if (state.nodeEnv === "development") {
         const pgReachable = await isTcpReachable("127.0.0.1", state.pgPort);
         if (pgReachable) {
-          const shouldBootstrapDb = await promptYesNo(
+          const shouldMigrate = await promptYesNo(
             rl,
-            "PostgreSQL is running. Apply migrations and seed dev API key now?",
+            "PostgreSQL is running. Apply database migrations now?",
             true,
             args.yes,
             false,
           );
-          if (shouldBootstrapDb === true) {
+          if (shouldMigrate === true) {
             console.log("\nRunning database migrations...");
             execFileSync("pnpm", ["run", "db:migrate"], {
               cwd: ROOT_DIR,
               stdio: "inherit",
             });
-            console.log("\nSeeding local-dev account and admin API key...");
-            execFileSync("pnpm", ["run", "db:seed:dev"], {
-              cwd: ROOT_DIR,
-              stdio: "inherit",
-            });
+            console.log(
+              `\nNext step: start OpenBase and open ${state.openbasePublicUrl}/setup (or run 'pnpm run admin:bootstrap') to create your initial administrator account.`,
+            );
           }
         } else {
           console.log(
-            `\nPostgreSQL is not reachable on localhost:${state.pgPort}. Start infrastructure with 'pnpm run docker:up', then run 'pnpm run db:migrate && pnpm run db:seed:dev'.`,
+            `\nPostgreSQL is not reachable on localhost:${state.pgPort}. Start infrastructure with 'pnpm run docker:up', then run 'pnpm run db:migrate' and visit ${state.openbasePublicUrl}/setup.`,
           );
         }
       }

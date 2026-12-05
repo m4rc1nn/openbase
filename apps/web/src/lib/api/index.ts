@@ -1,5 +1,7 @@
 export * from "./client";
 export * from "./errors";
+export * from "./auth";
+export * from "./users";
 export * from "./health";
 export * from "./integrations";
 export * from "./orders";

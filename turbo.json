@@ -6,13 +6,16 @@
     "NODE_ENV",
     "VITEST",
     "DATABASE_URL",
+    "REDIS_URL",
     "OPENBASE_SECRET_KEY",
     "PORT",
     "HOST",
     "LOG_LEVEL",
     "CORS_ORIGIN",
     "ENABLE_SWAGGER",
+    "TRUST_PROXY",
     "RATE_LIMIT_*",
+    "SESSION_*",
     "JWT_*",
     "TEMPORAL_*",
     "OUTBOX_*",
@@ -20,7 +23,8 @@
     "RUN_PG_INTEGRATION",
     "WORKER_ID",
     "OPENBASE_API_URL",
-    "OPENBASE_DEV_API_KEY"
+    "OPENBASE_PUBLIC_URL",
+    "COOKIE_SECURE"
   ],
   "tasks": {
     "build": {

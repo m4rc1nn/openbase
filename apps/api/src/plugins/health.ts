@@ -53,10 +53,10 @@ export const healthPlugin = fp<HealthPluginOptions>(
             };
           } catch (err) {
             isDatabaseHealthy = false;
+            fastify.log.warn({ err }, "Database readiness check failed");
             checks.database = {
               status: "error",
               latencyMs: Date.now() - dbStart,
-              error: err instanceof Error ? err.message : String(err),
             };
           }
         }
@@ -70,10 +70,10 @@ export const healthPlugin = fp<HealthPluginOptions>(
               latencyMs: Date.now() - tempStart,
             };
           } catch (err) {
+            fastify.log.warn({ err }, "Temporal readiness check failed");
             checks.temporal = {
               status: "error",
               latencyMs: Date.now() - tempStart,
-              error: err instanceof Error ? err.message : String(err),
             };
           }
         }
