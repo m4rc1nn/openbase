@@ -7,9 +7,7 @@
     "packingTitle": "Stanowisko pakowania",
     "productsTitle": "Produkty",
     "marketplaceOffersTitle": "Oferty",
-    "inventoryTitle": "Magazyn",
-    "integrationsTitle": "Integracje",
-    "warehousesTitle": "Magazyny"
+    "integrationsTitle": "Integracje"
   },
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
@@ -52,10 +50,6 @@
       "label": "Oferty",
       "description": "Pobieraj oferty marketplace i paruj je z wariantami katalogu."
     },
-    "inventory": {
-      "label": "Magazyn",
-      "description": "Stany magazynowe, korekty ilości i historia ruchów."
-    },
     "integrations": {
       "label": "Integracje",
       "description": "Konfiguracja konektorów marketplace, kurierów i faktur."
@@ -63,10 +57,6 @@
     "users": {
       "label": "Użytkownicy",
       "description": "Zarządzaj kontami zespołu, rolami i linkami resetu hasła."
-    },
-    "warehouses": {
-      "label": "Magazyny",
-      "description": "Zarządzaj lokalizacjami magazynów i magazynem domyślnym."
     }
   },
   "theme": {
@@ -1072,126 +1062,6 @@
       "lotRemaining": "{remaining} / {initial} szt."
     }
   },
-  "inventory": {
-    "pageTitle": "Magazyn",
-    "pageSubtitle": "Monitoruj stany w wielu magazynach, niedobory oraz niemutowalną historię ruchów.",
-    "levelsTab": "Stany magazynowe",
-    "movementsTab": "Historia ruchów",
-    "allWarehouses": "Wszystkie magazyny",
-    "skuPlaceholder": "Szukaj po SKU, EAN lub nazwie…",
-    "lowStockOnly": "Niski stan",
-    "adjustButton": "Korekta stanu",
-    "loadMore": "Załaduj więcej",
-    "emptyTitle": "Brak stanów magazynowych",
-    "emptyDescription": "Utwórz produkty lub zmień filtry magazynu.",
-    "emptyMovementsTitle": "Brak ruchów magazynowych",
-    "emptyMovementsDescription": "Przyjęcia, rezerwacje, wydania i ręczne korekty pojawią się tutaj.",
-    "toolbar": {
-      "shortageOnly": "Niedobór (< 0)",
-      "manageWarehouses": "Magazyny",
-      "warehouseAriaLabel": "Filtruj po magazynie",
-      "movementTypeAriaLabel": "Filtruj po typie ruchu",
-      "allMovementTypes": "Wszystkie typy ruchów"
-    },
-    "movementType": {
-      "ADJUSTMENT": "Korekta",
-      "RECEIPT": "Przyjęcie",
-      "OPENING_BALANCE": "Stan początkowy",
-      "RESERVATION": "Rezerwacja",
-      "RELEASE": "Zwolnienie",
-      "DISPATCH": "Wydanie",
-      "RETURN": "Zwrot"
-    },
-    "actions": {
-      "viewMovements": "Pokaż historię ruchów",
-      "viewProduct": "Pokaż powiązany produkt",
-      "viewWarehouse": "Szczegóły magazynu"
-    },
-    "bulk": {
-      "groupInventory": "Magazyn i eksport",
-      "increaseStock": "Zwiększ stan",
-      "decreaseStock": "Zmniejsz stan",
-      "setStock": "Ustaw stan"
-    },
-    "bulkDialog": {
-      "title": {
-        "INCREASE": "Zwiększ stan (zaznaczone)",
-        "DECREASE": "Zmniejsz stan (zaznaczone)",
-        "SET": "Ustaw dokładny stan (zaznaczone)"
-      },
-      "description": "Wykonuje osobne transakcje korekty stanu dla {count} zaznaczonych pozycji.",
-      "deltaLabel": "Zmiana ilości",
-      "quantityLabel": "Docelowy stan fizyczny",
-      "reasonLabel": "Powód",
-      "submit": "Zastosuj dla zaznaczonych",
-      "submitting": "Zapisywanie…",
-      "applied": "Zastosowano",
-      "conflicts": "Konflikty",
-      "errors": "Błędy"
-    },
-    "warehouses": {
-      "title": "Magazyny",
-      "description": "Przeglądaj i zarządzaj lokalizacjami magazynowymi.",
-      "defaultBadge": "Domyślny",
-      "rename": "Zmień nazwę",
-      "save": "Zapisz",
-      "createHeading": "Dodaj magazyn",
-      "codeLabel": "Kod",
-      "nameLabel": "Nazwa",
-      "createSubmit": "Utwórz magazyn",
-      "creating": "Tworzenie…",
-      "createdToast": "Utworzono magazyn",
-      "updatedToast": "Zaktualizowano magazyn"
-    },
-    "toasts": {
-      "bulkCompletedTitle": "Zbiorcza korekta stanu zakończona",
-      "bulkCompletedDescription": "Zastosowano: {applied} · Konflikty: {conflicts} · Błędy: {errors}",
-      "exportedTitle": "Wyeksportowano CSV",
-      "exportedDescription": "Wyeksportowano {count} zaznaczonych pozycji."
-    },
-    "errors": {
-      "permissionDeniedTitle": "Brak uprawnień",
-      "loadFailedTitle": "Nie udało się pobrać danych magazynu"
-    },
-    "columns": {
-      "sku": "SKU",
-      "product": "Produkt",
-      "warehouse": "Magazyn",
-      "onHand": "Fizyczny",
-      "reserved": "Zarezerwowane",
-      "unreserved": "Bilans",
-      "safetyStock": "Bufor",
-      "sellable": "Do sprzedaży",
-      "version": "Wersja"
-    },
-    "movements": {
-      "type": "Typ",
-      "warehouse": "Magazyn",
-      "sku": "SKU",
-      "deltaOnHand": "Zmiana fiz.",
-      "deltaReserved": "Zmiana rez.",
-      "resulting": "Wynik (Fiz. / Rez.)",
-      "reference": "Powiązanie",
-      "reason": "Powód",
-      "createdAt": "Data"
-    },
-    "adjustDialog": {
-      "title": "Korekta stanu",
-      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
-      "toastSuccessTitle": "Zaktualizowano stan magazynowy",
-      "toastSuccessDescription": "Nowy stan dostępny: {sellable} szt.",
-      "toastSuccessSyncDescription": "Nowy stan dostępny: {sellable} szt. (synchronizacja z kanałami w kolejce).",
-      "mode": "Tryb",
-      "modeDelta": "Delta (+/-)",
-      "modeSet": "Ustaw dokładną ilość",
-      "movementType": "Typ ruchu",
-      "delta": "Zmiana ilości",
-      "quantity": "Docelowy stan fizyczny",
-      "reason": "Powód",
-      "submit": "Zastosuj korektę",
-      "submitting": "Zapisywanie…"
-    }
-  },
   "marketplaceOffers": {
     "pageTitle": "Oferty",
     "pageSubtitle": "Pobieraj aktywne oferty z Allegro i paruj je automatycznie lub ręcznie z wariantami w katalogu OpenBase.",
@@ -1546,6 +1416,24 @@
       "createFailed": "Nie udało się utworzyć użytkownika",
       "updateFailed": "Nie udało się zaktualizować użytkownika",
       "resetLinkFailed": "Nie udało się wygenerować linku resetu hasła"
+    }
+  },
+  "inventory": {
+    "adjustDialog": {
+      "title": "Korekta stanu",
+      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
+      "toastSuccessTitle": "Zaktualizowano stan magazynowy",
+      "toastSuccessDescription": "Nowy stan dostępny: {sellable} szt.",
+      "toastSuccessSyncDescription": "Nowy stan dostępny: {sellable} szt. (synchronizacja z kanałami w kolejce).",
+      "mode": "Tryb",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Ustaw dokładną ilość",
+      "movementType": "Typ ruchu",
+      "delta": "Zmiana ilości",
+      "quantity": "Docelowy stan fizyczny",
+      "reason": "Powód",
+      "submit": "Zastosuj korektę",
+      "submitting": "Zapisywanie…"
     }
   }
 }

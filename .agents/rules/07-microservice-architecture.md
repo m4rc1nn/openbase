@@ -8,7 +8,7 @@ Every microservice in `apps/<service-name>` must strictly follow this structure:
 apps/<service-name>/
 ├── Dockerfile                   # Multi-stage production build (Turborepo + pnpm)
 ├── package.json                 # Workspace dependencies and build scripts
-├── tsconfig.json                # Extends @openbase/typescript-config/base.json
+├── tsconfig.json                # Extends @repo/typescript-config/base.json
 └── src/
     ├── index.ts                 # Service bootstrap and process lifecycle (graceful shutdown)
     ├── app.ts                   # Fastify instance builder and plugin registrations
@@ -20,9 +20,10 @@ apps/<service-name>/
     │   ├── health.ts            # /health/live and /health/ready probes
     │   └── raw-body.ts          # Raw request buffer preservation for webhook HMAC verification
     ├── routes/                  # Versioned API routes grouped by domain entity
-    │   ├── v1/
-    │   │   ├── routes.ts
-    │   │   └── handlers.ts
+    │   └── v1/
+    │       ├── orders.routes.ts
+    │       ├── shipments.routes.ts
+    │       └── ...
     └── services/                # Business logic and external clients (isolated from HTTP)
 ```
 

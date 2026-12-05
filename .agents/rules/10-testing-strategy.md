@@ -29,12 +29,12 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { buildApp } from "../src/app";
 import { loadEnv } from "../src/config/env";
 
-describe("POST /v1/orders", () => {
+describe("POST /api/v1/orders", () => {
   it("rejects invalid order payload with 400 problem details", async () => {
     const app = await buildApp(loadEnv());
     const response = await app.inject({
       method: "POST",
-      url: "/v1/orders",
+      url: "/api/v1/orders",
       payload: { invalidField: true },
     });
 
@@ -120,6 +120,20 @@ describe("fulfillOrderWorkflow", () => {
   2. Malformed or partial external responses fail gracefully.
   3. Webhook HMAC signature verification succeeds for valid signatures and rejects invalid/tampered signatures.
   4. HTTP 429 rate limits trigger retry/backoff.
+
+### C. Frontend & BFF Testing (`apps/web`, Vitest + Testing Library)
+
+- Scope: Operator workflows (`/orders`, `/orders/[id]`, `/packing`), BFF proxy allowlist/auth enforcement, COD/deadline/queue helpers, and accessibility/readability checks.
+- UX Acceptance Gate ("50-Year-Old Operator Test"): Every UI change on operator screens must be verified for plain Polish/English labels without technical jargon, zero unguarded destructive actions, single-action clarity for shipping/label printing (100x150 mm PDF), and readability at 125% display scaling.
+
+### D. Required Domain Integration Scenarios
+
+Every change to order lifecycle, inventory, COD, or shipping must maintain passing tests for:
+
+1. Shipment activity/workflow retries and idempotent deduplication (no duplicate labels or double stock deduction).
+2. Exact-once inventory fulfillment (`PACKED` -> `DISPATCHED` on carrier handoff, never on label creation alone) and no automatic stock restoration on `RETURNED`.
+3. COD outstanding-amount calculation (shipping, discounts, partial payments, currency) and fail-closed dispatch blocking when unverified.
+4. Marketplace cancellation conflict guards, RBAC scope enforcement, and concurrent operations.
 
 ---
 

@@ -7,9 +7,7 @@
     "packingTitle": "Packing Station",
     "productsTitle": "Products",
     "marketplaceOffersTitle": "Offers",
-    "inventoryTitle": "Inventory",
-    "integrationsTitle": "Integrations",
-    "warehousesTitle": "Warehouses"
+    "integrationsTitle": "Integrations"
   },
   "common": {
     "skipToMainContent": "Skip to main content",
@@ -52,10 +50,6 @@
       "label": "Offers",
       "description": "Discover marketplace offers and pair them with catalog variants."
     },
-    "inventory": {
-      "label": "Inventory",
-      "description": "Multi-warehouse stock levels, adjustments, and movement ledger."
-    },
     "integrations": {
       "label": "Integrations",
       "description": "Marketplace, courier, and invoicing connector settings."
@@ -63,10 +57,6 @@
     "users": {
       "label": "Users",
       "description": "Manage team members, roles, and password reset links."
-    },
-    "warehouses": {
-      "label": "Warehouses",
-      "description": "Configure physical warehouse locations and default stock hub."
     }
   },
   "theme": {
@@ -1072,126 +1062,6 @@
       "lotRemaining": "{remaining} / {initial} pcs"
     }
   },
-  "inventory": {
-    "pageTitle": "Inventory",
-    "pageSubtitle": "Monitor multi-warehouse stock levels, shortages, and immutable stock movements.",
-    "levelsTab": "Stock Levels",
-    "movementsTab": "Movement Ledger",
-    "allWarehouses": "All warehouses",
-    "skuPlaceholder": "Search by SKU, EAN, or product…",
-    "lowStockOnly": "Low stock",
-    "adjustButton": "Adjust Stock",
-    "loadMore": "Load more",
-    "emptyTitle": "No inventory levels found",
-    "emptyDescription": "Create products or adjust warehouse filters to view stock levels.",
-    "emptyMovementsTitle": "No stock movements recorded",
-    "emptyMovementsDescription": "Stock receipts, reservations, dispatches, and manual adjustments will appear here.",
-    "toolbar": {
-      "shortageOnly": "Shortage (< 0)",
-      "manageWarehouses": "Warehouses",
-      "warehouseAriaLabel": "Filter by warehouse",
-      "movementTypeAriaLabel": "Filter by movement type",
-      "allMovementTypes": "All movement types"
-    },
-    "movementType": {
-      "ADJUSTMENT": "Adjustment",
-      "RECEIPT": "Receipt",
-      "OPENING_BALANCE": "Opening balance",
-      "RESERVATION": "Reservation",
-      "RELEASE": "Release",
-      "DISPATCH": "Dispatch",
-      "RETURN": "Return"
-    },
-    "actions": {
-      "viewMovements": "View movement history",
-      "viewProduct": "View related product",
-      "viewWarehouse": "View warehouse details"
-    },
-    "bulk": {
-      "groupInventory": "Inventory & Export",
-      "increaseStock": "Increase stock",
-      "decreaseStock": "Decrease stock",
-      "setStock": "Set stock"
-    },
-    "bulkDialog": {
-      "title": {
-        "INCREASE": "Increase Stock (Selected)",
-        "DECREASE": "Decrease Stock (Selected)",
-        "SET": "Set Exact Stock (Selected)"
-      },
-      "description": "Applies per-item transactional adjustments to {count} selected warehouse stock record(s).",
-      "deltaLabel": "Quantity delta",
-      "quantityLabel": "Target exact on-hand quantity",
-      "reasonLabel": "Reason",
-      "submit": "Apply to Selected",
-      "submitting": "Applying…",
-      "applied": "Applied",
-      "conflicts": "Conflicts",
-      "errors": "Errors"
-    },
-    "warehouses": {
-      "title": "Warehouses",
-      "description": "Inspect and manage multi-warehouse locations.",
-      "defaultBadge": "Default",
-      "rename": "Rename",
-      "save": "Save",
-      "createHeading": "Add Warehouse",
-      "codeLabel": "Code",
-      "nameLabel": "Name",
-      "createSubmit": "Create Warehouse",
-      "creating": "Creating…",
-      "createdToast": "Warehouse created",
-      "updatedToast": "Warehouse updated"
-    },
-    "toasts": {
-      "bulkCompletedTitle": "Bulk stock adjustment finished",
-      "bulkCompletedDescription": "Applied: {applied} · Conflicts: {conflicts} · Errors: {errors}",
-      "exportedTitle": "CSV exported",
-      "exportedDescription": "Exported {count} selected stock level(s)."
-    },
-    "errors": {
-      "permissionDeniedTitle": "Access denied",
-      "loadFailedTitle": "Unable to load inventory data"
-    },
-    "columns": {
-      "sku": "SKU",
-      "product": "Product",
-      "warehouse": "Warehouse",
-      "onHand": "On Hand",
-      "reserved": "Reserved",
-      "unreserved": "Unreserved",
-      "safetyStock": "Safety",
-      "sellable": "Sellable",
-      "version": "Version"
-    },
-    "movements": {
-      "type": "Type",
-      "warehouse": "Warehouse",
-      "sku": "SKU",
-      "deltaOnHand": "On Hand Δ",
-      "deltaReserved": "Reserved Δ",
-      "resulting": "Resulting (OH / Res)",
-      "reference": "Reference",
-      "reason": "Reason",
-      "createdAt": "Timestamp"
-    },
-    "adjustDialog": {
-      "title": "Adjust Stock",
-      "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
-      "toastSuccessTitle": "Inventory stock updated",
-      "toastSuccessDescription": "New sellable stock: {sellable} pcs.",
-      "toastSuccessSyncDescription": "New sellable stock: {sellable} pcs (channel sync enqueued).",
-      "mode": "Mode",
-      "modeDelta": "Delta (+/-)",
-      "modeSet": "Set exact quantity",
-      "movementType": "Movement type",
-      "delta": "Quantity delta",
-      "quantity": "Exact on-hand quantity",
-      "reason": "Reason",
-      "submit": "Apply Adjustment",
-      "submitting": "Applying…"
-    }
-  },
   "marketplaceOffers": {
     "pageTitle": "Offers",
     "pageSubtitle": "Fetch active marketplace offers and pair them automatically or manually with OpenBase catalog variants.",
@@ -1546,6 +1416,24 @@
       "createFailed": "Unable to create user",
       "updateFailed": "Unable to update user",
       "resetLinkFailed": "Unable to generate password reset link"
+    }
+  },
+  "inventory": {
+    "adjustDialog": {
+      "title": "Adjust Stock",
+      "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
+      "toastSuccessTitle": "Inventory stock updated",
+      "toastSuccessDescription": "New sellable stock: {sellable} pcs.",
+      "toastSuccessSyncDescription": "New sellable stock: {sellable} pcs (channel sync enqueued).",
+      "mode": "Mode",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Set exact quantity",
+      "movementType": "Movement type",
+      "delta": "Quantity delta",
+      "quantity": "Exact on-hand quantity",
+      "reason": "Reason",
+      "submit": "Apply Adjustment",
+      "submitting": "Applying…"
     }
   }
 }
