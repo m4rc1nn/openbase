@@ -767,6 +767,7 @@ export function createDrizzleIntegrationsService(
           type: integrations.type,
           provider: integrations.provider,
           status: integrations.status,
+          lastSyncAt: integrations.lastSyncAt,
         })
         .from(integrations)
         .where(eq(integrations.accountId, auth.accountId))
@@ -778,6 +779,7 @@ export function createDrizzleIntegrationsService(
         type: INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE,
         provider: row.provider,
         status: INTEGRATION_STATUS_MAP[row.status] ?? IntegrationStatus.ACTIVE,
+        lastSyncAt: row.lastSyncAt ? row.lastSyncAt.toISOString() : null,
       }));
     },
 

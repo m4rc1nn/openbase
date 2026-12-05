@@ -2,27 +2,27 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { OrderStatus, type OrderSummary } from "@openbase/contracts";
+import { useSearchParams } from "next/navigation";
+import {
+  extractOrderOperationalSignals,
+  OrderStatus,
+  type OrderSummary,
+} from "@openbase/contracts";
 import {
   ArrowLeft,
-  ArrowRight,
+  Clock,
   Download,
   ExternalLink,
-  MapPin,
-  Package,
+  MessageSquare,
   PackageCheck,
   RefreshCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
   StatusBadge,
-  isKnownShipmentStatus,
   mapOrderStatusTone,
   mapPaymentStatusTone,
-  mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -31,8 +31,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isApiProblemError } from "@/lib/api/errors";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { resolveSafeOrdersReturnHref } from "./filters";
 import { OrderHistoryTimeline } from "./order-history-timeline";
-import { OrderItemsTable, getOrderItemCatalogHref } from "./order-items-table";
+import { OrderItemsTable } from "./order-items-table";
 import { OrderSafetyBanners } from "./order-safety-banners";
 import { OrderShippingPanel } from "./order-shipping-panel";
 import { OrderStatusActions } from "./order-status-actions";
@@ -43,17 +44,6 @@ import {
   useUpdateOrderStatusMutation,
 } from "./use-orders-queries";
 
-export type OrderDetailTab = "overview" | "items" | "shipping" | "history";
-
-const OVERVIEW_PREVIEW_ITEMS_LIMIT = 3;
-
-export function parseOrderDetailTab(raw: string | null): OrderDetailTab {
-  if (raw === "items" || raw === "shipping" || raw === "history") {
-    return raw;
-  }
-  return "overview";
-}
-
 export interface OrderDetailWorkspaceProps {
   readonly orderId: string;
 }
@@ -62,11 +52,12 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const locale = useLocale();
-  const router = useRouter();
-  const pathname = usePathname() ?? `/orders/${encodeURIComponent(orderId)}`;
   const searchParams = useSearchParams();
 
-  const activeTab = parseOrderDetailTab(searchParams.get("tab"));
+  const backHref = useMemo(
+    () => resolveSafeOrdersReturnHref(searchParams.get("returnTo")),
+    [searchParams],
+  );
 
   const detailQuery = useOrderDetailQuery(orderId);
   const integrationsQuery = useIntegrationsFilterQuery();
@@ -83,22 +74,6 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
     );
     return match?.name ?? null;
   }, [detailQuery.data?.order.integrationId, integrationsQuery.data?.data]);
-
-  const handleSelectTab = useCallback(
-    (tab: OrderDetailTab) => {
-      const next = new URLSearchParams(searchParams.toString());
-      if (tab === "overview") {
-        next.delete("tab");
-      } else {
-        next.set("tab", tab);
-      }
-      const query = next.toString();
-      router.replace(query.length > 0 ? `${pathname}?${query}` : pathname, {
-        scroll: false,
-      });
-    },
-    [pathname, router, searchParams],
-  );
 
   const handleRequestTransition = useCallback(
     (_order: OrderSummary, nextStatus: OrderStatus) => {
@@ -134,8 +109,8 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
       <div aria-busy="true" className="space-y-4">
         <span className="sr-only">{tOrders("detail.loadingWorkspace")}</span>
         <Skeleton className="h-36 w-full rounded-xl" />
-        <Skeleton className="h-10 w-80 rounded-lg" />
-        <Skeleton className="h-72 w-full rounded-xl" />
+        <Skeleton className="h-48 w-full rounded-xl" />
+        <Skeleton className="h-56 w-full rounded-xl" />
       </div>
     );
   }
@@ -145,7 +120,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
     return (
       <div className="space-y-4">
         <Link
-          href="/orders"
+          href={backHref}
           className={buttonVariants({ variant: "ghost", size: "sm" })}
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -186,16 +161,20 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
     order.totalUnits ?? items.reduce((sum, item) => sum + item.quantity, 0);
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
-  const latestHistoryEntry =
-    statusHistory.length > 0 ? statusHistory[statusHistory.length - 1] : null;
-  const previewItems = items.slice(0, OVERVIEW_PREVIEW_ITEMS_LIMIT);
-  const remainingItemsCount = Math.max(0, items.length - previewItems.length);
+  const signals = extractOrderOperationalSignals(order);
+  const buyerMessage = order.buyerMessage ?? signals.buyerMessage;
+  const dispatchDeadline = order.dispatchDeadline ?? signals.dispatchDeadline;
+  const showDeadline =
+    Boolean(dispatchDeadline) &&
+    (order.status === OrderStatus.NEW ||
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.PACKED);
 
   return (
     <div className="space-y-4">
       <div>
         <Link
-          href="/orders"
+          href={backHref}
           className={buttonVariants({ variant: "ghost", size: "sm" })}
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -207,7 +186,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
       <Card>
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h1
                   translate="no"
@@ -249,6 +228,16 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
                     units: totalUnits,
                   })}
                 </span>
+                {showDeadline && dispatchDeadline ? (
+                  <span className="inline-flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
+                    <Clock aria-hidden="true" className="size-3.5" />
+                    <span>
+                      {tOrders("table.dispatchBy", {
+                        timestamp: formatTimestamp(dispatchDeadline, locale),
+                      })}
+                    </span>
+                  </span>
+                ) : null}
               </div>
             </div>
 
@@ -314,281 +303,36 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
 
       <OrderSafetyBanners order={order} />
 
-      {/* URL-synced workspace tabs */}
-      <div
-        role="tablist"
-        aria-label={tOrders("detail.tabsAria")}
-        className="flex flex-wrap items-center gap-1 border-b pb-2"
+      {buyerMessage ? (
+        <Card className="border-amber-500/40 bg-amber-500/10">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
+              <MessageSquare
+                aria-hidden="true"
+                className="size-4 text-amber-700 dark:text-amber-300"
+              />
+              <span>{tOrders("detail.buyerMessageHeading")}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-amber-950 dark:text-amber-100">
+            <p className="whitespace-pre-wrap">{buyerMessage}</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* Full Items Section */}
+      <section
+        aria-labelledby="order-detail-items-heading"
+        className="space-y-2.5"
       >
-        <Button
-          type="button"
-          role="tab"
-          size="sm"
-          variant={activeTab === "overview" ? "secondary" : "ghost"}
-          aria-selected={activeTab === "overview"}
-          onClick={() => handleSelectTab("overview")}
-        >
-          {tOrders("detail.tabs.overview")}
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          size="sm"
-          variant={activeTab === "items" ? "secondary" : "ghost"}
-          aria-selected={activeTab === "items"}
-          onClick={() => handleSelectTab("items")}
-        >
-          {tOrders("detail.tabs.items", { count: items.length })}
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          size="sm"
-          variant={activeTab === "shipping" ? "secondary" : "ghost"}
-          aria-selected={activeTab === "shipping"}
-          onClick={() => handleSelectTab("shipping")}
-        >
-          {tOrders("detail.tabs.shipping")}
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          size="sm"
-          variant={activeTab === "history" ? "secondary" : "ghost"}
-          aria-selected={activeTab === "history"}
-          onClick={() => handleSelectTab("history")}
-        >
-          {tOrders("detail.tabs.history", { count: statusHistory.length })}
-        </Button>
-      </div>
-
-      {/* Tab Panels */}
-      {activeTab === "overview" ? (
-        <div role="tabpanel" className="grid gap-4 lg:grid-cols-2">
-          {/* Left column: Concise Items Snapshot */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-              <CardTitle className="text-sm font-semibold">
-                {tOrders("detail.overview.itemsSnapshotTitle", {
-                  count: items.length,
-                })}
-              </CardTitle>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => handleSelectTab("items")}
-              >
-                {tOrders("detail.overview.viewAllItems")}
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              {previewItems.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  {tOrders("detail.noLineItems")}
-                </p>
-              ) : (
-                <ul className="divide-y">
-                  {previewItems.map((item) => {
-                    const catalogHref = getOrderItemCatalogHref(item);
-                    return (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <EntityThumbnail
-                            src={item.imageUrl}
-                            alt={item.name}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-medium text-foreground">
-                              {item.name}
-                            </div>
-                            <div
-                              translate="no"
-                              className="truncate font-mono text-xs text-muted-foreground"
-                            >
-                              {catalogHref ? (
-                                <Link
-                                  href={catalogHref}
-                                  className="underline-offset-4 hover:underline"
-                                >
-                                  {item.sku || "—"}
-                                </Link>
-                              ) : (
-                                item.sku || "—"
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right tabular-nums">
-                          <div className="text-sm font-medium">
-                            {item.quantity} ×{" "}
-                            {formatMoney(
-                              item.unitPriceGross,
-                              order.currency,
-                              locale,
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {remainingItemsCount > 0 ? (
-                <div className="border-t pt-2.5 text-xs text-muted-foreground">
-                  {tOrders("detail.overview.moreItems", {
-                    count: remainingItemsCount,
-                  })}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          {/* Right column: Fulfillment Snapshot + Latest Activity */}
-          <div className="space-y-4">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                  <Package
-                    aria-hidden="true"
-                    className="size-4 text-muted-foreground"
-                  />
-                  <span>{tOrders("detail.overview.fulfillmentTitle")}</span>
-                </CardTitle>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => handleSelectTab("shipping")}
-                >
-                  {tOrders("detail.overview.viewShippingDetails")}
-                </Button>
-              </CardHeader>
-              <CardContent className="space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-foreground">
-                      {order.customerName}
-                    </div>
-                    <div className="text-muted-foreground">
-                      {order.deliveryAddress.postalCode}{" "}
-                      {order.deliveryAddress.city},{" "}
-                      {order.deliveryAddress.countryCode}
-                    </div>
-                  </div>
-                  {order.pickupPointId ? (
-                    <Badge variant="outline" className="font-mono text-[11px]">
-                      <MapPin aria-hidden="true" className="mr-1 size-3" />
-                      <span translate="no">{order.pickupPointId}</span>
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <div className="border-t pt-2.5">
-                  {shipment ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-foreground">
-                          {shipment.carrier}
-                        </span>
-                        <StatusBadge
-                          label={
-                            isKnownShipmentStatus(shipment.status)
-                              ? tOrders(
-                                  `detail.shipmentStatus.${shipment.status}`,
-                                )
-                              : shipment.status
-                          }
-                          tone={mapShipmentStatusTone(shipment.status)}
-                          showDot={false}
-                        />
-                      </div>
-                      <span
-                        translate="no"
-                        className="font-mono text-muted-foreground"
-                      >
-                        {shipment.trackingNumber}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      {tOrders("detail.noShipmentYet")}
-                    </span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <CardTitle className="text-sm font-semibold">
-                  {tOrders("detail.overview.latestActivityTitle")}
-                </CardTitle>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => handleSelectTab("history")}
-                >
-                  {tOrders("detail.overview.viewFullHistory", {
-                    count: statusHistory.length,
-                  })}
-                </Button>
-              </CardHeader>
-              <CardContent className="text-xs">
-                {latestHistoryEntry ? (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        label={tOrders(
-                          `status.${latestHistoryEntry.previousStatus}`,
-                        )}
-                        tone={mapOrderStatusTone(
-                          latestHistoryEntry.previousStatus,
-                        )}
-                        showDot={false}
-                      />
-                      <ArrowRight
-                        aria-hidden="true"
-                        className="size-3 text-muted-foreground"
-                      />
-                      <StatusBadge
-                        label={tOrders(
-                          `status.${latestHistoryEntry.newStatus}`,
-                        )}
-                        tone={mapOrderStatusTone(latestHistoryEntry.newStatus)}
-                        showDot={false}
-                      />
-                      <span className="ml-auto text-muted-foreground tabular-nums">
-                        {formatTimestamp(latestHistoryEntry.createdAt, locale)}
-                      </span>
-                    </div>
-                    {latestHistoryEntry.reason ? (
-                      <p className="text-foreground">
-                        {tOrders("detail.reasonLine", {
-                          reason: latestHistoryEntry.reason,
-                        })}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground">
-                    {tOrders("detail.noHistory")}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      ) : activeTab === "items" ? (
-        <div role="tabpanel" className="space-y-3">
-          <OrderItemsTable currency={order.currency} items={items} />
-          <div className="flex items-center justify-end gap-4 px-1 text-sm tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id="order-detail-items-heading"
+            className="text-base font-semibold text-foreground"
+          >
+            {tOrders("detail.sections.items", { count: items.length })}
+          </h2>
+          <div className="flex items-center gap-3 text-sm tabular-nums">
             <span className="text-muted-foreground">
               {tOrders("table.itemsUnitsBadge", {
                 items: items.length,
@@ -600,15 +344,36 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
             </span>
           </div>
         </div>
-      ) : activeTab === "shipping" ? (
-        <div role="tabpanel">
-          <OrderShippingPanel order={order} shipment={shipment} />
-        </div>
-      ) : (
-        <div role="tabpanel">
-          <OrderHistoryTimeline statusHistory={statusHistory} />
-        </div>
-      )}
+        <OrderItemsTable currency={order.currency} items={items} />
+      </section>
+
+      {/* Full Customer, Delivery Address, Invoice & Shipment Section */}
+      <section
+        aria-labelledby="order-detail-shipping-heading"
+        className="space-y-2.5"
+      >
+        <h2
+          id="order-detail-shipping-heading"
+          className="text-base font-semibold text-foreground"
+        >
+          {tOrders("detail.sections.deliveryAndInvoice")}
+        </h2>
+        <OrderShippingPanel order={order} shipment={shipment} />
+      </section>
+
+      {/* Full Status History Section */}
+      <section
+        aria-labelledby="order-detail-history-heading"
+        className="space-y-2.5"
+      >
+        <h2
+          id="order-detail-history-heading"
+          className="text-base font-semibold text-foreground"
+        >
+          {tOrders("detail.sections.history", { count: statusHistory.length })}
+        </h2>
+        <OrderHistoryTimeline statusHistory={statusHistory} />
+      </section>
 
       <StatusTransitionDialog
         open={Boolean(pendingTargetStatus)}

@@ -1,15 +1,18 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import {
   IntegrationType,
   OrderStatus,
+  OrderStatusGroup,
   PaymentStatus,
   type IntegrationSummary,
+  type OrderTabCounts,
 } from "@openbase/contracts";
 import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableToolbar } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,7 +26,7 @@ import { isApiProblemError } from "@/lib/api/errors";
 import { getOperatorTimeZone } from "@/lib/formatters";
 import {
   countActiveOrderFilters,
-  parseOrderStatusParam,
+  formatLocalCalendarDate,
   parsePaymentStatusParam,
   type OrdersUrlFilters,
   type OrdersUrlPatch,
@@ -36,22 +39,6 @@ function useOperatorTimeZone(): string | null {
   return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
 }
 
-const ORDER_STATUS_OPTIONS: readonly OrderStatus[] = [
-  OrderStatus.NEW,
-  OrderStatus.PAID,
-  OrderStatus.PACKED,
-  OrderStatus.DISPATCHED,
-  OrderStatus.CANCELLED,
-  OrderStatus.RETURNED,
-];
-
-const QUICK_STATUS_PILLS: readonly OrderStatus[] = [
-  OrderStatus.NEW,
-  OrderStatus.PAID,
-  OrderStatus.PACKED,
-  OrderStatus.DISPATCHED,
-];
-
 const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
   PaymentStatus.UNPAID,
   PaymentStatus.PAID,
@@ -60,10 +47,56 @@ const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
   PaymentStatus.REFUNDED,
 ];
 
+interface TaskTabDefinition {
+  readonly id: "toShip" | "unpaid" | "dispatched" | "cancelledReturned" | "all";
+  readonly group: OrderStatusGroup | null;
+  readonly countKey: keyof OrderTabCounts;
+}
+
+const TASK_TABS: readonly TaskTabDefinition[] = [
+  { id: "toShip", group: OrderStatusGroup.TO_SHIP, countKey: "toShip" },
+  { id: "unpaid", group: OrderStatusGroup.UNPAID, countKey: "unpaid" },
+  {
+    id: "dispatched",
+    group: OrderStatusGroup.DISPATCHED,
+    countKey: "dispatched",
+  },
+  {
+    id: "cancelledReturned",
+    group: OrderStatusGroup.CANCELLED_RETURNED,
+    countKey: "cancelledReturned",
+  },
+  { id: "all", group: null, countKey: "all" },
+];
+
+function resolveActiveTabId(
+  filters: OrdersUrlFilters,
+): TaskTabDefinition["id"] | null {
+  if (filters.status) {
+    if (filters.status === OrderStatus.NEW) return "unpaid";
+    if (filters.status === OrderStatus.DISPATCHED) return "dispatched";
+    return null;
+  }
+  switch (filters.statusGroup) {
+    case OrderStatusGroup.TO_SHIP:
+      return "toShip";
+    case OrderStatusGroup.UNPAID:
+      return "unpaid";
+    case OrderStatusGroup.DISPATCHED:
+      return "dispatched";
+    case OrderStatusGroup.CANCELLED_RETURNED:
+      return "cancelledReturned";
+    default:
+      return "all";
+  }
+}
+
 export interface OrdersToolbarProps {
   readonly filters: OrdersUrlFilters;
+  readonly counts?: OrderTabCounts;
   readonly integrations: readonly IntegrationSummary[];
   readonly integrationsError: Error | null;
+  readonly actions?: ReactNode;
   readonly onFilterChange: (
     patch: OrdersUrlPatch,
     mode: "push" | "replace",
@@ -73,8 +106,10 @@ export interface OrdersToolbarProps {
 
 export function OrdersToolbar({
   filters,
+  counts,
   integrations,
   integrationsError,
+  actions,
   onFilterChange,
   onClearFilters,
 }: OrdersToolbarProps) {
@@ -89,15 +124,15 @@ export function OrdersToolbar({
 
   const activeFilterCount = countActiveOrderFilters(filters);
   const timeZone = useOperatorTimeZone();
+  const activeTabId = resolveActiveTabId(filters);
 
-  const statusLabel = filters.status
-    ? t(`status.${filters.status}`)
-    : t("toolbar.allStatuses");
   const paymentStatusLabel = filters.paymentStatus
     ? t(`paymentStatus.${filters.paymentStatus}`)
     : t("toolbar.allPayments");
-  const marketplaceIntegrations = integrations.filter(
-    (item) => item.type === IntegrationType.MARKETPLACE,
+  const marketplaceIntegrations = useMemo(
+    () =>
+      integrations.filter((item) => item.type === IntegrationType.MARKETPLACE),
+    [integrations],
   );
   const selectedIntegration = filters.integrationId
     ? marketplaceIntegrations.find((item) => item.id === filters.integrationId)
@@ -106,8 +141,33 @@ export function OrdersToolbar({
     ? selectedIntegration.name
     : t("toolbar.allIntegrations");
 
+  const datePresets = useMemo(() => {
+    const today = new Date();
+    const todayStr = formatLocalCalendarDate(today);
+
+    const yesterday = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() - 1,
+    );
+    const yesterdayStr = formatLocalCalendarDate(yesterday);
+
+    const sevenDaysAgo = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() - 6,
+    );
+    const sevenDaysStr = formatLocalCalendarDate(sevenDaysAgo);
+
+    return [
+      { id: "today", from: todayStr, to: todayStr },
+      { id: "yesterday", from: yesterdayStr, to: yesterdayStr },
+      { id: "last7Days", from: sevenDaysStr, to: todayStr },
+    ] as const;
+  }, []);
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <DataTableToolbar
         searchValue={filters.search ?? ""}
         onSearchChange={(value) =>
@@ -117,64 +177,52 @@ export function OrdersToolbar({
         searchAriaLabel={t("toolbar.searchAriaLabel")}
         activeFilterCount={activeFilterCount}
         onClearFilters={onClearFilters}
+        actions={actions}
         pills={
-          <>
-            <Button
-              type="button"
-              size="sm"
-              variant={!filters.status ? "default" : "outline"}
-              onClick={() => onFilterChange({ status: null }, "push")}
-            >
-              {t("toolbar.allStatuses")}
-            </Button>
-            {QUICK_STATUS_PILLS.map((status) => (
-              <Button
-                key={status}
-                type="button"
-                size="sm"
-                variant={filters.status === status ? "default" : "outline"}
-                onClick={() =>
-                  onFilterChange(
-                    { status: filters.status === status ? null : status },
-                    "push",
-                  )
-                }
-              >
-                {t(`status.${status}`)}
-              </Button>
-            ))}
-          </>
+          <div
+            role="group"
+            aria-label={t("toolbar.taskTabsAria")}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {TASK_TABS.map((tab) => {
+              const isActive = activeTabId === tab.id;
+              const tabCount = counts?.[tab.countKey];
+              return (
+                <Button
+                  key={tab.id}
+                  type="button"
+                  size="sm"
+                  variant={isActive ? "default" : "outline"}
+                  aria-pressed={isActive}
+                  onClick={() =>
+                    onFilterChange(
+                      { status: null, statusGroup: tab.group },
+                      "push",
+                    )
+                  }
+                  className="gap-1.5"
+                >
+                  <span>{t(`toolbar.tabs.${tab.id}`)}</span>
+                  {typeof tabCount === "number" ? (
+                    <Badge
+                      variant={isActive ? "secondary" : "outline"}
+                      className="h-5 min-w-5 justify-center px-1.5 text-xs tabular-nums"
+                    >
+                      {tabCount}
+                    </Badge>
+                  ) : null}
+                </Button>
+              );
+            })}
+            {filters.status && activeTabId === null ? (
+              <Badge variant="secondary" className="h-8 px-2.5 text-xs">
+                {t(`status.${filters.status}`)}
+              </Badge>
+            ) : null}
+          </div>
         }
         filters={
           <>
-            <Select
-              value={filters.status ?? ALL_VALUE}
-              onValueChange={(value) => {
-                const parsed =
-                  value === null || value === ALL_VALUE
-                    ? null
-                    : (parseOrderStatusParam(value) ?? null);
-                onFilterChange({ status: parsed }, "push");
-              }}
-            >
-              <SelectTrigger
-                aria-label={t("toolbar.statusAriaLabel")}
-                className="w-40"
-              >
-                <SelectValue>{statusLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_VALUE}>
-                  {t("toolbar.allStatuses")}
-                </SelectItem>
-                {ORDER_STATUS_OPTIONS.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {t(`status.${status}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
             <Select
               value={filters.paymentStatus ?? ALL_VALUE}
               onValueChange={(value) => {
@@ -187,7 +235,7 @@ export function OrdersToolbar({
             >
               <SelectTrigger
                 aria-label={t("toolbar.paymentAriaLabel")}
-                className="w-48"
+                className="w-44"
               >
                 <SelectValue>{paymentStatusLabel}</SelectValue>
               </SelectTrigger>
@@ -214,7 +262,7 @@ export function OrdersToolbar({
               >
                 <SelectTrigger
                   aria-label={t("toolbar.integrationAriaLabel")}
-                  className="w-48"
+                  className="w-44"
                 >
                   <SelectValue>{integrationLabel}</SelectValue>
                 </SelectTrigger>
@@ -231,32 +279,74 @@ export function OrdersToolbar({
               </Select>
             ) : null}
 
-            <div className="flex items-center gap-1.5">
-              <Input
-                type="date"
-                aria-label={t("toolbar.createdFromAriaLabel")}
-                value={filters.createdFrom ?? ""}
-                onChange={(event) =>
-                  onFilterChange(
-                    { createdFrom: event.target.value || null },
-                    "push",
-                  )
-                }
-                className="h-9 w-36 text-xs"
-              />
-              <span className="text-xs text-muted-foreground">–</span>
-              <Input
-                type="date"
-                aria-label={t("toolbar.createdToAriaLabel")}
-                value={filters.createdTo ?? ""}
-                onChange={(event) =>
-                  onFilterChange(
-                    { createdTo: event.target.value || null },
-                    "push",
-                  )
-                }
-                className="h-9 w-36 text-xs"
-              />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {datePresets.map((preset) => {
+                const isSelected =
+                  filters.createdFrom === preset.from &&
+                  filters.createdTo === preset.to;
+                return (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    size="sm"
+                    variant={isSelected ? "secondary" : "outline"}
+                    onClick={() =>
+                      onFilterChange(
+                        isSelected
+                          ? { createdFrom: null, createdTo: null }
+                          : { createdFrom: preset.from, createdTo: preset.to },
+                        "push",
+                      )
+                    }
+                  >
+                    {t(`toolbar.datePresets.${preset.id}`)}
+                  </Button>
+                );
+              })}
+
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="orders-filter-created-from"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t("toolbar.dateFromLabel")}
+                </label>
+                <Input
+                  id="orders-filter-created-from"
+                  type="date"
+                  aria-label={t("toolbar.createdFromAriaLabel")}
+                  value={filters.createdFrom ?? ""}
+                  onChange={(event) =>
+                    onFilterChange(
+                      { createdFrom: event.target.value || null },
+                      "push",
+                    )
+                  }
+                  className="h-9 w-36 text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="orders-filter-created-to"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t("toolbar.dateToLabel")}
+                </label>
+                <Input
+                  id="orders-filter-created-to"
+                  type="date"
+                  aria-label={t("toolbar.createdToAriaLabel")}
+                  value={filters.createdTo ?? ""}
+                  onChange={(event) =>
+                    onFilterChange(
+                      { createdTo: event.target.value || null },
+                      "push",
+                    )
+                  }
+                  className="h-9 w-36 text-xs"
+                />
+              </div>
             </div>
           </>
         }

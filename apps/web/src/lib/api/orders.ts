@@ -19,6 +19,7 @@ export function listOrders(
       cursor: query.cursor,
       limit: query.limit,
       status: query.status,
+      statusGroup: query.statusGroup,
       paymentStatus: query.paymentStatus,
       integrationId: query.integrationId,
       search: query.search,

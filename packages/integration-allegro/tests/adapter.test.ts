@@ -158,6 +158,114 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     expect(order.invoiceAddress?.nip).toBe("5252525252");
 
     expect(order.items).toHaveLength(1);
+    adapter.destroy();
+  });
+
+  it("maps messageToSeller, delivery.time.dispatch.to, pickupPoint name, and allegroInvoiceRequired into order metadata", () => {
+    const mapped = mapCheckoutFormToOrder(credentials, {
+      id: "allegro-msg-1",
+      status: "READY_FOR_PROCESSING",
+      buyer: {
+        id: "buyer-1",
+        login: "anna_klient",
+        email: "anna@example.com",
+        firstName: "Anna",
+        lastName: "Nowak",
+        phoneNumber: "+48500100200",
+      },
+      payment: {
+        id: "pay-1",
+        type: "ONLINE",
+        provider: "PAYU",
+        finishedAt: "2026-12-05T09:00:00.000Z",
+        paidAmount: { amount: "120.00", currency: "PLN" },
+      },
+      delivery: {
+        address: {
+          firstName: "Anna",
+          lastName: "Nowak",
+          street: "Prosta 12/4",
+          zipCode: "00-850",
+          city: "Warszawa",
+          countryCode: "PL",
+          phoneNumber: "+48500100200",
+        },
+        method: {
+          id: "method-paczkomat",
+          name: "Allegro Paczkomat InPost",
+        },
+        pickupPoint: {
+          id: "WAW01M",
+          name: "Paczkomat Warszawa Prosta",
+        },
+        cost: { amount: "11.99", currency: "PLN" },
+        time: {
+          dispatch: {
+            from: "2026-12-05T10:00:00.000Z",
+            to: "2026-12-06T16:00:00+01:00",
+          },
+        },
+      },
+      invoice: {
+        required: true,
+        address: null,
+      },
+      messageToSeller: "  Proszę zapakować na prezent  ",
+      lineItems: [
+        {
+          id: "li-1",
+          offer: {
+            id: "offer-1",
+            name: "Kubek termiczny",
+            external: { id: "SKU-KUBEK" },
+          },
+          quantity: 2,
+          price: { amount: "54.00", currency: "PLN" },
+          boughtAt: "2026-12-05T08:55:00.000Z",
+        },
+      ],
+      fulfillment: { status: "NEW" },
+      summary: { totalToPay: { amount: "120.00", currency: "PLN" } },
+      updatedAt: "2026-12-05T09:01:00.000Z",
+    });
+
+    expect(mapped.metadata?.allegroBuyerLogin).toBe("anna_klient");
+    expect(mapped.metadata?.allegroDeliveryMethod).toBe(
+      "Allegro Paczkomat InPost",
+    );
+    expect(mapped.metadata?.allegroDeliveryMethodId).toBe("method-paczkomat");
+    expect(mapped.metadata?.allegroPickupPointName).toBe(
+      "Paczkomat Warszawa Prosta",
+    );
+    expect(mapped.metadata?.allegroMessageToSeller).toBe(
+      "Proszę zapakować na prezent",
+    );
+    expect(mapped.metadata?.allegroDispatchDeadline).toBe(
+      "2026-12-06T15:00:00.000Z",
+    );
+    expect(mapped.metadata?.allegroInvoiceRequired).toBe(true);
+  });
+
+  it("extracts extended fields from fixture", async () => {
+    const mockFetcher: typeof fetch = async (url) => {
+      const urlStr = url.toString();
+      if (urlStr.includes("/order/checkout-forms")) {
+        return new Response(JSON.stringify(checkoutFormsFixture), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+    const adapter = new AllegroMarketplaceAdapter({ fetcher: mockFetcher });
+    const result = await adapter.fetchOrders(
+      credentials,
+      new Date("2026-11-23T00:00:00.000Z"),
+    );
+    const order = result.orders[0];
+    expect(order).toBeDefined();
+    if (!order) return;
+    expect(order.items).toHaveLength(1);
     const firstItem = order.items[0];
     expect(firstItem).toBeDefined();
     if (!firstItem) return;
@@ -165,6 +273,7 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     expect(firstItem.sku).toBe("SKU-MOUSE-01");
     expect(firstItem.quantity).toBe(1);
     expect(firstItem.unitPriceGross).toBe(179.99);
+    adapter.destroy();
   });
 
   it("updates order fulfillment status to READY_FOR_SHIPMENT when PACKED", async () => {

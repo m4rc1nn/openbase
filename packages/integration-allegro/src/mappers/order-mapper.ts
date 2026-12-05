@@ -48,6 +48,20 @@ function normalizeOptionalString(value?: string | null): string | undefined {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
+function normalizeOptionalIsoTimestamp(
+  value?: string | null,
+): string | undefined {
+  const trimmed = normalizeOptionalString(value);
+  if (!trimmed) {
+    return undefined;
+  }
+  const parsedMs = Date.parse(trimmed);
+  if (Number.isNaN(parsedMs)) {
+    return undefined;
+  }
+  return new Date(parsedMs).toISOString();
+}
+
 function joinPersonalName(
   firstName?: string | null,
   lastName?: string | null,
@@ -190,6 +204,16 @@ export function mapCheckoutFormToOrder(
       normalizeOptionalString(entry.paidAmount?.currency),
     )?.paidAmount?.currency,
   );
+  const allegroMessageToSeller = normalizeOptionalString(form.messageToSeller);
+  const allegroDispatchDeadline = normalizeOptionalIsoTimestamp(
+    form.delivery?.time?.dispatch?.to,
+  );
+  const allegroDeliveryMethodId = normalizeOptionalString(
+    form.delivery?.method?.id,
+  );
+  const allegroPickupPointName = normalizeOptionalString(
+    form.delivery?.pickupPoint?.name,
+  );
 
   return {
     accountId,
@@ -228,6 +252,11 @@ export function mapCheckoutFormToOrder(
       allegroDeliveryMethod: normalizeOptionalString(
         form.delivery?.method?.name,
       ),
+      ...(allegroDeliveryMethodId ? { allegroDeliveryMethodId } : {}),
+      ...(allegroPickupPointName ? { allegroPickupPointName } : {}),
+      ...(allegroMessageToSeller ? { allegroMessageToSeller } : {}),
+      ...(allegroDispatchDeadline ? { allegroDispatchDeadline } : {}),
+      ...(form.invoice?.required ? { allegroInvoiceRequired: true } : {}),
       ...(totalToPayAmount
         ? { allegroTotalToPayAmount: totalToPayAmount }
         : {}),

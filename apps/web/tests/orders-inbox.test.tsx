@@ -1,6 +1,7 @@
 import {
   MAX_BATCH_ORDER_STATUS_UPDATE,
   OrderStatus,
+  OrderStatusGroup,
   PROBLEM_TYPES,
   PaymentStatus,
   type ListOrdersResponse,
@@ -197,9 +198,10 @@ describe("OrdersTable", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    const row = screen.getByText("EXT-9001").closest("tr");
+    const row = screen.getAllByText("EXT-9001")[0]?.closest("tr") ?? null;
     expect(row).toBeTruthy();
-    expect(screen.getByText(/2 items · 3 pcs/i)).toBeDefined();
+    // Quantity > 1 is highlighted with a clear pieces badge
+    expect(screen.getByText("3 pcs")).toBeDefined();
 
     // Explicit Details link navigates to /orders/[id]
     const detailsLink = screen.getByRole("link", {
@@ -210,7 +212,7 @@ describe("OrdersTable", () => {
     // Blind icon-only forward status transition button is removed from row actions;
     // explicit Pack link is always visible with text
     expect(screen.queryByRole("button", { name: /mark packed/i })).toBeNull();
-    expect(screen.getByRole("link", { name: /go to packing/i })).toBeDefined();
+    expect(screen.getByRole("link", { name: /^pack$/i })).toBeDefined();
     expect(onToggleExpand).not.toHaveBeenCalled();
 
     // Checkbox click should not toggle inline expansion
@@ -347,7 +349,7 @@ describe("OrderExpandedRow", () => {
       screen.getByRole("link", { name: "SKU-FALLBACK" }).getAttribute("href"),
     ).toBe("/products?search=SKU-FALLBACK");
 
-    // Switch to Shipping & Customer tab
+    // Switch to Shipping & Customer tab (keyboard-accessible tabs)
     fireEvent.click(screen.getByRole("tab", { name: /shipping & customer/i }));
     const downloadLink = screen.getByRole("link", {
       name: /download label \(pdf\)/i,
@@ -362,8 +364,104 @@ describe("OrderExpandedRow", () => {
   });
 });
 
+describe("Orders list 50-year-old acceptance (task tabs and essential signals)", () => {
+  it("shows task tabs with counts, switches via statusGroup, and has no duplicate status dropdown", () => {
+    const onFilterChange = vi.fn();
+    render(
+      <OrdersToolbar
+        filters={{ statusGroup: OrderStatusGroup.TO_SHIP }}
+        counts={{
+          all: 20,
+          toShip: 12,
+          unpaid: 3,
+          dispatched: 4,
+          cancelledReturned: 1,
+        }}
+        integrations={[]}
+        integrationsError={null}
+        onFilterChange={onFilterChange}
+        onClearFilters={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "pl" }) },
+    );
+
+    const toShip = screen.getByRole("button", { name: /do wysłania/i });
+    expect(toShip.getAttribute("aria-pressed")).toBe("true");
+    expect(toShip.textContent).toContain("12");
+    expect(
+      screen.getByRole("button", { name: /nieopłacone/i }).textContent,
+    ).toContain("3");
+
+    fireEvent.click(screen.getByRole("button", { name: /^wysłane/i }));
+    expect(onFilterChange).toHaveBeenCalledWith(
+      { status: null, statusGroup: OrderStatusGroup.DISPATCHED },
+      "push",
+    );
+
+    // Duplicate order-status dropdown was removed in favour of the task tabs
+    expect(
+      screen.queryByRole("combobox", { name: /status zamówienia/i }),
+    ).toBeNull();
+    // Visible, labelled date controls
+    expect(screen.getByLabelText(/^od$/i)).toBeDefined();
+    expect(screen.getByLabelText(/^do$/i)).toBeDefined();
+  });
+
+  it("renders product preview, quantity highlight, invoice, buyer message, COD, and dispatch deadline in the row", () => {
+    const order: OrderSummary = {
+      ...makeOrder("ord-sig", OrderStatus.PAID, "EXT-SIG-1"),
+      paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
+      primaryItem: {
+        name: "Kubek termiczny",
+        sku: "SKU-KUBEK",
+        quantity: 2,
+        imageUrl: null,
+      },
+      buyerLogin: "anna_allegro",
+      deliveryMethod: "Allegro Kurier DPD pobranie",
+      hasInvoiceRequest: true,
+      hasBuyerMessage: true,
+      buyerMessage: "Proszę o szybką wysyłkę",
+      dispatchDeadline: "2099-12-06T15:00:00.000Z",
+      metadata: {
+        allegroTotalToPayAmount: "149.90",
+        allegroTotalToPayCurrency: "PLN",
+        allegroDeliveryCostAmount: "10.00",
+        allegroDeliveryCostCurrency: "PLN",
+        allegroPaidAmount: "0.00",
+        allegroPaidCurrency: "PLN",
+      },
+    };
+
+    render(
+      <OrdersTable
+        orders={[order]}
+        integrationNames={new Map([["int-1", "Allegro"]])}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedOrderId={null}
+        onToggleExpand={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "pl" }) },
+    );
+
+    expect(screen.getByText("Kubek termiczny")).toBeDefined();
+    expect(screen.getByText("3 szt.")).toBeDefined();
+    expect(screen.getByText("@anna_allegro")).toBeDefined();
+    expect(screen.getByText("Faktura VAT")).toBeDefined();
+    expect(screen.getByText("Wiadomość")).toBeDefined();
+    expect(screen.getByText("Allegro Kurier DPD pobranie")).toBeDefined();
+    expect(screen.getByText(/wysyłka do:/i)).toBeDefined();
+    expect(screen.getByRole("link", { name: /^pakuj$/i })).toBeDefined();
+  });
+});
+
 describe("OrderDetailWorkspace", () => {
-  it("renders persistent header, concise Overview tab, URL-synced tabs, and label gating", async () => {
+  it("renders all sections on one page, preserves list filters on Back, and gates the label link", async () => {
     const order = makeOrder("ord-1", OrderStatus.DISPATCHED, "EXT-9001");
     const detailWithLabel: OrderDetailResponse = {
       order,
@@ -428,22 +526,34 @@ describe("OrderDetailWorkspace", () => {
       wrapper: createTestWrapper({ locale: "en" }),
     });
 
-    const downloadLink = await screen.findByRole("link", {
+    const downloadLinks = await screen.findAllByRole("link", {
       name: /download label \(pdf\)/i,
     });
-    expect(downloadLink.getAttribute("href")).toBe(
+    expect(downloadLinks.length).toBeGreaterThanOrEqual(1);
+    const downloadLink = downloadLinks[0];
+    expect(downloadLink?.getAttribute("href")).toBe(
       "/api/proxy/v1/shipments/ord-1/label",
     );
     expect(screen.getByText("Mechanical Keyboard")).toBeDefined();
     expect(screen.getByText(/handed to courier/i)).toBeDefined();
 
-    // Clicking a tab syncs the URL query param via router.replace
-    fireEvent.click(screen.getByRole("tab", { name: /items \(1\)/i }));
-    expect(mockRouterReplace).toHaveBeenCalledWith("/orders/ord-1?tab=items", {
-      scroll: false,
-    });
+    // Full items, delivery/invoice, and history sections are always visible (no hidden tabs)
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: /order items \(1\)/i }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: /customer, delivery address/i }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: /status history \(1\)/i }),
+    ).toBeDefined();
 
-    // Verify no label link when hasLabel is false on Shipping tab
+    // Back link returns to the exact filtered list the operator came from
+    const backLink = screen.getByRole("link", { name: /back to orders/i });
+    expect(backLink.getAttribute("href")).toBe("/orders");
+
+    // Verify no label link when hasLabel is false
     const detailWithoutLabel: OrderDetailResponse = {
       ...detailWithLabel,
       order: makeOrder("ord-2", OrderStatus.DISPATCHED, "EXT-9002"),
@@ -457,7 +567,9 @@ describe("OrderDetailWorkspace", () => {
         hasLabel: false,
       },
     };
-    mockSearchParams = new URLSearchParams("tab=shipping");
+    mockSearchParams = new URLSearchParams(
+      "returnTo=%2Forders%3FstatusGroup%3DTO_SHIP",
+    );
     fetchMock.mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/integrations")) {
@@ -477,10 +589,24 @@ describe("OrderDetailWorkspace", () => {
     });
 
     expect(await screen.findByText(/label not available/i)).toBeDefined();
+    expect(
+      screen
+        .getAllByRole("link", { name: /back to orders/i })
+        .some(
+          (link) => link.getAttribute("href") === "/orders?statusGroup=TO_SHIP",
+        ),
+    ).toBe(true);
+    expect(
+      screen
+        .getAllByRole("link", { name: /back to orders/i })
+        .some(
+          (link) => link.getAttribute("href") === "/orders?statusGroup=TO_SHIP",
+        ),
+    ).toBe(true);
   });
 
   it("localizes shipment status in EN and PL and renders duplicate address lines without key warnings", async () => {
-    mockSearchParams = new URLSearchParams("tab=shipping");
+    mockSearchParams = new URLSearchParams();
     const baseOrder = makeOrder("ord-dup", OrderStatus.DISPATCHED, "EXT-DUP-1");
     const order: OrderSummary = {
       ...baseOrder,
@@ -581,7 +707,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
     );
 
     const ssrHtml = renderToString(element);
-    expect(ssrHtml.includes("Times in UTC")).toBe(false);
+    expect(ssrHtml.includes("Local time: UTC")).toBe(false);
 
     currentTimeZone = "Europe/Warsaw";
     const container = document.createElement("div");
@@ -593,7 +719,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
       root = hydrateRoot(container, element);
     });
 
-    expect(container.textContent).toContain("Times in Europe/Warsaw");
+    expect(container.textContent).toContain("Local time: Europe/Warsaw");
     const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
       args.some((arg) => String(arg).toLowerCase().includes("hydrat")),
     );
@@ -637,7 +763,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
     expect(onFilterChange).toHaveBeenCalledWith({ search: null }, "replace");
 
     const tableRegion = screen.getByRole("region", {
-      name: /multi-channel orders inbox/i,
+      name: /orders list/i,
     });
     expect(tableRegion.getAttribute("data-slot")).toBe("table-container");
     expect(tableRegion.getAttribute("tabindex")).toBe("0");

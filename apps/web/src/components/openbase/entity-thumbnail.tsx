@@ -12,6 +12,12 @@ const SIZE_CLASSES: Readonly<Record<EntityThumbnailSize, string>> = {
   lg: "size-16 rounded-lg",
 };
 
+const SIZE_PIXELS: Readonly<Record<EntityThumbnailSize, number>> = {
+  sm: 36,
+  md: 44,
+  lg: 64,
+};
+
 const ICON_CLASSES: Readonly<Record<EntityThumbnailSize, string>> = {
   sm: "size-4",
   md: "size-5",
@@ -67,6 +73,8 @@ export function EntityThumbnail({
         <img
           src={safeSrc}
           alt={alt}
+          width={SIZE_PIXELS[size]}
+          height={SIZE_PIXELS[size]}
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailedSrc(safeSrc)}

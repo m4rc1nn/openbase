@@ -2,22 +2,31 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { OrderStatus, OrderSummary } from "@openbase/contracts";
+import {
+  IntegrationStatus,
+  IntegrationType,
+  extractOrderOperationalSignals,
+  type OrderStatus,
+  type OrderSummary,
+} from "@openbase/contracts";
 import { RefreshCw, ShoppingCart } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   DataTableEmptyState,
   DataTableSkeleton,
   useEntitySelection,
 } from "@/components/data-table";
+import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
+import { formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { BatchStatusBar } from "./batch-status-bar";
 import {
+  buildOrderDetailHref,
   buildOrdersUrl,
   hasActiveOrderFilters,
   parseOrdersSearchParams,
@@ -32,6 +41,7 @@ import {
   useBatchUpdateOrderStatusMutation,
   useIntegrationsFilterQuery,
   useOrdersInfiniteQuery,
+  useSyncMarketplaceOrdersMutation,
   useUpdateOrderStatusMutation,
 } from "./use-orders-queries";
 
@@ -47,9 +57,18 @@ type PendingTransition =
       readonly targetStatus: OrderStatus;
     };
 
-export function OrdersInbox() {
+export interface OrdersInboxProps {
+  readonly canSyncOrders?: boolean;
+  readonly showHeader?: boolean;
+}
+
+export function OrdersInbox({
+  canSyncOrders = false,
+  showHeader = false,
+}: OrdersInboxProps) {
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname() ?? "/orders";
@@ -83,6 +102,8 @@ export function OrdersInbox() {
   const integrationsQuery = useIntegrationsFilterQuery();
   const singleMutation = useUpdateOrderStatusMutation();
   const batchMutation = useBatchUpdateOrderStatusMutation();
+  const syncMutation = useSyncMarketplaceOrdersMutation();
+
   const {
     mutate: mutateSingle,
     reset: resetSingle,
@@ -101,10 +122,38 @@ export function OrdersInbox() {
     [ordersQuery.data],
   );
 
+  const tabCounts = ordersQuery.data?.pages[0]?.counts;
+
   const integrations = useMemo(
     () => integrationsQuery.data?.data ?? [],
     [integrationsQuery.data],
   );
+
+  const activeMarketplaceIntegrations = useMemo(
+    () =>
+      integrations.filter(
+        (item) =>
+          item.type === IntegrationType.MARKETPLACE &&
+          item.status === IntegrationStatus.ACTIVE,
+      ),
+    [integrations],
+  );
+
+  const lastMarketplaceSyncAt = useMemo(() => {
+    let latestMs = Number.NEGATIVE_INFINITY;
+    let latestIso: string | null = null;
+    for (const integration of activeMarketplaceIntegrations) {
+      if (!integration.lastSyncAt) {
+        continue;
+      }
+      const parsed = Date.parse(integration.lastSyncAt);
+      if (!Number.isNaN(parsed) && parsed > latestMs) {
+        latestMs = parsed;
+        latestIso = integration.lastSyncAt;
+      }
+    }
+    return latestIso;
+  }, [activeMarketplaceIntegrations]);
 
   const integrationNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -140,6 +189,7 @@ export function OrdersInbox() {
   const handleClearFilters = useCallback(() => {
     const nextUrl = buildOrdersUrl(pathname, searchParams, {
       status: null,
+      statusGroup: null,
       paymentStatus: null,
       integrationId: null,
       search: null,
@@ -149,29 +199,90 @@ export function OrdersInbox() {
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
 
+  const handleSyncOrders = useCallback(() => {
+    const targetIds = filters.integrationId
+      ? activeMarketplaceIntegrations
+          .filter((item) => item.id === filters.integrationId)
+          .map((item) => item.id)
+      : activeMarketplaceIntegrations.map((item) => item.id);
+
+    if (targetIds.length === 0) {
+      return;
+    }
+
+    syncMutation.mutate(targetIds, {
+      onSuccess: () => {
+        toast.success(
+          tOrders("toasts.syncStartedTitle"),
+          tOrders("toasts.syncStartedDescription"),
+        );
+      },
+      onError: (err) => {
+        toast.error(
+          tOrders("toasts.syncFailedTitle"),
+          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+        );
+      },
+    });
+  }, [
+    activeMarketplaceIntegrations,
+    filters.integrationId,
+    syncMutation,
+    tOrders,
+    toast,
+  ]);
+
   const handleExportSelectedCsv = useCallback(() => {
     if (selectedOrders.length === 0) return;
     const csv = serializeCsv(selectedOrders, [
-      { header: "Order ID", accessor: (o) => o.externalOrderId },
-      { header: "Status", accessor: (o) => o.status },
-      { header: "Payment Status", accessor: (o) => o.paymentStatus },
-      { header: "Customer", accessor: (o) => o.customerName },
-      { header: "Email", accessor: (o) => o.customerEmail },
-      { header: "Items Count", accessor: (o) => o.itemsCount ?? "" },
-      { header: "Total Units", accessor: (o) => o.totalUnits ?? "" },
-      { header: "Total Gross", accessor: (o) => o.totalGross },
-      { header: "Currency", accessor: (o) => o.currency },
-      { header: "Carrier", accessor: (o) => o.shipment?.carrier ?? "" },
+      { header: tOrders("csv.orderId"), accessor: (o) => o.externalOrderId },
       {
-        header: "Tracking Number",
+        header: tOrders("csv.status"),
+        accessor: (o) => tOrders(`status.${o.status}`),
+      },
+      {
+        header: tOrders("csv.paymentStatus"),
+        accessor: (o) => tOrders(`paymentStatus.${o.paymentStatus}`),
+      },
+      { header: tOrders("csv.customer"), accessor: (o) => o.customerName },
+      {
+        header: tOrders("csv.buyerLogin"),
+        accessor: (o) =>
+          o.buyerLogin ?? extractOrderOperationalSignals(o).buyerLogin ?? "",
+      },
+      { header: tOrders("csv.email"), accessor: (o) => o.customerEmail },
+      {
+        header: tOrders("csv.product"),
+        accessor: (o) => o.primaryItem?.name ?? "",
+      },
+      {
+        header: tOrders("csv.itemsCount"),
+        accessor: (o) => o.itemsCount ?? "",
+      },
+      {
+        header: tOrders("csv.totalUnits"),
+        accessor: (o) => o.totalUnits ?? "",
+      },
+      { header: tOrders("csv.totalGross"), accessor: (o) => o.totalGross },
+      { header: tOrders("csv.currency"), accessor: (o) => o.currency },
+      {
+        header: tOrders("csv.deliveryMethod"),
+        accessor: (o) =>
+          o.deliveryMethod ??
+          extractOrderOperationalSignals(o).deliveryMethod ??
+          o.shipment?.carrier ??
+          "",
+      },
+      {
+        header: tOrders("csv.trackingNumber"),
         accessor: (o) => o.shipment?.trackingNumber ?? "",
       },
       {
-        header: "Created At",
+        header: tOrders("csv.createdAt"),
         accessor: (o) => o.externalCreatedAt ?? o.createdAt,
       },
     ]);
-    downloadCsv("openbase-orders.csv", csv);
+    downloadCsv("openbase-zamowienia.csv", csv);
     toast.success(
       tOrders("toasts.exportedTitle"),
       tOrders("toasts.exportedDescription", { count: selectedOrders.length }),
@@ -241,6 +352,11 @@ export function OrdersInbox() {
     [clearSelection, mutateBatch, mutateSingle, pendingTransition],
   );
 
+  const getDetailHref = useCallback(
+    (order: OrderSummary) => buildOrderDetailHref(order.id, searchParams),
+    [searchParams],
+  );
+
   const activeError = ordersQuery.error;
   const isAuthError =
     isApiProblemError(activeError) && activeError.status === 401;
@@ -252,12 +368,52 @@ export function OrdersInbox() {
   const dialogError =
     pendingTransition?.kind === "batch" ? batchError : singleError;
 
+  const syncControl =
+    canSyncOrders && activeMarketplaceIntegrations.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {lastMarketplaceSyncAt ? (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {tOrders("toolbar.lastSync", {
+              timestamp: formatTimestamp(lastMarketplaceSyncAt, locale),
+            })}
+          </span>
+        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={syncMutation.isPending}
+          onClick={handleSyncOrders}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={cn("size-3.5", syncMutation.isPending && "animate-spin")}
+          />
+          <span>
+            {syncMutation.isPending
+              ? tOrders("toolbar.syncingOrders")
+              : tOrders("toolbar.syncOrders")}
+          </span>
+        </Button>
+      </div>
+    ) : null;
+
   return (
     <div className={cn("space-y-4", selectedOrders.length > 0 && "pb-20")}>
+      {showHeader ? (
+        <PageHeader
+          title={tOrders("pageTitle")}
+          description={tOrders("pageSubtitle")}
+          actions={syncControl}
+        />
+      ) : null}
+
       <OrdersToolbar
         filters={filters}
+        counts={tabCounts}
         integrations={integrations}
         integrationsError={integrationsQuery.error}
+        actions={!showHeader ? syncControl : undefined}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -316,9 +472,11 @@ export function OrdersInbox() {
           }}
           expandedOrderId={expandedOrderId}
           onToggleExpand={handleToggleExpand}
+          getDetailHref={getDetailHref}
           renderExpandedRow={(order) => (
             <OrderExpandedRow
               order={order}
+              detailHref={getDetailHref(order)}
               onRequestStatusTransition={handleRequestSingleTransition}
             />
           )}

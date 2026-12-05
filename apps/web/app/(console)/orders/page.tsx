@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
-import { PageHeader } from "@/components/openbase/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrdersInbox } from "@/features/orders/orders-inbox";
+import { getServerAuthState } from "@/lib/auth/server-session";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -15,6 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 function OrdersInboxFallback() {
   return (
     <div aria-busy="true" className="space-y-3">
+      <Skeleton className="h-10 w-64 rounded-lg" />
       <Skeleton className="h-9 w-full rounded-lg" />
       <Skeleton className="h-64 w-full rounded-xl" />
     </div>
@@ -22,14 +23,15 @@ function OrdersInboxFallback() {
 }
 
 export default async function OrdersPage() {
-  const t = await getTranslations("orders");
+  const auth = await getServerAuthState();
+  const canSyncOrders = Boolean(
+    auth.user?.scopes.includes("integrations:write"),
+  );
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("pageTitle")} description={t("pageSubtitle")} />
-
       <Suspense fallback={<OrdersInboxFallback />}>
-        <OrdersInbox />
+        <OrdersInbox canSyncOrders={canSyncOrders} showHeader />
       </Suspense>
     </div>
   );

@@ -170,6 +170,9 @@ export const IntegrationSummarySchema = Type.Object(
     type: IntegrationTypeSchema,
     provider: IntegrationProviderSchema,
     status: IntegrationStatusSchema,
+    lastSyncAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );

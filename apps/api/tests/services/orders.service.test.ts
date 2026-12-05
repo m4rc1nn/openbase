@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { OrderStatus, PaymentStatus } from "@openbase/contracts";
+import {
+  OrderStatus,
+  OrderStatusGroup,
+  PaymentStatus,
+} from "@openbase/contracts";
 import type { AuthContext } from "@openbase/authorization";
 import type { DbClient } from "@openbase/database";
 import { BadRequestError } from "../../src/lib/errors/domain-errors";
@@ -60,8 +64,17 @@ function makeDbOrderRow() {
 }
 
 describe("createDrizzleOrdersService enrichment", () => {
-  it("batch-aggregates itemsCount and totalUnits in listOrders without N+1 queries", async () => {
-    const orderRow = makeDbOrderRow();
+  it("batch-aggregates itemsCount, totalUnits, primaryItem, and tab counts in listOrders without N+1 queries", async () => {
+    const orderRow = {
+      ...makeDbOrderRow(),
+      metadata: {
+        allegroBuyerLogin: "anna_allegro",
+        allegroDeliveryMethod: "Allegro Paczkomat InPost",
+        allegroMessageToSeller: "Proszę o szybką wysyłkę",
+        allegroDispatchDeadline: "2026-12-02T14:00:00.000Z",
+        allegroInvoiceRequired: true,
+      },
+    };
     let selectCall = 0;
 
     const mockDb = {
@@ -82,6 +95,21 @@ describe("createDrizzleOrdersService enrichment", () => {
           return {
             from: vi.fn().mockReturnValue({
               where: vi.fn().mockReturnValue({
+                groupBy: vi.fn().mockResolvedValue([
+                  { status: OrderStatus.PAID, count: 3 },
+                  { status: OrderStatus.PACKED, count: 2 },
+                  { status: OrderStatus.NEW, count: 1 },
+                  { status: OrderStatus.DISPATCHED, count: 4 },
+                  { status: OrderStatus.CANCELLED, count: 1 },
+                ]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 3) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
                 orderBy: vi.fn().mockResolvedValue([]),
               }),
             }),
@@ -90,11 +118,20 @@ describe("createDrizzleOrdersService enrichment", () => {
         return {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
-              groupBy: vi.fn().mockResolvedValue([
+              orderBy: vi.fn().mockResolvedValue([
                 {
                   orderId: ORDER_ID,
-                  itemsCount: 2,
-                  totalUnits: 5,
+                  name: "Kubek termiczny",
+                  sku: "SKU-KUBEK",
+                  quantity: 2,
+                  imageUrl: "https://cdn.example.test/kubek.jpg",
+                },
+                {
+                  orderId: ORDER_ID,
+                  name: "Podkładka pod mysz",
+                  sku: "SKU-MAT",
+                  quantity: 3,
+                  imageUrl: null,
                 },
               ]),
             }),
@@ -106,10 +143,28 @@ describe("createDrizzleOrdersService enrichment", () => {
     const service = createDrizzleOrdersService(mockDb as unknown as DbClient);
     const result = await service.listOrders(AUTH, { limit: 50 });
 
-    expect(mockDb.select).toHaveBeenCalledTimes(3);
+    expect(mockDb.select).toHaveBeenCalledTimes(4);
     expect(result.data).toHaveLength(1);
     expect(result.data[0]?.itemsCount).toBe(2);
     expect(result.data[0]?.totalUnits).toBe(5);
+    expect(result.data[0]?.primaryItem).toEqual({
+      name: "Kubek termiczny",
+      sku: "SKU-KUBEK",
+      quantity: 2,
+      imageUrl: "https://cdn.example.test/kubek.jpg",
+    });
+    expect(result.data[0]?.buyerLogin).toBe("anna_allegro");
+    expect(result.data[0]?.deliveryMethod).toBe("Allegro Paczkomat InPost");
+    expect(result.data[0]?.hasBuyerMessage).toBe(true);
+    expect(result.data[0]?.hasInvoiceRequest).toBe(true);
+    expect(result.data[0]?.dispatchDeadline).toBe("2026-12-02T14:00:00.000Z");
+    expect(result.counts).toEqual({
+      all: 11,
+      toShip: 5,
+      unpaid: 1,
+      dispatched: 4,
+      cancelledReturned: 1,
+    });
   });
 
   it("preserves CASH_ON_DELIVERY paymentStatus when serializing order summaries", async () => {
@@ -137,6 +192,15 @@ describe("createDrizzleOrdersService enrichment", () => {
           return {
             from: vi.fn().mockReturnValue({
               where: vi.fn().mockReturnValue({
+                groupBy: vi.fn().mockResolvedValue([]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 3) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
                 orderBy: vi.fn().mockResolvedValue([]),
               }),
             }),
@@ -145,7 +209,7 @@ describe("createDrizzleOrdersService enrichment", () => {
         return {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
-              groupBy: vi.fn().mockResolvedValue([]),
+              orderBy: vi.fn().mockResolvedValue([]),
             }),
           }),
         };
@@ -160,6 +224,97 @@ describe("createDrizzleOrdersService enrichment", () => {
 
     expect(result.data).toHaveLength(1);
     expect(result.data[0]?.paymentStatus).toBe(PaymentStatus.CASH_ON_DELIVERY);
+  });
+
+  it("resolves human-readable actorName in getOrderDetail status history", async () => {
+    const orderRow = makeDbOrderRow();
+    const createdAt = new Date("2026-12-01T12:00:00.000Z");
+    const operatorUuid = "550e8400-e29b-41d4-a716-446655440099";
+    let selectCall = 0;
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([orderRow]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 2) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([]),
+            }),
+          };
+        }
+        if (selectCall === 3) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([
+                  {
+                    id: "550e8400-e29b-41d4-a716-446655440088",
+                    orderId: ORDER_ID,
+                    accountId: AUTH.accountId,
+                    previousStatus: OrderStatus.PAID,
+                    newStatus: OrderStatus.PACKED,
+                    actorId: operatorUuid,
+                    actorType: "USER",
+                    reason: "Spakowane",
+                    correlationId: "corr-1",
+                    createdAt,
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 4) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 5) {
+          return {
+            from: vi.fn().mockReturnValue({
+              innerJoin: vi.fn().mockReturnValue({
+                innerJoin: vi.fn().mockReturnValue({
+                  where: vi.fn().mockReturnValue({
+                    orderBy: vi.fn().mockResolvedValue([]),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([
+              {
+                id: operatorUuid,
+                name: "Maria Nowak",
+                email: "maria@example.test",
+              },
+            ]),
+          }),
+        };
+      }),
+    };
+
+    const service = createDrizzleOrdersService(mockDb as unknown as DbClient);
+    const detail = await service.getOrderDetail(AUTH, ORDER_ID);
+
+    expect(detail.statusHistory[0]?.actorName).toBe("Maria Nowak");
   });
 
   it("hydrates productId/variantId strictly from inventoryReservations and leaves unlinked items null", async () => {
@@ -301,12 +456,13 @@ function createQueryingOrdersMockDb(dataset: readonly DbOrderRow[]) {
 
   const mockDb = {
     select: vi.fn().mockImplementation((fields?: unknown) => {
-      // Enrichment query #3: orderItems aggregation (passes select object with orderId/itemsCount/totalUnits)
+      // Enrichment & count queries (pass explicit select field objects)
       if (fields && typeof fields === "object") {
         return {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
               groupBy: vi.fn().mockResolvedValue([]),
+              orderBy: vi.fn().mockResolvedValue([]),
             }),
           }),
         };
@@ -538,6 +694,32 @@ describe("createDrizzleOrdersService newest-first sorting, keyset pagination, an
     expect(query.whereParams).toContain("2026-12-04T23:59:59.999Z");
     expect(query.whereParams).toContain("2026-12-03T12:00:00.000Z");
     expect(query.whereParams).toContain("01900000-0000-7000-8000-00000000000c");
+  });
+
+  it("filters by statusGroup TO_SHIP as PAID + PACKED and searches buyer login, phone, tracking, product, and SKU", async () => {
+    const { mockDb, capturedQueries } = createQueryingOrdersMockDb(dataset);
+    const service = createDrizzleOrdersService(mockDb);
+
+    await service.listOrders(AUTH, {
+      limit: 10,
+      statusGroup: OrderStatusGroup.TO_SHIP,
+      search: "anna_allegro",
+    });
+
+    const query = capturedQueries[0];
+    expect(query).toBeDefined();
+    if (!query) return;
+
+    expect(query.whereSql).toContain('"orders"."status" in ($');
+    expect(query.whereParams).toContain(OrderStatus.PAID);
+    expect(query.whereParams).toContain(OrderStatus.PACKED);
+    expect(query.whereParams).not.toContain(OrderStatus.NEW);
+    expect(query.whereSql).toContain("allegroBuyerLogin");
+    expect(query.whereSql).toContain('"customer_phone"');
+    expect(query.whereSql).toContain('"tracking_number"');
+    expect(query.whereSql).toContain('"order_items"."sku"');
+    expect(query.whereSql).toContain('"order_items"."name"');
+    expect(query.whereParams).toContain("%anna_allegro%");
   });
 
   it("paginates across identical effective timestamps and null fallbacks without duplicates or missing records", async () => {

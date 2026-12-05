@@ -213,7 +213,7 @@ describe("PackingStation integration", () => {
     expect(useUiStore.getState().soundEnabled).toBe(true);
 
     // Lookup unknown UUID shows not-found notice
-    const lookupInput = screen.getByLabelText(/order lookup/i);
+    const lookupInput = screen.getByLabelText(/find order/i);
     fireEvent.change(lookupInput, {
       target: { value: "01900000-0000-7000-8000-999999999999" },
     });

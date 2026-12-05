@@ -31,7 +31,7 @@ const DOT_CLASSES: Record<StatusTone, string> = {
 export function mapOrderStatusTone(status: OrderStatus): StatusTone {
   switch (status) {
     case OrderStatus.NEW:
-      return "info";
+      return "neutral";
     case OrderStatus.PAID:
       return "info";
     case OrderStatus.PACKED:

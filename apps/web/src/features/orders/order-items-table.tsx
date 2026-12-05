@@ -142,7 +142,13 @@ export function OrderItemsTable({
                   )}
                 </TableCell>
                 <TableCell className="px-2.5 py-2 text-right text-sm tabular-nums">
-                  {item.quantity}
+                  {item.quantity > 1 ? (
+                    <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-900 dark:text-amber-200">
+                      {item.quantity}
+                    </span>
+                  ) : (
+                    item.quantity
+                  )}
                 </TableCell>
                 <TableCell className="px-2.5 py-2 text-right text-sm whitespace-nowrap tabular-nums">
                   {formatMoney(item.unitPriceGross, currency, locale)}
