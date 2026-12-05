@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { OrderStatus } from "@openbase/contracts";
 import { PackageCheck, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -26,28 +26,34 @@ export function PackingStation() {
   const t = useTranslations("packing");
   const soundEnabled = useUiStore((state) => state.soundEnabled);
   const toggleSoundEnabled = useUiStore((state) => state.toggleSoundEnabled);
+  const router = useRouter();
+  const pathname = usePathname() ?? "/packing";
   const searchParams = useSearchParams();
-  const initialOrderId = searchParams?.get("orderId")?.trim() || null;
+  const urlOrderId = searchParams?.get("orderId")?.trim() || null;
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
-    initialOrderId,
+    urlOrderId,
   );
+  const activeOrderId = urlOrderId ?? selectedOrderId;
 
-  const detailQuery = useOrderDetailQuery(selectedOrderId);
+  const detailQuery = useOrderDetailQuery(activeOrderId);
   const statusMutation = useUpdateOrderStatusMutation();
 
   const handleSelectOrder = (orderId: string) => {
     statusMutation.reset();
     setSelectedOrderId(orderId);
+    const next = new URLSearchParams(searchParams?.toString() ?? "");
+    next.set("orderId", orderId);
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
   const handleMarkAsPacked = () => {
-    if (!selectedOrderId) {
+    if (!activeOrderId) {
       return;
     }
     statusMutation.mutate(
       {
-        orderId: selectedOrderId,
+        orderId: activeOrderId,
         payload: {
           status: OrderStatus.PACKED,
           reason: "Packed at warehouse packing station",
@@ -87,14 +93,14 @@ export function PackingStation() {
         </Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
         <PackingQueue
-          selectedOrderId={selectedOrderId}
+          selectedOrderId={activeOrderId}
           onSelectOrder={handleSelectOrder}
         />
 
         <div className="space-y-6">
-          {!selectedOrderId ? (
+          {!activeOrderId ? (
             <EmptyState
               icon={<PackageCheck className="size-5" />}
               title={t("workspace.noOrderTitle")}

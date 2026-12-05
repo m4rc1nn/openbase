@@ -1,11 +1,19 @@
 "use client";
 
 import {
+  extractOrderOperationalSignals,
   OrderStatus,
   canTransitionOrderStatus,
   type OrderDetailResponse,
 } from "@openbase/contracts";
-import { MapPin, Package } from "lucide-react";
+import {
+  FileText,
+  MapPin,
+  MessageSquare,
+  Package,
+  Printer,
+  Truck,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -23,6 +31,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { OrderSafetyBanners } from "@/features/orders/order-safety-banners";
 import { countTotalOrderUnits } from "./packing-state";
 
 export interface PackingWorkspaceProps {
@@ -47,12 +56,17 @@ export function PackingWorkspace({
     order.status,
     OrderStatus.PACKED,
   );
+  const signals = extractOrderOperationalSignals(order);
+  const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;
+  const buyerMessage = order.buyerMessage ?? signals.buyerMessage;
+  const hasInvoiceRequest =
+    order.hasInvoiceRequest ?? signals.hasInvoiceRequest;
 
   return (
     <Card>
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle translate="no" className="font-mono text-lg">
                 {order.externalOrderId}
@@ -61,69 +75,135 @@ export function PackingWorkspace({
                 label={tOrders(`status.${order.status}`)}
                 tone={mapOrderStatusTone(order.status)}
               />
+              {hasInvoiceRequest ? (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-blue-500/30 bg-blue-500/10 text-xs text-blue-700 dark:text-blue-300"
+                >
+                  <FileText aria-hidden="true" className="size-3" />
+                  <span>{tOrders("table.invoiceBadge")}</span>
+                </Badge>
+              ) : null}
             </div>
-            <CardDescription>
-              {order.customerName} ({order.customerEmail})
+            <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                {order.customerName} ({order.customerEmail})
+              </span>
+              {deliveryMethod ? (
+                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                  <Truck aria-hidden="true" className="size-3.5" />
+                  <span>{deliveryMethod}</span>
+                </span>
+              ) : null}
               {order.pickupPointId ? (
-                <span className="ml-2 inline-flex items-center gap-1 font-mono text-xs text-foreground">
+                <span className="inline-flex items-center gap-1 font-mono text-xs text-foreground">
                   <MapPin aria-hidden="true" className="size-3" />
-                  {order.pickupPointId}
+                  <span>{order.pickupPointId}</span>
                 </span>
               ) : null}
             </CardDescription>
           </div>
 
-          <Badge variant="secondary" className="gap-1.5 tabular-nums">
-            <Package aria-hidden="true" className="size-3.5" />
-            <span>
-              {tPacking("workspace.itemsSummary", {
-                items: items.length,
-                units: totalUnits,
-              })}
-            </span>
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary" className="gap-1.5 tabular-nums">
+              <Package aria-hidden="true" className="size-3.5" />
+              <span>
+                {tPacking("workspace.itemsSummary", {
+                  items: items.length,
+                  units: totalUnits,
+                })}
+              </span>
+            </Badge>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.print();
+                }
+              }}
+            >
+              <Printer aria-hidden="true" className="size-3.5" />
+              <span>{tPacking("workspace.printPickingList")}</span>
+            </Button>
+          </div>
         </div>
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <OrderSafetyBanners order={order} />
+
+        {buyerMessage ? (
+          <div
+            role="note"
+            className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-950 dark:text-amber-100"
+          >
+            <MessageSquare
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+            />
+            <div>
+              <p className="text-xs font-semibold">
+                {tOrders("detail.buyerMessageHeading")}
+              </p>
+              <p className="mt-0.5 whitespace-pre-wrap">{buyerMessage}</p>
+            </div>
+          </div>
+        ) : null}
+
         {items.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {tPacking("workspace.noItems")}
           </p>
         ) : (
           <ul className="space-y-2.5">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <EntityThumbnail
-                    src={item.imageUrl}
-                    alt={item.name}
-                    size="md"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-medium text-foreground">
-                      {item.name}
-                    </div>
-                    <div
-                      translate="no"
-                      className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
-                    >
-                      <span>SKU: {item.sku}</span>
-                      {item.ean ? <span>EAN: {item.ean}</span> : null}
+            {items.map((item) => {
+              const isMultiUnit = item.quantity > 1;
+              return (
+                <li
+                  key={item.id}
+                  className={
+                    isMultiUnit
+                      ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3"
+                      : "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
+                  }
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <EntityThumbnail
+                      src={item.imageUrl}
+                      alt={item.name}
+                      size="lg"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-sm font-medium text-foreground">
+                        {item.name}
+                      </div>
+                      <div
+                        translate="no"
+                        className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
+                      >
+                        <span>SKU: {item.sku}</span>
+                        {item.ean ? <span>EAN: {item.ean}</span> : null}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <Badge variant="outline" className="font-mono tabular-nums">
-                  {tPacking("workspace.quantityBadge", {
-                    quantity: item.quantity,
-                  })}
-                </Badge>
-              </li>
-            ))}
+                  <Badge
+                    variant={isMultiUnit ? "default" : "outline"}
+                    className={
+                      isMultiUnit
+                        ? "border-amber-600 bg-amber-500 px-2.5 py-1 font-mono text-sm font-bold text-amber-950 tabular-nums dark:bg-amber-400"
+                        : "font-mono text-sm tabular-nums"
+                    }
+                  >
+                    {tPacking("workspace.quantityBadge", {
+                      quantity: item.quantity,
+                    })}
+                  </Badge>
+                </li>
+              );
+            })}
           </ul>
         )}
 

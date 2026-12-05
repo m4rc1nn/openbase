@@ -63,6 +63,7 @@ export const AllegroCheckoutFormShipmentSchema = Type.Object({
   carrierId: Type.String(),
   waybill: Type.String(),
   carrierName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  createdAt: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 });
 export type AllegroCheckoutFormShipment = Static<
   typeof AllegroCheckoutFormShipmentSchema

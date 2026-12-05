@@ -13,6 +13,18 @@ export interface OrderHistoryTimelineProps {
   readonly statusHistory: readonly OrderStatusHistoryEntry[];
 }
 
+type KnownActorType = "USER" | "WORKFLOW" | "SYSTEM" | "WEBHOOK" | "API_KEY";
+
+function isKnownActorType(value: string): value is KnownActorType {
+  return (
+    value === "USER" ||
+    value === "WORKFLOW" ||
+    value === "SYSTEM" ||
+    value === "WEBHOOK" ||
+    value === "API_KEY"
+  );
+}
+
 export function OrderHistoryTimeline({
   statusHistory,
 }: OrderHistoryTimelineProps) {
@@ -21,7 +33,7 @@ export function OrderHistoryTimeline({
 
   if (statusHistory.length === 0) {
     return (
-      <p className="rounded-xl border bg-card px-4 py-6 text-center text-xs text-muted-foreground">
+      <p className="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
         {tOrders("detail.noHistory")}
       </p>
     );
@@ -30,54 +42,66 @@ export function OrderHistoryTimeline({
   return (
     <div className="rounded-xl border bg-card p-4">
       <ol className="space-y-3 border-l border-border pl-4">
-        {statusHistory.map((entry) => (
-          <li key={entry.id} className="space-y-1 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge
-                label={tOrders(`status.${entry.previousStatus}`)}
-                tone={mapOrderStatusTone(entry.previousStatus)}
-                showDot={false}
-              />
-              <ArrowRight
-                aria-hidden="true"
-                className="size-3 text-muted-foreground"
-              />
-              <StatusBadge
-                label={tOrders(`status.${entry.newStatus}`)}
-                tone={mapOrderStatusTone(entry.newStatus)}
-                showDot={false}
-              />
-              <span className="ml-auto text-muted-foreground tabular-nums">
-                {formatTimestamp(entry.createdAt, locale)}
-              </span>
-            </div>
-            {entry.reason ? (
-              <p className="text-foreground">
-                {tOrders("detail.reasonLine", { reason: entry.reason })}
-              </p>
-            ) : null}
-            <details className="text-muted-foreground">
-              <summary className="cursor-pointer text-[11px]">
-                {entry.actorType}
-              </summary>
-              <div className="mt-1 space-y-0.5 pl-2">
-                <p>
-                  {tOrders("detail.actorLine", {
-                    actorType: entry.actorType,
-                    actorId: entry.actorId,
-                  })}
+        {statusHistory.map((entry) => {
+          const actorLabel =
+            entry.actorName && entry.actorName.trim().length > 0
+              ? entry.actorName
+              : isKnownActorType(entry.actorType)
+                ? tOrders(`detail.actorTypes.${entry.actorType}`)
+                : tOrders("detail.actorTypes.SYSTEM");
+
+          return (
+            <li key={entry.id} className="space-y-1 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  label={tOrders(`status.${entry.previousStatus}`)}
+                  tone={mapOrderStatusTone(entry.previousStatus)}
+                  showDot={false}
+                />
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-3.5 text-muted-foreground"
+                />
+                <StatusBadge
+                  label={tOrders(`status.${entry.newStatus}`)}
+                  tone={mapOrderStatusTone(entry.newStatus)}
+                  showDot={false}
+                />
+                <span className="text-xs text-muted-foreground">
+                  {tOrders("detail.changedBy", { actor: actorLabel })}
+                </span>
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  {formatTimestamp(entry.createdAt, locale)}
+                </span>
+              </div>
+              {entry.reason ? (
+                <p className="text-xs text-foreground">
+                  {tOrders("detail.reasonLine", { reason: entry.reason })}
                 </p>
-                {entry.correlationId ? (
+              ) : null}
+              <details className="text-muted-foreground">
+                <summary className="cursor-pointer text-xs">
+                  {tOrders("detail.technicalDetails")}
+                </summary>
+                <div className="mt-1 space-y-0.5 pl-2 text-xs">
                   <p className="font-mono">
-                    {tOrders("detail.correlationLine", {
-                      correlationId: entry.correlationId,
+                    {tOrders("detail.actorLine", {
+                      actorType: entry.actorType,
+                      actorId: entry.actorId,
                     })}
                   </p>
-                ) : null}
-              </div>
-            </details>
-          </li>
-        ))}
+                  {entry.correlationId ? (
+                    <p className="font-mono">
+                      {tOrders("detail.correlationLine", {
+                        correlationId: entry.correlationId,
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              </details>
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

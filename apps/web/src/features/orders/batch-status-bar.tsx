@@ -2,31 +2,42 @@
 
 import {
   MAX_BATCH_ORDER_STATUS_UPDATE,
-  OrderStatus,
   getAllowedBatchOrderTransitions,
+  type OrderStatus,
   type OrderSummary,
 } from "@openbase/contracts";
-import { AlertCircle, Download } from "lucide-react";
+import { AlertCircle, Download, Printer, Tag } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { DataTableBulkBar } from "@/components/data-table";
+import {
+  DataTableBulkBar,
+  type BulkOperationGroup,
+  type BulkOperationItem,
+} from "@/components/data-table";
 import { Button } from "@/components/ui/button";
+import { isDestructiveOrderStatus } from "./order-status-actions";
 
 export interface BatchStatusBarProps {
   readonly selectedOrders: readonly OrderSummary[];
   readonly loadedCount?: number;
   readonly isPending: boolean;
+  readonly isPrintingLabels?: boolean;
   readonly onSelectTransition: (targetStatus: OrderStatus) => void;
   readonly onClearSelection: () => void;
   readonly onExportSelectedCsv?: () => void;
+  readonly onPrintBatchLabels?: () => void;
+  readonly onPrintPickingList?: () => void;
 }
 
 export function BatchStatusBar({
   selectedOrders,
   loadedCount,
   isPending,
+  isPrintingLabels = false,
   onSelectTransition,
   onClearSelection,
   onExportSelectedCsv,
+  onPrintBatchLabels,
+  onPrintPickingList,
 }: BatchStatusBarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
@@ -37,9 +48,66 @@ export function BatchStatusBar({
 
   const exceedsBatchLimit =
     selectedOrders.length > MAX_BATCH_ORDER_STATUS_UPDATE;
+  const printableLabelCount = selectedOrders.filter(
+    (order) => order.shipment?.hasLabel,
+  ).length;
   const allowedTransitions = getAllowedBatchOrderTransitions(
     selectedOrders.map((order) => order.status),
   );
+  const forwardTransitions = allowedTransitions.filter(
+    (status) => !isDestructiveOrderStatus(status),
+  );
+  const destructiveTransitions = allowedTransitions.filter((status) =>
+    isDestructiveOrderStatus(status),
+  );
+
+  const operationGroups: BulkOperationGroup[] = [];
+  const printItems: BulkOperationItem[] = [];
+  if (onPrintPickingList) {
+    printItems.push({
+      id: "print-picking-list",
+      label: t("batch.printPickingList"),
+      icon: <Printer aria-hidden="true" className="size-4" />,
+      onSelect: onPrintPickingList,
+    });
+  }
+  if (printItems.length > 0) {
+    operationGroups.push({
+      id: "print",
+      items: printItems,
+    });
+  }
+  if (onExportSelectedCsv) {
+    operationGroups.push({
+      id: "export",
+      items: [
+        {
+          id: "export-csv",
+          label: tTable("exportSelectedCsv"),
+          icon: <Download aria-hidden="true" className="size-4" />,
+          onSelect: onExportSelectedCsv,
+        },
+      ],
+    });
+  }
+  if (!exceedsBatchLimit && destructiveTransitions.length > 0) {
+    const destructiveItems: BulkOperationItem[] = destructiveTransitions.map(
+      (targetStatus) => ({
+        id: `batch-status-${targetStatus}`,
+        label: t("batch.markStatus", {
+          status: t(`status.${targetStatus}`),
+        }),
+        icon: <Tag aria-hidden="true" className="size-4" />,
+        variant: "destructive",
+        onSelect: () => onSelectTransition(targetStatus),
+      }),
+    );
+    operationGroups.push({
+      id: "destructive-status",
+      label: t("table.changeStatus"),
+      items: destructiveItems,
+    });
+  }
 
   return (
     <DataTableBulkBar
@@ -68,18 +136,30 @@ export function BatchStatusBar({
         ) : null
       }
       primaryActions={
-        !exceedsBatchLimit && allowedTransitions.length > 0
-          ? allowedTransitions.map((targetStatus) => {
-              const isDestructive =
-                targetStatus === OrderStatus.CANCELLED ||
-                targetStatus === OrderStatus.RETURNED;
-
-              return (
+        <>
+          {onPrintBatchLabels && printableLabelCount > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isPending || isPrintingLabels}
+              onClick={onPrintBatchLabels}
+            >
+              <Printer aria-hidden="true" className="size-3.5" />
+              <span>
+                {isPrintingLabels
+                  ? t("batch.printingLabels")
+                  : t("batch.printLabels", { count: printableLabelCount })}
+              </span>
+            </Button>
+          ) : null}
+          {!exceedsBatchLimit && forwardTransitions.length > 0
+            ? forwardTransitions.map((targetStatus) => (
                 <Button
                   key={targetStatus}
                   type="button"
                   size="sm"
-                  variant={isDestructive ? "destructive" : "default"}
+                  variant="default"
                   disabled={isPending}
                   onClick={() => onSelectTransition(targetStatus)}
                 >
@@ -87,27 +167,11 @@ export function BatchStatusBar({
                     status: t(`status.${targetStatus}`),
                   })}
                 </Button>
-              );
-            })
-          : null
+              ))
+            : null}
+        </>
       }
-      operationGroups={
-        onExportSelectedCsv
-          ? [
-              {
-                id: "export",
-                items: [
-                  {
-                    id: "export-csv",
-                    label: tTable("exportSelectedCsv"),
-                    icon: <Download aria-hidden="true" className="size-4" />,
-                    onSelect: onExportSelectedCsv,
-                  },
-                ],
-              },
-            ]
-          : []
-      }
+      operationGroups={operationGroups}
     />
   );
 }

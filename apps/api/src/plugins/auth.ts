@@ -17,6 +17,7 @@ import { hashApiKey, hashOpaqueToken } from "@openbase/security";
 import {
   ROLE_SCOPE_PRESETS,
   hasAllScopes,
+  hasAnyScope,
   isRole,
   parsePermissions,
   type AuthContext,
@@ -89,6 +90,9 @@ declare module "fastify" {
       reply: FastifyReply,
     ) => Promise<void>;
     requireScopes: (
+      scopes: readonly Permission[],
+    ) => (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    requireAnyScope: (
       scopes: readonly Permission[],
     ) => (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
@@ -552,6 +556,29 @@ export const authPlugin = fp(
               request,
               reply,
               `Missing required scope(s): ${requiredScopes.join(", ")}.`,
+            );
+          }
+        };
+      },
+    );
+
+    fastify.decorate(
+      "requireAnyScope",
+      function (allowedScopes: readonly Permission[]) {
+        return async function (request: FastifyRequest, reply: FastifyReply) {
+          if (!request.auth) {
+            return sendUnauthorized(
+              request,
+              reply,
+              "Authentication credentials are required.",
+            );
+          }
+
+          if (!hasAnyScope(request.auth, allowedScopes)) {
+            return sendForbidden(
+              request,
+              reply,
+              `Missing required scope (one of): ${allowedScopes.join(", ")}.`,
             );
           }
         };

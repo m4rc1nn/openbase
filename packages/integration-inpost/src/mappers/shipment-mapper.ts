@@ -65,6 +65,12 @@ export function mapCreateShipmentToInPostRequest(
   }
 
   if (payload.codAmount && payload.codAmount > 0) {
+    const codCurrency = (payload.codCurrency ?? "PLN").trim().toUpperCase();
+    if (codCurrency !== "PLN") {
+      throw new Error(
+        `InPost ShipX COD supports only PLN currency, received '${codCurrency}'.`,
+      );
+    }
     request.cod = {
       amount: payload.codAmount,
       currency: "PLN",

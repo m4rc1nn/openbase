@@ -83,6 +83,11 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/integrations\/summaries$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/integrations\/[^/]+$/,
     methods: ["GET", "PATCH", "DELETE"],
     upstreamPrefix: "/api",
@@ -149,6 +154,11 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   },
   {
     pattern: /^v1\/shipments$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/labels\/batch$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
   },

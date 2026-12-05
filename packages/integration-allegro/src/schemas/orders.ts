@@ -77,6 +77,24 @@ export const AllegroDeliverySchema = Type.Object({
     }),
   ),
   cost: OptionalNullable(AllegroPriceSchema),
+  time: OptionalNullable(
+    Type.Object({
+      from: OptionalNullable(Type.String()),
+      to: OptionalNullable(Type.String()),
+      guaranteed: OptionalNullable(
+        Type.Object({
+          from: OptionalNullable(Type.String()),
+          to: OptionalNullable(Type.String()),
+        }),
+      ),
+      dispatch: OptionalNullable(
+        Type.Object({
+          from: OptionalNullable(Type.String()),
+          to: OptionalNullable(Type.String()),
+        }),
+      ),
+    }),
+  ),
 });
 export type AllegroDelivery = Static<typeof AllegroDeliverySchema>;
 
@@ -120,6 +138,7 @@ export const AllegroCheckoutFormSchema = Type.Object({
   ),
   delivery: OptionalNullable(AllegroDeliverySchema),
   invoice: OptionalNullable(AllegroInvoiceSchema),
+  messageToSeller: OptionalNullable(Type.String()),
   lineItems: Type.Array(AllegroLineItemSchema),
   fulfillment: OptionalNullable(
     Type.Object({

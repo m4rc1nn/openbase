@@ -1,7 +1,12 @@
-import { OrderStatus, PaymentStatus } from "@openbase/contracts";
+import {
+  OrderStatus,
+  OrderStatusGroup,
+  PaymentStatus,
+} from "@openbase/contracts";
 
 export interface OrdersUrlFilters {
   readonly status?: OrderStatus;
+  readonly statusGroup?: OrderStatusGroup;
   readonly paymentStatus?: PaymentStatus;
   readonly integrationId?: string;
   readonly search?: string;
@@ -16,6 +21,7 @@ export interface OrdersUrlState {
 
 export interface OrdersUrlPatch {
   readonly status?: OrderStatus | null;
+  readonly statusGroup?: OrderStatusGroup | null;
   readonly paymentStatus?: PaymentStatus | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
@@ -31,6 +37,13 @@ const ORDER_STATUS_LOOKUP: Readonly<Record<string, OrderStatus>> = {
   [OrderStatus.DISPATCHED]: OrderStatus.DISPATCHED,
   [OrderStatus.CANCELLED]: OrderStatus.CANCELLED,
   [OrderStatus.RETURNED]: OrderStatus.RETURNED,
+};
+
+const ORDER_STATUS_GROUP_LOOKUP: Readonly<Record<string, OrderStatusGroup>> = {
+  [OrderStatusGroup.TO_SHIP]: OrderStatusGroup.TO_SHIP,
+  [OrderStatusGroup.UNPAID]: OrderStatusGroup.UNPAID,
+  [OrderStatusGroup.DISPATCHED]: OrderStatusGroup.DISPATCHED,
+  [OrderStatusGroup.CANCELLED_RETURNED]: OrderStatusGroup.CANCELLED_RETURNED,
 };
 
 const PAYMENT_STATUS_LOOKUP: Readonly<Record<string, PaymentStatus>> = {
@@ -55,6 +68,15 @@ export function parseOrderStatusParam(
   return ORDER_STATUS_LOOKUP[value];
 }
 
+export function parseOrderStatusGroupParam(
+  value: string | null,
+): OrderStatusGroup | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return ORDER_STATUS_GROUP_LOOKUP[value];
+}
+
 export function parsePaymentStatusParam(
   value: string | null,
 ): PaymentStatus | undefined {
@@ -68,6 +90,9 @@ export function parseOrdersSearchParams(
   params: SearchParamsLike,
 ): OrdersUrlState {
   const status = parseOrderStatusParam(params.get("status"));
+  const statusGroup = status
+    ? undefined
+    : parseOrderStatusGroupParam(params.get("statusGroup"));
   const paymentStatus = parsePaymentStatusParam(params.get("paymentStatus"));
   const rawIntegrationId = params.get("integrationId")?.trim();
   const integrationId =
@@ -88,6 +113,7 @@ export function parseOrdersSearchParams(
   return {
     filters: {
       ...(status ? { status } : {}),
+      ...(statusGroup ? { statusGroup } : {}),
       ...(paymentStatus ? { paymentStatus } : {}),
       ...(integrationId ? { integrationId } : {}),
       ...(search ? { search } : {}),
@@ -117,6 +143,7 @@ export function buildOrdersUrl(
   };
 
   applyField("status", patch.status);
+  applyField("statusGroup", patch.statusGroup);
   applyField("paymentStatus", patch.paymentStatus);
   applyField("integrationId", patch.integrationId);
   applyField("search", patch.search);
@@ -128,9 +155,67 @@ export function buildOrdersUrl(
   return query.length > 0 ? `${pathname}?${query}` : pathname;
 }
 
+export function buildOrderDetailHref(
+  orderId: string,
+  currentListParams?: SearchParamsLike,
+): string {
+  const base = `/orders/${encodeURIComponent(orderId)}`;
+  const rawQuery = currentListParams?.toString() ?? "";
+  if (rawQuery.length === 0) {
+    return base;
+  }
+  const returnTo = `/orders?${rawQuery}`;
+  return `${base}?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+export function resolveSafeOrdersReturnHref(
+  returnTo: string | null | undefined,
+): string {
+  if (!returnTo) {
+    return "/orders";
+  }
+  const trimmed = returnTo.trim();
+  if (
+    trimmed === "/orders" ||
+    (trimmed.startsWith("/orders?") && !trimmed.startsWith("//"))
+  ) {
+    return trimmed;
+  }
+  return "/orders";
+}
+
+export function formatLocalCalendarDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function toLocalDateBoundaryIso(
+  value: string,
+  boundary: "start" | "end",
+): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) {
+    return value;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const localDate =
+    boundary === "start"
+      ? new Date(year, month, day, 0, 0, 0, 0)
+      : new Date(year, month, day, 23, 59, 59, 999);
+  if (Number.isNaN(localDate.getTime())) {
+    return value;
+  }
+  return localDate.toISOString();
+}
+
 export function countActiveOrderFilters(filters: OrdersUrlFilters): number {
   let count = 0;
   if (filters.status) count += 1;
+  if (filters.statusGroup) count += 1;
   if (filters.paymentStatus) count += 1;
   if (filters.integrationId) count += 1;
   if (filters.search) count += 1;
@@ -146,6 +231,7 @@ export function hasActiveOrderFilters(filters: OrdersUrlFilters): boolean {
 export function serializeOrderFiltersKey(filters: OrdersUrlFilters): string {
   return JSON.stringify({
     status: filters.status ?? null,
+    statusGroup: filters.statusGroup ?? null,
     paymentStatus: filters.paymentStatus ?? null,
     integrationId: filters.integrationId ?? null,
     search: filters.search ?? null,

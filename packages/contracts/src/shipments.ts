@@ -18,7 +18,7 @@ export type DispatchShipmentPackage = Static<
 export const DispatchShipmentRequestSchema = Type.Object(
   {
     orderId: Type.String({ format: "uuid" }),
-    courierIntegrationId: Type.String({ format: "uuid" }),
+    courierIntegrationId: Type.Optional(Type.String({ format: "uuid" })),
     package: DispatchShipmentPackageSchema,
   },
   { additionalProperties: false },
@@ -41,7 +41,10 @@ export const DispatchShipmentResponseSchema = Type.Object(
   {
     dispatchId: Type.String({ format: "uuid" }),
     orderId: Type.String({ format: "uuid" }),
-    courierIntegrationId: Type.String({ format: "uuid" }),
+    courierIntegrationId: Type.Union([
+      Type.String({ format: "uuid" }),
+      Type.Null(),
+    ]),
     idempotencyKey: Type.String(),
     status: Type.Literal("PENDING"),
   },
@@ -49,6 +52,44 @@ export const DispatchShipmentResponseSchema = Type.Object(
 );
 export type DispatchShipmentResponse = Static<
   typeof DispatchShipmentResponseSchema
+>;
+
+export const LabelDispositionSchema = Type.Union([
+  Type.Literal("inline"),
+  Type.Literal("attachment"),
+]);
+export type LabelDisposition = Static<typeof LabelDispositionSchema>;
+
+export const ShipmentLabelQuerySchema = Type.Object(
+  {
+    disposition: Type.Optional(LabelDispositionSchema),
+  },
+  { additionalProperties: false },
+);
+export type ShipmentLabelQuery = Static<typeof ShipmentLabelQuerySchema>;
+
+export const BatchShipmentLabelsRequestSchema = Type.Object(
+  {
+    orderIds: Type.Array(Type.String({ format: "uuid" }), {
+      minItems: 1,
+      maxItems: 50,
+      uniqueItems: true,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type BatchShipmentLabelsRequest = Static<
+  typeof BatchShipmentLabelsRequestSchema
+>;
+
+export const BatchShipmentLabelsQuerySchema = Type.Object(
+  {
+    disposition: Type.Optional(LabelDispositionSchema),
+  },
+  { additionalProperties: false },
+);
+export type BatchShipmentLabelsQuery = Static<
+  typeof BatchShipmentLabelsQuerySchema
 >;
 
 export const OrderIdParamSchema = Type.Object(

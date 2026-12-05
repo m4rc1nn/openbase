@@ -2,14 +2,19 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  IntegrationStatus,
   OrderStatus,
+  parseOrderMarketplaceConflict,
+  resolveCodAmountDue,
   validateDispatchShipmentPackage,
   type DispatchPackageField,
   type OrderDetailResponse,
 } from "@openbase/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { Truck } from "lucide-react";
+import { AlertOctagon, CheckCircle2, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -20,7 +25,7 @@ import {
 import { isApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
-  buildPackagePayloadFromInputs,
+  buildPackagePayloadFromCmInputs,
   filterActiveCourierIntegrations,
 } from "./packing-state";
 import {
@@ -37,8 +42,9 @@ import {
 } from "./sound-feedback";
 import {
   useDispatchShipmentMutation,
-  useIntegrationsListQuery,
+  useIntegrationSummariesQuery,
   useShipmentDispatchStatusQuery,
+  useUpdateOrderStatusMutation,
 } from "./use-packing-queries";
 
 export interface ShipmentDispatchPanelProps {
@@ -88,8 +94,9 @@ export function ShipmentDispatchPanel({
 }: ShipmentDispatchPanelProps) {
   const t = useTranslations("packing.dispatch");
   const queryClient = useQueryClient();
-  const integrationsQuery = useIntegrationsListQuery();
+  const integrationsQuery = useIntegrationSummariesQuery();
   const dispatchMutation = useDispatchShipmentMutation();
+  const handoverMutation = useUpdateOrderStatusMutation();
 
   const [selectedCourierId, setSelectedCourierId] = useState("");
   const [weight, setWeight] = useState("1.0");
@@ -102,9 +109,14 @@ export function ShipmentDispatchPanel({
   );
   const [activeDispatchId, setActiveDispatchId] = useState<string | null>(null);
 
-  const activeCouriers = filterActiveCourierIntegrations(
-    integrationsQuery.data?.data ?? [],
+  const allIntegrations = integrationsQuery.data?.data ?? [];
+  const activeCouriers = filterActiveCourierIntegrations(allIntegrations);
+  const orderIntegration = allIntegrations.find(
+    (item) => item.id === detail.order.integrationId,
   );
+  const isAllegroOrder =
+    orderIntegration?.provider.toUpperCase() === "ALLEGRO" &&
+    orderIntegration.status === IntegrationStatus.ACTIVE;
 
   const effectiveCourierId =
     selectedCourierId && activeCouriers.some((c) => c.id === selectedCourierId)
@@ -115,6 +127,18 @@ export function ShipmentDispatchPanel({
     (c) => c.id === effectiveCourierId,
   );
 
+  const marketplaceConflict = parseOrderMarketplaceConflict(
+    detail.order.metadata,
+  );
+  const codResolution = resolveCodAmountDue(detail.order, {
+    supportedCurrencies:
+      selectedCourier?.provider.toUpperCase() === "INPOST"
+        ? ["PLN"]
+        : undefined,
+  });
+  const isBlockedByConflict = Boolean(marketplaceConflict);
+  const isBlockedByCod = codResolution.status === "BLOCKED";
+
   const dispatchStatusQuery = useShipmentDispatchStatusQuery(activeDispatchId);
   const dispatchStatus = dispatchStatusQuery.data;
   const lastSoundedStatusRef = useRef<string | null>(null);
@@ -124,6 +148,8 @@ export function ShipmentDispatchPanel({
     dispatchStatus?.status === "PROCESSED" && dispatchStatus.shipment === null;
   const isDispatchComplete =
     dispatchStatus?.status === "PROCESSED" && dispatchStatus.shipment !== null;
+
+  const hasExistingShipment = Boolean(detail.shipment);
 
   useEffect(() => {
     if (!activeDispatchId || !dispatchStatus) {
@@ -154,16 +180,20 @@ export function ShipmentDispatchPanel({
   const validateForm = (
     onlyField?: DispatchPackageField | "courier",
   ): { readonly valid: boolean; readonly errors: PackageFieldErrors } => {
-    const pkg = buildPackagePayloadFromInputs({
+    const pkg = buildPackagePayloadFromCmInputs({
       weight,
-      width,
-      height,
-      length,
+      widthCm: width,
+      heightCm: height,
+      lengthCm: length,
     });
     const result = validateDispatchShipmentPackage(pkg);
     const nextErrors: PackageFieldErrors = {};
 
-    if ((!onlyField || onlyField === "courier") && !effectiveCourierId) {
+    if (
+      (!onlyField || onlyField === "courier") &&
+      !effectiveCourierId &&
+      !isAllegroOrder
+    ) {
       Object.assign(nextErrors, { courier: t("courierRequiredError") });
     }
 
@@ -204,7 +234,11 @@ export function ShipmentDispatchPanel({
   };
 
   const canAttemptDispatch =
-    detail.order.status === OrderStatus.PACKED && activeCouriers.length > 0;
+    detail.order.status === OrderStatus.PACKED &&
+    (activeCouriers.length > 0 || isAllegroOrder) &&
+    !hasExistingShipment &&
+    !isBlockedByConflict &&
+    !isBlockedByCod;
 
   const isInFlight =
     dispatchMutation.isPending ||
@@ -219,7 +253,7 @@ export function ShipmentDispatchPanel({
     }
 
     const { valid, errors } = validateForm();
-    if (!valid || !effectiveCourierId) {
+    if (!valid || (!effectiveCourierId && !isAllegroOrder)) {
       const firstInvalidField = FIELD_FOCUS_ORDER.find((field) =>
         Boolean(errors[field]),
       );
@@ -229,11 +263,11 @@ export function ShipmentDispatchPanel({
       return;
     }
 
-    const pkg = buildPackagePayloadFromInputs({
+    const pkg = buildPackagePayloadFromCmInputs({
       weight,
-      width,
-      height,
-      length,
+      widthCm: width,
+      heightCm: height,
+      lengthCm: length,
     });
     const validation = validateDispatchShipmentPackage(pkg);
     if (!validation.valid) {
@@ -242,7 +276,9 @@ export function ShipmentDispatchPanel({
 
     const requestPayload = {
       orderId: detail.order.id,
-      courierIntegrationId: effectiveCourierId,
+      ...(effectiveCourierId
+        ? { courierIntegrationId: effectiveCourierId }
+        : {}),
       package: validation.value,
     };
     const payloadSignature = JSON.stringify(requestPayload);
@@ -279,6 +315,26 @@ export function ShipmentDispatchPanel({
     setIdempotencyKey(crypto.randomUUID());
   };
 
+  const handleConfirmHandover = () => {
+    handoverMutation.mutate(
+      {
+        orderId: detail.order.id,
+        payload: {
+          status: OrderStatus.DISPATCHED,
+          reason: "Parcel handed over to carrier",
+        },
+      },
+      {
+        onSuccess: () => {
+          playPackingConfirmSound(soundEnabled);
+        },
+        onError: () => {
+          playPackingErrorSound(soundEnabled);
+        },
+      },
+    );
+  };
+
   const trackingNumber =
     dispatchStatus?.shipment?.trackingNumber ??
     detail.shipment?.trackingNumber ??
@@ -290,6 +346,24 @@ export function ShipmentDispatchPanel({
   const hasLabel =
     Boolean(detail.shipment?.hasLabel) ||
     Boolean(dispatchStatus?.shipment?.labelSizeBytes);
+
+  const handoverButton =
+    detail.order.status === OrderStatus.PACKED && !isBlockedByConflict ? (
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={handoverMutation.isPending}
+        onClick={handleConfirmHandover}
+      >
+        <CheckCircle2 aria-hidden="true" className="size-3.5" />
+        <span>
+          {handoverMutation.isPending
+            ? t("confirmingHandover")
+            : t("confirmHandoverButton")}
+        </span>
+      </Button>
+    ) : null;
 
   return (
     <Card>
@@ -316,6 +390,55 @@ export function ShipmentDispatchPanel({
           </p>
         ) : null}
 
+        {detail.order.status === OrderStatus.PACKED &&
+        hasExistingShipment &&
+        !activeDispatchId ? (
+          <ShipmentSuccessBanner
+            orderId={detail.order.id}
+            heading={t("labelReadyHeading")}
+            description={t("labelReadyDescription")}
+            trackingNumber={trackingNumber}
+            trackingUrl={trackingUrl}
+            hasLabel={hasLabel}
+            extraAction={handoverButton}
+          />
+        ) : null}
+
+        {handoverMutation.error ? (
+          <ProblemAlert error={handoverMutation.error} />
+        ) : null}
+
+        {detail.order.status === OrderStatus.PACKED &&
+        !hasExistingShipment &&
+        isBlockedByConflict ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <AlertOctagon
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span>{t("blockedByConflict")}</span>
+          </div>
+        ) : null}
+
+        {detail.order.status === OrderStatus.PACKED &&
+        !hasExistingShipment &&
+        !isBlockedByConflict &&
+        isBlockedByCod ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <AlertOctagon
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span>{t("blockedByCod")}</span>
+          </div>
+        ) : null}
+
         {integrationsQuery.error ? (
           <div
             role="alert"
@@ -328,7 +451,9 @@ export function ShipmentDispatchPanel({
                 : integrationsQuery.error.message,
             })}
           </div>
-        ) : !integrationsQuery.isPending && activeCouriers.length === 0 ? (
+        ) : !integrationsQuery.isPending &&
+          activeCouriers.length === 0 &&
+          !isAllegroOrder ? (
           <div className="rounded-lg border border-dashed p-4 text-xs">
             <p className="font-medium text-foreground">
               {t("noCouriersTitle")}
@@ -339,9 +464,9 @@ export function ShipmentDispatchPanel({
           </div>
         ) : null}
 
-        {detail.order.status === OrderStatus.PACKED &&
-        activeCouriers.length > 0 ? (
+        {canAttemptDispatch ? (
           <ShipmentDispatchForm
+            isAllegroOrder={isAllegroOrder}
             activeCouriers={activeCouriers}
             effectiveCourierId={effectiveCourierId}
             selectedCourier={selectedCourier}
@@ -350,7 +475,6 @@ export function ShipmentDispatchPanel({
             height={height}
             length={length}
             fieldErrors={fieldErrors}
-            idempotencyKey={idempotencyKey}
             activeDispatchId={activeDispatchId}
             isInFlight={isInFlight}
             isSubmitting={dispatchMutation.isPending}
@@ -399,6 +523,7 @@ export function ShipmentDispatchPanel({
             trackingNumber={trackingNumber}
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}
+            handoverAction={handoverButton}
             onStartFreshDispatchAttempt={handleStartFreshDispatchAttempt}
           />
         ) : null}

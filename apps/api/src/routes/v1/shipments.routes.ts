@@ -1,6 +1,8 @@
 import { Type } from "@sinclair/typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import {
+  BatchShipmentLabelsQuerySchema,
+  BatchShipmentLabelsRequestSchema,
   DispatchIdParamSchema,
   DispatchShipmentHeadersSchema,
   DispatchShipmentRequestSchema,
@@ -8,6 +10,7 @@ import {
   OrderIdParamSchema,
   ProblemDetailsSchema,
   ShipmentDispatchStatusResponseSchema,
+  ShipmentLabelQuerySchema,
   ShipmentTrackingResponseSchema,
 } from "@openbase/contracts";
 import type { ShipmentsService } from "../../services/shipments.service";
@@ -108,6 +111,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
         tags: ["Shipments"],
         summary: "Stream shipping waybill label binary (PDF/ZPL/EPL)",
         params: OrderIdParamSchema,
+        querystring: ShipmentLabelQuerySchema,
         response: {
           200: Type.Unknown(),
           400: ProblemDetailsSchema,
@@ -125,17 +129,67 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
         request.auth,
         request.params.orderId,
       );
+      const disposition =
+        request.query.disposition === "inline" ? "inline" : "attachment";
 
       reply.header("Content-Type", label.contentType);
       reply.header(
         "Content-Disposition",
-        `attachment; filename="${label.filename}"`,
+        `${disposition}; filename="${label.filename}"`,
       );
       reply.header("X-Content-Type-Options", "nosniff");
       if (label.contentLength !== undefined) {
         reply.header("Content-Length", label.contentLength);
       }
       return reply.send(label.stream);
+    },
+  );
+
+  fastify.post(
+    "/shipments/labels/batch",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:read"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary:
+          "Merge multiple 100x150 mm PDF shipping labels into a single printable PDF",
+        querystring: BatchShipmentLabelsQuerySchema,
+        body: BatchShipmentLabelsRequestSchema,
+        response: {
+          200: Type.Unknown(),
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const batch = await getService().getBatchShipmentLabelsPdf(
+        request.auth,
+        request.body.orderIds,
+      );
+      const disposition =
+        request.query.disposition === "attachment" ? "attachment" : "inline";
+
+      reply.header("Content-Type", batch.contentType);
+      reply.header(
+        "Content-Disposition",
+        `${disposition}; filename="${batch.filename}"`,
+      );
+      reply.header("X-Content-Type-Options", "nosniff");
+      reply.header("X-OpenBase-Labels-Count", String(batch.mergedCount));
+      reply.header("X-OpenBase-Labels-Skipped", String(batch.skippedCount));
+      if (batch.contentLength !== undefined) {
+        reply.header("Content-Length", batch.contentLength);
+      }
+      return reply.send(batch.stream);
     },
   );
 

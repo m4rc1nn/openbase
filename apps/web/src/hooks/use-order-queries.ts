@@ -13,7 +13,12 @@ import type {
   OrderSummary,
   UpdateOrderStatusRequest,
 } from "@openbase/contracts";
-import { getOrderDetail, listIntegrations, updateOrderStatus } from "@/lib/api";
+import {
+  getOrderDetail,
+  listIntegrations,
+  listIntegrationSummaries,
+  updateOrderStatus,
+} from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 export function useOrderDetailQuery(orderId: string | null) {
@@ -33,6 +38,15 @@ export function useIntegrationsListQuery() {
   return useQuery({
     queryKey: queryKeys.integrations.list(),
     queryFn: ({ signal }) => listIntegrations(signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useIntegrationSummariesQuery() {
+  return useQuery({
+    queryKey: queryKeys.integrations.summaries(),
+    queryFn: ({ signal }) => listIntegrationSummaries(signal),
     staleTime: 60_000,
     retry: false,
   });

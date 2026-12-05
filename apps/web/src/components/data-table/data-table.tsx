@@ -126,6 +126,8 @@ export function DataTable<TData>({
               <TableRow
                 className={cn(
                   "group/row transition-colors",
+                  rows.length > 50 &&
+                    "[content-visibility:auto] [contain-intrinsic-size:auto_64px]",
                   onRowClick && "cursor-pointer",
                   isExpanded
                     ? "border-l-2 border-l-primary bg-[color-mix(in_oklab,var(--card),var(--primary)_5%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_8%)] has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--primary)_5%)] has-aria-expanded:hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_8%)] dark:bg-[color-mix(in_oklab,var(--card),var(--primary)_7%)] dark:hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_10%)] dark:has-aria-expanded:bg-[color-mix(in_oklab,var(--card),var(--primary)_7%)] dark:has-aria-expanded:hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_10%)] data-[state=selected]:bg-muted"

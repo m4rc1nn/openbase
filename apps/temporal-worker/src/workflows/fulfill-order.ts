@@ -42,6 +42,12 @@ const {
       "UnsupportedCourierError",
       "IntegrationNotFoundError",
       "UnsupportedMarketplaceError",
+      "InvalidCodAmountError",
+      "MarketplaceConflictError",
+      "InvalidOrderStatusError",
+      "AllegroShipmentScopeError",
+      "UnsupportedDeliveryMethodError",
+      "MissingSenderAddressError",
     ],
   },
 });

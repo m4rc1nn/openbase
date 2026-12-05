@@ -13,6 +13,17 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackingStation } from "@/features/packing/packing-station";
+
+const mockRouterReplace = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: (...args: unknown[]) => mockRouterReplace(...args),
+  }),
+  usePathname: () => "/packing",
+  useSearchParams: () => new URLSearchParams(),
+}));
 import {
   compareOrdersNewestFirst,
   mergePackableOrders,
@@ -93,6 +104,7 @@ describe("PackingStation integration", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    mockRouterReplace.mockReset();
   });
 
   it("loads queue, supports lookup by UUID and external order ID, transitions PAID -> PACKED, and toggles sound", async () => {
@@ -213,18 +225,22 @@ describe("PackingStation integration", () => {
     expect(useUiStore.getState().soundEnabled).toBe(true);
 
     // Lookup unknown UUID shows not-found notice
-    const lookupInput = screen.getByLabelText(/order lookup/i);
+    const lookupInput = screen.getByLabelText(/find order/i);
     fireEvent.change(lookupInput, {
       target: { value: "01900000-0000-7000-8000-999999999999" },
     });
     fireEvent.click(screen.getByRole("button", { name: /^find$/i }));
     expect(await screen.findByText(/order not found/i)).toBeDefined();
 
-    // Lookup by external order ID selects ALG-1001
+    // Lookup by external order ID selects ALG-1001 and syncs ?orderId= in URL
     fireEvent.change(lookupInput, { target: { value: "ALG-1001" } });
     fireEvent.click(screen.getByRole("button", { name: /^find$/i }));
 
     expect(await screen.findByText("Wireless Mouse")).toBeDefined();
+    expect(mockRouterReplace).toHaveBeenCalledWith(
+      `/packing?orderId=${PAID_ORDER_ID}`,
+      { scroll: false },
+    );
 
     // Transition PAID -> PACKED directly and trigger confirmation chime
     const markPackedBtn = screen.getByRole("button", {
@@ -331,14 +347,34 @@ describe("PackingStation integration", () => {
       [tieNullExternalMidId, tieHighId],
     );
 
+    // Packing queue sorts by closest Allegro dispatchDeadline first, then FIFO (oldest first)
     expect(merged.map((o) => o.externalOrderId)).toEqual([
-      "ALG-NEWEST",
-      "ALG-TIE-C",
-      "ALG-TIE-B",
+      "ALG-OLDEST",
       "ALG-TIE-A",
+      "ALG-TIE-B",
+      "ALG-TIE-C",
+      "ALG-NEWEST",
+    ]);
+    expect(
+      compareOrdersNewestFirst(tieHighId, tieNullExternalMidId),
+    ).toBeLessThan(0);
+    expect(
+      compareOrdersNewestFirst(tieNullExternalMidId, tieLowId),
+    ).toBeLessThan(0);
+
+    const urgentWithDeadline: OrderSummary = {
+      ...newestOrder,
+      id: "01900000-0000-7000-8000-0000000000ff",
+      externalOrderId: "ALG-URGENT-DEADLINE",
+      dispatchDeadline: "2026-12-05T10:00:00.000Z",
+    };
+    const prioritized = mergePackableOrders(
+      [oldestSyncedLast, urgentWithDeadline],
+      [],
+    );
+    expect(prioritized.map((o) => o.externalOrderId)).toEqual([
+      "ALG-URGENT-DEADLINE",
       "ALG-OLDEST",
     ]);
-    expect(compareOrdersNewestFirst(tieHighId, tieNullExternalMidId)).toBeLessThan(0);
-    expect(compareOrdersNewestFirst(tieNullExternalMidId, tieLowId)).toBeLessThan(0);
   });
 });

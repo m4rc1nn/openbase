@@ -53,7 +53,7 @@ Whenever architecture, database schemas, connectors, stack configurations, or se
 - Never commit directly to `main`.
 - Before modifying or creating code, verify your active branch (`git branch --show-current`). If on `main`, create a branch: `feat/<name>`, `fix/<name>`, `chore/<name>`.
 - Use Conventional Commits: `<type>(<scope>): <summary>` (e.g. `feat(integrations): add InPost tracking activity`).
-- See [03-git-workflow.md](file:///.agents/rules/03-git-workflow.md).
+- See [03-git-workflow.md](.agents/rules/03-git-workflow.md).
 
 ### 5. Verification Gates Before Completing Tasks
 
@@ -63,6 +63,15 @@ No task is complete until verified with:
 - `pnpm run check-types` (Zero TypeScript errors)
 - `pnpm run lint` (Zero ESLint warnings/errors)
 - `pnpm run format` (Prettier clean)
+
+### 6. Operator Usability Acceptance Gate ("50-Year-Old Operator Test")
+
+OpenBase targets solo and small-business merchants. Any UI/UX change to operator workspaces (`/orders`, `/orders/[id]`, `/packing`, `/products`) must pass the "50-Year-Old Operator Test" as a concrete acceptance criterion:
+
+- Clear, non-technical terminology (in both `pl` and `en` locales) with no internal system codes exposed to operators.
+- Safe defaults and explicit confirmation/guards on destructive or irreversible actions (cancelling orders/shipments, COD mismatches, marketplace conflicts).
+- Primary daily actions (packing queue sorted by dispatch deadline, 100x150 mm label printing, COD/invoice/buyer-message alerts) visible without hunting through menus and readable at 125% display scaling.
+- See [06-frontend-architecture.md](.agents/rules/06-frontend-architecture.md) and [10-testing-strategy.md](.agents/rules/10-testing-strategy.md).
 
 ---
 
@@ -82,16 +91,16 @@ When assigned any objective:
 
 Agents MUST read and adhere to the rules defined in `.agents/rules/`:
 
-1. [01-architecture.md](file:///.agents/rules/01-architecture.md): Monorepo structure, Fastify microservices, Temporal workflow engine, Docker single-command self-hosting.
-2. [02-security.md](file:///.agents/rules/02-security.md): AES-256 credential encryption at rest, HMAC webhook signatures, idempotency deduplication, RBAC.
-3. [03-git-workflow.md](file:///.agents/rules/03-git-workflow.md): Branch naming rules, Conventional Commits standard, atomic commits.
-4. [04-database.md](file:///.agents/rules/04-database.md): PostgreSQL, Drizzle ORM, zero-downtime migrations, required high-throughput indexes.
-5. [05-agent-discipline.md](file:///.agents/rules/05-agent-discipline.md): Plan-first requirement, verification gates, no-emoji rule, continuous rule maintenance.
-6. [06-frontend-architecture.md](file:///.agents/rules/06-frontend-architecture.md): Next.js 16 + React 19 operator console, TanStack Table v8 virtualization, TanStack Query optimistic updates.
-7. [07-microservice-architecture.md](file:///.agents/rules/07-microservice-architecture.md): Fastify microservices, TypeBox validation, RFC 7807 problem details, health probes, graceful shutdown.
-8. [08-integration-connectors.md](file:///.agents/rules/08-integration-connectors.md): Marketplace, courier, and invoice connectors with OAuth2 refresh locking, rate limiting, and HMAC webhook ingestion.
-9. [09-temporal-workflows.md](file:///.agents/rules/09-temporal-workflows.md): Deterministic workflows, credential protection, saga compensation, activity heartbeating.
-10. [10-testing-strategy.md](file:///.agents/rules/10-testing-strategy.md): Vitest unit/integration testing, Fastify inject tests, Temporal TestWorkflowEnvironment, fixture-based connector testing.
+1. [01-architecture.md](.agents/rules/01-architecture.md): Monorepo structure, Fastify microservices, Temporal workflow engine, Docker single-command self-hosting.
+2. [02-security.md](.agents/rules/02-security.md): AES-256 credential encryption at rest, HMAC webhook signatures, idempotency deduplication, RBAC.
+3. [03-git-workflow.md](.agents/rules/03-git-workflow.md): Branch naming rules, Conventional Commits standard, atomic commits.
+4. [04-database.md](.agents/rules/04-database.md): PostgreSQL, Drizzle ORM, zero-downtime migrations, required high-throughput indexes.
+5. [05-agent-discipline.md](.agents/rules/05-agent-discipline.md): Plan-first requirement, verification gates, no-emoji rule, continuous rule maintenance.
+6. [06-frontend-architecture.md](.agents/rules/06-frontend-architecture.md): Next.js 16 + React 19 operator console, TanStack Table v8 virtualization, TanStack Query optimistic updates.
+7. [07-microservice-architecture.md](.agents/rules/07-microservice-architecture.md): Fastify microservices, TypeBox validation, RFC 7807 problem details, health probes, graceful shutdown.
+8. [08-integration-connectors.md](.agents/rules/08-integration-connectors.md): Marketplace, courier, and invoice connectors with OAuth2 refresh locking, rate limiting, and HMAC webhook ingestion.
+9. [09-temporal-workflows.md](.agents/rules/09-temporal-workflows.md): Deterministic workflows, credential protection, saga compensation, activity heartbeating.
+10. [10-testing-strategy.md](.agents/rules/10-testing-strategy.md): Vitest unit/integration testing, Fastify inject tests, Temporal TestWorkflowEnvironment, fixture-based connector testing.
 
 ---
 
@@ -99,20 +108,20 @@ Agents MUST read and adhere to the rules defined in `.agents/rules/`:
 
 The `.agents/skills/` directory contains official community skills installed via `skills.sh` (`npx skills add`):
 
-- **[security-and-hardening](file:///.agents/skills/security-and-hardening/SKILL.md):** Vulnerability hardening, OWASP Top 10 mitigation, auth flow auditing, and supply chain security by Addy Osmani.
-- **[api-and-interface-design](file:///.agents/skills/api-and-interface-design/SKILL.md):** Clean API boundary design, error ergonomics, and interface contracts by Addy Osmani.
-- **[api-design-principles](file:///.agents/skills/api-design-principles/SKILL.md):** REST and GraphQL design principles, idempotent methods, resource modeling, and OpenAPI contracts.
-- **[vitest](file:///.agents/skills/vitest/SKILL.md):** Official Vitest fast unit and integration testing framework conventions by Anthony Fu.
-- **[tdd](file:///.agents/skills/tdd/SKILL.md):** Test-Driven Development workflow by Matt Pocock.
-- **[typescript-advanced-types](file:///.agents/skills/typescript-advanced-types/SKILL.md):** Advanced TypeScript type system features, generics, type-level programming, and inference.
-- **[microservices-patterns](file:///.agents/skills/microservices-patterns/SKILL.md):** Distributed system boundaries, event-driven communication, API gateways, and resilience patterns.
-- **[fastify-best-practices](file:///.agents/skills/fastify-best-practices/SKILL.md):** Official Fastify architecture and performance patterns by Matteo Collina.
-- **[turborepo](file:///.agents/skills/turborepo/SKILL.md):** Official Turborepo monorepo orchestration, pipeline configuration, and caching by Vercel.
-- **[docker-patterns](file:///.agents/skills/docker-patterns/SKILL.md):** Containerization best practices, multi-stage builds, and caching strategies.
-- **[drizzle-orm-patterns](file:///.agents/skills/drizzle-orm-patterns/SKILL.md):** Standard Drizzle ORM query construction, operators, and schemas.
-- **[vercel-react-best-practices](file:///.agents/skills/vercel-react-best-practices/SKILL.md):** Next.js and React 19 performance patterns, bundle optimization, and hydration rules.
-- **[vercel-composition-patterns](file:///.agents/skills/vercel-composition-patterns/SKILL.md):** Advanced React component architecture, compound components, and render props.
-- **[web-design-guidelines](file:///.agents/skills/web-design-guidelines/SKILL.md):** Web interface guidelines, accessibility audits, and design token consistency.
+- **[security-and-hardening](.agents/skills/security-and-hardening/SKILL.md):** Vulnerability hardening, OWASP Top 10 mitigation, auth flow auditing, and supply chain security by Addy Osmani.
+- **[api-and-interface-design](.agents/skills/api-and-interface-design/SKILL.md):** Clean API boundary design, error ergonomics, and interface contracts by Addy Osmani.
+- **[api-design-principles](.agents/skills/api-design-principles/SKILL.md):** REST and GraphQL design principles, idempotent methods, resource modeling, and OpenAPI contracts.
+- **[vitest](.agents/skills/vitest/SKILL.md):** Official Vitest fast unit and integration testing framework conventions by Anthony Fu.
+- **[tdd](.agents/skills/tdd/SKILL.md):** Test-Driven Development workflow by Matt Pocock.
+- **[typescript-advanced-types](.agents/skills/typescript-advanced-types/SKILL.md):** Advanced TypeScript type system features, generics, type-level programming, and inference.
+- **[microservices-patterns](.agents/skills/microservices-patterns/SKILL.md):** Distributed system boundaries, event-driven communication, API gateways, and resilience patterns.
+- **[fastify-best-practices](.agents/skills/fastify-best-practices/SKILL.md):** Official Fastify architecture and performance patterns by Matteo Collina.
+- **[turborepo](.agents/skills/turborepo/SKILL.md):** Official Turborepo monorepo orchestration, pipeline configuration, and caching by Vercel.
+- **[docker-patterns](.agents/skills/docker-patterns/SKILL.md):** Containerization best practices, multi-stage builds, and caching strategies.
+- **[drizzle-orm-patterns](.agents/skills/drizzle-orm-patterns/SKILL.md):** Standard Drizzle ORM query construction, operators, and schemas.
+- **[vercel-react-best-practices](.agents/skills/vercel-react-best-practices/SKILL.md):** Next.js and React 19 performance patterns, bundle optimization, and hydration rules.
+- **[vercel-composition-patterns](.agents/skills/vercel-composition-patterns/SKILL.md):** Advanced React component architecture, compound components, and render props.
+- **[web-design-guidelines](.agents/skills/web-design-guidelines/SKILL.md):** Web interface guidelines, accessibility audits, and design token consistency.
 
 ### Managing Ecosystem Skills (skills.sh):
 

@@ -4,8 +4,10 @@ import { OrderStatus, type CreateOrderRequest } from "@openbase/contracts";
 import {
   and,
   eq,
+  fulfillOrderInventoryInTx,
   inArray,
   integrations,
+  InventoryDomainError,
   marketplaceOffers,
   orderItems,
   orders,
@@ -786,6 +788,40 @@ export async function persistOrdersInTx(
           actorId: "sync-orders",
           actorType: "WORKFLOW",
         });
+      } else if (
+        resolution.status === OrderStatus.DISPATCHED &&
+        existing.status !== OrderStatus.DISPATCHED
+      ) {
+        try {
+          await fulfillOrderInventoryInTx(tx, {
+            accountId: order.accountId,
+            orderId: existing.id,
+            actorId: "sync-orders",
+            actorType: "WORKFLOW",
+          });
+        } catch (err) {
+          if (err instanceof InventoryDomainError) {
+            const existingWarnings = Array.isArray(
+              mergedMetadata["inventoryWarnings"],
+            )
+              ? mergedMetadata["inventoryWarnings"]
+              : [];
+            mergedMetadata["inventoryWarnings"] = [
+              ...existingWarnings,
+              {
+                code: err.code,
+                message: err.message,
+                detectedAt: nowIso,
+              },
+            ];
+            await tx
+              .update(orders)
+              .set({ metadata: mergedMetadata, updatedAt: now })
+              .where(eq(orders.id, existing.id));
+          } else {
+            throw err;
+          }
+        }
       } else if (
         resolution.status === OrderStatus.NEW ||
         resolution.status === OrderStatus.PAID

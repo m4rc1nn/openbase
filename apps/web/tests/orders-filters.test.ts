@@ -1,10 +1,18 @@
-import { OrderStatus, PaymentStatus } from "@openbase/contracts";
+import {
+  OrderStatus,
+  OrderStatusGroup,
+  PaymentStatus,
+} from "@openbase/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  buildOrderDetailHref,
   buildOrdersUrl,
+  formatLocalCalendarDate,
   hasActiveOrderFilters,
   parseOrdersSearchParams,
+  resolveSafeOrdersReturnHref,
   serializeOrderFiltersKey,
+  toLocalDateBoundaryIso,
 } from "@/features/orders/filters";
 import { formatMoney } from "@/lib/formatters";
 
@@ -74,5 +82,39 @@ describe("Orders URL filters and formatters", () => {
     expect(formatMoney("199.99", "PLN")).toContain("199");
     expect(formatMoney("49.50", "EUR")).toContain("49");
     expect(formatMoney("12.5", "INVALID_CODE")).toBe("12.50 INVALID_CODE");
+  });
+
+  it("parses statusGroup, builds safe returnTo links, and formats local date boundaries", () => {
+    const parsed = parseOrdersSearchParams(
+      new URLSearchParams("statusGroup=TO_SHIP&search=jan_allegro"),
+    );
+    expect(parsed.filters).toEqual({
+      statusGroup: OrderStatusGroup.TO_SHIP,
+      search: "jan_allegro",
+    });
+
+    const detailHref = buildOrderDetailHref(
+      "ord-1",
+      new URLSearchParams("statusGroup=TO_SHIP&search=jan"),
+    );
+    expect(detailHref).toBe(
+      "/orders/ord-1?returnTo=%2Forders%3FstatusGroup%3DTO_SHIP%26search%3Djan",
+    );
+    expect(
+      resolveSafeOrdersReturnHref("/orders?statusGroup=TO_SHIP&search=jan"),
+    ).toBe("/orders?statusGroup=TO_SHIP&search=jan");
+    expect(resolveSafeOrdersReturnHref("https://evil.example/phish")).toBe(
+      "/orders",
+    );
+    expect(resolveSafeOrdersReturnHref("//evil.example/phish")).toBe("/orders");
+
+    const localDate = formatLocalCalendarDate(new Date(2026, 11, 5, 0, 15, 0));
+    expect(localDate).toBe("2026-12-05");
+
+    const startIso = toLocalDateBoundaryIso("2026-12-05", "start");
+    const endIso = toLocalDateBoundaryIso("2026-12-05", "end");
+    expect(Date.parse(endIso) - Date.parse(startIso)).toBe(
+      24 * 60 * 60 * 1000 - 1,
+    );
   });
 });

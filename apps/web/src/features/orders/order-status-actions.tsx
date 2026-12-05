@@ -6,8 +6,17 @@ import {
   OrderStatus,
   type OrderSummary,
 } from "@openbase/contracts";
+import { ChevronDown, Tag } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 
 export function isDestructiveOrderStatus(status: OrderStatus): boolean {
@@ -67,20 +76,35 @@ export function OrderStatusActions({
       {forwardTransitions.length > 0 && destructiveTransitions.length > 0 ? (
         <Separator orientation="vertical" className="mx-0.5 h-5" />
       ) : null}
-      {destructiveTransitions.map((nextStatus) => (
-        <Button
-          key={nextStatus}
-          type="button"
-          size="sm"
-          variant="outline"
-          className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => onRequestStatusTransition(order, nextStatus)}
-        >
-          {t("table.markStatus", {
-            status: t(`status.${nextStatus}`),
-          })}
-        </Button>
-      ))}
+      {destructiveTransitions.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button type="button" size="sm" variant="outline" />}
+          >
+            <span>{t("table.moreActions")}</span>
+            <ChevronDown aria-hidden="true" className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-48">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t("table.changeStatus")}</DropdownMenuLabel>
+              {destructiveTransitions.map((nextStatus) => (
+                <DropdownMenuItem
+                  key={nextStatus}
+                  variant="destructive"
+                  onClick={() => onRequestStatusTransition(order, nextStatus)}
+                >
+                  <Tag aria-hidden="true" className="size-4" />
+                  <span>
+                    {t("table.markStatus", {
+                      status: t(`status.${nextStatus}`),
+                    })}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </div>
   );
 }

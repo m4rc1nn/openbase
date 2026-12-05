@@ -63,6 +63,15 @@ describe("Integrations /api/v1/integrations routes", () => {
 
     const service: IntegrationsService = {
       listIntegrations: vi.fn().mockResolvedValue([recordWithExtraSecret]),
+      listIntegrationSummaries: vi.fn().mockResolvedValue([
+        {
+          id: SAMPLE_ID,
+          name: "Main Allegro",
+          type: IntegrationType.MARKETPLACE,
+          provider: "ALLEGRO",
+          status: IntegrationStatus.ACTIVE,
+        },
+      ]),
       getIntegration: vi.fn().mockResolvedValue(recordWithExtraSecret),
       createIntegration: vi.fn().mockResolvedValue(makeIntegration()),
       updateIntegration: vi.fn().mockResolvedValue(makeIntegration()),
@@ -78,16 +87,14 @@ describe("Integrations /api/v1/integrations routes", () => {
           }),
         ],
       }),
-      getOrderSyncStatus: vi
-        .fn()
-        .mockResolvedValue(
-          makeOrderSyncRun({
-            status: OrderSyncRunStatus.COMPLETED,
-            fetchedCount: 12,
-            persistedCount: 12,
-            pagesProcessed: 1,
-          }),
-        ),
+      getOrderSyncStatus: vi.fn().mockResolvedValue(
+        makeOrderSyncRun({
+          status: OrderSyncRunStatus.COMPLETED,
+          fetchedCount: 12,
+          persistedCount: 12,
+          pagesProcessed: 1,
+        }),
+      ),
       getAllegroOAuthConfig: vi
         .fn()
         .mockReturnValue({ configured: false, defaultRedirectUri: null }),
@@ -181,6 +188,7 @@ describe("Integrations /api/v1/integrations routes", () => {
     const ctx = await createJwtTestContext();
     const service: IntegrationsService = {
       listIntegrations: vi.fn(),
+      listIntegrationSummaries: vi.fn(),
       getIntegration: vi
         .fn()
         .mockRejectedValue(new NotFoundError("Integration not found")),
@@ -220,6 +228,70 @@ describe("Integrations /api/v1/integrations routes", () => {
     });
     expect(notFoundRes.statusCode).toBe(404);
     expect(notFoundRes.json().type).toBe("urn:problem-type:not-found");
+
+    await app.close();
+  });
+
+  it("allows warehouse_picker to read lightweight /integrations/summaries without integrations:read while keeping /integrations forbidden", async () => {
+    const ctx = await createJwtTestContext();
+    const service: IntegrationsService = {
+      listIntegrations: vi.fn().mockResolvedValue([makeIntegration()]),
+      listIntegrationSummaries: vi.fn().mockResolvedValue([
+        {
+          id: SAMPLE_ID,
+          name: "InPost ShipX",
+          type: IntegrationType.COURIER,
+          provider: "INPOST",
+          status: IntegrationStatus.ACTIVE,
+          config: { secretShouldBeStripped: true },
+        },
+      ]),
+      getIntegration: vi.fn(),
+      createIntegration: vi.fn(),
+      updateIntegration: vi.fn(),
+      deactivateIntegration: vi.fn(),
+      triggerOrderSync: vi.fn(),
+      listOrderSyncRuns: vi.fn(),
+      getOrderSyncStatus: vi.fn(),
+      getAllegroOAuthConfig: vi.fn(),
+      startAllegroOAuth: vi.fn(),
+      exchangeAllegroOAuth: vi.fn(),
+    };
+    const app = await ctx.createApp({ integrations: service });
+    const pickerToken = await ctx.signUserToken({
+      role: "warehouse_picker",
+      scopes: [
+        "orders:read",
+        "orders:write",
+        "products:read",
+        "inventory:read",
+        "shipments:read",
+        "shipments:create",
+      ],
+    });
+
+    const fullListRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/integrations",
+      headers: { authorization: `Bearer ${pickerToken}` },
+    });
+    expect(fullListRes.statusCode).toBe(403);
+
+    const summariesRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/integrations/summaries",
+      headers: { authorization: `Bearer ${pickerToken}` },
+    });
+    expect(summariesRes.statusCode).toBe(200);
+    expect(summariesRes.json().data).toEqual([
+      {
+        id: SAMPLE_ID,
+        name: "InPost ShipX",
+        type: IntegrationType.COURIER,
+        provider: "INPOST",
+        status: IntegrationStatus.ACTIVE,
+      },
+    ]);
 
     await app.close();
   });

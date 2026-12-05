@@ -23,19 +23,24 @@ import {
   productVariants,
   releaseOrderInventoryInTx,
   shipments,
+  users,
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
 import {
+  extractOrderOperationalSignals,
   OrderStatus,
+  OrderStatusGroup,
   PaymentStatus,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
   type ListOrdersResponse,
   type OrderDetailResponse,
   type OrderListQuery,
+  type OrderPrimaryItemPreview,
   type OrderShipmentSummary,
   type OrderSummary,
+  type OrderTabCounts,
   type UpdateOrderStatusRequest,
 } from "@openbase/contracts";
 import { BadRequestError, NotFoundError } from "../lib/errors/domain-errors";
@@ -133,11 +138,22 @@ export function decodeOrdersCursor(cursor: string): DecodedCursor {
   }
 }
 
+interface OrderItemPreviewSummary {
+  readonly itemsCount: number;
+  readonly totalUnits: number;
+  readonly primaryItem: OrderPrimaryItemPreview | null;
+}
+
 function toOrderSummary(
   row: typeof orders.$inferSelect,
   shipment: OrderShipmentSummary | null = null,
-  itemTotals?: { readonly itemsCount: number; readonly totalUnits: number },
+  itemTotals?: OrderItemPreviewSummary,
 ): OrderSummary {
+  const signals = extractOrderOperationalSignals({
+    invoiceAddress: row.invoiceAddress,
+    metadata: row.metadata,
+  });
+
   return {
     id: row.id,
     accountId: row.accountId,
@@ -158,8 +174,15 @@ function toOrderSummary(
       ? {
           itemsCount: itemTotals.itemsCount,
           totalUnits: itemTotals.totalUnits,
+          primaryItem: itemTotals.primaryItem,
         }
       : {}),
+    buyerLogin: signals.buyerLogin,
+    deliveryMethod: signals.deliveryMethod,
+    hasInvoiceRequest: signals.hasInvoiceRequest,
+    hasBuyerMessage: signals.hasBuyerMessage,
+    buyerMessage: signals.buyerMessage,
+    dispatchDeadline: signals.dispatchDeadline,
     metadata: row.metadata,
     externalCreatedAt: row.externalCreatedAt
       ? row.externalCreatedAt.toISOString()
@@ -167,6 +190,57 @@ function toOrderSummary(
     shipment,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function buildStatusGroupCondition(group: OrderStatusGroup): SQL {
+  switch (group) {
+    case OrderStatusGroup.TO_SHIP:
+      return inArray(orders.status, [OrderStatus.PAID, OrderStatus.PACKED]);
+    case OrderStatusGroup.UNPAID:
+      return eq(orders.status, OrderStatus.NEW);
+    case OrderStatusGroup.DISPATCHED:
+      return eq(orders.status, OrderStatus.DISPATCHED);
+    case OrderStatusGroup.CANCELLED_RETURNED:
+      return inArray(orders.status, [
+        OrderStatus.CANCELLED,
+        OrderStatus.RETURNED,
+      ]);
+  }
+}
+
+function computeOrderTabCounts(
+  rows: readonly { readonly status: string; readonly count: number }[],
+): OrderTabCounts {
+  let all = 0;
+  let toShip = 0;
+  let unpaid = 0;
+  let dispatched = 0;
+  let cancelledReturned = 0;
+
+  for (const row of rows) {
+    const count = Number(row.count) || 0;
+    all += count;
+    if (row.status === OrderStatus.PAID || row.status === OrderStatus.PACKED) {
+      toShip += count;
+    } else if (row.status === OrderStatus.NEW) {
+      unpaid += count;
+    } else if (row.status === OrderStatus.DISPATCHED) {
+      dispatched += count;
+    } else if (
+      row.status === OrderStatus.CANCELLED ||
+      row.status === OrderStatus.RETURNED
+    ) {
+      cancelledReturned += count;
+    }
+  }
+
+  return {
+    all,
+    toShip,
+    unpaid,
+    dispatched,
+    cancelledReturned,
   };
 }
 
@@ -191,19 +265,16 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       query: OrderListQuery,
     ): Promise<ListOrdersResponse> {
       const limit = query.limit ?? 50;
-      const conditions: SQL[] = [
+      const baseConditions: SQL[] = [
         eq(orders.accountId, auth.accountId),
         isNull(orders.deletedAt),
       ];
 
-      if (query.status) {
-        conditions.push(eq(orders.status, query.status));
-      }
       if (query.paymentStatus) {
-        conditions.push(eq(orders.paymentStatus, query.paymentStatus));
+        baseConditions.push(eq(orders.paymentStatus, query.paymentStatus));
       }
       if (query.integrationId) {
-        conditions.push(eq(orders.integrationId, query.integrationId));
+        baseConditions.push(eq(orders.integrationId, query.integrationId));
       }
       if (query.search) {
         const pattern = `%${query.search}%`;
@@ -211,22 +282,34 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           ilike(orders.externalOrderId, pattern),
           ilike(orders.customerName, pattern),
           ilike(orders.customerEmail, pattern),
+          ilike(orders.customerPhone, pattern),
+          sql`${orders.deliveryAddress}->>'phoneNumber' ILIKE ${pattern}`,
+          sql`${orders.metadata}->>'allegroBuyerLogin' ILIKE ${pattern}`,
+          sql`EXISTS (SELECT 1 FROM ${shipments} WHERE ${shipments.orderId} = ${orders.id} AND ${shipments.accountId} = ${orders.accountId} AND ${shipments.cancelledAt} IS NULL AND ${shipments.trackingNumber} ILIKE ${pattern})`,
+          sql`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${orders.id} AND (${orderItems.name} ILIKE ${pattern} OR ${orderItems.sku} ILIKE ${pattern} OR ${orderItems.ean} ILIKE ${pattern}))`,
         );
         if (searchCondition) {
-          conditions.push(searchCondition);
+          baseConditions.push(searchCondition);
         }
       }
       if (query.createdFrom) {
         const fromBoundary = parseDateBoundary(query.createdFrom, "start");
-        conditions.push(
+        baseConditions.push(
           sql`${effectiveOrderCreatedAtSql} >= ${fromBoundary.toISOString()}::timestamptz`,
         );
       }
       if (query.createdTo) {
         const toBoundary = parseDateBoundary(query.createdTo, "end");
-        conditions.push(
+        baseConditions.push(
           sql`${effectiveOrderCreatedAtSql} <= ${toBoundary.toISOString()}::timestamptz`,
         );
+      }
+
+      const conditions: SQL[] = [...baseConditions];
+      if (query.status) {
+        conditions.push(eq(orders.status, query.status));
+      } else if (query.statusGroup) {
+        conditions.push(buildStatusGroupCondition(query.statusGroup));
       }
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
@@ -243,12 +326,24 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }
       }
 
-      const rows = await db
-        .select()
-        .from(orders)
-        .where(and(...conditions))
-        .orderBy(desc(effectiveOrderCreatedAtSql), desc(orders.id))
-        .limit(limit + 1);
+      const [rows, statusCountRows] = await Promise.all([
+        db
+          .select()
+          .from(orders)
+          .where(and(...conditions))
+          .orderBy(desc(effectiveOrderCreatedAtSql), desc(orders.id))
+          .limit(limit + 1),
+        !query.cursor
+          ? db
+              .select({
+                status: orders.status,
+                count: sql<number>`COUNT(*)::integer`,
+              })
+              .from(orders)
+              .where(and(...baseConditions))
+              .groupBy(orders.status)
+          : Promise.resolve(null),
+      ]);
 
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -262,7 +357,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           : null;
 
       const orderIds = pageRows.map((row) => row.id);
-      const [shipmentRows, itemAggregateRows] =
+      const [shipmentRows, itemRows] =
         orderIds.length > 0
           ? await Promise.all([
               db
@@ -279,12 +374,14 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               db
                 .select({
                   orderId: orderItems.orderId,
-                  itemsCount: sql<number>`COUNT(*)::integer`,
-                  totalUnits: sql<number>`COALESCE(SUM(${orderItems.quantity}), 0)::integer`,
+                  name: orderItems.name,
+                  sku: orderItems.sku,
+                  quantity: orderItems.quantity,
+                  imageUrl: orderItems.imageUrl,
                 })
                 .from(orderItems)
                 .where(inArray(orderItems.orderId, orderIds))
-                .groupBy(orderItems.orderId),
+                .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
             ])
           : [[], []];
 
@@ -303,15 +400,27 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }
       }
 
-      const itemTotalsByOrderId = new Map<
-        string,
-        { itemsCount: number; totalUnits: number }
-      >();
-      for (const agg of itemAggregateRows) {
-        itemTotalsByOrderId.set(agg.orderId, {
-          itemsCount: Number(agg.itemsCount) || 0,
-          totalUnits: Number(agg.totalUnits) || 0,
-        });
+      const itemTotalsByOrderId = new Map<string, OrderItemPreviewSummary>();
+      for (const item of itemRows) {
+        const current = itemTotalsByOrderId.get(item.orderId);
+        if (!current) {
+          itemTotalsByOrderId.set(item.orderId, {
+            itemsCount: 1,
+            totalUnits: item.quantity,
+            primaryItem: {
+              name: item.name,
+              sku: item.sku,
+              quantity: item.quantity,
+              imageUrl: item.imageUrl ?? null,
+            },
+          });
+        } else {
+          itemTotalsByOrderId.set(item.orderId, {
+            itemsCount: current.itemsCount + 1,
+            totalUnits: current.totalUnits + item.quantity,
+            primaryItem: current.primaryItem,
+          });
+        }
       }
 
       return {
@@ -319,7 +428,11 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           toOrderSummary(
             row,
             shipmentByOrderId.get(row.id) ?? null,
-            itemTotalsByOrderId.get(row.id) ?? { itemsCount: 0, totalUnits: 0 },
+            itemTotalsByOrderId.get(row.id) ?? {
+              itemsCount: 0,
+              totalUnits: 0,
+              primaryItem: null,
+            },
           ),
         ),
         pageInfo: {
@@ -327,6 +440,9 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           hasMore,
           limit,
         },
+        ...(statusCountRows
+          ? { counts: computeOrderTabCounts(statusCountRows) }
+          : {}),
       };
     },
 
@@ -445,11 +561,54 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         : null;
 
       const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
+      const firstItem = items[0] ?? null;
+
+      const userActorIds = Array.from(
+        new Set(
+          history
+            .filter(
+              (entry) =>
+                entry.actorType === "USER" && UUID_REGEX.test(entry.actorId),
+            )
+            .map((entry) => entry.actorId),
+        ),
+      );
+
+      const actorNameById = new Map<string, string>();
+      if (userActorIds.length > 0) {
+        const userRows = await db
+          .select({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+          })
+          .from(users)
+          .where(
+            and(
+              eq(users.accountId, auth.accountId),
+              inArray(users.id, userActorIds),
+            ),
+          );
+        for (const user of userRows) {
+          const displayName = user.name?.trim() || user.email;
+          if (displayName) {
+            actorNameById.set(user.id, displayName);
+          }
+        }
+      }
 
       return {
         order: toOrderSummary(order, shipmentSummary, {
           itemsCount: items.length,
           totalUnits,
+          primaryItem: firstItem
+            ? {
+                name: firstItem.name,
+                sku: firstItem.sku,
+                quantity: firstItem.quantity,
+                imageUrl: firstItem.imageUrl ?? null,
+              }
+            : null,
         }),
         items: items.map((item) => {
           const relation = itemRelationMap.get(item.id);
@@ -478,6 +637,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           newStatus: ORDER_STATUS_MAP[entry.newStatus] ?? OrderStatus.NEW,
           actorId: entry.actorId,
           actorType: entry.actorType,
+          actorName: actorNameById.get(entry.actorId) ?? null,
           reason: entry.reason,
           correlationId: entry.correlationId,
           createdAt: entry.createdAt.toISOString(),

@@ -47,30 +47,36 @@ Temporal persists all Workflow inputs, outputs, signals, and event histories in 
 
 ## 4. Saga Pattern & Courier Compensation Pipeline
 
-Fulfillment requires coordinating external couriers and marketplaces. When downstream operations fail, compensating actions must restore consistency:
+Fulfillment requires coordinating external couriers and marketplaces while strictly separating **label creation** from **carrier handover (`DISPATCHED`)**. When downstream operations fail, compensating actions must restore consistency:
 
 ```
 try:
-    shipment = createCourierShipmentActivity(...)
-    persistShipmentDetailsActivity(...)
-    updateMarketplaceFulfillmentActivity(...)
+    shipment = createCourierShipmentActivity(...)      // verifies COD via resolveCodAmountDue, rejects marketplaceConflict & duplicate active shipments
+    persistShipmentDetailsActivity(...)                // ensures order is PACKED (never DISPATCHED) and logs SHIPMENT_CREATED
+    updateMarketplaceFulfillmentActivity(...)          // attaches tracking number and pushes PACKED (READY_FOR_SHIPMENT), keeping order PACKED
 catch error:
     if shipment was created:
         try:
             cancelCourierShipmentActivity(shipment)
         catch compensationError:
-            recordCompensationFailureActivity(...) // Log for operator reconciliation
+            recordCompensationFailureActivity(...)     // records metadata.compensationFailure for operator review
     throw error
 ```
 
-### Core Rules for Compensation:
+### Core Rules for Compensation & Lifecycle Safety:
 
-1. **Courier Idempotency:**
-   - Derive a stable idempotency key for shipment creation (e.g. `shipment:${orderId}:${packageIndex}`) to prevent duplicate waybills if an activity times out before returning the response.
-2. **Idempotent Cancellation:**
+1. **Label Creation vs. Handover (`DISPATCHED`) & Label Hierarchy:**
+   - `createCourierShipmentActivity` follows a strict 3-tier label resolution hierarchy: (1) reuse existing Allegro checkout-form shipments (`GET /order/checkout-forms/{id}/shipments`, downloading WzA A6 PDF if UUID) without creating duplicates; (2) create via Allegro Shipment Management API (_Wysyłam z Allegro_) when `allegroDeliveryMethodId` matches a configured delivery service (enforcing `insurance.amount >= cashOnDelivery.amount`); (3) fall back to direct `CourierAdapter` (e.g. InPost ShipX) for non-Allegro orders, unsupported WzA methods, or HTTP 403 missing `allegro:api:shipments:*` scopes when a fallback `courierIntegrationId` is provided (`AllegroShipmentScopeError`, `UnsupportedDeliveryMethodError` are non-retryable when no fallback exists).
+   - `fulfillOrderWorkflow` creates the shipment (`shipments.status = CREATED`), uploads the waybill, attaches tracking to the marketplace (`READY_FOR_SHIPMENT`), and leaves the order in `PACKED`.
+   - Transitioning to `DISPATCHED` and executing `fulfillOrderInventoryInTx` occur atomically and idempotently (`SELECT ... FOR UPDATE` on `orders` and `inventory_reservations`) strictly upon actual carrier handover (via `PATCH /v1/orders/:id/status`, `POST /v1/orders/batch-status`, `confirmOrderDispatchedActivity`, or inbound marketplace `DISPATCHED` sync).
+2. **COD & Conflict Guards:**
+   - `createCourierShipmentActivity` and `POST /v1/shipments` both enforce `resolveCodAmountDue` (never blindly using `order.totalGross`) and reject orders with `metadata.marketplaceConflict` as non-retryable (`InvalidCodAmountError`, `MarketplaceConflictError`).
+3. **Courier Idempotency & Duplicate Protection:**
+   - Derive a stable idempotency key for shipment creation (e.g. `shipment:${orderId}:${packageIndex}`) and check both `(accountId, idempotencyKey)` and any active non-cancelled shipment for `(accountId, orderId)` to prevent duplicate waybills on retries or concurrent requests.
+4. **Idempotent Cancellation:**
    - `cancelCourierShipmentActivity` must treat HTTP 404 / "already cancelled" as success.
-3. **Explicit Compensation Failure Escalation:**
-   - Compensation failure must never be swallowed. If cancellation fails, call an activity to record the incident in PostgreSQL for manual intervention and automated reconciliation.
+5. **Explicit Compensation Failure Escalation:**
+   - Compensation failure must never be swallowed. If cancellation fails, call an activity to record `metadata.compensationFailure` in PostgreSQL for visible operator reconciliation in the UI.
 
 ---
 

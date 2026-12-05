@@ -114,6 +114,14 @@ export type UpdateOrderStatusRequest = Static<
   typeof UpdateOrderStatusRequestSchema
 >;
 
+export enum OrderStatusGroup {
+  TO_SHIP = "TO_SHIP",
+  UNPAID = "UNPAID",
+  DISPATCHED = "DISPATCHED",
+  CANCELLED_RETURNED = "CANCELLED_RETURNED",
+}
+export const OrderStatusGroupSchema = Type.Enum(OrderStatusGroup);
+
 export const OrderListQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
@@ -121,6 +129,7 @@ export const OrderListQuerySchema = Type.Object(
       Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
     ),
     status: Type.Optional(OrderStatusSchema),
+    statusGroup: Type.Optional(OrderStatusGroupSchema),
     paymentStatus: Type.Optional(PaymentStatusSchema),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
@@ -140,6 +149,7 @@ export const OrderStatusHistoryEntrySchema = Type.Object(
     newStatus: OrderStatusSchema,
     actorId: Type.String(),
     actorType: Type.String(),
+    actorName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     reason: Type.Union([Type.String(), Type.Null()]),
     correlationId: Type.Union([Type.String(), Type.Null()]),
     createdAt: Type.String({ format: "date-time" }),
@@ -148,6 +158,19 @@ export const OrderStatusHistoryEntrySchema = Type.Object(
 );
 export type OrderStatusHistoryEntry = Static<
   typeof OrderStatusHistoryEntrySchema
+>;
+
+export const OrderPrimaryItemPreviewSchema = Type.Object(
+  {
+    name: Type.String(),
+    sku: Type.String(),
+    quantity: Type.Integer({ minimum: 1 }),
+    imageUrl: Type.Union([Type.String(), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type OrderPrimaryItemPreview = Static<
+  typeof OrderPrimaryItemPreviewSchema
 >;
 
 export const OrderSummarySchema = Type.Object(
@@ -168,6 +191,17 @@ export const OrderSummarySchema = Type.Object(
     currency: Type.String(),
     itemsCount: Type.Optional(Type.Integer({ minimum: 0 })),
     totalUnits: Type.Optional(Type.Integer({ minimum: 0 })),
+    primaryItem: Type.Optional(
+      Type.Union([OrderPrimaryItemPreviewSchema, Type.Null()]),
+    ),
+    buyerLogin: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    deliveryMethod: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    hasInvoiceRequest: Type.Optional(Type.Boolean()),
+    hasBuyerMessage: Type.Optional(Type.Boolean()),
+    buyerMessage: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    dispatchDeadline: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
     metadata: Type.Record(Type.String(), Type.Unknown()),
     externalCreatedAt: Type.Union([
       Type.String({ format: "date-time" }),
@@ -248,6 +282,18 @@ export const OrderDetailResponseSchema = Type.Object(
 );
 export type OrderDetailResponse = Static<typeof OrderDetailResponseSchema>;
 
+export const OrderTabCountsSchema = Type.Object(
+  {
+    all: Type.Integer({ minimum: 0 }),
+    toShip: Type.Integer({ minimum: 0 }),
+    unpaid: Type.Integer({ minimum: 0 }),
+    dispatched: Type.Integer({ minimum: 0 }),
+    cancelledReturned: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type OrderTabCounts = Static<typeof OrderTabCountsSchema>;
+
 export const ListOrdersResponseSchema = Type.Object(
   {
     data: Type.Array(OrderSummarySchema),
@@ -259,6 +305,7 @@ export const ListOrdersResponseSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
+    counts: Type.Optional(OrderTabCountsSchema),
   },
   { additionalProperties: false },
 );

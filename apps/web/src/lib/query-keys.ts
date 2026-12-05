@@ -39,6 +39,10 @@ export const queryKeys = {
   integrations: {
     all: (): readonly ["integrations"] => ["integrations"],
     list: (): readonly ["integrations", "list"] => ["integrations", "list"],
+    summaries: (): readonly ["integrations", "summaries"] => [
+      "integrations",
+      "summaries",
+    ],
     detail: (
       integrationId: string,
     ): readonly ["integrations", "detail", string] => [

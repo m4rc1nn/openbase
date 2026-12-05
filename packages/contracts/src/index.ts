@@ -5,6 +5,8 @@ export * from "./health";
 export * from "./auth";
 export * from "./users";
 export * from "./orders";
+export * from "./cod";
+export * from "./order-metadata";
 export * from "./order-status-machine";
 export * from "./couriers";
 export * from "./shipments";

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  extractOrderOperationalSignals,
   OrderStatus,
   type Address,
   type OrderShipmentSummary,
@@ -14,6 +15,8 @@ import {
   MapPin,
   Package,
   PackageCheck,
+  Printer,
+  Truck,
   User,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -22,6 +25,7 @@ import {
   isKnownShipmentStatus,
   mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
@@ -56,6 +60,11 @@ export function OrderShippingPanel({
   const tOrders = useTranslations("orders");
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
+  const signals = extractOrderOperationalSignals(order);
+  const buyerLogin = order.buyerLogin ?? signals.buyerLogin;
+  const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;
+  const hasInvoiceRequest =
+    order.hasInvoiceRequest ?? signals.hasInvoiceRequest;
 
   const deliveryLines = formatAddressLines(
     order.deliveryAddress,
@@ -81,8 +90,15 @@ export function OrderShippingPanel({
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           <div className="space-y-0.5">
-            <div className="font-medium text-foreground">
-              {order.customerName}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-foreground">
+                {order.customerName}
+              </span>
+              {buyerLogin ? (
+                <Badge variant="secondary" className="text-xs font-normal">
+                  @{buyerLogin}
+                </Badge>
+              ) : null}
             </div>
             <div className="text-xs text-muted-foreground">
               {order.customerEmail}
@@ -94,39 +110,59 @@ export function OrderShippingPanel({
             ) : null}
           </div>
 
-          <div className="space-y-1 border-t pt-3">
+          <div className="space-y-1.5 border-t pt-3">
             <div className="text-xs font-medium text-muted-foreground">
               {tOrders("detail.deliveryAddressLabel")}
             </div>
-            <address className="text-xs not-italic text-foreground">
+            {deliveryMethod ? (
+              <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <Truck
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
+                <span>{deliveryMethod}</span>
+              </p>
+            ) : null}
+            <address className="text-sm not-italic leading-relaxed text-foreground">
               {deliveryLines.map((line, index) => (
                 <div key={`${index}-${line}`}>{line}</div>
               ))}
             </address>
             {order.pickupPointId ? (
-              <p className="flex items-center gap-1.5 pt-1 font-mono text-xs text-foreground">
+              <p className="flex items-center gap-1.5 pt-1 text-xs text-foreground">
                 <MapPin
                   aria-hidden="true"
-                  className="size-3.5 text-muted-foreground"
+                  className="size-3.5 shrink-0 text-muted-foreground"
                 />
-                <span translate="no">
+                <span translate="no" className="font-mono font-medium">
                   {tOrders("detail.pickupPoint", { id: order.pickupPointId })}
                 </span>
+                {signals.pickupPointName ? (
+                  <span className="text-muted-foreground">
+                    ({signals.pickupPointName})
+                  </span>
+                ) : null}
               </p>
             ) : null}
           </div>
 
-          {invoiceLines ? (
-            <div className="space-y-1 border-t pt-3">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          {hasInvoiceRequest ? (
+            <div className="space-y-1.5 border-t pt-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300">
                 <FileText aria-hidden="true" className="size-3.5" />
                 <span>{tOrders("detail.invoiceHeading")}</span>
               </div>
-              <address className="text-xs not-italic text-foreground">
-                {invoiceLines.map((line, index) => (
-                  <div key={`${index}-${line}`}>{line}</div>
-                ))}
-              </address>
+              {invoiceLines ? (
+                <address className="text-sm not-italic leading-relaxed text-foreground">
+                  {invoiceLines.map((line, index) => (
+                    <div key={`${index}-${line}`}>{line}</div>
+                  ))}
+                </address>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {tOrders("detail.invoiceRequestedNoAddress")}
+                </p>
+              )}
             </div>
           ) : null}
         </CardContent>
@@ -152,17 +188,16 @@ export function OrderShippingPanel({
                   </span>
                   <StatusBadge
                     label={
-                      isKnownShipmentStatus(shipment.status)
-                        ? tOrders(`detail.shipmentStatus.${shipment.status}`)
-                        : shipment.status
+                      shipment.status === "CREATED" && shipment.hasLabel
+                        ? tOrders("table.labelReadyBadge")
+                        : isKnownShipmentStatus(shipment.status)
+                          ? tOrders(`detail.shipmentStatus.${shipment.status}`)
+                          : shipment.status
                     }
                     tone={mapShipmentStatusTone(shipment.status)}
                   />
                 </div>
-                <p
-                  translate="no"
-                  className="font-mono text-xs text-muted-foreground"
-                >
+                <p translate="no" className="font-mono text-sm text-foreground">
                   {tOrders("detail.trackingLabel", {
                     trackingNumber: shipment.trackingNumber,
                   })}
@@ -171,20 +206,36 @@ export function OrderShippingPanel({
 
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 {shipment.hasLabel ? (
-                  <a
-                    href={getShipmentLabelUrl(order.id)}
-                    download
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
-                  >
-                    <Download aria-hidden="true" className="size-3.5" />
-                    <span>
-                      {tOrders("detail.downloadLabel")}
-                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
-                    </span>
-                  </a>
+                  <>
+                    <a
+                      href={getShipmentLabelUrl(order.id, "inline")}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({
+                        variant: "default",
+                        size: "sm",
+                      })}
+                    >
+                      <Printer aria-hidden="true" className="size-3.5" />
+                      <span>{tOrders("detail.openToPrintLabel")}</span>
+                    </a>
+                    <a
+                      href={getShipmentLabelUrl(order.id, "attachment")}
+                      download
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
+                    >
+                      <Download aria-hidden="true" className="size-3.5" />
+                      <span>
+                        {tOrders("detail.downloadLabel")}
+                        {shipment.labelFormat
+                          ? ` (${shipment.labelFormat})`
+                          : ""}
+                      </span>
+                    </a>
+                  </>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {tOrders("detail.labelNotAvailable")}
@@ -208,7 +259,7 @@ export function OrderShippingPanel({
             </>
           ) : (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {tOrders("detail.noShipmentYet")}
               </p>
               {isPackable ? (

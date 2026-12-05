@@ -43,6 +43,7 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { HealthIndicator } from "@/components/openbase/health-indicator";
 import { LocaleSwitcher } from "@/components/openbase/locale-switcher";
 import { ThemeToggle } from "@/components/openbase/theme-toggle";
@@ -83,6 +84,8 @@ export function AppShell({ children }: AppShellProps) {
   const router = useRouter();
   const { user } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmSignOutAllOpen, setConfirmSignOutAllOpen] = useState(false);
+  const [signOutAllError, setSignOutAllError] = useState<Error | null>(null);
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
   const tCommon = useTranslations("common");
@@ -94,16 +97,29 @@ export function AppShell({ children }: AppShellProps) {
 
   const handleSignOut = async (allDevices: boolean) => {
     setSigningOut(true);
+    setSignOutAllError(null);
     try {
       if (allDevices) {
         await logoutAllSessions();
+        setConfirmSignOutAllOpen(false);
       } else {
         await logoutSession();
       }
-    } finally {
-      setSigningOut(false);
       router.replace("/login");
       router.refresh();
+    } catch (err) {
+      if (allDevices) {
+        setSignOutAllError(
+          err instanceof Error
+            ? err
+            : new Error("Failed to sign out all devices."),
+        );
+      } else {
+        router.replace("/login");
+        router.refresh();
+      }
+    } finally {
+      setSigningOut(false);
     }
   };
 
@@ -260,7 +276,8 @@ export function AppShell({ children }: AppShellProps) {
                     disabled={signingOut}
                     variant="destructive"
                     onClick={() => {
-                      void handleSignOut(true);
+                      setSignOutAllError(null);
+                      setConfirmSignOutAllOpen(true);
                     }}
                   >
                     <LogOut aria-hidden="true" className="size-4" />
@@ -280,6 +297,26 @@ export function AppShell({ children }: AppShellProps) {
           {children}
         </main>
       </div>
+
+      <ConfirmActionDialog
+        open={confirmSignOutAllOpen}
+        onOpenChange={(open) => {
+          setConfirmSignOutAllOpen(open);
+          if (!open) {
+            setSignOutAllError(null);
+          }
+        }}
+        title={tAuth("userMenu.signOutAllTitle")}
+        description={tAuth("userMenu.signOutAllDescription")}
+        confirmLabel={tAuth("userMenu.signOutAllConfirm")}
+        pendingLabel={tAuth("userMenu.signOutAllPending")}
+        errorTitle={tAuth("userMenu.signOutAllErrorTitle")}
+        isPending={signingOut}
+        error={signOutAllError}
+        onConfirm={() => {
+          void handleSignOut(true);
+        }}
+      />
     </SidebarProvider>
   );
 }

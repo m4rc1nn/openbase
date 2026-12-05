@@ -7,9 +7,7 @@
     "packingTitle": "Stanowisko pakowania",
     "productsTitle": "Produkty",
     "marketplaceOffersTitle": "Oferty",
-    "inventoryTitle": "Magazyn",
-    "integrationsTitle": "Integracje",
-    "warehousesTitle": "Magazyny"
+    "integrationsTitle": "Integracje"
   },
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
@@ -52,10 +50,6 @@
       "label": "Oferty",
       "description": "Pobieraj oferty marketplace i paruj je z wariantami katalogu."
     },
-    "inventory": {
-      "label": "Magazyn",
-      "description": "Stany magazynowe, korekty ilości i historia ruchów."
-    },
     "integrations": {
       "label": "Integracje",
       "description": "Konfiguracja konektorów marketplace, kurierów i faktur."
@@ -63,10 +57,6 @@
     "users": {
       "label": "Użytkownicy",
       "description": "Zarządzaj kontami zespołu, rolami i linkami resetu hasła."
-    },
-    "warehouses": {
-      "label": "Magazyny",
-      "description": "Zarządzaj lokalizacjami magazynów i magazynem domyślnym."
     }
   },
   "theme": {
@@ -123,7 +113,7 @@
   },
   "orders": {
     "pageTitle": "Zamówienia",
-    "pageSubtitle": "Wielokanałowa lista zamówień, paginacja kursorowa i atomowe zmiany statusów.",
+    "pageSubtitle": "Przeglądaj zamówienia, sprawdzaj płatności i wiadomości klientów oraz przechodź do pakowania.",
     "status": {
       "NEW": "Nowe",
       "PAID": "Opłacone",
@@ -140,23 +130,41 @@
       "PARTIALLY_REFUNDED": "Częściowo zwrócone"
     },
     "toolbar": {
-      "searchPlaceholder": "Szukaj ID zamówienia, klienta, e-maila…",
+      "searchPlaceholder": "Szukaj klienta, loginu Allegro, telefonu, produktu lub SKU…",
       "searchAriaLabel": "Szukaj zamówień",
       "clearSearchAriaLabel": "Wyczyść wyszukiwanie",
+      "taskTabsAria": "Widoki listy zamówień",
+      "tabs": {
+        "toShip": "Do wysłania",
+        "unpaid": "Nieopłacone",
+        "dispatched": "Wysłane",
+        "cancelledReturned": "Anulowane i zwroty",
+        "all": "Wszystkie"
+      },
+      "datePresets": {
+        "today": "Dzisiaj",
+        "yesterday": "Wczoraj",
+        "last7Days": "7 dni"
+      },
+      "dateFromLabel": "Od",
+      "dateToLabel": "Do",
+      "syncOrders": "Pobierz nowe zamówienia",
+      "syncingOrders": "Pobieranie zamówień…",
+      "lastSync": "Ostatnia synchronizacja: {timestamp}",
       "statusAriaLabel": "Filtruj po statusie zamówienia",
       "allStatuses": "Wszystkie statusy",
       "paymentAriaLabel": "Filtruj po statusie płatności",
       "allPayments": "Wszystkie płatności",
-      "integrationAriaLabel": "Filtruj po integracji",
-      "allIntegrations": "Wszystkie integracje",
-      "createdFromAriaLabel": "Data utworzenia od",
-      "createdToAriaLabel": "Data utworzenia do",
+      "integrationAriaLabel": "Filtruj po kanale sprzedaży",
+      "allIntegrations": "Wszystkie kanały",
+      "createdFromAriaLabel": "Data zamówienia od",
+      "createdToAriaLabel": "Data zamówienia do",
       "clearFilters": "Wyczyść filtry",
-      "timesInZone": "Strefa czasowa: {timeZone}",
-      "integrationsUnavailable": "Filtr integracji jest tymczasowo niedostępny: {reason}"
+      "timesInZone": "Czas lokalny: {timeZone}",
+      "integrationsUnavailable": "Filtr kanałów jest tymczasowo niedostępny: {reason}"
     },
     "table": {
-      "caption": "Wielokanałowa lista zamówień",
+      "caption": "Lista zamówień",
       "selectAll": "Zaznacz wszystkie wczytane zamówienia",
       "selectOrder": "Zaznacz zamówienie {externalOrderId}",
       "expandColumn": "Rozwiń zamówienie",
@@ -164,27 +172,45 @@
       "collapseOrder": "Zwiń zamówienie {externalOrderId}",
       "itemsUnitsBadge": "{items, plural, one {# poz.} few {# poz.} many {# poz.} other {# poz.}} · {units} szt.",
       "itemsBadge": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}",
+      "unitsHighlight": "{units} szt.",
+      "unitsShort": "{units} szt.",
+      "moreItemsBadge": "+{count} inne",
+      "invoiceBadge": "Faktura VAT",
+      "buyerMessageBadge": "Wiadomość",
+      "noDeliveryMethod": "Brak metody dostawy",
+      "labelReadyBadge": "Etykieta gotowa",
+      "dispatchBy": "Wysyłka do: {timestamp}",
       "columns": {
+        "productOrder": "Produkt i zamówienie",
         "order": "Zamówienie",
         "customer": "Klient",
+        "delivery": "Dostawa",
+        "statusPayment": "Status i płatność",
+        "deadlineDate": "Termin i data",
         "status": "Status",
         "payment": "Płatność",
         "shipment": "Przesyłka",
         "total": "Suma",
-        "created": "Utworzono",
+        "created": "Data",
         "actions": "Akcje"
       },
       "noShipment": "—",
-      "actionsForOrder": "Akcje dla zamówienia {externalOrderId}",
+      "actionsForOrder": "Więcej akcji dla zamówienia {externalOrderId}",
       "viewDetails": "Zobacz szczegóły",
-      "detailsShort": "Szczegóły",
+      "detailsShort": "Otwórz",
+      "labelShort": "Etykieta",
       "openDetailsAria": "Otwórz szczegóły zamówienia {externalOrderId}",
       "packShort": "Pakuj",
       "goToPacking": "Przejdź do pakowania",
       "trackShipment": "Śledź przesyłkę",
       "changeStatus": "Zmień status",
       "markStatus": "Oznacz jako {status}",
-      "showingLoaded": "{count, plural, one {Wyświetlono # wczytane zamówienie} few {Wyświetlono # wczytane zamówienia} many {Wyświetlono # wczytanych zamówień} other {Wyświetlono # wczytanego zamówienia}}",
+      "moreActions": "Więcej akcji",
+      "conflictBadge": "Anulowane w Allegro",
+      "compensationBadge": "Sprawdź kuriera",
+      "codBlockedBadge": "Sprawdź kwotę pobrania",
+      "codAmountBadge": "POBRANIE: {amount}",
+      "showingLoaded": "{count, plural, one {Wyświetlono # zamówienie} few {Wyświetlono # zamówienia} many {Wyświetlono # zamówień} other {Wyświetlono # zamówienia}}",
       "loadMore": "Wczytaj więcej zamówień",
       "loadingMore": "Wczytywanie…",
       "endOfResults": "Koniec wyników"
@@ -207,16 +233,33 @@
       "clearSelection": "Wyczyść zaznaczenie",
       "limitExceeded": "Masowe aktualizacje są ograniczone do maksymalnie {limit} zamówień naraz.",
       "noCommonTransition": "Brak wspólnej zmiany statusu dla zaznaczonych zamówień.",
-      "markStatus": "Oznacz jako {status}"
+      "markStatus": "Oznacz jako {status}",
+      "printLabels": "Drukuj etykiety ({count})",
+      "printingLabels": "Przygotowywanie etykiet…",
+      "printPickingList": "Drukuj listę do spakowania",
+      "pickingListTitle": "Lista towarów do spakowania"
     },
     "dialog": {
       "titleSingle": "Zmienić status zamówienia {orderLabel} na {status}?",
       "titleSingleUnnamed": "Zmienić status zamówienia na {status}?",
       "titleBatch": "{count, plural, one {Zmienić status # zamówienia na {status}?} few {Zmienić status # zamówień na {status}?} many {Zmienić status # zamówień na {status}?} other {Zmienić status # zamówienia na {status}?}}",
       "descDestructiveSingle": "Zamówienie zostanie oznaczone jako {status}. Statusów końcowych nie można cofnąć.",
-      "descDestructiveBatch": "{count, plural, one {# zaznaczone zamówienie zostanie atomowo oznaczone} few {# zaznaczone zamówienia zostaną atomowo oznaczone} many {# zaznaczonych zamówień zostanie atomowo oznaczonych} other {# zaznaczonego zamówienia zostanie atomowo oznaczonych}} jako {status}. Statusów końcowych nie można cofnąć.",
-      "descStandardSingle": "Status zamówienia zostanie zmieniony na {status}, a w historii audytu zostanie zapisany wpis.",
-      "descStandardBatch": "Status {count, plural, one {# zaznaczonego zamówienia} few {# zaznaczonych zamówień} many {# zaznaczonych zamówień} other {# zaznaczonego zamówienia}} zostanie atomowo zmieniony na {status} wraz z wpisem w historii audytu.",
+      "descDestructiveBatch": "{count, plural, one {# zaznaczone zamówienie zostanie oznaczone} few {# zaznaczone zamówienia zostaną oznaczone} many {# zaznaczonych zamówień zostanie oznaczonych} other {# zaznaczonego zamówienia zostanie oznaczonych}} jako {status}. Statusów końcowych nie można cofnąć.",
+      "descReturnedSingle": "Zamówienie zostanie oznaczone jako Zwrócone (status końcowy, nieodwracalny). Stan magazynowy NIE zostanie automatycznie przywrócony — po fizycznym odbiorze i sprawdzeniu towaru przyjmij go ręcznie na stan produktu.",
+      "descReturnedBatch": "{count, plural, one {# zaznaczone zamówienie zostanie oznaczone} few {# zaznaczone zamówienia zostaną oznaczone} many {# zaznaczonych zamówień zostanie oznaczonych} other {# zaznaczonego zamówienia zostanie oznaczonych}} jako Zwrócone. Stan magazynowy NIE zostanie automatycznie przywrócony — zwrócony towar należy sprawdzić i przyjąć ręcznie.",
+      "descCancelledSingle": "Zamówienie zostanie trwale anulowane, a rezerwacje magazynowe zostaną zwolnione. Statusu końcowego nie można cofnąć.",
+      "descCancelledBatch": "{count, plural, one {# zaznaczone zamówienie zostanie anulowane} few {# zaznaczone zamówienia zostaną anulowane} many {# zaznaczonych zamówień zostanie anulowanych} other {# zaznaczonego zamówienia zostanie anulowanych}}, a ich rezerwacje magazynowe zostaną zwolnione. Statusu końcowego nie można cofnąć.",
+      "descStandardSingle": "Status zamówienia zostanie zmieniony na {status}, a zmiana zostanie zapisana w historii.",
+      "descStandardBatch": "Status {count, plural, one {# zaznaczonego zamówienia} few {# zaznaczonych zamówień} many {# zaznaczonych zamówień} other {# zaznaczonego zamówienia}} zostanie zmieniony na {status} wraz z zapisem w historii.",
+      "warningUnpaidTitle": "Uwaga: płatność nadal ma status Nieopłacone",
+      "warningUnpaidDescription": "Ręczne oznaczenie jako Opłacone przeniesie zamówienie do kolejki pakowania i nie będzie można cofnąć go do statusu Nowe. Kontynuuj tylko, jeśli potwierdziłeś wpłatę poza systemem.",
+      "warningNoShipmentTitle": "Uwaga: brak utworzonej etykiety w systemie",
+      "warningNoShipmentDescription": "To zamówienie nie ma utworzonej przesyłki ani numeru śledzenia. Po oznaczeniu jako Wysłane stan magazynowy zostanie zdjęty i nie będzie można utworzyć etykiety w OpenBase.",
+      "warningNoShipmentAck": "Potwierdzam, że paczka została przekazana kurierowi poza systemem",
+      "warningNoShipmentGoToPacking": "Przejdź do utworzenia etykiety",
+      "warningConflictTitle": "Uwaga: wykryto anulację zamówienia na platformie sprzedaży",
+      "warningConflictDescription": "Kupujący anulował to zamówienie na platformie sprzedaży. Upewnij się, że paczka nie powinna zostać wstrzymana przed zmianą statusu.",
+      "warningConflictAck": "Rozumiem ostrzeżenie o anulacji i chcę mimo to kontynuować",
       "reasonLabel": "Powód",
       "reasonRecommended": "zalecane do historii audytu",
       "reasonOptional": "opcjonalne",
@@ -248,14 +291,31 @@
       },
       "trackingLabel": "Numer śledzenia: {trackingNumber}",
       "trackAction": "Śledź",
-      "downloadLabel": "Pobierz etykietę",
+      "openToPrintLabel": "Otwórz do druku (100x150 mm)",
+      "downloadLabel": "Pobierz PDF",
       "labelNotAvailable": "Etykieta niedostępna",
       "customerHeading": "Klient i dostawa",
       "deliveryAddressLabel": "Adres dostawy",
       "phoneLine": "Telefon: {phone}",
       "nipLine": "NIP: {nip}",
       "pickupPoint": "Punkt odbioru: {id}",
-      "invoiceHeading": "Dane do faktury",
+      "invoiceHeading": "Dane do faktury VAT",
+      "invoiceRequestedNoAddress": "Klient zaznaczył prośbę o fakturę VAT — sprawdź szczegóły w panelu sprzedaży.",
+      "buyerMessageHeading": "Wiadomość od klienta",
+      "sections": {
+        "items": "Produkty w zamówieniu ({count})",
+        "deliveryAndInvoice": "Klient, adres dostawy, faktura i przesyłka",
+        "history": "Historia zmian ({count})"
+      },
+      "changedBy": "({actor})",
+      "technicalDetails": "Szczegóły techniczne",
+      "actorTypes": {
+        "USER": "Operator",
+        "WORKFLOW": "Automatyczny proces",
+        "SYSTEM": "System",
+        "WEBHOOK": "Synchronizacja z platformy sprzedaży",
+        "API_KEY": "Integracja zewnętrzna"
+      },
       "lineItemsHeading": "Pozycje zamówienia ({count})",
       "noLineItems": "Brak pozycji przypisanych do tego zamówienia.",
       "itemColumn": "Produkt",
@@ -287,9 +347,49 @@
         "viewFullHistory": "Pełna historia ({count})"
       }
     },
+    "safety": {
+      "marketplaceConflictTitle": "Uwaga: Kupujący anulował to zamówienie na platformie sprzedaży",
+      "marketplaceConflictDescription": "Zamówienie ma już status {existingStatus}, ale platforma zgłosiła jego anulowanie. Nie wysyłaj paczki — zweryfikuj zamówienie i w razie potrzeby anuluj je.",
+      "compensationFailureTitle": "Uwaga: Wymagana ręczna weryfikacja przesyłki u kuriera",
+      "compensationFailureDescription": "Utworzono przesyłkę ({shipmentId}), ale jej automatyczne anulowanie po błędzie nie powiodło się. Sprawdź panel kuriera, aby uniknąć podwójnej etykiety.",
+      "codResolvedTitle": "Płatność przy odbiorze (Pobranie): {amount}",
+      "codResolvedDescription": "Kwota pobrania została wyliczona z uwzględnieniem dostawy, rabatów i wcześniejszych wpłat. Sprawdź kwotę na etykiecie przed przekazaniem paczki kurierowi.",
+      "codBlockedTitle": "Zablokowano utworzenie etykiety za pobraniem (COD)",
+      "codBlockedActionHint": "Zsynchronizuj zamówienie ponownie lub zweryfikuj dokładną należność do pobrania przed utworzeniem przesyłki.",
+      "codBlocked": {
+        "UNSUPPORTED_CURRENCY": "Waluta pobrania ({currency}) nie jest obsługiwana przez tego przewoźnika.",
+        "CURRENCY_MISMATCH": "Wykryto rozbieżność walut między kwotą zamówienia a rozliczeniem płatności ({currency}).",
+        "UNVERIFIED_COD_AMOUNT": "Brak pełnego rozliczenia kwoty do pobrania (dostawy, rabatów i wpłat częściowych). System nie używa automatycznie samej sumy zamówienia.",
+        "AMOUNT_DISCREPANCY": "Suma zamówienia różni się od rozliczenia płatności z platformy sprzedaży.",
+        "ZERO_OR_NEGATIVE_OUTSTANDING": "Wyliczona kwota pozostała do pobrania wynosi 0,00 lub mniej po odjęciu wpłat. Sprawdź status płatności.",
+        "INVALID_AMOUNT": "Dane kwoty pobrania są nieprawidłowe lub uszkodzone."
+      }
+    },
+    "csv": {
+      "orderId": "Numer zamówienia",
+      "status": "Status",
+      "paymentStatus": "Płatność",
+      "customer": "Klient",
+      "buyerLogin": "Login kupującego",
+      "email": "E-mail",
+      "product": "Produkt",
+      "itemsCount": "Liczba pozycji",
+      "totalUnits": "Liczba sztuk",
+      "totalGross": "Kwota brutto",
+      "currency": "Waluta",
+      "deliveryMethod": "Dostawa",
+      "trackingNumber": "Numer śledzenia",
+      "createdAt": "Data zamówienia"
+    },
     "toasts": {
-      "exportedTitle": "Wyeksportowano CSV",
-      "exportedDescription": "Wyeksportowano {count} zaznaczonych zamówień."
+      "exportedTitle": "Wyeksportowano plik CSV",
+      "exportedDescription": "Zapisano {count} zaznaczonych zamówień.",
+      "syncStartedTitle": "Rozpoczęto pobieranie zamówień",
+      "syncStartedDescription": "Nowe zamówienia pojawią się na liście za chwilę.",
+      "syncFailedTitle": "Nie udało się uruchomić pobierania zamówień",
+      "batchLabelsPartialTitle": "Wydrukowano część etykiet",
+      "batchLabelsPartialDescription": "Połączono {mergedCount} etykiet PDF. Pominięto {skippedCount} zamówień bez etykiety PDF.",
+      "batchLabelsFailedTitle": "Nie udało się przygotować zbiorczego pliku etykiet"
     },
     "errors": {
       "authRequiredTitle": "Wymagane uwierzytelnienie",
@@ -313,13 +413,13 @@
     "queue": {
       "heading": "Kolejka do pakowania",
       "subtitle": "Zamówienia gotowe do spakowania (Opłacone) lub nadania (Spakowane).",
-      "lookupLabel": "Wyszukaj zamówienie (UUID lub zewnętrzne ID)",
-      "lookupPlaceholder": "Wpisz UUID zamówienia lub zewnętrzne ID (np. ALG-2026-1002)",
+      "lookupLabel": "Znajdź zamówienie",
+      "lookupPlaceholder": "Wpisz numer zamówienia lub nazwisko klienta…",
       "lookupButton": "Szukaj",
       "lookupReset": "Wyczyść szukanie",
       "searching": "Wyszukiwanie zamówienia…",
       "notFoundTitle": "Nie znaleziono zamówienia",
-      "notFoundDescription": "Brak zamówienia pasującego do „{query}”. Sprawdź UUID lub zewnętrzne ID zamówienia.",
+      "notFoundDescription": "Brak zamówienia pasującego do „{query}”. Sprawdź numer zamówienia.",
       "notPackableNotice": "Zamówienie {externalOrderId} ma status {status}. Pakować i nadawać można tylko zamówienia Opłacone lub Spakowane.",
       "refresh": "Odśwież kolejkę",
       "loading": "Wczytywanie kolejki pakowania…",
@@ -327,12 +427,15 @@
       "emptyDescription": "Zamówienia ze statusem Opłacone lub Spakowane pojawią się tutaj.",
       "errorTitle": "Nie udało się wczytać kolejki pakowania",
       "selectedBadge": "Wybrane",
+      "stageToPack": "Do spakowania",
+      "stageLabelReady": "Etykieta gotowa",
+      "stagePacked": "Spakowane",
       "loadMore": "Wczytaj więcej zamówień",
       "loadingMore": "Wczytywanie…"
     },
     "workspace": {
       "noOrderTitle": "Wybierz zamówienie, aby rozpocząć pakowanie",
-      "noOrderDescription": "Wybierz zamówienie z kolejki po lewej stronie lub wyszukaj po UUID albo zewnętrznym ID.",
+      "noOrderDescription": "Wybierz zamówienie z kolejki po lewej stronie lub znajdź je po numerze zamówienia.",
       "loadingOrder": "Wczytywanie szczegółów zamówienia…",
       "orderErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
       "itemsSummary": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}, {units, plural, one {# sztuka} few {# sztuki} many {# sztuk} other {# sztuki}}",
@@ -342,42 +445,54 @@
       "markPackedHint": "Sprawdź powyższe pozycje i oznacz zamówienie jako Spakowane, gdy będzie gotowe do nadania.",
       "alreadyPackedHint": "Zamówienie jest spakowane i gotowe do nadania przesyłki.",
       "alreadyDispatchedHint": "Zamówienie zostało już wysłane.",
-      "noItems": "To zamówienie nie ma zapisanych pozycji."
+      "noItems": "To zamówienie nie ma zapisanych pozycji.",
+      "printPickingList": "Drukuj listę"
     },
     "dispatch": {
-      "heading": "Nadanie przesyłki",
-      "subtitle": "Utwórz etykietę kurierską asynchronicznie przez outbox i monitoruj status.",
-      "requiresPacked": "Oznacz zamówienie jako Spakowane przed nadaniem przesyłki.",
-      "alreadyDispatched": "Nadanie przesyłki ukończone — zamówienie ma status Wysłane.",
+      "heading": "Etykieta i przesyłka",
+      "subtitle": "Utwórz etykietę kurierską, wydrukuj ją, a po przekazaniu paczki kurierowi potwierdź wysyłkę.",
+      "requiresPacked": "Oznacz zamówienie jako Spakowane przed utworzeniem etykiety.",
+      "alreadyDispatched": "Przesyłka została przekazana kurierowi — zamówienie ma status Wysłane.",
+      "labelReadyHeading": "Etykieta gotowa do wydruku (zamówienie spakowane)",
+      "labelReadyDescription": "Wydrukuj i naklej etykietę na paczkę. Gdy przekażesz paczkę kurierowi lub nadasz ją w punkcie, potwierdź wysyłkę poniżej — wtedy stan magazynowy zostanie zdjęty.",
+      "confirmHandoverButton": "Potwierdź przekazanie kurierowi (Wysłane)",
+      "confirmingHandover": "Potwierdzanie wysyłki…",
+      "blockedByConflict": "Utworzenie etykiety jest zablokowane, ponieważ kupujący anulował zamówienie na platformie sprzedaży.",
+      "blockedByCod": "Utworzenie etykiety za pobraniem jest zablokowane do czasu wyjaśnienia dokładnej kwoty do pobrania.",
       "noCouriersTitle": "Brak aktywnych integracji kurierskich",
-      "noCouriersDescription": "Skonfiguruj i aktywuj integrację kurierską (np. InPost) przed nadaniem przesyłek.",
-      "courierLoadError": "Nie udało się pobrać integracji kurierskich: {reason}",
-      "courierLabel": "Integracja kurierska",
+      "noCouriersDescription": "Skonfiguruj i aktywuj integrację kurierską (np. InPost) przed tworzeniem etykiet.",
+      "courierLoadError": "Nie udało się pobrać listy kurierów: {reason}",
+      "allegroPriorityHint": "Dla zamówień z Allegro system najpierw sprawdzi gotową etykietę w Allegro, a jeśli jej nie ma — utworzy ją przez Wysyłam z Allegro.",
+      "courierLabel": "Kurier",
+      "fallbackCourierLabel": "Kurier zastępczy (gdy Wysyłam z Allegro nie obsługuje metody)",
       "courierPlaceholder": "Wybierz aktywnego kuriera",
-      "courierRequiredError": "Wybierz aktywną integrację kurierską.",
+      "courierRequiredError": "Wybierz aktywnego kuriera.",
+      "packageOverrideToggle": "Zmień rozmiar lub wagę paczki",
       "weightLabel": "Waga paczki (kg)",
-      "weightHint": "Wymagane: od 0,05 do 1000 kg",
-      "widthLabel": "Szerokość (mm)",
-      "heightLabel": "Wysokość (mm)",
-      "lengthLabel": "Długość (mm)",
-      "dimensionsHint": "Opcjonalnie: od 1 do 5000 mm",
+      "weightHint": "Wymagane: od 0,05 do 1000 kg (np. 1,5)",
+      "widthLabel": "Szerokość (cm)",
+      "heightLabel": "Wysokość (cm)",
+      "lengthLabel": "Długość (cm)",
+      "dimensionsHint": "Opcjonalnie: w centymetrach (np. 35)",
       "packageErrorWeight": "Waga musi mieścić się w zakresie od 0,05 do 1000 kg.",
-      "packageErrorDimension": "Wymiar musi mieścić się w zakresie od 1 do 5000 mm.",
-      "submitDispatch": "Nadaj przesyłkę",
-      "submittingDispatch": "Wysyłanie zlecenia…",
+      "packageErrorDimension": "Wymiar musi mieścić się w zakresie od 1 do 500 cm.",
+      "submitDispatch": "Utwórz / Pobierz etykietę",
+      "submittingDispatch": "Tworzenie etykiety…",
       "retryNetworkDispatch": "Ponów nieudane żądanie",
-      "retryNewDispatch": "Rozpocznij nową próbę nadania",
-      "dispatchAccepted": "Zlecenie przyjęte ({status}). Oczekiwanie na etykietę kuriera…",
-      "dispatchProcessing": "Przetwarzanie przesyłki ({status}, próby: {retryCount})…",
-      "awaitingCourierLabel": "Przepływ uruchomiony. Oczekiwanie na numer śledzenia i etykietę kuriera…",
-      "dispatchProcessed": "Przesyłka utworzona pomyślnie",
-      "dispatchFailed": "Nadanie przesyłki nie powiodło się",
-      "unknownDispatchError": "Kurier zwrócił błąd bez szczegółowego komunikatu.",
+      "retryNewDispatch": "Spróbuj utworzyć etykietę ponownie",
+      "dispatchAccepted": "Przyjęto zlecenie utworzenia etykiety. Oczekiwanie na kuriera…",
+      "dispatchProcessing": "Trwa generowanie etykiety (próby: {retryCount})…",
+      "awaitingCourierLabel": "Trwa pobieranie numeru śledzenia i pliku etykiety…",
+      "dispatchProcessed": "Etykieta gotowa do druku",
+      "dispatchFailed": "Nie udało się utworzyć etykiety",
+      "unknownDispatchError": "Przewoźnik zwrócił błąd bez szczegółowego komunikatu.",
       "trackingNumber": "Numer śledzenia: {trackingNumber}",
       "trackShipment": "Śledź przesyłkę",
-      "downloadLabel": "Pobierz / Wydrukuj etykietę",
+      "openToPrintLabel": "Otwórz do druku (100x150 mm)",
+      "downloadLabel": "Pobierz PDF",
+      "printHint": "W oknie druku przeglądarki wybierz drukarkę etykiet, rozmiar 100x150 mm (A6) i skalę 100%.",
       "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
-      "idempotencyNote": "Klucz idempotencji: {key}"
+      "idempotencyNote": "Ochrona przed duplikacją: aktywna"
     }
   },
   "integrations": {
@@ -947,126 +1062,6 @@
       "lotRemaining": "{remaining} / {initial} szt."
     }
   },
-  "inventory": {
-    "pageTitle": "Magazyn",
-    "pageSubtitle": "Monitoruj stany w wielu magazynach, niedobory oraz niemutowalną historię ruchów.",
-    "levelsTab": "Stany magazynowe",
-    "movementsTab": "Historia ruchów",
-    "allWarehouses": "Wszystkie magazyny",
-    "skuPlaceholder": "Szukaj po SKU, EAN lub nazwie…",
-    "lowStockOnly": "Niski stan",
-    "adjustButton": "Korekta stanu",
-    "loadMore": "Załaduj więcej",
-    "emptyTitle": "Brak stanów magazynowych",
-    "emptyDescription": "Utwórz produkty lub zmień filtry magazynu.",
-    "emptyMovementsTitle": "Brak ruchów magazynowych",
-    "emptyMovementsDescription": "Przyjęcia, rezerwacje, wydania i ręczne korekty pojawią się tutaj.",
-    "toolbar": {
-      "shortageOnly": "Niedobór (< 0)",
-      "manageWarehouses": "Magazyny",
-      "warehouseAriaLabel": "Filtruj po magazynie",
-      "movementTypeAriaLabel": "Filtruj po typie ruchu",
-      "allMovementTypes": "Wszystkie typy ruchów"
-    },
-    "movementType": {
-      "ADJUSTMENT": "Korekta",
-      "RECEIPT": "Przyjęcie",
-      "OPENING_BALANCE": "Stan początkowy",
-      "RESERVATION": "Rezerwacja",
-      "RELEASE": "Zwolnienie",
-      "DISPATCH": "Wydanie",
-      "RETURN": "Zwrot"
-    },
-    "actions": {
-      "viewMovements": "Pokaż historię ruchów",
-      "viewProduct": "Pokaż powiązany produkt",
-      "viewWarehouse": "Szczegóły magazynu"
-    },
-    "bulk": {
-      "groupInventory": "Magazyn i eksport",
-      "increaseStock": "Zwiększ stan",
-      "decreaseStock": "Zmniejsz stan",
-      "setStock": "Ustaw stan"
-    },
-    "bulkDialog": {
-      "title": {
-        "INCREASE": "Zwiększ stan (zaznaczone)",
-        "DECREASE": "Zmniejsz stan (zaznaczone)",
-        "SET": "Ustaw dokładny stan (zaznaczone)"
-      },
-      "description": "Wykonuje osobne transakcje korekty stanu dla {count} zaznaczonych pozycji.",
-      "deltaLabel": "Zmiana ilości",
-      "quantityLabel": "Docelowy stan fizyczny",
-      "reasonLabel": "Powód",
-      "submit": "Zastosuj dla zaznaczonych",
-      "submitting": "Zapisywanie…",
-      "applied": "Zastosowano",
-      "conflicts": "Konflikty",
-      "errors": "Błędy"
-    },
-    "warehouses": {
-      "title": "Magazyny",
-      "description": "Przeglądaj i zarządzaj lokalizacjami magazynowymi.",
-      "defaultBadge": "Domyślny",
-      "rename": "Zmień nazwę",
-      "save": "Zapisz",
-      "createHeading": "Dodaj magazyn",
-      "codeLabel": "Kod",
-      "nameLabel": "Nazwa",
-      "createSubmit": "Utwórz magazyn",
-      "creating": "Tworzenie…",
-      "createdToast": "Utworzono magazyn",
-      "updatedToast": "Zaktualizowano magazyn"
-    },
-    "toasts": {
-      "bulkCompletedTitle": "Zbiorcza korekta stanu zakończona",
-      "bulkCompletedDescription": "Zastosowano: {applied} · Konflikty: {conflicts} · Błędy: {errors}",
-      "exportedTitle": "Wyeksportowano CSV",
-      "exportedDescription": "Wyeksportowano {count} zaznaczonych pozycji."
-    },
-    "errors": {
-      "permissionDeniedTitle": "Brak uprawnień",
-      "loadFailedTitle": "Nie udało się pobrać danych magazynu"
-    },
-    "columns": {
-      "sku": "SKU",
-      "product": "Produkt",
-      "warehouse": "Magazyn",
-      "onHand": "Fizyczny",
-      "reserved": "Zarezerwowane",
-      "unreserved": "Bilans",
-      "safetyStock": "Bufor",
-      "sellable": "Do sprzedaży",
-      "version": "Wersja"
-    },
-    "movements": {
-      "type": "Typ",
-      "warehouse": "Magazyn",
-      "sku": "SKU",
-      "deltaOnHand": "Zmiana fiz.",
-      "deltaReserved": "Zmiana rez.",
-      "resulting": "Wynik (Fiz. / Rez.)",
-      "reference": "Powiązanie",
-      "reason": "Powód",
-      "createdAt": "Data"
-    },
-    "adjustDialog": {
-      "title": "Korekta stanu",
-      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
-      "toastSuccessTitle": "Zaktualizowano stan magazynowy",
-      "toastSuccessDescription": "Nowy stan dostępny: {sellable} szt.",
-      "toastSuccessSyncDescription": "Nowy stan dostępny: {sellable} szt. (synchronizacja z kanałami w kolejce).",
-      "mode": "Tryb",
-      "modeDelta": "Delta (+/-)",
-      "modeSet": "Ustaw dokładną ilość",
-      "movementType": "Typ ruchu",
-      "delta": "Zmiana ilości",
-      "quantity": "Docelowy stan fizyczny",
-      "reason": "Powód",
-      "submit": "Zastosuj korektę",
-      "submitting": "Zapisywanie…"
-    }
-  },
   "marketplaceOffers": {
     "pageTitle": "Oferty",
     "pageSubtitle": "Pobieraj aktywne oferty z Allegro i paruj je automatycznie lub ręcznie z wariantami w katalogu OpenBase.",
@@ -1333,7 +1328,12 @@
       "triggerAria": "Menu konta",
       "changePassword": "Zmień hasło",
       "signOut": "Wyloguj się",
-      "signOutAll": "Wyloguj ze wszystkich urządzeń"
+      "signOutAll": "Wyloguj ze wszystkich urządzeń",
+      "signOutAllTitle": "Wylogować ze wszystkich urządzeń?",
+      "signOutAllDescription": "Wszystkie aktywne sesje na komputerach i innych przeglądarkach zostaną natychmiast zakończone. Będziesz musiał zalogować się ponownie.",
+      "signOutAllConfirm": "Wyloguj wszędzie",
+      "signOutAllPending": "Wylogowywanie…",
+      "signOutAllErrorTitle": "Nie udało się wylogować ze wszystkich urządzeń"
     }
   },
   "users": {
@@ -1416,6 +1416,24 @@
       "createFailed": "Nie udało się utworzyć użytkownika",
       "updateFailed": "Nie udało się zaktualizować użytkownika",
       "resetLinkFailed": "Nie udało się wygenerować linku resetu hasła"
+    }
+  },
+  "inventory": {
+    "adjustDialog": {
+      "title": "Korekta stanu",
+      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
+      "toastSuccessTitle": "Zaktualizowano stan magazynowy",
+      "toastSuccessDescription": "Nowy stan dostępny: {sellable} szt.",
+      "toastSuccessSyncDescription": "Nowy stan dostępny: {sellable} szt. (synchronizacja z kanałami w kolejce).",
+      "mode": "Tryb",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Ustaw dokładną ilość",
+      "movementType": "Typ ruchu",
+      "delta": "Zmiana ilości",
+      "quantity": "Docelowy stan fizyczny",
+      "reason": "Powód",
+      "submit": "Zastosuj korektę",
+      "submitting": "Zapisywanie…"
     }
   }
 }

@@ -7,9 +7,7 @@
     "packingTitle": "Packing Station",
     "productsTitle": "Products",
     "marketplaceOffersTitle": "Offers",
-    "inventoryTitle": "Inventory",
-    "integrationsTitle": "Integrations",
-    "warehousesTitle": "Warehouses"
+    "integrationsTitle": "Integrations"
   },
   "common": {
     "skipToMainContent": "Skip to main content",
@@ -52,10 +50,6 @@
       "label": "Offers",
       "description": "Discover marketplace offers and pair them with catalog variants."
     },
-    "inventory": {
-      "label": "Inventory",
-      "description": "Multi-warehouse stock levels, adjustments, and movement ledger."
-    },
     "integrations": {
       "label": "Integrations",
       "description": "Marketplace, courier, and invoicing connector settings."
@@ -63,10 +57,6 @@
     "users": {
       "label": "Users",
       "description": "Manage team members, roles, and password reset links."
-    },
-    "warehouses": {
-      "label": "Warehouses",
-      "description": "Configure physical warehouse locations and default stock hub."
     }
   },
   "theme": {
@@ -123,7 +113,7 @@
   },
   "orders": {
     "pageTitle": "Orders",
-    "pageSubtitle": "Multi-channel order inbox, cursor pagination, and atomic status transitions.",
+    "pageSubtitle": "Review incoming orders, check payments and buyer notes, and move parcels to packing.",
     "status": {
       "NEW": "New",
       "PAID": "Paid",
@@ -140,23 +130,41 @@
       "PARTIALLY_REFUNDED": "Partially Refunded"
     },
     "toolbar": {
-      "searchPlaceholder": "Search order ID, customer, email…",
+      "searchPlaceholder": "Search customer, Allegro login, phone, product, or SKU…",
       "searchAriaLabel": "Search orders",
       "clearSearchAriaLabel": "Clear search",
+      "taskTabsAria": "Order list views",
+      "tabs": {
+        "toShip": "To Ship",
+        "unpaid": "Unpaid",
+        "dispatched": "Dispatched",
+        "cancelledReturned": "Cancelled & Returns",
+        "all": "All"
+      },
+      "datePresets": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "last7Days": "7 days"
+      },
+      "dateFromLabel": "From",
+      "dateToLabel": "To",
+      "syncOrders": "Sync orders",
+      "syncingOrders": "Syncing orders…",
+      "lastSync": "Last sync: {timestamp}",
       "statusAriaLabel": "Filter by order status",
       "allStatuses": "All statuses",
       "paymentAriaLabel": "Filter by payment status",
       "allPayments": "All payments",
-      "integrationAriaLabel": "Filter by integration",
-      "allIntegrations": "All integrations",
-      "createdFromAriaLabel": "Created from date",
-      "createdToAriaLabel": "Created to date",
+      "integrationAriaLabel": "Filter by sales channel",
+      "allIntegrations": "All channels",
+      "createdFromAriaLabel": "Order date from",
+      "createdToAriaLabel": "Order date to",
       "clearFilters": "Clear filters",
-      "timesInZone": "Times in {timeZone}",
-      "integrationsUnavailable": "Integration filter is temporarily unavailable: {reason}"
+      "timesInZone": "Local time: {timeZone}",
+      "integrationsUnavailable": "Channel filter is temporarily unavailable: {reason}"
     },
     "table": {
-      "caption": "Multi-channel orders inbox",
+      "caption": "Orders list",
       "selectAll": "Select all loaded orders",
       "selectOrder": "Select order {externalOrderId}",
       "expandColumn": "Expand order",
@@ -164,27 +172,45 @@
       "collapseOrder": "Collapse order {externalOrderId}",
       "itemsUnitsBadge": "{items, plural, one {# item} other {# items}} · {units} pcs",
       "itemsBadge": "{items, plural, one {# item} other {# items}}",
+      "unitsHighlight": "{units} pcs",
+      "unitsShort": "{units} pc",
+      "moreItemsBadge": "+{count} more",
+      "invoiceBadge": "VAT Invoice",
+      "buyerMessageBadge": "Message",
+      "noDeliveryMethod": "No delivery method",
+      "labelReadyBadge": "Label ready",
+      "dispatchBy": "Ship by: {timestamp}",
       "columns": {
+        "productOrder": "Product & Order",
         "order": "Order",
         "customer": "Customer",
+        "delivery": "Delivery",
+        "statusPayment": "Status & Payment",
+        "deadlineDate": "Deadline & Date",
         "status": "Status",
         "payment": "Payment",
         "shipment": "Shipment",
         "total": "Total",
-        "created": "Created",
+        "created": "Date",
         "actions": "Actions"
       },
       "noShipment": "—",
-      "actionsForOrder": "Actions for order {externalOrderId}",
+      "actionsForOrder": "More actions for order {externalOrderId}",
       "viewDetails": "View details",
-      "detailsShort": "Details",
+      "detailsShort": "Open",
+      "labelShort": "Label",
       "openDetailsAria": "Open details for order {externalOrderId}",
       "packShort": "Pack",
       "goToPacking": "Go to Packing",
       "trackShipment": "Track shipment",
       "changeStatus": "Change status",
       "markStatus": "Mark {status}",
-      "showingLoaded": "{count, plural, one {Showing # loaded order} other {Showing # loaded orders}}",
+      "moreActions": "More actions",
+      "conflictBadge": "Cancelled on marketplace",
+      "compensationBadge": "Check courier",
+      "codBlockedBadge": "Verify COD amount",
+      "codAmountBadge": "COD: {amount}",
+      "showingLoaded": "{count, plural, one {Showing # order} other {Showing # orders}}",
       "loadMore": "Load more orders",
       "loadingMore": "Loading more…",
       "endOfResults": "End of results"
@@ -207,16 +233,33 @@
       "clearSelection": "Clear selection",
       "limitExceeded": "Batch updates are limited to {limit} orders at a time.",
       "noCommonTransition": "No common status transition available for the selected orders.",
-      "markStatus": "Mark {status}"
+      "markStatus": "Mark {status}",
+      "printLabels": "Print labels ({count})",
+      "printingLabels": "Preparing labels…",
+      "printPickingList": "Print picking list",
+      "pickingListTitle": "Order Picking List"
     },
     "dialog": {
       "titleSingle": "Transition order {orderLabel} to {status}?",
       "titleSingleUnnamed": "Transition order to {status}?",
       "titleBatch": "{count, plural, one {Transition # order to {status}?} other {Transition # orders to {status}?}}",
       "descDestructiveSingle": "This will mark the order as {status}. Terminal statuses cannot be reversed.",
-      "descDestructiveBatch": "This will atomically mark {count, plural, one {# selected order} other {# selected orders}} as {status}. Terminal statuses cannot be reversed.",
-      "descStandardSingle": "This will update the order status to {status} and record an audit history entry.",
-      "descStandardBatch": "This will atomically update {count, plural, one {# selected order} other {# selected orders}} to {status} and record audit history entries.",
+      "descDestructiveBatch": "This will mark {count, plural, one {# selected order} other {# selected orders}} as {status}. Terminal statuses cannot be reversed.",
+      "descReturnedSingle": "This will mark the order as Returned (irreversible terminal status). Inventory stock will NOT be restored automatically — inspect physical returned items and adjust stock manually.",
+      "descReturnedBatch": "This will mark {count, plural, one {# selected order} other {# selected orders}} as Returned. Inventory stock will NOT be restored automatically — inspect physical returned items and adjust stock manually.",
+      "descCancelledSingle": "This will permanently cancel the order and release active inventory reservations. Terminal statuses cannot be reversed.",
+      "descCancelledBatch": "This will cancel {count, plural, one {# selected order} other {# selected orders}} and release active inventory reservations. Terminal statuses cannot be reversed.",
+      "descStandardSingle": "This will update the order status to {status} and record a history entry.",
+      "descStandardBatch": "This will update {count, plural, one {# selected order} other {# selected orders}} to {status} and record history entries.",
+      "warningUnpaidTitle": "Warning: payment status is still Unpaid",
+      "warningUnpaidDescription": "Marking this order as Paid moves it into the packing queue and cannot be reverted to New. Continue only if you confirmed payment outside the system.",
+      "warningNoShipmentTitle": "Warning: no shipping label created in OpenBase",
+      "warningNoShipmentDescription": "This order has no shipment or tracking number yet. Marking it as Dispatched deducts inventory stock and prevents generating a label in OpenBase.",
+      "warningNoShipmentAck": "I confirm the parcel was handed over to the carrier outside OpenBase",
+      "warningNoShipmentGoToPacking": "Go to create label",
+      "warningConflictTitle": "Warning: marketplace cancellation conflict detected",
+      "warningConflictDescription": "The buyer cancelled this order on the marketplace. Verify whether this parcel should be held before changing status.",
+      "warningConflictAck": "I understand the cancellation warning and want to continue anyway",
       "reasonLabel": "Reason",
       "reasonRecommended": "recommended for audit trail",
       "reasonOptional": "optional",
@@ -248,14 +291,31 @@
       },
       "trackingLabel": "Tracking: {trackingNumber}",
       "trackAction": "Track",
-      "downloadLabel": "Download label",
+      "openToPrintLabel": "Open to print (100x150 mm)",
+      "downloadLabel": "Download PDF",
       "labelNotAvailable": "Label not available",
       "customerHeading": "Customer & Delivery",
       "deliveryAddressLabel": "Delivery address",
       "phoneLine": "Phone: {phone}",
       "nipLine": "NIP: {nip}",
       "pickupPoint": "Pickup point: {id}",
-      "invoiceHeading": "Invoice Address",
+      "invoiceHeading": "VAT Invoice Details",
+      "invoiceRequestedNoAddress": "Buyer requested a VAT invoice — check full billing details on the marketplace.",
+      "buyerMessageHeading": "Message from buyer",
+      "sections": {
+        "items": "Order Items ({count})",
+        "deliveryAndInvoice": "Customer, Delivery Address, Invoice & Shipment",
+        "history": "Status History ({count})"
+      },
+      "changedBy": "({actor})",
+      "technicalDetails": "Technical details",
+      "actorTypes": {
+        "USER": "Operator",
+        "WORKFLOW": "Automated workflow",
+        "SYSTEM": "System",
+        "WEBHOOK": "Marketplace sync",
+        "API_KEY": "External integration"
+      },
       "lineItemsHeading": "Line Items ({count})",
       "noLineItems": "No line items recorded for this order.",
       "itemColumn": "Item",
@@ -287,9 +347,49 @@
         "viewFullHistory": "Full history ({count})"
       }
     },
+    "safety": {
+      "marketplaceConflictTitle": "Warning: Buyer cancelled this order on the marketplace",
+      "marketplaceConflictDescription": "This order is already {existingStatus}, while the marketplace reported cancellation. Do not hand over the parcel — review and cancel the order if not yet shipped.",
+      "compensationFailureTitle": "Warning: Manual courier shipment check required",
+      "compensationFailureDescription": "Shipment ({shipmentId}) was created, but automatic cancellation after a downstream error failed. Check the courier portal to avoid duplicate labels.",
+      "codResolvedTitle": "Cash on Delivery (COD): {amount}",
+      "codResolvedDescription": "Amount due on delivery accounts for shipping, discounts, and prior payments. Verify the COD amount on the label before carrier handover.",
+      "codBlockedTitle": "Cash on Delivery (COD) label creation blocked",
+      "codBlockedActionHint": "Re-sync the order or verify the exact outstanding COD amount before creating a shipment label.",
+      "codBlocked": {
+        "UNSUPPORTED_CURRENCY": "COD currency ({currency}) is not supported by this carrier.",
+        "CURRENCY_MISMATCH": "Currency mismatch detected between the order and payment settlement ({currency}).",
+        "UNVERIFIED_COD_AMOUNT": "Verified COD settlement breakdown (shipping, discounts, and partial payments) is missing. The system will not blindly use order total.",
+        "AMOUNT_DISCREPANCY": "Order total does not match marketplace payment settlement.",
+        "ZERO_OR_NEGATIVE_OUTSTANDING": "Calculated COD amount due on delivery is 0.00 or less after subtracting prior payments. Verify payment status.",
+        "INVALID_AMOUNT": "COD settlement amount data is invalid or malformed."
+      }
+    },
+    "csv": {
+      "orderId": "Order Number",
+      "status": "Status",
+      "paymentStatus": "Payment",
+      "customer": "Customer",
+      "buyerLogin": "Buyer Login",
+      "email": "Email",
+      "product": "Product",
+      "itemsCount": "Items Count",
+      "totalUnits": "Total Units",
+      "totalGross": "Total Gross",
+      "currency": "Currency",
+      "deliveryMethod": "Delivery Method",
+      "trackingNumber": "Tracking Number",
+      "createdAt": "Order Date"
+    },
     "toasts": {
       "exportedTitle": "CSV exported",
-      "exportedDescription": "Exported {count} selected order(s)."
+      "exportedDescription": "Exported {count} selected order(s).",
+      "syncStartedTitle": "Order sync started",
+      "syncStartedDescription": "New orders will appear in the list shortly.",
+      "syncFailedTitle": "Unable to start order sync",
+      "batchLabelsPartialTitle": "Printed available labels",
+      "batchLabelsPartialDescription": "Merged {mergedCount} PDF label(s). Skipped {skippedCount} order(s) without a PDF label.",
+      "batchLabelsFailedTitle": "Unable to prepare batch labels PDF"
     },
     "errors": {
       "authRequiredTitle": "Authentication required",
@@ -313,13 +413,13 @@
     "queue": {
       "heading": "Packable Queue",
       "subtitle": "Orders ready for packing (Paid) or courier dispatch (Packed).",
-      "lookupLabel": "Order lookup (ID or external order ID)",
-      "lookupPlaceholder": "Paste order UUID or external ID (e.g. ALG-2026-1002)",
+      "lookupLabel": "Find order",
+      "lookupPlaceholder": "Enter order number or customer name…",
       "lookupButton": "Find",
       "lookupReset": "Clear lookup",
       "searching": "Looking up order…",
       "notFoundTitle": "Order not found",
-      "notFoundDescription": "No order matched “{query}”. Check the order UUID or external order ID.",
+      "notFoundDescription": "No order matched “{query}”. Check the order number.",
       "notPackableNotice": "Order {externalOrderId} has status {status}. Only Paid or Packed orders can be packed and dispatched.",
       "refresh": "Refresh queue",
       "loading": "Loading packable orders…",
@@ -327,12 +427,15 @@
       "emptyDescription": "Orders with status Paid or Packed will appear here.",
       "errorTitle": "Unable to load packing queue",
       "selectedBadge": "Selected",
+      "stageToPack": "To pack",
+      "stageLabelReady": "Label ready",
+      "stagePacked": "Packed",
       "loadMore": "Load more orders",
       "loadingMore": "Loading more…"
     },
     "workspace": {
       "noOrderTitle": "Select an order to begin packing",
-      "noOrderDescription": "Choose an order from the queue or search by internal UUID or external order ID.",
+      "noOrderDescription": "Choose an order from the queue or search by order number.",
       "loadingOrder": "Loading order details…",
       "orderErrorTitle": "Unable to load order details",
       "itemsSummary": "{items, plural, one {# item} other {# items}}, {units, plural, one {# unit} other {# units}}",
@@ -342,42 +445,54 @@
       "markPackedHint": "Review the line items above and mark this order as Packed when ready for dispatch.",
       "alreadyPackedHint": "Order is Packed and ready for courier shipment dispatch.",
       "alreadyDispatchedHint": "Order has been Dispatched.",
-      "noItems": "This order has no line items recorded."
+      "noItems": "This order has no line items recorded.",
+      "printPickingList": "Print list"
     },
     "dispatch": {
-      "heading": "Shipment Dispatch",
-      "subtitle": "Create courier waybill asynchronously via outbox and poll fulfillment status.",
-      "requiresPacked": "Mark the order as Packed before dispatching a shipment.",
-      "alreadyDispatched": "Shipment dispatch completed and order is Dispatched.",
+      "heading": "Shipping Label & Handover",
+      "subtitle": "Create and print the courier label, then confirm carrier handover once the parcel leaves.",
+      "requiresPacked": "Mark the order as Packed before creating a shipping label.",
+      "alreadyDispatched": "Parcel handed over to carrier — order is Dispatched.",
+      "labelReadyHeading": "Shipping label ready to print (order Packed)",
+      "labelReadyDescription": "Print and attach the label to the parcel. Once the parcel is handed over to the carrier, confirm handover below to mark as Dispatched and deduct stock.",
+      "confirmHandoverButton": "Confirm Carrier Handover (Dispatched)",
+      "confirmingHandover": "Confirming dispatch…",
+      "blockedByConflict": "Label creation is blocked because the buyer cancelled this order on the marketplace.",
+      "blockedByCod": "COD label creation is blocked until the exact amount due on delivery can be verified.",
       "noCouriersTitle": "No active courier integrations",
-      "noCouriersDescription": "Configure and activate a courier integration (e.g. InPost) before dispatching shipments.",
-      "courierLoadError": "Unable to load courier integrations: {reason}",
-      "courierLabel": "Courier integration",
+      "noCouriersDescription": "Configure and activate a courier integration (e.g. InPost) before creating shipping labels.",
+      "courierLoadError": "Unable to load couriers: {reason}",
+      "allegroPriorityHint": "For Allegro orders, the system first checks for an existing Allegro label, or creates one via Ship with Allegro.",
+      "courierLabel": "Courier",
+      "fallbackCourierLabel": "Fallback courier (if Ship with Allegro is unavailable)",
       "courierPlaceholder": "Select active courier",
-      "courierRequiredError": "Select an active courier integration.",
+      "courierRequiredError": "Select an active courier.",
+      "packageOverrideToggle": "Change package size or weight",
       "weightLabel": "Package weight (kg)",
-      "weightHint": "Required: 0.05 to 1000 kg",
-      "widthLabel": "Width (mm)",
-      "heightLabel": "Height (mm)",
-      "lengthLabel": "Length (mm)",
-      "dimensionsHint": "Optional: 1 to 5000 mm",
+      "weightHint": "Required: 0.05 to 1000 kg (e.g. 1.5)",
+      "widthLabel": "Width (cm)",
+      "heightLabel": "Height (cm)",
+      "lengthLabel": "Length (cm)",
+      "dimensionsHint": "Optional: in centimeters (e.g. 35)",
       "packageErrorWeight": "Weight must be between 0.05 and 1000 kg.",
-      "packageErrorDimension": "Dimension must be between 1 and 5000 mm.",
-      "submitDispatch": "Dispatch Shipment",
-      "submittingDispatch": "Enqueueing dispatch…",
+      "packageErrorDimension": "Dimension must be between 1 and 500 cm.",
+      "submitDispatch": "Create / Get Shipping Label",
+      "submittingDispatch": "Creating label…",
       "retryNetworkDispatch": "Retry failed request",
-      "retryNewDispatch": "Start new dispatch attempt",
-      "dispatchAccepted": "Dispatch accepted ({status}). Waiting for courier label…",
-      "dispatchProcessing": "Dispatch in progress ({status}, retries: {retryCount})…",
-      "awaitingCourierLabel": "Workflow started. Waiting for courier tracking number and label…",
-      "dispatchProcessed": "Shipment created successfully",
-      "dispatchFailed": "Shipment dispatch failed",
-      "unknownDispatchError": "Courier fulfillment failed without a detailed error message.",
+      "retryNewDispatch": "Try creating label again",
+      "dispatchAccepted": "Label request accepted. Waiting for courier…",
+      "dispatchProcessing": "Creating label (attempts: {retryCount})…",
+      "awaitingCourierLabel": "Waiting for tracking number and shipping label…",
+      "dispatchProcessed": "Shipping label ready to print",
+      "dispatchFailed": "Label creation failed",
+      "unknownDispatchError": "Carrier returned an error without details.",
       "trackingNumber": "Tracking number: {trackingNumber}",
       "trackShipment": "Track shipment",
-      "downloadLabel": "Download / Print Label",
+      "openToPrintLabel": "Open to print (100x150 mm)",
+      "downloadLabel": "Download PDF",
+      "printHint": "In your browser print dialog, select your thermal label printer, 100x150 mm (A6) paper size, and 100% scale.",
       "labelPending": "No label file attached to this shipment.",
-      "idempotencyNote": "Idempotency key: {key}"
+      "idempotencyNote": "Duplicate protection active"
     }
   },
   "integrations": {
@@ -947,126 +1062,6 @@
       "lotRemaining": "{remaining} / {initial} pcs"
     }
   },
-  "inventory": {
-    "pageTitle": "Inventory",
-    "pageSubtitle": "Monitor multi-warehouse stock levels, shortages, and immutable stock movements.",
-    "levelsTab": "Stock Levels",
-    "movementsTab": "Movement Ledger",
-    "allWarehouses": "All warehouses",
-    "skuPlaceholder": "Search by SKU, EAN, or product…",
-    "lowStockOnly": "Low stock",
-    "adjustButton": "Adjust Stock",
-    "loadMore": "Load more",
-    "emptyTitle": "No inventory levels found",
-    "emptyDescription": "Create products or adjust warehouse filters to view stock levels.",
-    "emptyMovementsTitle": "No stock movements recorded",
-    "emptyMovementsDescription": "Stock receipts, reservations, dispatches, and manual adjustments will appear here.",
-    "toolbar": {
-      "shortageOnly": "Shortage (< 0)",
-      "manageWarehouses": "Warehouses",
-      "warehouseAriaLabel": "Filter by warehouse",
-      "movementTypeAriaLabel": "Filter by movement type",
-      "allMovementTypes": "All movement types"
-    },
-    "movementType": {
-      "ADJUSTMENT": "Adjustment",
-      "RECEIPT": "Receipt",
-      "OPENING_BALANCE": "Opening balance",
-      "RESERVATION": "Reservation",
-      "RELEASE": "Release",
-      "DISPATCH": "Dispatch",
-      "RETURN": "Return"
-    },
-    "actions": {
-      "viewMovements": "View movement history",
-      "viewProduct": "View related product",
-      "viewWarehouse": "View warehouse details"
-    },
-    "bulk": {
-      "groupInventory": "Inventory & Export",
-      "increaseStock": "Increase stock",
-      "decreaseStock": "Decrease stock",
-      "setStock": "Set stock"
-    },
-    "bulkDialog": {
-      "title": {
-        "INCREASE": "Increase Stock (Selected)",
-        "DECREASE": "Decrease Stock (Selected)",
-        "SET": "Set Exact Stock (Selected)"
-      },
-      "description": "Applies per-item transactional adjustments to {count} selected warehouse stock record(s).",
-      "deltaLabel": "Quantity delta",
-      "quantityLabel": "Target exact on-hand quantity",
-      "reasonLabel": "Reason",
-      "submit": "Apply to Selected",
-      "submitting": "Applying…",
-      "applied": "Applied",
-      "conflicts": "Conflicts",
-      "errors": "Errors"
-    },
-    "warehouses": {
-      "title": "Warehouses",
-      "description": "Inspect and manage multi-warehouse locations.",
-      "defaultBadge": "Default",
-      "rename": "Rename",
-      "save": "Save",
-      "createHeading": "Add Warehouse",
-      "codeLabel": "Code",
-      "nameLabel": "Name",
-      "createSubmit": "Create Warehouse",
-      "creating": "Creating…",
-      "createdToast": "Warehouse created",
-      "updatedToast": "Warehouse updated"
-    },
-    "toasts": {
-      "bulkCompletedTitle": "Bulk stock adjustment finished",
-      "bulkCompletedDescription": "Applied: {applied} · Conflicts: {conflicts} · Errors: {errors}",
-      "exportedTitle": "CSV exported",
-      "exportedDescription": "Exported {count} selected stock level(s)."
-    },
-    "errors": {
-      "permissionDeniedTitle": "Access denied",
-      "loadFailedTitle": "Unable to load inventory data"
-    },
-    "columns": {
-      "sku": "SKU",
-      "product": "Product",
-      "warehouse": "Warehouse",
-      "onHand": "On Hand",
-      "reserved": "Reserved",
-      "unreserved": "Unreserved",
-      "safetyStock": "Safety",
-      "sellable": "Sellable",
-      "version": "Version"
-    },
-    "movements": {
-      "type": "Type",
-      "warehouse": "Warehouse",
-      "sku": "SKU",
-      "deltaOnHand": "On Hand Δ",
-      "deltaReserved": "Reserved Δ",
-      "resulting": "Resulting (OH / Res)",
-      "reference": "Reference",
-      "reason": "Reason",
-      "createdAt": "Timestamp"
-    },
-    "adjustDialog": {
-      "title": "Adjust Stock",
-      "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
-      "toastSuccessTitle": "Inventory stock updated",
-      "toastSuccessDescription": "New sellable stock: {sellable} pcs.",
-      "toastSuccessSyncDescription": "New sellable stock: {sellable} pcs (channel sync enqueued).",
-      "mode": "Mode",
-      "modeDelta": "Delta (+/-)",
-      "modeSet": "Set exact quantity",
-      "movementType": "Movement type",
-      "delta": "Quantity delta",
-      "quantity": "Exact on-hand quantity",
-      "reason": "Reason",
-      "submit": "Apply Adjustment",
-      "submitting": "Applying…"
-    }
-  },
   "marketplaceOffers": {
     "pageTitle": "Offers",
     "pageSubtitle": "Fetch active marketplace offers and pair them automatically or manually with OpenBase catalog variants.",
@@ -1333,7 +1328,12 @@
       "triggerAria": "Account menu",
       "changePassword": "Change password",
       "signOut": "Sign out",
-      "signOutAll": "Sign out all devices"
+      "signOutAll": "Sign out all devices",
+      "signOutAllTitle": "Sign out from all devices?",
+      "signOutAllDescription": "All active sessions across computers and browsers will be terminated immediately. You will need to sign in again.",
+      "signOutAllConfirm": "Sign out everywhere",
+      "signOutAllPending": "Signing out…",
+      "signOutAllErrorTitle": "Failed to sign out all devices"
     }
   },
   "users": {
@@ -1416,6 +1416,24 @@
       "createFailed": "Unable to create user",
       "updateFailed": "Unable to update user",
       "resetLinkFailed": "Unable to generate password reset link"
+    }
+  },
+  "inventory": {
+    "adjustDialog": {
+      "title": "Adjust Stock",
+      "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
+      "toastSuccessTitle": "Inventory stock updated",
+      "toastSuccessDescription": "New sellable stock: {sellable} pcs.",
+      "toastSuccessSyncDescription": "New sellable stock: {sellable} pcs (channel sync enqueued).",
+      "mode": "Mode",
+      "modeDelta": "Delta (+/-)",
+      "modeSet": "Set exact quantity",
+      "movementType": "Movement type",
+      "delta": "Quantity delta",
+      "quantity": "Exact on-hand quantity",
+      "reason": "Reason",
+      "submit": "Apply Adjustment",
+      "submitting": "Applying…"
     }
   }
 }

@@ -48,6 +48,20 @@ function normalizeOptionalString(value?: string | null): string | undefined {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
+function normalizeOptionalIsoTimestamp(
+  value?: string | null,
+): string | undefined {
+  const trimmed = normalizeOptionalString(value);
+  if (!trimmed) {
+    return undefined;
+  }
+  const parsedMs = Date.parse(trimmed);
+  if (Number.isNaN(parsedMs)) {
+    return undefined;
+  }
+  return new Date(parsedMs).toISOString();
+}
+
 function joinPersonalName(
   firstName?: string | null,
   lastName?: string | null,
@@ -162,12 +176,43 @@ export function mapCheckoutFormToOrder(
     };
   }
 
-  const totalAmount = Number.parseFloat(
-    form.summary?.totalToPay?.amount ?? "0",
+  const totalToPayAmount = normalizeOptionalString(
+    form.summary?.totalToPay?.amount,
+  );
+  const totalToPayCurrency = normalizeOptionalString(
+    form.summary?.totalToPay?.currency,
+  );
+  const totalAmount = Number.parseFloat(totalToPayAmount ?? "0");
+  const deliveryCostAmount = normalizeOptionalString(
+    form.delivery?.cost?.amount,
+  );
+  const deliveryCostCurrency = normalizeOptionalString(
+    form.delivery?.cost?.currency,
   );
   const allegroPaymentType = normalizeOptionalString(form.payment?.type);
+  const allegroPaidAmount = normalizeOptionalString(
+    form.payment?.paidAmount?.amount,
+  );
+  const allegroPaidCurrency = normalizeOptionalString(
+    form.payment?.paidAmount?.currency,
+  );
   const allegroCodBookedAmount = sumAllegroCodBookedAmount(
     form.codBookedPayments,
+  );
+  const allegroCodBookedCurrency = normalizeOptionalString(
+    form.codBookedPayments?.find((entry) =>
+      normalizeOptionalString(entry.paidAmount?.currency),
+    )?.paidAmount?.currency,
+  );
+  const allegroMessageToSeller = normalizeOptionalString(form.messageToSeller);
+  const allegroDispatchDeadline = normalizeOptionalIsoTimestamp(
+    form.delivery?.time?.dispatch?.to,
+  );
+  const allegroDeliveryMethodId = normalizeOptionalString(
+    form.delivery?.method?.id,
+  );
+  const allegroPickupPointName = normalizeOptionalString(
+    form.delivery?.pickupPoint?.name,
   );
 
   return {
@@ -186,8 +231,7 @@ export function mapCheckoutFormToOrder(
     invoiceAddress,
     pickupPointId: normalizeOptionalString(form.delivery?.pickupPoint?.id),
     totalGross: Number.isFinite(totalAmount) ? totalAmount : 0,
-    currency:
-      normalizeOptionalString(form.summary?.totalToPay?.currency) ?? "PLN",
+    currency: totalToPayCurrency ?? "PLN",
     items: form.lineItems.map((item) => ({
       id: crypto.randomUUID(),
       orderId: crypto.randomUUID(),
@@ -208,8 +252,28 @@ export function mapCheckoutFormToOrder(
       allegroDeliveryMethod: normalizeOptionalString(
         form.delivery?.method?.name,
       ),
+      ...(allegroDeliveryMethodId ? { allegroDeliveryMethodId } : {}),
+      ...(allegroPickupPointName ? { allegroPickupPointName } : {}),
+      ...(allegroMessageToSeller ? { allegroMessageToSeller } : {}),
+      ...(allegroDispatchDeadline ? { allegroDispatchDeadline } : {}),
+      ...(form.invoice?.required ? { allegroInvoiceRequired: true } : {}),
+      ...(totalToPayAmount
+        ? { allegroTotalToPayAmount: totalToPayAmount }
+        : {}),
+      ...(totalToPayCurrency
+        ? { allegroTotalToPayCurrency: totalToPayCurrency }
+        : {}),
+      ...(deliveryCostAmount
+        ? { allegroDeliveryCostAmount: deliveryCostAmount }
+        : {}),
+      ...(deliveryCostCurrency
+        ? { allegroDeliveryCostCurrency: deliveryCostCurrency }
+        : {}),
       ...(allegroPaymentType ? { allegroPaymentType } : {}),
+      ...(allegroPaidAmount ? { allegroPaidAmount } : {}),
+      ...(allegroPaidCurrency ? { allegroPaidCurrency } : {}),
       ...(allegroCodBookedAmount > 0 ? { allegroCodBookedAmount } : {}),
+      ...(allegroCodBookedCurrency ? { allegroCodBookedCurrency } : {}),
     },
   };
 }

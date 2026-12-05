@@ -265,6 +265,41 @@ describe("BFF proxy handler", () => {
     expect(forwardedHeaders?.get("idempotency-key")).toBe("idem-key-001");
   });
 
+  it("allowlists POST /v1/shipments/labels/batch for 100x150 mm batch PDF printing", async () => {
+    const mockFetch: typeof fetch = async (input, init) => {
+      expect(String(input)).toContain("/api/v1/shipments/labels/batch");
+      expect(init?.method).toBe("POST");
+      return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      });
+    };
+
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/shipments/labels/batch?disposition=inline",
+      {
+        method: "POST",
+        headers: {
+          authorization: "Bearer custom-jwt-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ orderIds: ["order-1", "order-2"] }),
+      },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "shipments", "labels", "batch"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+  });
+
   it("streams binary waybill label responses and preserves download headers", async () => {
     const chunk1 = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF
     const chunk2 = new Uint8Array([0x2d, 0x31, 0x2e, 0x37]); // -1.7
@@ -363,6 +398,35 @@ describe("BFF proxy handler", () => {
     expect(res504.status).toBe(504);
     expect(res504.headers.get("content-type")).toContain(
       "application/problem+json",
+    );
+  });
+
+  it("allows GET v1/integrations/summaries for operational roles without integrations:read", async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/integrations/summaries",
+      { method: "GET" },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "integrations", "summaries"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(String(mockFetch.mock.calls[0]?.[0])).toContain(
+      "/api/v1/integrations/summaries",
     );
   });
 });

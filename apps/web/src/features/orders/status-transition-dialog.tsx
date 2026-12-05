@@ -1,11 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { OrderStatus } from "@openbase/contracts";
-import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import {
+  OrderStatus,
+  PaymentStatus,
+  parseOrderMarketplaceConflict,
+  type OrderSummary,
+} from "@openbase/contracts";
+import { AlertOctagon, AlertTriangle, PackageCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +34,7 @@ export interface StatusTransitionDialogProps {
   readonly targetStatus: OrderStatus | null;
   readonly orderCount: number;
   readonly orderLabel?: string;
+  readonly targetOrders?: readonly OrderSummary[];
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly onConfirm: (reason?: string) => void;
@@ -38,6 +46,7 @@ export function StatusTransitionDialog({
   targetStatus,
   orderCount,
   orderLabel,
+  targetOrders = [],
   isPending,
   error,
   onConfirm,
@@ -45,9 +54,32 @@ export function StatusTransitionDialog({
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const [reason, setReason] = useState("");
+  const [ackNoShipment, setAckNoShipment] = useState(false);
+  const [ackConflict, setAckConflict] = useState(false);
 
   const destructive = isDestructiveTransition(targetStatus);
   const statusLabel = targetStatus ? tOrders(`status.${targetStatus}`) : "";
+
+  const singleOrder = targetOrders.length === 1 ? targetOrders[0] : undefined;
+
+  const hasUnpaidWarning =
+    targetStatus === OrderStatus.PAID &&
+    targetOrders.some((o) => o.paymentStatus === PaymentStatus.UNPAID);
+
+  const hasNoShipmentWarning =
+    targetStatus === OrderStatus.DISPATCHED &&
+    targetOrders.some((o) => !o.shipment);
+
+  const hasConflictWarning =
+    (targetStatus === OrderStatus.PACKED ||
+      targetStatus === OrderStatus.DISPATCHED) &&
+    targetOrders.some((o) =>
+      Boolean(parseOrderMarketplaceConflict(o.metadata)),
+    );
+
+  const requiresAck =
+    (hasNoShipmentWarning && !ackNoShipment) ||
+    (hasConflictWarning && !ackConflict);
 
   const title =
     orderCount > 1
@@ -59,28 +91,42 @@ export function StatusTransitionDialog({
           })
         : tOrders("dialog.titleSingleUnnamed", { status: statusLabel });
 
-  const description = destructive
-    ? orderCount > 1
-      ? tOrders("dialog.descDestructiveBatch", {
-          count: orderCount,
-          status: statusLabel,
-        })
-      : tOrders("dialog.descDestructiveSingle", { status: statusLabel })
-    : orderCount > 1
-      ? tOrders("dialog.descStandardBatch", {
-          count: orderCount,
-          status: statusLabel,
-        })
-      : tOrders("dialog.descStandardSingle", { status: statusLabel });
+  const description =
+    targetStatus === OrderStatus.RETURNED
+      ? orderCount > 1
+        ? tOrders("dialog.descReturnedBatch", { count: orderCount })
+        : tOrders("dialog.descReturnedSingle")
+      : targetStatus === OrderStatus.CANCELLED
+        ? orderCount > 1
+          ? tOrders("dialog.descCancelledBatch", { count: orderCount })
+          : tOrders("dialog.descCancelledSingle")
+        : destructive
+          ? orderCount > 1
+            ? tOrders("dialog.descDestructiveBatch", {
+                count: orderCount,
+                status: statusLabel,
+              })
+            : tOrders("dialog.descDestructiveSingle", { status: statusLabel })
+          : orderCount > 1
+            ? tOrders("dialog.descStandardBatch", {
+                count: orderCount,
+                status: statusLabel,
+              })
+            : tOrders("dialog.descStandardSingle", { status: statusLabel });
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setReason("");
+      setAckNoShipment(false);
+      setAckConflict(false);
     }
     onOpenChange(nextOpen);
   };
 
   const handleConfirm = () => {
+    if (requiresAck) {
+      return;
+    }
     const trimmed = reason.trim();
     onConfirm(trimmed.length > 0 ? trimmed : undefined);
   };
@@ -90,7 +136,7 @@ export function StatusTransitionDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {destructive ? (
+            {destructive || hasConflictWarning ? (
               <AlertTriangle
                 aria-hidden="true"
                 className="size-4 shrink-0 text-destructive"
@@ -100,6 +146,96 @@ export function StatusTransitionDialog({
           </DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+
+        {hasConflictWarning ? (
+          <div
+            role="alert"
+            className="space-y-2.5 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <div className="flex items-start gap-2">
+              <AlertOctagon
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  {tOrders("dialog.warningConflictTitle")}
+                </p>
+                <p>{tOrders("dialog.warningConflictDescription")}</p>
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-start gap-2 font-medium text-foreground">
+              <Checkbox
+                checked={ackConflict}
+                onCheckedChange={(checked) => setAckConflict(Boolean(checked))}
+                disabled={isPending}
+                className="mt-0.5"
+              />
+              <span>{tOrders("dialog.warningConflictAck")}</span>
+            </label>
+          </div>
+        ) : null}
+
+        {hasUnpaidWarning ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"
+          >
+            <AlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                {tOrders("dialog.warningUnpaidTitle")}
+              </p>
+              <p>{tOrders("dialog.warningUnpaidDescription")}</p>
+            </div>
+          </div>
+        ) : null}
+
+        {hasNoShipmentWarning ? (
+          <div
+            role="alert"
+            className="space-y-2.5 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  {tOrders("dialog.warningNoShipmentTitle")}
+                </p>
+                <p>{tOrders("dialog.warningNoShipmentDescription")}</p>
+              </div>
+            </div>
+            {singleOrder ? (
+              <div>
+                <Link
+                  href={`/packing?orderId=${encodeURIComponent(singleOrder.id)}`}
+                  onClick={() => handleOpenChange(false)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <PackageCheck aria-hidden="true" className="size-3.5" />
+                  <span>{tOrders("dialog.warningNoShipmentGoToPacking")}</span>
+                </Link>
+              </div>
+            ) : null}
+            <label className="flex cursor-pointer items-start gap-2 font-medium text-foreground">
+              <Checkbox
+                checked={ackNoShipment}
+                onCheckedChange={(checked) =>
+                  setAckNoShipment(Boolean(checked))
+                }
+                disabled={isPending}
+                className="mt-0.5"
+              />
+              <span>{tOrders("dialog.warningNoShipmentAck")}</span>
+            </label>
+          </div>
+        ) : null}
 
         <div className="space-y-2">
           <label
@@ -126,7 +262,6 @@ export function StatusTransitionDialog({
                 : tOrders("dialog.reasonPlaceholderStandard")
             }
             autoComplete="off"
-            autoFocus={!destructive}
             maxLength={500}
             disabled={isPending}
           />
@@ -157,7 +292,7 @@ export function StatusTransitionDialog({
             type="button"
             variant={destructive ? "destructive" : "default"}
             onClick={handleConfirm}
-            disabled={isPending || !targetStatus}
+            disabled={isPending || !targetStatus || requiresAck}
           >
             {isPending
               ? tOrders("dialog.updating")
