@@ -1,12 +1,9 @@
 import { createHash } from "node:crypto";
-import { createHash } from "node:crypto";
 import { ApplicationFailure } from "@temporalio/activity";
 import {
   AddressSchema,
   LabelFormat,
   OrderStatus,
-  parseOrderMarketplaceConflict,
-  resolveCodAmountDue,
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
   type Address,
@@ -18,15 +15,8 @@ import {
   isAllegroWzaShipmentUuid,
 } from "@openbase/integration-allegro";
 import {
-  AllegroAuthorizationError,
-  AllegroMarketplaceAdapter,
-  isAllegroWzaShipmentUuid,
-} from "@openbase/integration-allegro";
-import {
   and,
   eq,
-  fulfillOrderInventoryInTx,
-  isNull,
   fulfillOrderInventoryInTx,
   isNull,
   orders,
@@ -34,16 +24,11 @@ import {
   auditLogs,
   orderStatusHistory,
   outboxEvents,
-  outboxEvents,
   shipments,
 } from "@openbase/database";
 import { createSchemaValidator, isRecord } from "@openbase/integrations-core";
 import { buildShipmentLabelObjectKey } from "@openbase/storage";
 import { getActivityContext, type ActivityContext } from "./context";
-import {
-  resolveIntegrationRuntimeCredentials,
-  withFreshIntegrationCredentials,
-} from "./credentials";
 import {
   resolveIntegrationRuntimeCredentials,
   withFreshIntegrationCredentials,
@@ -63,21 +48,6 @@ export interface CreateCourierShipmentActivityInput {
   dimensions: CourierDimensions;
   courierIntegrationId?: string;
   courierProvider?: string;
-  codAmount?: number;
-  codCurrency?: string;
-}
-
-export interface ConfirmOrderDispatchedActivityInput {
-  orderId: string;
-  reason?: string;
-  actorId?: string;
-  actorType?: string;
-}
-
-export interface ConfirmOrderDispatchedResult {
-  orderId: string;
-  transitioned: boolean;
-  fulfilledCount: number;
   codAmount?: number;
   codCurrency?: string;
 }
@@ -190,17 +160,6 @@ function formatStreetWithNumber(address: Address): string {
     : `${address.street} ${address.buildingNumber}`;
 }
 
-function toDeterministicUuid(seed: string): string {
-  const hex = createHash("sha256").update(seed).digest("hex").slice(0, 32);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-function formatStreetWithNumber(address: Address): string {
-  return address.apartmentNumber
-    ? `${address.street} ${address.buildingNumber}/${address.apartmentNumber}`
-    : `${address.street} ${address.buildingNumber}`;
-}
-
 export async function createCourierShipment(
   context: ActivityContext,
   input: CreateCourierShipmentActivityInput,
@@ -226,7 +185,6 @@ export async function createCourierShipment(
     );
   }
 
-  const [existingByIdempotency] = await db
   const [existingByIdempotency] = await db
     .select()
     .from(shipments)
@@ -688,16 +646,6 @@ export async function createCourierShipment(
     );
   }
 
-  const codResolution = resolveCodAmountDue(order, {
-    supportedCurrencies: provider === "INPOST" ? ["PLN"] : undefined,
-  });
-  if (codResolution.status === "BLOCKED") {
-    throw ApplicationFailure.nonRetryable(
-      codResolution.reason,
-      "InvalidCodAmountError",
-    );
-  }
-
   const payload: CreateShipmentPayload = {
     orderId: order.id,
     idempotencyKey: input.idempotencyKey,
@@ -916,98 +864,12 @@ export async function updateMarketplaceFulfillment(
       input.trackingNumber,
       input.carrier,
     ),
-    await withFreshIntegrationCredentials(db, vault, integration, (decrypted) =>
-      adapter.updateOrderStatus(
-        decrypted,
-        order.externalOrderId,
-        OrderStatus.PACKED,
-        input.trackingNumber,
-        input.carrier,
-      ),
-    );
+  );
 
-  // Label creation + attaching tracking number leaves the order in PACKED state
-  // (READY_FOR_SHIPMENT on Allegro). Transition to DISPATCHED and inventory
-  // fulfillment happen strictly when the parcel is actually handed to the carrier.
   // Label creation + attaching tracking number leaves the order in PACKED state
   // (READY_FOR_SHIPMENT on Allegro). Transition to DISPATCHED and inventory
   // fulfillment happen strictly when the parcel is actually handed to the carrier.
   await db.transaction(async (tx) => {
-    await tx.insert(auditLogs).values({
-      accountId: order.accountId,
-      actorId: "temporal-worker",
-      actorType: "WORKFLOW",
-      action: "MARKETPLACE_TRACKING_ATTACHED",
-      resource: "order",
-      resourceId: order.id,
-      changes: {
-        trackingNumber: input.trackingNumber,
-        carrier: input.carrier,
-        orderStatus: order.status,
-      },
-    });
-  });
-}
-
-/**
- * Atomically and idempotently transitions an order to DISPATCHED upon actual
- * carrier handover, executing `fulfillOrderInventoryInTx` exactly once inside
- * the same PostgreSQL transaction (safe against Temporal retries and races).
- */
-export async function confirmOrderDispatched(
-  context: ActivityContext,
-  input: ConfirmOrderDispatchedActivityInput,
-): Promise<ConfirmOrderDispatchedResult> {
-  const { db } = context;
-
-  if (!db) {
-    throw ApplicationFailure.nonRetryable(
-      "Database unavailable in confirmOrderDispatched.",
-      "DatabaseUnavailableError",
-    );
-  }
-
-  const actorId = input.actorId ?? "temporal-worker";
-  const actorType = input.actorType ?? "WORKFLOW";
-
-  return db.transaction(async (tx) => {
-    const [order] = await tx
-      .select()
-      .from(orders)
-      .where(eq(orders.id, input.orderId))
-      .for("update")
-      .limit(1);
-
-    if (!order) {
-      throw ApplicationFailure.nonRetryable(
-        `Order '${input.orderId}' not found.`,
-        "OrderNotFoundError",
-      );
-    }
-
-    if (order.status === "CANCELLED" || order.status === "RETURNED") {
-      throw ApplicationFailure.nonRetryable(
-        `Cannot dispatch order '${order.id}' in terminal status '${order.status}'.`,
-        "InvalidOrderStatusError",
-      );
-    }
-
-    const { fulfilledCount } = await fulfillOrderInventoryInTx(tx, {
-      accountId: order.accountId,
-      orderId: order.id,
-      actorId,
-      actorType,
-    });
-
-    if (order.status === "DISPATCHED") {
-      return {
-        orderId: order.id,
-        transitioned: false,
-        fulfilledCount,
-      };
-    }
-
-    const now = new Date();
     await tx.insert(auditLogs).values({
       accountId: order.accountId,
       actorId: "temporal-worker",
@@ -1088,7 +950,6 @@ export async function confirmOrderDispatched(
       .set({
         status: "DISPATCHED",
         updatedAt: now,
-        updatedAt: now,
       })
       .where(eq(orders.id, order.id));
 
@@ -1137,47 +998,7 @@ export async function confirmOrderDispatched(
       transitioned: true,
       fulfilledCount,
     };
-    actorId,
-      actorType,
-      reason: input.reason ?? "Parcel handed over to carrier",
-    });
-
-  await tx.insert(auditLogs).values({
-    accountId: order.accountId,
-    actorId,
-    actorType: actorType === "USER" ? "USER" : "WORKFLOW",
-    action: "ORDER_DISPATCHED",
-    resource: "order",
-    resourceId: order.id,
-    changes: {
-      previousStatus: order.status,
-      newStatus: "DISPATCHED",
-      fulfilledCount,
-      reason: input.reason ?? null,
-    },
   });
-
-  await tx.insert(outboxEvents).values({
-    accountId: order.accountId,
-    eventType: "orderStatusChanged",
-    aggregateType: "order",
-    aggregateId: order.id,
-    deduplicationKey: `order-status:${order.id}:${order.status}:DISPATCHED`,
-    payload: {
-      orderId: order.id,
-      accountId: order.accountId,
-      previousStatus: order.status,
-      newStatus: "DISPATCHED",
-      origin: "OPENBASE",
-    },
-  });
-
-  return {
-    orderId: order.id,
-    transitioned: true,
-    fulfilledCount,
-  };
-});
 }
 
 export async function cancelCourierShipment(
@@ -1356,13 +1177,6 @@ export async function recordCompensationFailureActivity(
 ): Promise<void> {
   const context = getActivityContext();
   return recordCompensationFailure(context, input);
-}
-
-export async function confirmOrderDispatchedActivity(
-  input: ConfirmOrderDispatchedActivityInput,
-): Promise<ConfirmOrderDispatchedResult> {
-  const context = getActivityContext();
-  return confirmOrderDispatched(context, input);
 }
 
 export async function confirmOrderDispatchedActivity(
