@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ApplicationFailure } from "@temporalio/activity";
 import {
   AddressSchema,
@@ -8,6 +9,11 @@ import {
   type Address,
   type CreateShipmentPayload,
 } from "@openbase/contracts";
+import {
+  AllegroAuthorizationError,
+  AllegroMarketplaceAdapter,
+  isAllegroWzaShipmentUuid,
+} from "@openbase/integration-allegro";
 import {
   and,
   eq,
@@ -143,6 +149,17 @@ export function resolveSenderAddress(
   );
 }
 
+function toDeterministicUuid(seed: string): string {
+  const hex = createHash("sha256").update(seed).digest("hex").slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+function formatStreetWithNumber(address: Address): string {
+  return address.apartmentNumber
+    ? `${address.street} ${address.buildingNumber}/${address.apartmentNumber}`
+    : `${address.street} ${address.buildingNumber}`;
+}
+
 export async function createCourierShipment(
   context: ActivityContext,
   input: CreateCourierShipmentActivityInput,
@@ -237,6 +254,339 @@ export async function createCourierShipment(
     );
   }
 
+  // Priority 1 & 2: Allegro existing shipments + Wysylam z Allegro (WzA)
+  const [orderIntegration] = await db
+    .select()
+    .from(integrations)
+    .where(
+      and(
+        eq(integrations.id, order.integrationId),
+        eq(integrations.accountId, order.accountId),
+        eq(integrations.status, "ACTIVE"),
+      ),
+    );
+
+  if (
+    orderIntegration &&
+    orderIntegration.provider.toUpperCase() === "ALLEGRO"
+  ) {
+    const allegroAdapter = new AllegroMarketplaceAdapter();
+    try {
+      const allegroResult = await withFreshIntegrationCredentials(
+        db,
+        vault,
+        orderIntegration,
+        async (freshAllegroCreds): Promise<CourierShipmentResult | null> => {
+          // Priority 1: Reuse existing Allegro shipment without creating a duplicate
+          const existingAllegroShipments =
+            await allegroAdapter.getExistingOrderShipments(
+              freshAllegroCreds,
+              order.externalOrderId,
+            );
+          const firstExisting = existingAllegroShipments.find(
+            (s) => s.waybill.trim().length > 0,
+          );
+
+          if (firstExisting) {
+            const externalShipmentId =
+              firstExisting.id?.trim() || firstExisting.waybill.trim();
+            let labelObjectKey: string | null = null;
+            let labelFormat: LabelFormat | null = null;
+            let labelSizeBytes: number | null = null;
+
+            if (isAllegroWzaShipmentUuid(externalShipmentId) && storage) {
+              try {
+                const pdfBuffer = await allegroAdapter.downloadWzaLabelA6Pdf(
+                  freshAllegroCreds,
+                  [externalShipmentId],
+                );
+                const objectKey = buildShipmentLabelObjectKey({
+                  accountId: order.accountId,
+                  orderId: order.id,
+                  shipmentId: externalShipmentId,
+                  labelFormat: LabelFormat.PDF,
+                });
+                const stored = await storage.putObject({
+                  key: objectKey,
+                  body: pdfBuffer,
+                  contentType: resolveLabelContentType(LabelFormat.PDF),
+                  metadata: {
+                    accountId: order.accountId,
+                    orderId: order.id,
+                    shipmentId: externalShipmentId,
+                  },
+                });
+                labelObjectKey = stored.key;
+                labelFormat = LabelFormat.PDF;
+                labelSizeBytes = stored.sizeBytes;
+              } catch {
+                // Tracking sync still succeeds even if existing shipment PDF cannot be fetched via WzA.
+              }
+            }
+
+            const carrier =
+              firstExisting.carrierName?.trim() ||
+              firstExisting.carrierId?.trim() ||
+              "ALLEGRO";
+            const [inserted] = await db
+              .insert(shipments)
+              .values({
+                accountId: order.accountId,
+                orderId: order.id,
+                integrationId: orderIntegration.id,
+                idempotencyKey: input.idempotencyKey,
+                carrier,
+                externalShipmentId,
+                trackingNumber: firstExisting.waybill,
+                trackingUrl: null,
+                status: "CREATED",
+                labelObjectKey,
+                labelFormat,
+                labelSizeBytes,
+                metadata: { source: "ALLEGRO_EXISTING" },
+              })
+              .returning({ id: shipments.id });
+
+            return {
+              shipmentRecordId: inserted?.id ?? externalShipmentId,
+              shipmentId: externalShipmentId,
+              trackingNumber: firstExisting.waybill,
+              trackingUrl: "",
+              carrier,
+              labelObjectKey,
+              labelFormat,
+              labelSizeBytes,
+            };
+          }
+
+          // Priority 2: Create shipment via Allegro Shipment Management API (WzA)
+          const allegroDeliveryMethodId =
+            typeof order.metadata["allegroDeliveryMethodId"] === "string"
+              ? order.metadata["allegroDeliveryMethodId"].trim()
+              : "";
+
+          if (allegroDeliveryMethodId.length > 0) {
+            const services =
+              await allegroAdapter.listDeliveryServices(freshAllegroCreds);
+            const allegroConfig = isRecord(orderIntegration.config)
+              ? orderIntegration.config
+              : {};
+            const configuredCredsId =
+              typeof allegroConfig["wzaCredentialsId"] === "string"
+                ? allegroConfig["wzaCredentialsId"].trim()
+                : undefined;
+            const matchedService =
+              services.find(
+                (svc) =>
+                  svc.id.deliveryMethodId === allegroDeliveryMethodId &&
+                  (configuredCredsId
+                    ? svc.id.credentialsId === configuredCredsId
+                    : !svc.id.credentialsId),
+              ) ??
+              services.find(
+                (svc) => svc.id.deliveryMethodId === allegroDeliveryMethodId,
+              );
+
+            if (matchedService) {
+              const codResolution = resolveCodAmountDue(order);
+              if (codResolution.status === "BLOCKED") {
+                throw ApplicationFailure.nonRetryable(
+                  codResolution.reason,
+                  "InvalidCodAmountError",
+                );
+              }
+
+              const senderAddress = resolveSenderAddress(allegroConfig);
+              const codIban =
+                typeof allegroConfig["codIban"] === "string"
+                  ? allegroConfig["codIban"].trim()
+                  : undefined;
+
+              const wzaResult = await allegroAdapter.createWzaShipmentAndLabel(
+                freshAllegroCreds,
+                {
+                  commandId: toDeterministicUuid(input.idempotencyKey),
+                  deliveryMethodId: matchedService.id.deliveryMethodId,
+                  credentialsId: matchedService.id.credentialsId ?? null,
+                  sender: {
+                    name: senderAddress.name,
+                    ...(senderAddress.company
+                      ? { company: senderAddress.company }
+                      : {}),
+                    street: formatStreetWithNumber(senderAddress),
+                    postalCode: senderAddress.postalCode,
+                    city: senderAddress.city,
+                    countryCode: senderAddress.countryCode,
+                    email: senderAddress.email ?? "warehouse@openbase.local",
+                    phone: senderAddress.phoneNumber ?? "+48123456789",
+                  },
+                  receiver: {
+                    name: order.deliveryAddress.name,
+                    ...(order.deliveryAddress.company
+                      ? { company: order.deliveryAddress.company }
+                      : {}),
+                    street: formatStreetWithNumber(order.deliveryAddress),
+                    postalCode: order.deliveryAddress.postalCode,
+                    city: order.deliveryAddress.city,
+                    countryCode: order.deliveryAddress.countryCode,
+                    email:
+                      order.deliveryAddress.email ??
+                      order.customerEmail ??
+                      "buyer@allegro.pl",
+                    phone:
+                      order.deliveryAddress.phoneNumber ??
+                      order.customerPhone ??
+                      "+48123456789",
+                    ...(order.pickupPointId
+                      ? { point: order.pickupPointId }
+                      : {}),
+                  },
+                  referenceNumber: order.externalOrderId,
+                  packages: [
+                    {
+                      type: "PACKAGE",
+                      weight: {
+                        value: input.dimensions.weightKg.toFixed(2),
+                        unit: "KILOGRAMS",
+                      },
+                      length: {
+                        value: String(
+                          Math.max(
+                            1,
+                            Math.round(input.dimensions.lengthMm / 10),
+                          ),
+                        ),
+                        unit: "CENTIMETER",
+                      },
+                      width: {
+                        value: String(
+                          Math.max(
+                            1,
+                            Math.round(input.dimensions.widthMm / 10),
+                          ),
+                        ),
+                        unit: "CENTIMETER",
+                      },
+                      height: {
+                        value: String(
+                          Math.max(
+                            1,
+                            Math.round(input.dimensions.heightMm / 10),
+                          ),
+                        ),
+                        unit: "CENTIMETER",
+                      },
+                    },
+                  ],
+                  ...(codResolution.status === "RESOLVED"
+                    ? {
+                        cashOnDelivery: {
+                          amount: codResolution.amount.toFixed(2),
+                          currency: codResolution.currency,
+                          ...(codIban ? { iban: codIban } : {}),
+                        },
+                        insurance: {
+                          amount: codResolution.amount.toFixed(2),
+                          currency: codResolution.currency,
+                        },
+                      }
+                    : {}),
+                  labelFormat: "PDF",
+                },
+              );
+
+              const objectKey = buildShipmentLabelObjectKey({
+                accountId: order.accountId,
+                orderId: order.id,
+                shipmentId: wzaResult.shipmentId,
+                labelFormat: LabelFormat.PDF,
+              });
+              const stored = await storage.putObject({
+                key: objectKey,
+                body: wzaResult.labelPdf,
+                contentType: resolveLabelContentType(LabelFormat.PDF),
+                metadata: {
+                  accountId: order.accountId,
+                  orderId: order.id,
+                  shipmentId: wzaResult.shipmentId,
+                },
+              });
+
+              try {
+                const [inserted] = await db
+                  .insert(shipments)
+                  .values({
+                    accountId: order.accountId,
+                    orderId: order.id,
+                    integrationId: orderIntegration.id,
+                    idempotencyKey: input.idempotencyKey,
+                    carrier: wzaResult.carrier,
+                    externalShipmentId: wzaResult.shipmentId,
+                    trackingNumber: wzaResult.waybill,
+                    trackingUrl: null,
+                    status: "CREATED",
+                    labelObjectKey: stored.key,
+                    labelFormat: LabelFormat.PDF,
+                    labelSizeBytes: stored.sizeBytes,
+                    metadata: { source: "ALLEGRO_WZA" },
+                  })
+                  .returning({ id: shipments.id });
+
+                return {
+                  shipmentRecordId: inserted?.id ?? wzaResult.shipmentId,
+                  shipmentId: wzaResult.shipmentId,
+                  trackingNumber: wzaResult.waybill,
+                  trackingUrl: "",
+                  carrier: wzaResult.carrier,
+                  labelObjectKey: stored.key,
+                  labelFormat: LabelFormat.PDF,
+                  labelSizeBytes: stored.sizeBytes,
+                };
+              } catch (err: unknown) {
+                await storage.deleteObject(stored.key).catch(() => undefined);
+                throw err;
+              }
+            } else if (!input.courierIntegrationId) {
+              throw ApplicationFailure.nonRetryable(
+                `Delivery method '${allegroDeliveryMethodId}' is not available in Wysylam z Allegro. Select a direct courier connector as fallback.`,
+                "UnsupportedDeliveryMethodError",
+              );
+            }
+          } else if (!input.courierIntegrationId) {
+            throw ApplicationFailure.nonRetryable(
+              "Order is missing Allegro deliveryMethodId for Wysylam z Allegro. Select a direct courier connector as fallback.",
+              "UnsupportedDeliveryMethodError",
+            );
+          }
+          return null;
+        },
+      );
+      if (allegroResult) {
+        return allegroResult;
+      }
+    } catch (err: unknown) {
+      const isAllegroAuthError =
+        err instanceof AllegroAuthorizationError ||
+        (err instanceof ApplicationFailure &&
+          err.type === "AllegroAuthorizationError");
+      if (isAllegroAuthError) {
+        if (!input.courierIntegrationId) {
+          throw ApplicationFailure.nonRetryable(
+            "Allegro integration lacks 'allegro:api:shipments:read' / 'allegro:api:shipments:write' OAuth scopes. Re-authorize Allegro or select a direct courier connector.",
+            "AllegroShipmentScopeError",
+          );
+        }
+      } else if (err instanceof ApplicationFailure) {
+        throw err;
+      } else if (!input.courierIntegrationId) {
+        throw err;
+      }
+    } finally {
+      allegroAdapter.destroy();
+    }
+  }
+
+  // Priority 3: Direct CourierAdapter fallback (e.g. InPost ShipX)
   const fallbackProvider = (input.courierProvider || "INPOST").toUpperCase();
   const [courierIntegration] = await db
     .select()

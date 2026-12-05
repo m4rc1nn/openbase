@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   Loader2,
+  Printer,
   RotateCcw,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -51,16 +52,25 @@ export function ShipmentSuccessBanner({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {hasLabel ? (
-          <a
-            href={getShipmentLabelUrl(orderId)}
-            target="_blank"
-            rel="noopener noreferrer"
-            download
-            className={buttonVariants({ variant: "default", size: "sm" })}
-          >
-            <Download aria-hidden="true" className="size-3.5" />
-            <span>{t("downloadLabel")}</span>
-          </a>
+          <>
+            <a
+              href={getShipmentLabelUrl(orderId, "inline")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "default", size: "sm" })}
+            >
+              <Printer aria-hidden="true" className="size-3.5" />
+              <span>{t("openToPrintLabel")}</span>
+            </a>
+            <a
+              href={getShipmentLabelUrl(orderId, "attachment")}
+              download
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Download aria-hidden="true" className="size-3.5" />
+              <span>{t("downloadLabel")}</span>
+            </a>
+          </>
         ) : (
           <span className="text-xs text-muted-foreground">
             {t("labelPending")}
@@ -79,6 +89,9 @@ export function ShipmentSuccessBanner({
         ) : null}
         {extraAction}
       </div>
+      {hasLabel ? (
+        <p className="text-xs text-muted-foreground">{t("printHint")}</p>
+      ) : null}
     </div>
   );
 }

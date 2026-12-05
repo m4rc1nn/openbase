@@ -6,10 +6,16 @@ import {
   type FetchOrdersResult,
   type InventoryItemStock,
 } from "@openbase/integrations-core";
-import { AllegroClient } from "./client/index";
+import {
+  AllegroApiError,
+  AllegroClient,
+  type AllegroCreateWzaShipmentInput,
+} from "./client/index";
 import {
   allegroCredentialsValidator,
+  type AllegroCheckoutFormShipment,
   type AllegroCredentials,
+  type AllegroDeliveryService,
 } from "./schemas/index";
 import {
   mapAllegroOfferToMarketplaceOffer,
@@ -159,6 +165,125 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
         item.stock,
       );
     }
+  }
+
+  async getExistingOrderShipments(
+    credentials: Record<string, unknown>,
+    externalOrderId: string,
+  ): Promise<readonly AllegroCheckoutFormShipment[]> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    return client.shipments.getOrderShipments(externalOrderId);
+  }
+
+  async listDeliveryServices(
+    credentials: Record<string, unknown>,
+  ): Promise<readonly AllegroDeliveryService[]> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    return client.shipments.getDeliveryServices();
+  }
+
+  async downloadWzaLabelA6Pdf(
+    credentials: Record<string, unknown>,
+    shipmentIds: readonly string[],
+  ): Promise<Buffer> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    return client.shipments.downloadLabelA6Pdf(shipmentIds);
+  }
+
+  async createWzaShipmentAndLabel(
+    credentials: Record<string, unknown>,
+    input: AllegroCreateWzaShipmentInput,
+    options?: {
+      readonly maxPollAttempts?: number;
+      readonly pollDelayMs?: number;
+    },
+  ): Promise<{
+    readonly shipmentId: string;
+    readonly waybill: string;
+    readonly carrier: string;
+    readonly labelPdf: Buffer;
+  }> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    const created = await client.shipments.createShipmentCommand(input);
+
+    let commandStatus = created;
+    const maxAttempts = options?.maxPollAttempts ?? 8;
+    const pollDelayMs = options?.pollDelayMs ?? 1000;
+
+    for (
+      let attempt = 0;
+      attempt < maxAttempts &&
+      (!commandStatus.status || commandStatus.status === "IN_PROGRESS");
+      attempt += 1
+    ) {
+      if (pollDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
+      }
+      commandStatus = await client.shipments.getCreateShipmentCommandStatus(
+        created.commandId,
+      );
+    }
+
+    if (commandStatus.status === "ERROR") {
+      const firstErr = commandStatus.errors?.[0];
+      throw new AllegroApiError(
+        "createWzaShipmentAndLabel",
+        422,
+        "Unprocessable Entity",
+        firstErr?.message ??
+          firstErr?.details ??
+          "Allegro WzA rejected shipment creation.",
+      );
+    }
+
+    if (!commandStatus.shipmentId) {
+      throw new AllegroApiError(
+        "createWzaShipmentAndLabel",
+        504,
+        "Gateway Timeout",
+        "Allegro WzA did not return a shipmentId in time.",
+      );
+    }
+
+    const details = await client.shipments.getShipmentDetails(
+      commandStatus.shipmentId,
+    );
+    const waybill = details.packages?.[0]?.waybill?.trim() ?? "";
+    if (!waybill) {
+      throw new AllegroApiError(
+        "createWzaShipmentAndLabel",
+        502,
+        "Bad Gateway",
+        "Allegro WzA created shipment without a waybill number.",
+      );
+    }
+
+    const labelPdf = await client.shipments.downloadLabelA6Pdf([
+      commandStatus.shipmentId,
+    ]);
+
+    return {
+      shipmentId: commandStatus.shipmentId,
+      waybill,
+      carrier: details.carrier?.trim() || "ALLEGRO",
+      labelPdf,
+    };
   }
 
   destroy(): void {

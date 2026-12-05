@@ -12,6 +12,7 @@ import {
   Download,
   MessageSquare,
   PackageCheck,
+  Printer,
   RefreshCw,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -174,14 +175,25 @@ export function OrderExpandedRow({
             </Link>
           ) : null}
           {resolvedShipment?.hasLabel ? (
-            <a
-              href={getShipmentLabelUrl(resolvedOrder.id)}
-              download
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <Download aria-hidden="true" className="size-3.5" />
-              <span>{tOrders("detail.downloadLabel")}</span>
-            </a>
+            <>
+              <a
+                href={getShipmentLabelUrl(resolvedOrder.id, "inline")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <Printer aria-hidden="true" className="size-3.5" />
+                <span>{tOrders("detail.openToPrintLabel")}</span>
+              </a>
+              <a
+                href={getShipmentLabelUrl(resolvedOrder.id, "attachment")}
+                download
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                <Download aria-hidden="true" className="size-3.5" />
+                <span>{tOrders("detail.downloadLabel")}</span>
+              </a>
+            </>
           ) : null}
           <Link
             href={resolvedDetailHref}

@@ -105,7 +105,7 @@ describe("ShipmentDispatchPanel", () => {
     const weightInput = screen.getByLabelText(/package weight/i);
     fireEvent.change(weightInput, { target: { value: "0.01" } });
     fireEvent.click(
-      screen.getByRole("button", { name: /create shipping label/i }),
+      screen.getByRole("button", { name: /create \/ get shipping label/i }),
     );
 
     expect(
@@ -199,7 +199,7 @@ describe("ShipmentDispatchPanel", () => {
 
     // First submit fails at network layer
     fireEvent.click(
-      screen.getByRole("button", { name: /create shipping label/i }),
+      screen.getByRole("button", { name: /create \/ get shipping label/i }),
     );
     const retryBtn = await screen.findByRole("button", {
       name: /retry failed request/i,
@@ -217,10 +217,16 @@ describe("ShipmentDispatchPanel", () => {
     expect(postIdempotencyKeys[0]).toBe(postIdempotencyKeys[1]);
 
     const labelLink = screen.getByRole("link", {
-      name: /download \/ print label/i,
+      name: /open to print \(100x150 mm\)/i,
     });
     expect(labelLink.getAttribute("href")).toBe(
-      `/api/proxy/v1/shipments/${ORDER_ID}/label`,
+      `/api/proxy/v1/shipments/${ORDER_ID}/label?disposition=inline`,
+    );
+    const downloadLink = screen.getByRole("link", {
+      name: /download pdf/i,
+    });
+    expect(downloadLink.getAttribute("href")).toBe(
+      `/api/proxy/v1/shipments/${ORDER_ID}/label?disposition=attachment`,
     );
   });
 
@@ -288,7 +294,7 @@ describe("ShipmentDispatchPanel", () => {
 
     await screen.findByText("InPost ShipX (INPOST)");
     fireEvent.click(
-      screen.getByRole("button", { name: /create shipping label/i }),
+      screen.getByRole("button", { name: /create \/ get shipping label/i }),
     );
 
     expect(
@@ -301,12 +307,12 @@ describe("ShipmentDispatchPanel", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: /create shipping label/i }),
+        screen.getByRole("button", { name: /create \/ get shipping label/i }),
       ).toBeDefined();
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /create shipping label/i }),
+      screen.getByRole("button", { name: /create \/ get shipping label/i }),
     );
     await waitFor(() => {
       expect(postKeys).toHaveLength(2);
@@ -340,7 +346,7 @@ describe("ShipmentDispatchPanel", () => {
       await screen.findByText(/cod label creation is blocked/i),
     ).toBeDefined();
     expect(
-      screen.queryByRole("button", { name: /create shipping label/i }),
+      screen.queryByRole("button", { name: /create \/ get shipping label/i }),
     ).toBeNull();
 
     const readyLabelDetail: OrderDetailResponse = {
@@ -367,7 +373,7 @@ describe("ShipmentDispatchPanel", () => {
       screen.getByRole("button", { name: /confirm carrier handover/i }),
     ).toBeDefined();
     expect(
-      screen.queryByRole("button", { name: /create shipping label/i }),
+      screen.queryByRole("button", { name: /create \/ get shipping label/i }),
     ).toBeNull();
   });
 });

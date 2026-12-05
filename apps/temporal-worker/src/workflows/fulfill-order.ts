@@ -45,6 +45,9 @@ const {
       "InvalidCodAmountError",
       "MarketplaceConflictError",
       "InvalidOrderStatusError",
+      "AllegroShipmentScopeError",
+      "UnsupportedDeliveryMethodError",
+      "MissingSenderAddressError",
     ],
   },
 });

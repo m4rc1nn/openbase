@@ -15,6 +15,7 @@ import {
   ExternalLink,
   MessageSquare,
   PackageCheck,
+  Printer,
   RefreshCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -273,17 +274,34 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
                 </Link>
               ) : null}
               {shipment?.hasLabel ? (
-                <a
-                  href={getShipmentLabelUrl(order.id)}
-                  download
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <Download aria-hidden="true" className="size-3.5" />
-                  <span>
-                    {tOrders("detail.downloadLabel")}
-                    {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
-                  </span>
-                </a>
+                <>
+                  <a
+                    href={getShipmentLabelUrl(order.id, "inline")}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({
+                      variant: "default",
+                      size: "sm",
+                    })}
+                  >
+                    <Printer aria-hidden="true" className="size-3.5" />
+                    <span>{tOrders("detail.openToPrintLabel")}</span>
+                  </a>
+                  <a
+                    href={getShipmentLabelUrl(order.id, "attachment")}
+                    download
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    <Download aria-hidden="true" className="size-3.5" />
+                    <span>
+                      {tOrders("detail.downloadLabel")}
+                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
+                    </span>
+                  </a>
+                </>
               ) : null}
               {shipment?.trackingUrl ? (
                 <a

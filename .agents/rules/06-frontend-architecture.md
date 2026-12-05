@@ -72,16 +72,16 @@ The acceptance criteria are enforced by tests in `apps/web/tests/orders-inbox.te
 
 ## 3. WMS & Packing Station Standards
 
-1. **Packing Station (`/packing`, Stage 3a):**
-   - Cursor-paginated packable order queue (`PAID` and `PACKED` via `useInfiniteQuery` with explicit "Load more") and manual order lookup by internal UUID (`getOrderDetail`) or external order ID (`listOrders`).
-   - Read-only line-items workspace displaying product name, SKU, optional EAN, and required quantities with a direct `PAID -> PACKED` transition action (`Mark order as Packed`).
-   - Package validation reuses `validateDispatchShipmentPackage` (`DispatchShipmentPackageSchema`) from `@openbase/contracts` (accepting decimal commas such as `1,5`), with the dispatch workflow decomposed into `shipment-dispatch-panel.tsx`, `shipment-dispatch-form.tsx`, and `shipment-dispatch-status.tsx`.
-   - Active couriers are loaded from `/api/proxy/v1/integrations/summaries` so `warehouse_picker` works without `integrations:read`. Label creation is blocked on `marketplaceConflict` or unverified/ambiguous COD (`resolveCodAmountDue` from `@openbase/contracts`) and prevents duplicate labels when an active shipment already exists.
-   - Label creation keeps the order in `PACKED` (`shipments.status = CREATED`) and exposes an explicit `Confirm Carrier Handover (Dispatched)` action (`PACKED -> DISPATCHED`) that atomically deducts inventory. Shipment dispatch generates a logical `Idempotency-Key` (`crypto.randomUUID()`), reuses it across retries of the identical payload on transient failures, rotates it if package/courier inputs change after an error, polls `/api/proxy/v1/shipments/dispatches/:dispatchId` until `FAILED` or `PROCESSED` with a persisted `shipment` record (bounded 60s wait after outbox processing), and exposes `/api/proxy/v1/shipments/:orderId/label` only when a label is available.
+1. **Packing Station (`/packing`, Stage 3):**
+   - Scrollable packable order queue (`PAID` and `PACKED` via `useInfiniteQuery` with explicit "Load more") sorted by closest Allegro `dispatchDeadline` first and FIFO (`externalCreatedAt ?? createdAt` ascending) second via `compareOrdersForPackingQueue`, with URL-synced `?orderId=` selection (`router.replace`), delivery method, COD, `VAT invoice`, `Message`, and stage badges (`To pack`, `Label ready`, `Packed`).
+   - Read-only line-items workspace displaying large thumbnails (`size="lg"`), product name, SKU, optional EAN, full buyer message, highlighted multi-unit quantities (`quantity > 1`), picking list print (`window.print()`), and a direct `PAID -> PACKED` transition action (`Mark order as Packed`).
+   - Package validation reuses `validateDispatchShipmentPackage` (`DispatchShipmentPackageSchema`) from `@openbase/contracts` via `buildPackagePayloadFromCmInputs` (weight in kg + optional dimensions in cm converted to mm, accepting decimal commas such as `1,5`), collapsed under a `Change package size or weight` `<details>` section so daily Allegro packing does not require typing kg/cm on every parcel.
+   - Active integrations are loaded from `/api/proxy/v1/integrations/summaries` so `warehouse_picker` works without `integrations:read`. Allegro orders can dispatch without a separate direct courier (`courierIntegrationId` optional; backend checks existing Allegro shipments -> WzA -> direct courier fallback). Label creation is blocked on `marketplaceConflict` or unverified/ambiguous COD (`resolveCodAmountDue`) and prevents duplicate labels when an active shipment already exists.
+   - Label creation keeps the order in `PACKED` (`shipments.status = CREATED`) and exposes an explicit `Confirm Carrier Handover (Dispatched)` action (`PACKED -> DISPATCHED`) that atomically deducts inventory.
 2. **Acoustic Feedback:**
    - Synthesizes confirmation and error tones via Web Audio API gated by `useUiStore((s) => s.soundEnabled)` (`sound-feedback.ts`) on Packed and Shipment Dispatch outcomes, failing gracefully when `AudioContext` is unavailable or restricted.
-3. **Thermal Label Print Automation:**
-   - Seamless printing/downloading for local thermal label printers (InPost/DPD/DHL format 100x150mm / 4x6 inch) streamed exclusively through the same-origin BFF endpoint `/api/proxy/v1/shipments/:orderId/label`.
+3. **100x150 mm Thermal Label PDF & Batch Print Workflow:**
+   - Labels stream through `/api/proxy/v1/shipments/:orderId/label` with `?disposition=inline` (`Open to print (100x150 mm)` in browser print dialog) and `?disposition=attachment` (`Download PDF` as `etykieta-<order>-<customer>.pdf`), plus `POST /api/proxy/v1/shipments/labels/batch` for merged 100x150 mm batch PDFs (`Print labels (X)`) and printable picking lists on `/orders`. Silent browser printing is never promised.
 
 ---
 

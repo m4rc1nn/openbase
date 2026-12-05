@@ -49,7 +49,7 @@ export class CredentialVault {
     return { ciphertext, iv: iv.toString("hex"), tag };
   }
 
-  decrypt<T = Record<string, unknown>>(encrypted: EncryptedCredentials): T {
+  decrypt(encrypted: EncryptedCredentials): Record<string, unknown> {
     const decipher = createDecipheriv(
       this.algorithm,
       this.key,
@@ -59,7 +59,15 @@ export class CredentialVault {
     let decrypted = decipher.update(encrypted.ciphertext, "hex", "utf8");
     decrypted += decipher.final("utf8");
 
-    return JSON.parse(decrypted) as T;
+    const parsed: unknown = JSON.parse(decrypted);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      throw new Error("Decrypted payload must be a JSON object");
+    }
+    return Object.fromEntries(Object.entries(parsed));
   }
 }
 ```
@@ -67,10 +75,21 @@ export class CredentialVault {
 ### OAuth2 Refresh Lock (Preventing Token Stampede):
 
 ```typescript
+interface LockClient {
+  set(
+    key: string,
+    value: string,
+    mode: "PX",
+    ttlMs: number,
+    flag: "NX",
+  ): Promise<string | null>;
+  del(key: string): Promise<number>;
+}
+
 export async function getFreshAccessToken(
   integrationId: string,
   credentials: OAuthCredentials,
-  redisClient: any,
+  lockClient: LockClient,
   refreshTokenFn: (refreshToken: string) => Promise<OAuthTokens>,
 ): Promise<string> {
   if (credentials.expiresAt > Date.now() + 5 * 60 * 1000) {
@@ -78,14 +97,14 @@ export async function getFreshAccessToken(
   }
 
   const lockKey = `lock:token-refresh:${integrationId}`;
-  const acquired = await redisClient.set(lockKey, "locked", "PX", 10000, "NX");
+  const acquired = await lockClient.set(lockKey, "locked", "PX", 10000, "NX");
 
   if (!acquired) {
     await new Promise((r) => setTimeout(r, 2000));
     return getFreshAccessToken(
       integrationId,
       credentials,
-      redisClient,
+      lockClient,
       refreshTokenFn,
     );
   }
@@ -95,7 +114,7 @@ export async function getFreshAccessToken(
     await saveRefreshedTokens(integrationId, newTokens);
     return newTokens.accessToken;
   } finally {
-    await redisClient.del(lockKey);
+    await lockClient.del(lockKey);
   }
 }
 ```
@@ -202,6 +221,25 @@ export interface CourierAdapter {
     trackingNumber: string,
   ): Promise<TrackingStatus>;
 }
+```
+
+---
+
+## 5a. Allegro Shipment Management API (_Wysyłam z Allegro_) & Label Hierarchy
+
+Verified against the Allegro REST API specification (`developer.allegro.pl`):
+
+1. **OAuth2 Scopes & Re-Authorization:**
+   - Reading checkout-form shipments (`GET /order/checkout-forms/{id}/shipments`) uses `allegro:api:orders:read`.
+   - Reading delivery services, command status, shipment details, and downloading A6 labels (`GET /shipment-management/delivery-services`, `GET /shipment-management/shipments/{shipmentId}`, `GET /shipment-management/shipments/create-commands/{commandId}`, `POST /shipment-management/label`) requires `allegro:api:shipments:read`.
+   - Creating or cancelling shipments via _Wysyłam z Allegro_ (`POST /shipment-management/shipments/create-commands`) requires `allegro:api:shipments:write`.
+   - OpenBase omits the `scope` parameter on `/auth/oauth/authorize` so Allegro grants all scopes configured on the operator's developer app. Existing tokens created before enabling shipment scopes receive HTTP `403` on `/shipment-management/*`; OpenBase surfaces a clear re-authorization notice and falls back cleanly to direct courier connectors.
+2. **Label & Shipment Resolution Priority (No Duplicates):**
+   - **Priority 1 — Existing Allegro shipments:** Query `GET /order/checkout-forms/{id}/shipments`. If a shipment already exists on Allegro, OpenBase synchronizes its `waybill` and `carrierId` rather than creating a duplicate parcel. Note that `shipments[].id` may be either a WzA UUID (usable directly with `POST /shipment-management/label` `{ shipmentIds: [uuid], pageSize: "A6" }`) or a Base64 legacy tracking ID (for externally attached waybills, where tracking is synced without a WzA PDF).
+   - **Priority 2 — Allegro Shipment Management API (_Wysyłam z Allegro_):** For Allegro orders with no existing shipment, match `metadata.allegroDeliveryMethodId` against `GET /shipment-management/delivery-services` (`credentialsId: null` for Allegro Standard methods, or the configured own-contract `credentialsId`). Submit `POST /shipment-management/shipments/create-commands` with an idempotent `commandId` (UUID), poll `GET /shipment-management/shipments/create-commands/{commandId}` until `SUCCESS`, then download the 100x150 mm PDF via `POST /shipment-management/label` (`pageSize: "A6"`, `Accept: application/octet-stream`). For COD shipments, `insurance.amount` MUST be `>= cashOnDelivery.amount`, and `cashOnDelivery.forceRequireIban` must be respected.
+   - **Priority 3 — Direct Courier Connectors (Internal Fallback):** For non-Allegro orders, delivery methods unsupported by WzA, or Allegro apps lacking `allegro:api:shipments:write`, fall back to the configured `CourierAdapter` (e.g. InPost ShipX).
+3. **100x150 mm Thermal PDF Workflow:**
+   - All shipping labels are served through the same-origin BFF (`/api/proxy/v1/shipments/:orderId/label`) supporting `?disposition=inline` (browser PDF preview/print dialog) and `?disposition=attachment` (human-readable filename `etykieta-<order>-<customer>.pdf`), plus batch merged 100x150 mm PDF (`POST /api/proxy/v1/shipments/labels/batch`) for selected orders. Browser silent printing is never promised; operators print through the standard browser print dialog configured for 100x150 mm / 100% scale.
 
 ---
 
@@ -209,8 +247,7 @@ export interface CourierAdapter {
 
 To ensure long-term scalability and prevent monolithic single-file decay as integrations expand, every connector package MUST follow this domain-modular layout:
 
-```
-
+```text
 packages/integration-<provider>/src/
 ├── schemas/ # TypeBox schemas and inferred static types (no raw types)
 │ ├── index.ts # Unified barrel export
@@ -225,7 +262,6 @@ packages/integration-<provider>/src/
 │ └── <entity>-mapper.ts # Pure conversion functions
 ├── adapter.ts # Thin adapter implementing MarketplaceAdapter / CourierAdapter
 └── index.ts # Public package exports
-
 ```
 
 ### Core Connector Rules:
@@ -247,4 +283,7 @@ packages/integration-<provider>/src/
    - `packages/integration-allegro` parses combined Polish street lines (`parsePolishStreetLine`) into `street`, `buildingNumber`, and `apartmentNumber`, classifies HTTP `401` (`AllegroAuthenticationError`) separately from HTTP `403` (`AllegroAuthorizationError`), and provides OAuth2 code exchange and token renewal helpers (`exchangeAllegroOAuthCode`, `refreshAllegroOAuthToken`, `AllegroOAuthTokenError`).
    - `createSchemaValidator` in `@openbase/integrations-core` raises typed `SchemaValidationError` failures; `packages/integration-allegro` schemas model legitimate Allegro API nullable/optional fields (`Nullable` / `OptionalNullable` for auction/draft `sellingMode.price`, `stock`, `publication`, B2B/guest `buyer.firstName`/`lastName`/`email`, `payment`, `codBookedPayments`, `delivery`, `invoice.address.company.taxId`, and `summary`) while keeping required fields strict and keeping personal name fields (`customerName`, `deliveryAddress.name`) free of company names. `mapAllegroPaymentStatus` maps `CASH_ON_DELIVERY` orders to `PaymentStatus.CASH_ON_DELIVERY` until positive settlement is reported via `codBookedPayments` (or `payment.paidAmount`), while persisting `allegroPaymentType` (and `allegroCodBookedAmount` when settled) in order `metadata`. `fetchOffers` uses Allegro's maximum `limit=1000` with `publicationStatus: "ALL"` so inactive and ended offers remain tracked for pairings and archive reconciliation.
    - `apps/api` exposes one-click Allegro OAuth2 endpoints (`/v1/integrations/allegro/oauth/config`, `/start`, `/exchange`) using server-side `ALLEGRO_CLIENT_ID`, `ALLEGRO_CLIENT_SECRET`, and `ALLEGRO_REDIRECT_URI` with HMAC-signed CSRF state; `apps/temporal-worker` serializes per-integration token refresh in PostgreSQL via `SELECT ... FOR UPDATE` (`resolveFreshIntegrationRuntimeCredentials` / `withFreshIntegrationCredentials`) and marks integrations `ERROR` on `invalid_grant` without ever exposing secrets to the UI.
+
+```
+
 ```

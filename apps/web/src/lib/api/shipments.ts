@@ -1,10 +1,12 @@
 import type {
   DispatchShipmentRequest,
   DispatchShipmentResponse,
+  LabelDisposition,
   ShipmentDispatchStatusResponse,
   ShipmentTrackingResponse,
 } from "@openbase/contracts";
 import { API_PROXY_BASE, apiRequest } from "./client";
+import { ApiProblemError } from "./errors";
 
 export function dispatchShipment(
   payload: DispatchShipmentRequest,
@@ -43,6 +45,72 @@ export function getShipmentTracking(
   );
 }
 
-export function getShipmentLabelUrl(orderId: string): string {
-  return `${API_PROXY_BASE}/v1/shipments/${encodeURIComponent(orderId)}/label`;
+export function getShipmentLabelUrl(
+  orderId: string,
+  disposition?: LabelDisposition,
+): string {
+  const base = `${API_PROXY_BASE}/v1/shipments/${encodeURIComponent(orderId)}/label`;
+  if (!disposition) {
+    return base;
+  }
+  return `${base}?disposition=${encodeURIComponent(disposition)}`;
+}
+
+export async function fetchBatchShipmentLabelsPdf(
+  orderIds: readonly string[],
+  disposition: LabelDisposition = "inline",
+): Promise<{
+  readonly blob: Blob;
+  readonly mergedCount: number;
+  readonly skippedCount: number;
+}> {
+  const response = await fetch(
+    `${API_PROXY_BASE}/v1/shipments/labels/batch?disposition=${encodeURIComponent(disposition)}`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/pdf, application/problem+json",
+      },
+      body: JSON.stringify({ orderIds }),
+    },
+  );
+
+  if (!response.ok) {
+    let title = `Request failed (${response.status})`;
+    let detail: string | undefined;
+    try {
+      const parsed: unknown = await response.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if ("title" in parsed && typeof parsed.title === "string") {
+          title = parsed.title;
+        }
+        if ("detail" in parsed && typeof parsed.detail === "string") {
+          detail = parsed.detail;
+        }
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new ApiProblemError({
+      type: "about:blank",
+      title,
+      status: response.status,
+      detail,
+    });
+  }
+
+  const blob = await response.blob();
+  const mergedCount = Number(
+    response.headers.get("X-OpenBase-Labels-Count") ?? "0",
+  );
+  const skippedCount = Number(
+    response.headers.get("X-OpenBase-Labels-Skipped") ?? "0",
+  );
+  return {
+    blob,
+    mergedCount: Number.isFinite(mergedCount) ? mergedCount : 0,
+    skippedCount: Number.isFinite(skippedCount) ? skippedCount : 0,
+  };
 }

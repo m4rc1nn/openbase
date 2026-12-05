@@ -1,10 +1,28 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { OrderStatus, type OrderSummary } from "@openbase/contracts";
-import { Package, RefreshCw, Search, X } from "lucide-react";
+import {
+  extractOrderOperationalSignals,
+  OrderStatus,
+  resolveCodAmountDue,
+  type OrderSummary,
+} from "@openbase/contracts";
+import {
+  Clock,
+  FileText,
+  MessageSquare,
+  Package,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import {
+  StatusBadge,
+  mapOrderStatusTone,
+} from "@/components/openbase/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -15,13 +33,9 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  StatusBadge,
-  mapOrderStatusTone,
-} from "@/components/openbase/status-badge";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { getOrderDetail, listOrders } from "@/lib/api";
 import { isApiProblemError } from "@/lib/api/errors";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { isUuidString, mergePackableOrders } from "./packing-state";
 import { usePackableOrdersQuery } from "./use-packing-queries";
@@ -51,6 +65,7 @@ export function PackingQueue({
   const [lookupNoticeOrder, setLookupNoticeOrder] =
     useState<OrderSummary | null>(null);
   const [lookupError, setLookupError] = useState<Error | null>(null);
+  const [renderedAtMs] = useState(() => Date.now());
 
   const queueQuery = usePackableOrdersQuery(activeSearchTerm);
 
@@ -101,7 +116,6 @@ export function PackingQueue({
       setActiveSearchTerm(query);
 
       if (matches.length === 0) {
-        // Also check any status so we can show an accurate non-packable notice if it exists.
         const anyStatusRes = await listOrders({ search: query, limit: 5 });
         const exactAny = anyStatusRes.data.find(
           (item) => item.externalOrderId.toLowerCase() === query.toLowerCase(),
@@ -141,8 +155,8 @@ export function PackingQueue({
   };
 
   return (
-    <Card className="h-fit">
-      <CardHeader className="space-y-1">
+    <Card className="h-fit lg:flex lg:max-h-[calc(100vh-11rem)] lg:flex-col">
+      <CardHeader className="shrink-0 space-y-1">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-base">
             {tPacking("queue.heading")}
@@ -168,7 +182,7 @@ export function PackingQueue({
         <CardDescription>{tPacking("queue.subtitle")}</CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 lg:flex-1 lg:overflow-y-auto">
         <search>
           <form onSubmit={handleLookupSubmit} className="space-y-2">
             <label
@@ -295,6 +309,26 @@ export function PackingQueue({
           <ul className="space-y-2" aria-label={tPacking("queue.heading")}>
             {queueQuery.orders.map((order) => {
               const isSelected = order.id === selectedOrderId;
+              const signals = extractOrderOperationalSignals(order);
+              const dispatchDeadline =
+                order.dispatchDeadline ?? signals.dispatchDeadline;
+              const isOverdue =
+                Boolean(dispatchDeadline) &&
+                Date.parse(dispatchDeadline ?? "") < renderedAtMs;
+              const deliveryMethod =
+                order.deliveryMethod ?? signals.deliveryMethod;
+              const hasInvoice =
+                order.hasInvoiceRequest ?? signals.hasInvoiceRequest;
+              const hasMessage =
+                order.hasBuyerMessage ?? signals.hasBuyerMessage;
+              const cod = resolveCodAmountDue(order);
+              const stageLabel =
+                order.status === OrderStatus.PAID
+                  ? tPacking("queue.stageToPack")
+                  : order.shipment?.hasLabel
+                    ? tPacking("queue.stageLabelReady")
+                    : tPacking("queue.stagePacked");
+
               return (
                 <li key={order.id}>
                   <button
@@ -320,15 +354,78 @@ export function PackingQueue({
                         {order.externalOrderId}
                       </span>
                       <StatusBadge
-                        label={tOrders(`status.${order.status}`)}
-                        tone={mapOrderStatusTone(order.status)}
+                        label={stageLabel}
+                        tone={
+                          order.shipment?.hasLabel
+                            ? "success"
+                            : mapOrderStatusTone(order.status)
+                        }
                       />
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="truncate">{order.customerName}</span>
+                      <span className="truncate font-medium text-foreground">
+                        {order.customerName}
+                      </span>
                       <span className="shrink-0 font-medium tabular-nums text-foreground">
                         {formatMoney(order.totalGross, order.currency, locale)}
                       </span>
+                    </div>
+                    {deliveryMethod ? (
+                      <div className="mt-1 truncate text-xs text-muted-foreground">
+                        {deliveryMethod}
+                      </div>
+                    ) : null}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      {dispatchDeadline ? (
+                        <Badge
+                          variant="outline"
+                          className={
+                            isOverdue
+                              ? "gap-1 border-red-500/40 bg-red-500/10 px-1.5 py-0 text-xs text-red-700 dark:text-red-300"
+                              : "gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-xs text-amber-800 dark:text-amber-300"
+                          }
+                        >
+                          <Clock aria-hidden="true" className="size-3" />
+                          <span>
+                            {formatTimestamp(dispatchDeadline, locale)}
+                          </span>
+                        </Badge>
+                      ) : null}
+                      {cod.isCod && cod.status === "RESOLVED" ? (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/40 bg-amber-500/15 px-1.5 py-0 text-xs text-amber-900 dark:text-amber-200"
+                        >
+                          {tOrders("table.codAmountBadge", {
+                            amount: formatMoney(
+                              cod.amount,
+                              cod.currency,
+                              locale,
+                            ),
+                          })}
+                        </Badge>
+                      ) : null}
+                      {hasInvoice ? (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-blue-500/30 bg-blue-500/10 px-1.5 py-0 text-xs text-blue-700 dark:text-blue-300"
+                        >
+                          <FileText aria-hidden="true" className="size-3" />
+                          <span>{tOrders("table.invoiceBadge")}</span>
+                        </Badge>
+                      ) : null}
+                      {hasMessage ? (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-amber-500/40 bg-amber-500/15 px-1.5 py-0 text-xs text-amber-900 dark:text-amber-200"
+                        >
+                          <MessageSquare
+                            aria-hidden="true"
+                            className="size-3"
+                          />
+                          <span>{tOrders("table.buyerMessageBadge")}</span>
+                        </Badge>
+                      ) : null}
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
                       <span>

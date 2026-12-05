@@ -12,6 +12,7 @@ import {
   ExternalLink,
   MoreHorizontal,
   PackageCheck,
+  Printer,
   Tag,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -71,11 +72,12 @@ export function OrderRowActions({
         </Link>
       ) : shipment?.hasLabel ? (
         <a
-          href={getShipmentLabelUrl(order.id)}
-          download
+          href={getShipmentLabelUrl(order.id, "inline")}
+          target="_blank"
+          rel="noopener noreferrer"
           className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
         >
-          <Download aria-hidden="true" className="size-3.5" />
+          <Printer aria-hidden="true" className="size-3.5" />
           <span>{t("table.labelShort")}</span>
         </a>
       ) : null}
@@ -113,7 +115,12 @@ export function OrderRowActions({
               <DropdownMenuGroup>
                 {shipment.hasLabel ? (
                   <DropdownMenuItem
-                    render={<a href={getShipmentLabelUrl(order.id)} download />}
+                    render={
+                      <a
+                        href={getShipmentLabelUrl(order.id, "attachment")}
+                        download
+                      />
+                    }
                   >
                     <Download aria-hidden="true" className="size-4" />
                     <span>{t("detail.downloadLabel")}</span>

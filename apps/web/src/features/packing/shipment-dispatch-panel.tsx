@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  IntegrationStatus,
   OrderStatus,
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
@@ -24,7 +25,7 @@ import {
 import { isApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
-  buildPackagePayloadFromInputs,
+  buildPackagePayloadFromCmInputs,
   filterActiveCourierIntegrations,
 } from "./packing-state";
 import {
@@ -108,9 +109,14 @@ export function ShipmentDispatchPanel({
   );
   const [activeDispatchId, setActiveDispatchId] = useState<string | null>(null);
 
-  const activeCouriers = filterActiveCourierIntegrations(
-    integrationsQuery.data?.data ?? [],
+  const allIntegrations = integrationsQuery.data?.data ?? [];
+  const activeCouriers = filterActiveCourierIntegrations(allIntegrations);
+  const orderIntegration = allIntegrations.find(
+    (item) => item.id === detail.order.integrationId,
   );
+  const isAllegroOrder =
+    orderIntegration?.provider.toUpperCase() === "ALLEGRO" &&
+    orderIntegration.status === IntegrationStatus.ACTIVE;
 
   const effectiveCourierId =
     selectedCourierId && activeCouriers.some((c) => c.id === selectedCourierId)
@@ -174,16 +180,20 @@ export function ShipmentDispatchPanel({
   const validateForm = (
     onlyField?: DispatchPackageField | "courier",
   ): { readonly valid: boolean; readonly errors: PackageFieldErrors } => {
-    const pkg = buildPackagePayloadFromInputs({
+    const pkg = buildPackagePayloadFromCmInputs({
       weight,
-      width,
-      height,
-      length,
+      widthCm: width,
+      heightCm: height,
+      lengthCm: length,
     });
     const result = validateDispatchShipmentPackage(pkg);
     const nextErrors: PackageFieldErrors = {};
 
-    if ((!onlyField || onlyField === "courier") && !effectiveCourierId) {
+    if (
+      (!onlyField || onlyField === "courier") &&
+      !effectiveCourierId &&
+      !isAllegroOrder
+    ) {
       Object.assign(nextErrors, { courier: t("courierRequiredError") });
     }
 
@@ -225,7 +235,7 @@ export function ShipmentDispatchPanel({
 
   const canAttemptDispatch =
     detail.order.status === OrderStatus.PACKED &&
-    activeCouriers.length > 0 &&
+    (activeCouriers.length > 0 || isAllegroOrder) &&
     !hasExistingShipment &&
     !isBlockedByConflict &&
     !isBlockedByCod;
@@ -243,7 +253,7 @@ export function ShipmentDispatchPanel({
     }
 
     const { valid, errors } = validateForm();
-    if (!valid || !effectiveCourierId) {
+    if (!valid || (!effectiveCourierId && !isAllegroOrder)) {
       const firstInvalidField = FIELD_FOCUS_ORDER.find((field) =>
         Boolean(errors[field]),
       );
@@ -253,11 +263,11 @@ export function ShipmentDispatchPanel({
       return;
     }
 
-    const pkg = buildPackagePayloadFromInputs({
+    const pkg = buildPackagePayloadFromCmInputs({
       weight,
-      width,
-      height,
-      length,
+      widthCm: width,
+      heightCm: height,
+      lengthCm: length,
     });
     const validation = validateDispatchShipmentPackage(pkg);
     if (!validation.valid) {
@@ -266,7 +276,9 @@ export function ShipmentDispatchPanel({
 
     const requestPayload = {
       orderId: detail.order.id,
-      courierIntegrationId: effectiveCourierId,
+      ...(effectiveCourierId
+        ? { courierIntegrationId: effectiveCourierId }
+        : {}),
       package: validation.value,
     };
     const payloadSignature = JSON.stringify(requestPayload);
@@ -439,7 +451,9 @@ export function ShipmentDispatchPanel({
                 : integrationsQuery.error.message,
             })}
           </div>
-        ) : !integrationsQuery.isPending && activeCouriers.length === 0 ? (
+        ) : !integrationsQuery.isPending &&
+          activeCouriers.length === 0 &&
+          !isAllegroOrder ? (
           <div className="rounded-lg border border-dashed p-4 text-xs">
             <p className="font-medium text-foreground">
               {t("noCouriersTitle")}
@@ -452,6 +466,7 @@ export function ShipmentDispatchPanel({
 
         {canAttemptDispatch ? (
           <ShipmentDispatchForm
+            isAllegroOrder={isAllegroOrder}
             activeCouriers={activeCouriers}
             effectiveCourierId={effectiveCourierId}
             selectedCourier={selectedCourier}

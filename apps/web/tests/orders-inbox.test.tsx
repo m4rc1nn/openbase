@@ -351,11 +351,19 @@ describe("OrderExpandedRow", () => {
 
     // Switch to Shipping & Customer tab (keyboard-accessible tabs)
     fireEvent.click(screen.getByRole("tab", { name: /shipping & customer/i }));
-    const downloadLink = screen.getByRole("link", {
-      name: /download label \(pdf\)/i,
+    const printLinks = screen.getAllByRole("link", {
+      name: /open to print \(100x150 mm\)/i,
     });
-    expect(downloadLink.getAttribute("href")).toBe(
-      "/api/proxy/v1/shipments/ord-1/label",
+    expect(printLinks.length).toBeGreaterThanOrEqual(1);
+    expect(printLinks[0]?.getAttribute("href")).toBe(
+      "/api/proxy/v1/shipments/ord-1/label?disposition=inline",
+    );
+    const downloadLinks = screen.getAllByRole("link", {
+      name: /download pdf/i,
+    });
+    expect(downloadLinks.length).toBeGreaterThanOrEqual(1);
+    expect(downloadLinks[0]?.getAttribute("href")).toBe(
+      "/api/proxy/v1/shipments/ord-1/label?disposition=attachment",
     );
 
     // Switch to History tab
@@ -526,13 +534,19 @@ describe("OrderDetailWorkspace", () => {
       wrapper: createTestWrapper({ locale: "en" }),
     });
 
+    const printLinks = await screen.findAllByRole("link", {
+      name: /open to print \(100x150 mm\)/i,
+    });
+    expect(printLinks.length).toBeGreaterThanOrEqual(1);
+    expect(printLinks[0]?.getAttribute("href")).toBe(
+      "/api/proxy/v1/shipments/ord-1/label?disposition=inline",
+    );
     const downloadLinks = await screen.findAllByRole("link", {
-      name: /download label \(pdf\)/i,
+      name: /download pdf \(pdf\)/i,
     });
     expect(downloadLinks.length).toBeGreaterThanOrEqual(1);
-    const downloadLink = downloadLinks[0];
-    expect(downloadLink?.getAttribute("href")).toBe(
-      "/api/proxy/v1/shipments/ord-1/label",
+    expect(downloadLinks[0]?.getAttribute("href")).toBe(
+      "/api/proxy/v1/shipments/ord-1/label?disposition=attachment",
     );
     expect(screen.getByText("Mechanical Keyboard")).toBeDefined();
     expect(screen.getByText(/handed to courier/i)).toBeDefined();

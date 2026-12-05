@@ -1,4 +1,5 @@
 import {
+  extractOrderOperationalSignals,
   IntegrationStatus,
   IntegrationType,
   OrderStatus,
@@ -62,6 +63,122 @@ export function compareOrdersNewestFirst(
   return 0;
 }
 
+function getDeadlineEpochMs(
+  order: Pick<OrderSummary, "dispatchDeadline" | "metadata" | "invoiceAddress">,
+): number {
+  const deadline =
+    order.dispatchDeadline ??
+    extractOrderOperationalSignals(order).dispatchDeadline;
+  if (!deadline) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const parsed = Date.parse(deadline);
+  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+}
+
+/**
+ * Sorts the packing queue by closest Allegro dispatch deadline first, then FIFO
+ * (oldest effective creation timestamp first) for orders without a deadline or
+ * with identical priority.
+ */
+export function compareOrdersForPackingQueue(
+  a: Pick<
+    OrderSummary,
+    | "id"
+    | "createdAt"
+    | "externalCreatedAt"
+    | "dispatchDeadline"
+    | "metadata"
+    | "invoiceAddress"
+  >,
+  b: Pick<
+    OrderSummary,
+    | "id"
+    | "createdAt"
+    | "externalCreatedAt"
+    | "dispatchDeadline"
+    | "metadata"
+    | "invoiceAddress"
+  >,
+): number {
+  const aDeadline = getDeadlineEpochMs(a);
+  const bDeadline = getDeadlineEpochMs(b);
+
+  if (aDeadline !== bDeadline) {
+    return aDeadline - bDeadline;
+  }
+
+  const fifoDiff =
+    new Date(getOrderEffectiveCreatedAt(a)).getTime() -
+    new Date(getOrderEffectiveCreatedAt(b)).getTime();
+  if (fifoDiff !== 0) {
+    return fifoDiff;
+  }
+
+  const aId = a.id.toLowerCase();
+  const bId = b.id.toLowerCase();
+  if (aId < bId) {
+    return -1;
+  }
+  if (aId > bId) {
+    return 1;
+  }
+  return 0;
+}
+
+function getDeadlineEpochMs(
+  order: Pick<OrderSummary, "dispatchDeadline" | "metadata" | "invoiceAddress">,
+): number {
+  const deadline =
+    order.dispatchDeadline ??
+    extractOrderOperationalSignals(order).dispatchDeadline;
+  if (!deadline) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const parsed = Date.parse(deadline);
+  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+}
+
+/**
+ * Sorts the packing queue by closest Allegro dispatch deadline first, then FIFO
+ * (oldest effective creation timestamp first) for orders without a deadline or
+ * with identical priority.
+ */
+export function compareOrdersForPackingQueue(
+  a: Pick<
+    OrderSummary,
+    "id" | "createdAt" | "externalCreatedAt" | "dispatchDeadline" | "metadata" | "invoiceAddress"
+  >,
+  b: Pick<
+    OrderSummary,
+    "id" | "createdAt" | "externalCreatedAt" | "dispatchDeadline" | "metadata" | "invoiceAddress"
+  >,
+): number {
+  const aDeadline = getDeadlineEpochMs(a);
+  const bDeadline = getDeadlineEpochMs(b);
+
+  if (aDeadline !== bDeadline) {
+    return aDeadline - bDeadline;
+  }
+
+  const fifoDiff =
+    new Date(getOrderEffectiveCreatedAt(a)).getTime() -
+    new Date(getOrderEffectiveCreatedAt(b)).getTime();
+  if (fifoDiff !== 0) {
+    return fifoDiff;
+  }
+
+  const aId = a.id.toLowerCase();
+  const bId = b.id.toLowerCase();
+  if (aId < bId) {
+    return -1;
+  }
+  if (aId > bId) {
+    return 1;
+  }
+  return 0;
+}
+
 export function mergePackableOrders(
   paidOrders: readonly OrderSummary[],
   packedOrders: readonly OrderSummary[],
@@ -80,7 +197,7 @@ export function mergePackableOrders(
     }
   }
 
-  return combined.sort(compareOrdersNewestFirst);
+  return combined.sort(compareOrdersForPackingQueue);
 }
 
 export function buildPackagePayloadFromInputs(fields: {
@@ -103,6 +220,39 @@ export function buildPackagePayloadFromInputs(fields: {
   const width = parseOptional(fields.width);
   const height = parseOptional(fields.height);
   const length = parseOptional(fields.length);
+
+  return {
+    weight:
+      fields.weight.trim().length > 0
+        ? parseNumeric(fields.weight)
+        : Number.NaN,
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
+    ...(length !== undefined ? { length } : {}),
+  };
+}
+
+export function buildPackagePayloadFromCmInputs(fields: {
+  readonly weight: string;
+  readonly widthCm: string;
+  readonly heightCm: string;
+  readonly lengthCm: string;
+}): DispatchShipmentPackage {
+  const normalizeDecimal = (raw: string): string =>
+    raw.trim().replace(",", ".");
+  const parseNumeric = (raw: string): number => Number(normalizeDecimal(raw));
+  const parseOptionalMm = (raw: string): number | undefined => {
+    const trimmed = normalizeDecimal(raw);
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+    const cm = Number(trimmed);
+    return Number.isFinite(cm) ? Math.round(cm * 10) : Number.NaN;
+  };
+
+  const width = parseOptionalMm(fields.widthCm);
+  const height = parseOptionalMm(fields.heightCm);
+  const length = parseOptionalMm(fields.lengthCm);
 
   return {
     weight:

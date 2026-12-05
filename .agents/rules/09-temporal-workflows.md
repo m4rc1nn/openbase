@@ -65,8 +65,9 @@ catch error:
 
 ### Core Rules for Compensation & Lifecycle Safety:
 
-1. **Label Creation vs. Handover (`DISPATCHED`):**
-   - `fulfillOrderWorkflow` creates the courier shipment (`shipments.status = CREATED`), uploads the waybill, attaches tracking to the marketplace (`READY_FOR_SHIPMENT`), and leaves the order in `PACKED`.
+1. **Label Creation vs. Handover (`DISPATCHED`) & Label Hierarchy:**
+   - `createCourierShipmentActivity` follows a strict 3-tier label resolution hierarchy: (1) reuse existing Allegro checkout-form shipments (`GET /order/checkout-forms/{id}/shipments`, downloading WzA A6 PDF if UUID) without creating duplicates; (2) create via Allegro Shipment Management API (_Wysyłam z Allegro_) when `allegroDeliveryMethodId` matches a configured delivery service (enforcing `insurance.amount >= cashOnDelivery.amount`); (3) fall back to direct `CourierAdapter` (e.g. InPost ShipX) for non-Allegro orders, unsupported WzA methods, or HTTP 403 missing `allegro:api:shipments:*` scopes when a fallback `courierIntegrationId` is provided (`AllegroShipmentScopeError`, `UnsupportedDeliveryMethodError` are non-retryable when no fallback exists).
+   - `fulfillOrderWorkflow` creates the shipment (`shipments.status = CREATED`), uploads the waybill, attaches tracking to the marketplace (`READY_FOR_SHIPMENT`), and leaves the order in `PACKED`.
    - Transitioning to `DISPATCHED` and executing `fulfillOrderInventoryInTx` occur atomically and idempotently (`SELECT ... FOR UPDATE` on `orders` and `inventory_reservations`) strictly upon actual carrier handover (via `PATCH /v1/orders/:id/status`, `POST /v1/orders/batch-status`, `confirmOrderDispatchedActivity`, or inbound marketplace `DISPATCHED` sync).
 2. **COD & Conflict Guards:**
    - `createCourierShipmentActivity` and `POST /v1/shipments` both enforce `resolveCodAmountDue` (never blindly using `order.totalGross`) and reject orders with `metadata.marketplaceConflict` as non-retryable (`InvalidCodAmountError`, `MarketplaceConflictError`).

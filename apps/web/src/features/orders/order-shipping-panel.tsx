@@ -15,6 +15,7 @@ import {
   MapPin,
   Package,
   PackageCheck,
+  Printer,
   Truck,
   User,
 } from "lucide-react";
@@ -205,20 +206,36 @@ export function OrderShippingPanel({
 
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 {shipment.hasLabel ? (
-                  <a
-                    href={getShipmentLabelUrl(order.id)}
-                    download
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
-                  >
-                    <Download aria-hidden="true" className="size-3.5" />
-                    <span>
-                      {tOrders("detail.downloadLabel")}
-                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
-                    </span>
-                  </a>
+                  <>
+                    <a
+                      href={getShipmentLabelUrl(order.id, "inline")}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({
+                        variant: "default",
+                        size: "sm",
+                      })}
+                    >
+                      <Printer aria-hidden="true" className="size-3.5" />
+                      <span>{tOrders("detail.openToPrintLabel")}</span>
+                    </a>
+                    <a
+                      href={getShipmentLabelUrl(order.id, "attachment")}
+                      download
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
+                    >
+                      <Download aria-hidden="true" className="size-3.5" />
+                      <span>
+                        {tOrders("detail.downloadLabel")}
+                        {shipment.labelFormat
+                          ? ` (${shipment.labelFormat})`
+                          : ""}
+                      </span>
+                    </a>
+                  </>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {tOrders("detail.labelNotAvailable")}
