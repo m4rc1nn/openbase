@@ -5,6 +5,8 @@ import {
   resolveProblemType,
 } from "@openbase/contracts";
 import { getBffConfig, type BffConfig } from "./config";
+import { readSessionCookie } from "./cookies";
+import { validateCsrfRequest } from "./csrf";
 
 interface AllowedRouteRule {
   readonly pattern: RegExp;
@@ -24,6 +26,21 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     pattern: /^health\/ready$/,
     methods: ["GET"],
     upstreamPrefix: "/health",
+  },
+  {
+    pattern: /^v1\/users$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/users\/[^/]+$/,
+    methods: ["PATCH"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/users\/[^/]+\/reset-password$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
   },
   {
     pattern: /^v1\/orders$/,
@@ -420,11 +437,27 @@ export async function handleProxyRequest(
   }
   upstreamHeaders.set("x-request-id", correlationId);
 
-  const hasIncomingAuth =
+  const hasExplicitAuth =
     upstreamHeaders.has("authorization") || upstreamHeaders.has("x-api-key");
+  const sessionToken = readSessionCookie(request, config.sessionCookieName);
 
-  if (!hasIncomingAuth && config.isDevelopment && config.devApiKey) {
-    upstreamHeaders.set("x-api-key", config.devApiKey);
+  if (sessionToken && !hasExplicitAuth) {
+    const csrfResult = validateCsrfRequest(request);
+    if (!csrfResult.ok) {
+      return createProblemResponse({
+        status: 403,
+        type: resolveProblemType("csrf-validation-failed"),
+        title: "Forbidden",
+        detail: csrfResult.reason ?? "Cross-site request blocked.",
+        correlationId,
+      });
+    }
+    upstreamHeaders.set("x-openbase-session", sessionToken);
+  }
+
+  const forwardedFor = request.headers.get("x-forwarded-for")?.trim();
+  if (forwardedFor) {
+    upstreamHeaders.set("x-forwarded-for", forwardedFor);
   }
 
   let bodyBuffer: ArrayBuffer | undefined;

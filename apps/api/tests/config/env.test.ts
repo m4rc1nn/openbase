@@ -42,4 +42,42 @@ describe("API env configuration", () => {
       }),
     ).toThrow("JWT_ISSUER and JWT_AUDIENCE are required");
   });
+
+  it("rejects placeholder OPENBASE_SECRET_KEY in production", () => {
+    expect(() =>
+      loadEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://u:p@localhost:5432/openbase",
+        CORS_ORIGIN: "https://openbase.example.com",
+        OPENBASE_SECRET_KEY:
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      }),
+    ).toThrow(/OPENBASE_SECRET_KEY must be set to a unique random/);
+  });
+
+  it("rejects wildcard CORS_ORIGIN in production", () => {
+    expect(() =>
+      loadEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://u:p@localhost:5432/openbase",
+        CORS_ORIGIN: "*",
+        OPENBASE_SECRET_KEY:
+          "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      }),
+    ).toThrow(/CORS_ORIGIN cannot be '\*' in production/);
+  });
+
+  it("accepts hardened production configuration", () => {
+    const env = loadEnv({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://u:p@localhost:5432/openbase",
+      CORS_ORIGIN: "https://openbase.example.com",
+      OPENBASE_SECRET_KEY:
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    });
+
+    expect(env.NODE_ENV).toBe("production");
+    expect(env.ENABLE_SWAGGER).toBe(false);
+    expect(env.CORS_ORIGIN).toBe("https://openbase.example.com");
+  });
 });

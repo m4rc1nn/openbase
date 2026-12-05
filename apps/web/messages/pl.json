@@ -60,6 +60,10 @@
       "label": "Integracje",
       "description": "Konfiguracja konektorów marketplace, kurierów i faktur."
     },
+    "users": {
+      "label": "Użytkownicy",
+      "description": "Zarządzaj kontami zespołu, rolami i linkami resetu hasła."
+    },
     "warehouses": {
       "label": "Magazyny",
       "description": "Zarządzaj lokalizacjami magazynów i magazynem domyślnym."
@@ -291,7 +295,7 @@
       "authRequiredTitle": "Wymagane uwierzytelnienie",
       "forbiddenTitle": "Brak uprawnień do przeglądania zamówień",
       "loadFailedTitle": "Nie udało się pobrać zamówień",
-      "devKeyHint": "W środowisku lokalnym ustaw OPENBASE_DEV_API_KEY w apps/web/.env.local i zrestartuj serwer deweloperski Next.js."
+      "authRequiredHint": "Twoja sesja wygasła lub zostałeś wylogowany. Zaloguj się ponownie, aby kontynuować."
     },
     "empty": {
       "filteredTitle": "Brak zamówień pasujących do wybranych filtrów",
@@ -1253,5 +1257,165 @@
     "filteredEmptyTitle": "Brak pasujących rekordów",
     "filteredEmptyDescription": "Zmień lub wyczyść aktywne filtry, aby zobaczyć rekordy.",
     "exportSelectedCsv": "Eksportuj zaznaczone (CSV)"
+  },
+  "auth": {
+    "roles": {
+      "admin": "Administrator",
+      "manager": "Menedżer",
+      "warehouse_picker": "Magazynier"
+    },
+    "fields": {
+      "email": "Email",
+      "emailPlaceholder": "admin@firma.pl",
+      "password": "Hasło",
+      "currentPassword": "Obecne hasło",
+      "newPassword": "Nowe hasło",
+      "confirmPassword": "Potwierdź hasło",
+      "newPasswordPlaceholder": "Minimum 12 znaków",
+      "passwordHint": "Użyj co najmniej 12 znaków.",
+      "showPassword": "Pokaż hasło",
+      "hidePassword": "Ukryj hasło"
+    },
+    "validation": {
+      "passwordTooShort": "Hasło musi mieć co najmniej 12 znaków.",
+      "passwordsDoNotMatch": "Hasła nie są identyczne."
+    },
+    "errors": {
+      "setupFailed": "Nie udało się zakończyć pierwszej konfiguracji.",
+      "loginFailed": "Nie udało się zalogować.",
+      "resetFailed": "Nie udało się zresetować hasła.",
+      "changePasswordFailed": "Nie udało się zmienić hasła."
+    },
+    "setup": {
+      "badge": "Pierwsza konfiguracja",
+      "title": "Utwórz konto administratora",
+      "subtitle": "Utwórz początkowe konto administratora, aby zabezpieczyć tę instalację OpenBase.",
+      "submit": "Utwórz konto administratora",
+      "submitting": "Tworzenie konta..."
+    },
+    "login": {
+      "title": "Zaloguj się do OpenBase",
+      "subtitle": "Podaj email i hasło, aby uzyskać dostęp do konsoli operatora.",
+      "forgotPassword": "Nie pamiętasz hasła?",
+      "submit": "Zaloguj się",
+      "submitting": "Logowanie..."
+    },
+    "forgot": {
+      "title": "Resetowanie hasła",
+      "description": "Self-hosted OpenBase obsługuje jednorazowe linki resetujące generowane przez administratora oraz odzyskiwanie z linii poleceń serwera bez konieczności konfiguracji SMTP.",
+      "teamMemberHeading": "Menedżerowie i pracownicy magazynu",
+      "teamMemberBody": "Poproś administratora OpenBase o wygenerowanie jednorazowego linku resetu hasła w Ustawienia -> Użytkownicy.",
+      "adminHeading": "Administratorzy instancji",
+      "adminBody": "Uruchom polecenie odzyskiwania na serwerze OpenBase, aby ustawić nowe hasło lub wygenerować jednorazowy link:",
+      "close": "Zamknij"
+    },
+    "reset": {
+      "title": "Ustaw nowe hasło",
+      "subtitle": "Wybierz nowe hasło dla swojego konta OpenBase.",
+      "tokenLabel": "Token resetu",
+      "tokenPlaceholder": "Wklej jednorazowy token",
+      "submit": "Zapisz hasło",
+      "submitting": "Zapisywanie hasła...",
+      "successTitle": "Hasło zostało zmienione",
+      "successDescription": "Nowe hasło zostało zapisane, a poprzednie sesje wylogowane. Możesz się teraz zalogować.",
+      "goToLogin": "Przejdź do logowania"
+    },
+    "changePassword": {
+      "title": "Zmień hasło",
+      "subtitle": "Zaktualizuj swoje hasło. Pozostałe aktywne sesje zostaną wylogowane.",
+      "requiredTitle": "Wymagana zmiana hasła",
+      "requiredSubtitle": "Zalogowałeś się hasłem tymczasowym. Ustaw własne hasło, aby kontynuować.",
+      "submit": "Zaktualizuj hasło",
+      "submitting": "Aktualizowanie...",
+      "cancel": "Anuluj"
+    },
+    "userMenu": {
+      "triggerAria": "Menu konta",
+      "changePassword": "Zmień hasło",
+      "signOut": "Wyloguj się",
+      "signOutAll": "Wyloguj ze wszystkich urządzeń"
+    }
+  },
+  "users": {
+    "pageTitle": "Użytkownicy i dostęp",
+    "pageSubtitle": "Twórz konta dla menedżerów i magazynierów, przypisuj role oraz generuj jednorazowe linki resetu hasła.",
+    "youBadge": "ty",
+    "neverLoggedIn": "Nigdy",
+    "columns": {
+      "user": "Użytkownik",
+      "role": "Rola",
+      "status": "Status",
+      "lastLogin": "Ostatnie logowanie",
+      "actions": "Akcje"
+    },
+    "statuses": {
+      "active": "Aktywny",
+      "disabled": "Wyłączony",
+      "pendingInvite": "Oczekuje na hasło",
+      "mustChangePassword": "Hasło tymczasowe"
+    },
+    "fields": {
+      "nameOptional": "Imię i nazwisko (opcjonalnie)",
+      "namePlaceholder": "Jan Kowalski",
+      "role": "Rola"
+    },
+    "roleDescriptions": {
+      "admin": "Pełny dostęp operacyjny oraz zarządzanie użytkownikami.",
+      "manager": "Zarządzanie zamówieniami, produktami, magazynem, przesyłkami i integracjami.",
+      "warehouse_picker": "Pakowanie zamówień, druk etykiet oraz podgląd katalogu i stanów."
+    },
+    "actions": {
+      "addUser": "Dodaj użytkownika",
+      "edit": "Edytuj",
+      "resetPassword": "Resetuj hasło",
+      "disable": "Wyłącz",
+      "enable": "Włącz",
+      "cancel": "Anuluj"
+    },
+    "createDialog": {
+      "title": "Utwórz konto pracownika",
+      "description": "Dodaj menedżera, magazyniera lub administratora do tej instancji OpenBase.",
+      "useTemporaryPassword": "Ustaw hasło tymczasowe zamiast linku zaproszenia",
+      "inviteLinkHint": "Zalecane: Generuje jednorazowy link ważny 24h, dzięki któremu użytkownik sam ustawi hasło.",
+      "tempPasswordHint": "Użytkownik będzie musiał zmienić hasło przy pierwszym logowaniu.",
+      "submit": "Utwórz użytkownika",
+      "submitting": "Tworzenie..."
+    },
+    "editDialog": {
+      "title": "Edytuj użytkownika",
+      "description": "Zmień nazwę wyświetlaną lub rolę dla {email}.",
+      "submit": "Zapisz zmiany",
+      "submitting": "Zapisywanie..."
+    },
+    "linkDialog": {
+      "inviteTitle": "Jednorazowy link zaproszenia",
+      "inviteDescription": "Przekaż ten jednorazowy link użytkownikowi {email}, aby mógł ustawić swoje hasło i się zalogować.",
+      "resetTitle": "Jednorazowy link resetu hasła",
+      "resetDescription": "Przekaż ten jednorazowy link użytkownikowi {email}, aby mógł zresetować hasło.",
+      "urlLabel": "Jednorazowy adres konfiguracji",
+      "copy": "Kopiuj",
+      "copied": "Skopiowano",
+      "expiresAt": "Wygasa: {date}",
+      "shownOnceWarning": "Ze względów bezpieczeństwa ten link jest wyświetlany tylko raz. W razie utraty wygeneruj nowy.",
+      "done": "Gotowe"
+    },
+    "statusDialog": {
+      "disableTitle": "Wyłączyć konto użytkownika?",
+      "disableDescription": "{email} natychmiast utraci dostęp, a wszystkie aktywne sesje zostaną unieważnione.",
+      "enableTitle": "Ponownie włączyć konto użytkownika?",
+      "enableDescription": "{email} będzie mógł ponownie się zalogować."
+    },
+    "toasts": {
+      "userCreatedTitle": "Konto użytkownika utworzone",
+      "userUpdatedTitle": "Użytkownik zaktualizowany",
+      "userDisabledTitle": "Użytkownik wyłączony",
+      "userEnabledTitle": "Użytkownik włączony"
+    },
+    "errors": {
+      "loadFailed": "Nie udało się wczytać użytkowników",
+      "createFailed": "Nie udało się utworzyć użytkownika",
+      "updateFailed": "Nie udało się zaktualizować użytkownika",
+      "resetLinkFailed": "Nie udało się wygenerować linku resetu hasła"
+    }
   }
 }

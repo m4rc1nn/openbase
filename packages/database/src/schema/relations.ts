@@ -1,5 +1,9 @@
 import { relations } from "drizzle-orm";
 import { accounts } from "./accounts";
+import { users } from "./users";
+import { userSessions } from "./user-sessions";
+import { passwordResetTokens } from "./password-reset-tokens";
+import { instanceSetup } from "./instance-setup";
 import { apiKeys } from "./api-keys";
 import { integrations } from "./integrations";
 import { orders } from "./orders";
@@ -20,12 +24,67 @@ import { productListings } from "./product-listings";
 import { orderSyncRuns } from "./order-sync-runs";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
+  users: many(users),
+  userSessions: many(userSessions),
+  passwordResetTokens: many(passwordResetTokens),
   apiKeys: many(apiKeys),
   integrations: many(integrations),
   orders: many(orders),
   auditLogs: many(auditLogs),
   outboxEvents: many(outboxEvents),
   orderStatusHistory: many(orderStatusHistory),
+}));
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  account: one(accounts, {
+    fields: [users.accountId],
+    references: [accounts.id],
+  }),
+  sessions: many(userSessions),
+  passwordResetTokens: many(passwordResetTokens, {
+    relationName: "passwordResetTokenUser",
+  }),
+  issuedPasswordResetTokens: many(passwordResetTokens, {
+    relationName: "passwordResetTokenCreator",
+  }),
+}));
+
+export const userSessionsRelations = relations(userSessions, ({ one }) => ({
+  user: one(users, {
+    fields: [userSessions.userId],
+    references: [users.id],
+  }),
+  account: one(accounts, {
+    fields: [userSessions.accountId],
+    references: [accounts.id],
+  }),
+}));
+
+export const passwordResetTokensRelations = relations(
+  passwordResetTokens,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [passwordResetTokens.userId],
+      references: [users.id],
+      relationName: "passwordResetTokenUser",
+    }),
+    account: one(accounts, {
+      fields: [passwordResetTokens.accountId],
+      references: [accounts.id],
+    }),
+    createdByUser: one(users, {
+      fields: [passwordResetTokens.createdByUserId],
+      references: [users.id],
+      relationName: "passwordResetTokenCreator",
+    }),
+  }),
+);
+
+export const instanceSetupRelations = relations(instanceSetup, ({ one }) => ({
+  completedByUser: one(users, {
+    fields: [instanceSetup.completedByUserId],
+    references: [users.id],
+  }),
 }));
 
 export const apiKeysRelations = relations(apiKeys, ({ one }) => ({

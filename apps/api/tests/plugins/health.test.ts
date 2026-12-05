@@ -63,7 +63,7 @@ describe("health plugin", () => {
     const body = response.json();
     expect(body.status).toBe("unavailable");
     expect(body.checks.database.status).toBe("error");
-    expect(body.checks.database.error).toBe("Connection refused");
+    expect(body.checks.database.error).toBeUndefined();
   });
 
   it("responds 200 degraded on /health/ready when Temporal is unavailable but database is healthy", async () => {

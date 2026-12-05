@@ -1,10 +1,13 @@
+import type { Permission } from "@openbase/authorization";
+
 export type NavIconName =
   | "overview"
   | "orders"
   | "packing"
   | "products"
   | "marketplace-offers"
-  | "integrations";
+  | "integrations"
+  | "users";
 
 export type NavTranslationKey =
   | "overview"
@@ -12,7 +15,8 @@ export type NavTranslationKey =
   | "packing"
   | "products"
   | "marketplaceOffers"
-  | "integrations";
+  | "integrations"
+  | "users";
 
 export type NavGroupKey = "overview" | "fulfillment" | "catalog" | "settings";
 
@@ -20,6 +24,7 @@ export interface NavItem {
   readonly key: NavTranslationKey;
   readonly href: string;
   readonly icon: NavIconName;
+  readonly requiredScope?: Permission;
 }
 
 export interface NavGroup {
@@ -45,11 +50,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         key: "orders",
         href: "/orders",
         icon: "orders",
+        requiredScope: "orders:read",
       },
       {
         key: "packing",
         href: "/packing",
         icon: "packing",
+        requiredScope: "orders:read",
       },
     ],
   },
@@ -60,11 +67,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         key: "products",
         href: "/products",
         icon: "products",
+        requiredScope: "products:read",
       },
       {
         key: "marketplaceOffers",
         href: "/marketplace-offers",
         icon: "marketplace-offers",
+        requiredScope: "products:read",
       },
     ],
   },
@@ -75,6 +84,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         key: "integrations",
         href: "/integrations",
         icon: "integrations",
+        requiredScope: "integrations:read",
+      },
+      {
+        key: "users",
+        href: "/settings/users",
+        icon: "users",
+        requiredScope: "users:read",
       },
     ],
   },
@@ -83,6 +99,21 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap(
   (group) => group.items,
 );
+
+export function filterNavGroupsByScopes(
+  scopes: readonly string[] | undefined,
+): readonly NavGroup[] {
+  if (!scopes) {
+    return NAV_GROUPS;
+  }
+  const scopeSet = new Set(scopes);
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) => !item.requiredScope || scopeSet.has(item.requiredScope),
+    ),
+  })).filter((group) => group.items.length > 0);
+}
 
 export function resolveActiveNavItem(pathname: string): NavItem {
   const exact = PRIMARY_NAV_ITEMS.find((item) => item.href === pathname);

@@ -8,11 +8,11 @@ The system follows a modular, event-driven architecture organized within a TypeS
 ### Core Architecture Principles:
 
 - **TypeScript First:** 100% strict TypeScript throughout all packages, services, and frontend applications. Enforced via `typescript-eslint` strict rules (no `any`, no non-null assertions, no `as` type assertions in `src/`).
-- **Fastify API & Webhook Gateway (`apps/api`):** Lightweight HTTP/REST and webhook ingestion server built on Fastify, `@fastify/type-provider-typebox` (`TypeBox` JSON Schema with `additionalProperties: false`), Helmet, CORS, rate limiting, and Pino structured logging with header redaction.
+- **Fastify API & Webhook Gateway (`apps/api`):** Lightweight HTTP/REST and webhook ingestion server built on Fastify, `@fastify/type-provider-typebox` (`TypeBox` JSON Schema with `additionalProperties: false`), Helmet, CORS, Redis-backed rate limiting, and Pino structured logging with header redaction.
 - **Standalone Outbox Dispatcher (`apps/outbox-dispatcher`):** Lightweight process polling PostgreSQL `outbox_events` with `FOR UPDATE SKIP LOCKED`, worker lease fencing, bounded concurrency, and jittered exponential backoff to dispatch idempotent workflows to Temporal. Never holds database transactions open across Temporal RPCs.
 - **Temporal Workflow Orchestration (`apps/temporal-worker`):** All long-running, asynchronous, rate-limited, and retryable operations (order synchronization, courier label creation, stock level propagation, invoice generation) MUST be implemented as Temporal Workflows and Activities. No raw ad-hoc background cron loops in HTTP services.
 - **PostgreSQL & Drizzle ORM:** PostgreSQL is the single source of truth. Drizzle ORM is used for type-safe database queries, RFC 9562 UUIDv7 primary keys, typed JSONB columns, schema definitions, and SQL-first migrations.
-- **Docker Compose First:** Core infrastructure (PostgreSQL 17, Redis 7, Temporal Server, MinIO S3-compatible blob storage) starts with `docker compose up -d`, and every backend app ships a multi-stage `node:24-alpine` Dockerfile using `turbo prune` and `pnpm deploy --prod`.
+- **Docker Compose First:** Core infrastructure (PostgreSQL 17, password-protected Redis 7, Temporal Server, MinIO S3-compatible blob storage) starts with `docker compose up -d` (loopback-bound on `127.0.0.1` for dev; zero host ports on internal services via `docker-compose.prod.yml`), and every app (`api`, `web`, `outbox-dispatcher`, `temporal-worker`) ships a multi-stage `node:24-alpine` Dockerfile using `turbo prune`.
 
 ---
 
@@ -48,7 +48,7 @@ openbase/
 ### Synchronous (REST API):
 
 - Fastify routes validate all incoming request bodies, params, and queries using strict `TypeBox` schemas (`additionalProperties: false`) defined in `@openbase/contracts`.
-- Authentication normalizes stateless external-IdP JWTs (`RS256`/`EdDSA`) and SHA-256 hashed API keys into a single `request.auth` (`AuthContext`). Tenant ownership is always derived exclusively from `request.auth.accountId`.
+- Authentication normalizes opaque SHA-256 DB-backed user sessions (`x-openbase-session` / `HttpOnly` cookie), stateless external-IdP JWTs (`RS256`/`EdDSA`), and SHA-256 hashed machine-to-machine API keys into a single `request.auth` (`AuthContext`). Tenant ownership is always derived exclusively from `request.auth.accountId`.
 
 ### Asynchronous (Outbox + Temporal Workflows):
 

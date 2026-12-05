@@ -15,7 +15,7 @@ apps/<service-name>/
     ├── config/                  # Environment variable schema and parsing
     │   └── env.ts
     ├── plugins/                 # Fastify plugins (sensible, helmet, cors, rate-limit, auth, raw-body)
-    │   ├── auth.ts              # Dual JWT (RS256/EdDSA) & API key auth normalized to request.auth
+    │   ├── auth.ts              # Opaque DB sessions, external JWT (RS256/EdDSA), & API key auth normalized to request.auth
     │   ├── errors.ts            # Global RFC 9457 problem details handler
     │   ├── health.ts            # /health/live and /health/ready probes
     │   └── raw-body.ts          # Raw request buffer preservation for webhook HMAC verification
@@ -141,12 +141,13 @@ All API error responses must adhere to the RFC 9457 Problem Details standard (`a
 
 ## 5. Security Middleware & Probes
 
-- Register `@fastify/helmet`, `@fastify/cors`, and `@fastify/rate-limit` in `src/app.ts`.
-- Configure Pino `redact` for `req.headers.authorization`, `req.headers["x-api-key"]`, and `req.headers.cookie`.
-- Call `fastify.decorateRequest("auth", undefined)` when registering the auth plugin.
-- Expose autonomous `/health/live` (no external dependency checks) and multi-dependency `/health/ready` (database required for `200`, Temporal failure degrades to `status: "degraded"`).
+- Register `@fastify/helmet`, `@fastify/cors`, and `@fastify/rate-limit` (backed by `ioredis` when `REDIS_URL` is configured, with strict per-route limits on `/api/v1/setup/complete`, `/api/v1/auth/login`, `/api/v1/auth/reset-password`, and `/api/v1/auth/password`) in `src/app.ts`.
+- Configure `trustProxy: env.TRUST_PROXY` and production fail-closed checks in `src/config/env.ts` (rejecting placeholder `OPENBASE_SECRET_KEY`, wildcard `CORS_ORIGIN=*`, or missing `DATABASE_URL`).
+- Configure Pino `redact` for `req.headers.authorization`, `req.headers["x-api-key"]`, `req.headers["x-openbase-session"]`, and `req.headers.cookie`.
+- Call `fastify.decorateRequest("auth", undefined)` and `fastify.decorateRequest("sessionContext", undefined)` when registering the auth plugin.
+- Expose autonomous `/health/live` (no external dependency checks) and multi-dependency `/health/ready` (database required for `200`, Temporal failure degrades to `status: "degraded"`, internal error messages logged server-side and never returned publicly).
 - Call `dotenv.config()` only in `src/index.ts` (never as a top-level side effect in `src/config/env.ts`).
-- On graceful shutdown (`close-with-grace`), close both `await app.close()` and `await db.close()`.
+- On graceful shutdown (`close-with-grace`), close `await app.close()` (which quits the Redis client), `await temporalInspector.close()`, and `await db.close()`.
 
 ---
 

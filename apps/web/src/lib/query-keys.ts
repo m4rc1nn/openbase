@@ -9,6 +9,13 @@ import type {
 } from "@openbase/contracts";
 
 export const queryKeys = {
+  auth: {
+    status: (): readonly ["auth", "status"] => ["auth", "status"],
+  },
+  users: {
+    all: (): readonly ["users"] => ["users"],
+    list: (): readonly ["users", "list"] => ["users", "list"],
+  },
   health: {
     all: (): readonly ["health"] => ["health"],
     live: (): readonly ["health", "live"] => ["health", "live"],

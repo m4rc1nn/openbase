@@ -1,18 +1,32 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Boxes,
+  KeyRound,
   LayoutDashboard,
   Link2,
+  LogOut,
   Package,
   PackageCheck,
   Plug,
   ShoppingCart,
+  User as UserIcon,
+  Users,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
@@ -32,9 +46,11 @@ import {
 import { HealthIndicator } from "@/components/openbase/health-indicator";
 import { LocaleSwitcher } from "@/components/openbase/locale-switcher";
 import { ThemeToggle } from "@/components/openbase/theme-toggle";
+import { logoutAllSessions, logoutSession } from "@/lib/api/auth";
 import { useUiStore } from "@/stores/ui-store";
+import { useAuth } from "./auth-context";
 import {
-  NAV_GROUPS,
+  filterNavGroupsByScopes,
   resolveActiveNavItem,
   type NavIconName,
 } from "./navigation";
@@ -53,6 +69,8 @@ function renderNavIcon(icon: NavIconName): ReactNode {
       return <Link2 aria-hidden="true" className="size-4" />;
     case "integrations":
       return <Plug aria-hidden="true" className="size-4" />;
+    case "users":
+      return <Users aria-hidden="true" className="size-4" />;
   }
 }
 
@@ -62,12 +80,32 @@ export interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? "/";
+  const router = useRouter();
+  const { user } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
   const tCommon = useTranslations("common");
   const tNav = useTranslations("nav");
+  const tAuth = useTranslations("auth");
 
+  const visibleGroups = filterNavGroupsByScopes(user?.scopes);
   const activeItem = resolveActiveNavItem(pathname);
+
+  const handleSignOut = async (allDevices: boolean) => {
+    setSigningOut(true);
+    try {
+      if (allDevices) {
+        await logoutAllSessions();
+      } else {
+        await logoutSession();
+      }
+    } finally {
+      setSigningOut(false);
+      router.replace("/login");
+      router.refresh();
+    }
+  };
 
   return (
     <SidebarProvider
@@ -105,7 +143,7 @@ export function AppShell({ children }: AppShellProps) {
 
         <SidebarContent>
           <nav aria-label={tCommon("primaryNavigation")}>
-            {NAV_GROUPS.map((group) => (
+            {visibleGroups.map((group) => (
               <SidebarGroup key={group.key}>
                 <SidebarGroupLabel>
                   {tCommon(`navGroups.${group.key}`)}
@@ -167,6 +205,70 @@ export function AppShell({ children }: AppShellProps) {
             <HealthIndicator />
             <LocaleSwitcher />
             <ThemeToggle />
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="max-w-[200px] gap-1.5"
+                      aria-label={tAuth("userMenu.triggerAria")}
+                    />
+                  }
+                >
+                  <UserIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span className="hidden truncate text-xs sm:inline">
+                    {user.name ?? user.email}
+                  </span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="flex flex-col space-y-0.5">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {user.name ?? user.email}
+                        </span>
+                        {user.name ? (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {user.email}
+                          </span>
+                        ) : null}
+                        <span className="text-xs text-muted-foreground">
+                          {tAuth(`roles.${user.role}`)}
+                        </span>
+                      </div>
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem render={<Link href="/change-password" />}>
+                    <KeyRound aria-hidden="true" className="size-4" />
+                    <span>{tAuth("userMenu.changePassword")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={signingOut}
+                    onClick={() => {
+                      void handleSignOut(false);
+                    }}
+                  >
+                    <LogOut aria-hidden="true" className="size-4" />
+                    <span>{tAuth("userMenu.signOut")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={signingOut}
+                    variant="destructive"
+                    onClick={() => {
+                      void handleSignOut(true);
+                    }}
+                  >
+                    <LogOut aria-hidden="true" className="size-4" />
+                    <span>{tAuth("userMenu.signOutAll")}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         </header>
 

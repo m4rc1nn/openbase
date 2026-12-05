@@ -60,6 +60,10 @@
       "label": "Integrations",
       "description": "Marketplace, courier, and invoicing connector settings."
     },
+    "users": {
+      "label": "Users",
+      "description": "Manage team members, roles, and password reset links."
+    },
     "warehouses": {
       "label": "Warehouses",
       "description": "Configure physical warehouse locations and default stock hub."
@@ -291,7 +295,7 @@
       "authRequiredTitle": "Authentication required",
       "forbiddenTitle": "Insufficient permissions to view orders",
       "loadFailedTitle": "Unable to load orders",
-      "devKeyHint": "In local development, set OPENBASE_DEV_API_KEY in apps/web/.env.local and restart the Next.js dev server."
+      "authRequiredHint": "Your session has expired or you are signed out. Sign in again to continue."
     },
     "empty": {
       "filteredTitle": "No orders match your current filters",
@@ -1253,5 +1257,165 @@
     "filteredEmptyTitle": "No matching records",
     "filteredEmptyDescription": "Adjust or clear the active filters to see matching records.",
     "exportSelectedCsv": "Export selected (CSV)"
+  },
+  "auth": {
+    "roles": {
+      "admin": "Administrator",
+      "manager": "Manager",
+      "warehouse_picker": "Warehouse Picker"
+    },
+    "fields": {
+      "email": "Email",
+      "emailPlaceholder": "admin@company.com",
+      "password": "Password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "newPasswordPlaceholder": "At least 12 characters",
+      "passwordHint": "Use at least 12 characters.",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
+    },
+    "validation": {
+      "passwordTooShort": "Password must be at least 12 characters long.",
+      "passwordsDoNotMatch": "Passwords do not match."
+    },
+    "errors": {
+      "setupFailed": "Unable to complete initial setup.",
+      "loginFailed": "Unable to sign in.",
+      "resetFailed": "Unable to reset password.",
+      "changePasswordFailed": "Unable to change password."
+    },
+    "setup": {
+      "badge": "First-Time Setup",
+      "title": "Create Admin Account",
+      "subtitle": "Create the initial administrator account to secure this OpenBase installation.",
+      "submit": "Create Admin Account",
+      "submitting": "Creating account..."
+    },
+    "login": {
+      "title": "Sign in to OpenBase",
+      "subtitle": "Enter your email and password to access the operator console.",
+      "forgotPassword": "Forgot password?",
+      "submit": "Sign in",
+      "submitting": "Signing in..."
+    },
+    "forgot": {
+      "title": "Reset your password",
+      "description": "Self-hosted OpenBase uses administrator-issued reset links and host CLI recovery without requiring email servers.",
+      "teamMemberHeading": "Managers and warehouse operators",
+      "teamMemberBody": "Ask your OpenBase administrator to generate a one-time password reset link from Settings -> Users.",
+      "adminHeading": "Instance administrators",
+      "adminBody": "Run the host recovery command on your OpenBase server to set a new password or generate a one-time reset link:",
+      "close": "Close"
+    },
+    "reset": {
+      "title": "Set Your Password",
+      "subtitle": "Choose a new password for your OpenBase account.",
+      "tokenLabel": "Reset token",
+      "tokenPlaceholder": "Paste your one-time token",
+      "submit": "Save Password",
+      "submitting": "Saving password...",
+      "successTitle": "Password updated",
+      "successDescription": "Your password has been saved and previous sessions were signed out. You can now sign in.",
+      "goToLogin": "Continue to Sign in"
+    },
+    "changePassword": {
+      "title": "Change Password",
+      "subtitle": "Update your password. Other active sessions will be signed out.",
+      "requiredTitle": "Password Change Required",
+      "requiredSubtitle": "You signed in with a temporary password. Set a personal password to continue.",
+      "submit": "Update Password",
+      "submitting": "Updating...",
+      "cancel": "Cancel"
+    },
+    "userMenu": {
+      "triggerAria": "Account menu",
+      "changePassword": "Change password",
+      "signOut": "Sign out",
+      "signOutAll": "Sign out all devices"
+    }
+  },
+  "users": {
+    "pageTitle": "Users & Access",
+    "pageSubtitle": "Create accounts for managers and warehouse staff, assign roles, and issue one-time password reset links.",
+    "youBadge": "you",
+    "neverLoggedIn": "Never",
+    "columns": {
+      "user": "User",
+      "role": "Role",
+      "status": "Status",
+      "lastLogin": "Last sign in",
+      "actions": "Actions"
+    },
+    "statuses": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "pendingInvite": "Pending setup",
+      "mustChangePassword": "Temp password"
+    },
+    "fields": {
+      "nameOptional": "Display name (optional)",
+      "namePlaceholder": "Jane Doe",
+      "role": "Role"
+    },
+    "roleDescriptions": {
+      "admin": "Full operational access plus user management.",
+      "manager": "Manage orders, products, inventory, shipments, and integrations.",
+      "warehouse_picker": "Pack orders, print shipping labels, and view catalog/stock."
+    },
+    "actions": {
+      "addUser": "Add user",
+      "edit": "Edit",
+      "resetPassword": "Reset password",
+      "disable": "Disable",
+      "enable": "Enable",
+      "cancel": "Cancel"
+    },
+    "createDialog": {
+      "title": "Create Team Account",
+      "description": "Add a manager, warehouse picker, or administrator to this OpenBase instance.",
+      "useTemporaryPassword": "Set a temporary password instead of an invite link",
+      "inviteLinkHint": "Recommended: Generates a one-time 24-hour link so the user sets their own password.",
+      "tempPasswordHint": "The user will be required to choose a new password on their first sign in.",
+      "submit": "Create User",
+      "submitting": "Creating..."
+    },
+    "editDialog": {
+      "title": "Edit User",
+      "description": "Update display name or role for {email}.",
+      "submit": "Save Changes",
+      "submitting": "Saving..."
+    },
+    "linkDialog": {
+      "inviteTitle": "One-Time Invite Link",
+      "inviteDescription": "Share this single-use link with {email} so they can set their password and sign in.",
+      "resetTitle": "One-Time Password Reset Link",
+      "resetDescription": "Share this single-use link with {email} to reset their password.",
+      "urlLabel": "One-time setup URL",
+      "copy": "Copy",
+      "copied": "Copied",
+      "expiresAt": "Expires: {date}",
+      "shownOnceWarning": "For security, this link is only shown once. If lost, generate a new reset link.",
+      "done": "Done"
+    },
+    "statusDialog": {
+      "disableTitle": "Disable user account?",
+      "disableDescription": "{email} will immediately lose access and all active sessions will be revoked.",
+      "enableTitle": "Re-enable user account?",
+      "enableDescription": "{email} will be allowed to sign in again."
+    },
+    "toasts": {
+      "userCreatedTitle": "User account created",
+      "userUpdatedTitle": "User updated",
+      "userDisabledTitle": "User disabled",
+      "userEnabledTitle": "User enabled"
+    },
+    "errors": {
+      "loadFailed": "Unable to load users",
+      "createFailed": "Unable to create user",
+      "updateFailed": "Unable to update user",
+      "resetLinkFailed": "Unable to generate password reset link"
+    }
   }
 }

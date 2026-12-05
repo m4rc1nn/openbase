@@ -71,7 +71,12 @@ describe("@openbase/authorization", () => {
       getDisallowedScopesForRole("admin", [
         "integrations:write",
         "orders:read",
+        "users:read",
+        "users:write",
       ]),
     ).toEqual([]);
+    expect(ROLE_ALLOWED_SCOPES.manager.has("users:read")).toBe(false);
+    expect(ROLE_ALLOWED_SCOPES.manager.has("users:write")).toBe(false);
+    expect(ROLE_ALLOWED_SCOPES.warehouse_picker.has("users:read")).toBe(false);
   });
 });

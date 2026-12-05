@@ -4,6 +4,7 @@ import fastifyCors from "@fastify/cors";
 import fastifyHelmet from "@fastify/helmet";
 import fastifyRateLimit from "@fastify/rate-limit";
 import fastifySensible from "@fastify/sensible";
+import Redis from "ioredis";
 import type { DbClient } from "@openbase/database";
 import { loadEnv, type Env } from "./config/env";
 import { errorHandlerPlugin } from "./plugins/errors";
@@ -18,6 +19,7 @@ import type { TemporalWorkflowInspector } from "./lib/temporal-status";
 export interface BuildAppOptions {
   env?: Env;
   db?: DbClient;
+  redis?: Redis;
   checkTemporal?: () => Promise<boolean>;
   temporalInspector?: TemporalWorkflowInspector;
   auth?: Omit<AuthPluginOptions, "env" | "getDb">;
@@ -42,6 +44,7 @@ export async function buildApp(
 
   const app = Fastify({
     requestIdHeader: "x-request-id",
+    trustProxy: env.TRUST_PROXY,
     ajv: {
       customOptions: {
         removeAdditional: false,
@@ -57,12 +60,41 @@ export async function buildApp(
               paths: [
                 "req.headers.authorization",
                 'req.headers["x-api-key"]',
+                'req.headers["x-openbase-session"]',
                 "req.headers.cookie",
               ],
               censor: "[REDACTED]",
             },
           },
   }).withTypeProvider<TypeBoxTypeProvider>();
+
+  let ownedRedis: Redis | undefined;
+  const redisClient =
+    options.redis ??
+    (env.REDIS_URL && env.NODE_ENV !== "test"
+      ? (() => {
+          const client = new Redis(env.REDIS_URL, {
+            maxRetriesPerRequest: 1,
+            enableOfflineQueue: false,
+          });
+          client.on("error", (err: Error) => {
+            app.log.warn({ err }, "Redis rate-limit client error");
+          });
+          ownedRedis = client;
+          return client;
+        })()
+      : undefined);
+
+  if (ownedRedis) {
+    const clientToClose = ownedRedis;
+    app.addHook("onClose", async () => {
+      try {
+        await clientToClose.quit();
+      } catch {
+        clientToClose.disconnect();
+      }
+    });
+  }
 
   await app.register(fastifySensible);
   await app.register(fastifyHelmet);
@@ -73,6 +105,7 @@ export async function buildApp(
   await app.register(fastifyRateLimit, {
     max: env.RATE_LIMIT_MAX,
     timeWindow: env.RATE_LIMIT_WINDOW_MS,
+    ...(redisClient ? { redis: redisClient, skipOnError: false } : {}),
   });
   await app.register(swaggerPlugin, { env });
   await app.register(rawBodyPlugin);

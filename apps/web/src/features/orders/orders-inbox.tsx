@@ -278,7 +278,7 @@ export function OrdersInbox() {
                   ? activeError.title
                   : tOrders("errors.loadFailedTitle")
           }
-          hint={isAuthError ? tOrders("errors.devKeyHint") : undefined}
+          hint={isAuthError ? tOrders("errors.authRequiredHint") : undefined}
           action={
             <Button
               type="button"
