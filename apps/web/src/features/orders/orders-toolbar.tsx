@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import {
+  IntegrationType,
   OrderStatus,
   PaymentStatus,
-  type Integration,
+  type IntegrationSummary,
 } from "@openbase/contracts";
 import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -61,7 +62,7 @@ const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
 
 export interface OrdersToolbarProps {
   readonly filters: OrdersUrlFilters;
-  readonly integrations: readonly Integration[];
+  readonly integrations: readonly IntegrationSummary[];
   readonly integrationsError: Error | null;
   readonly onFilterChange: (
     patch: OrdersUrlPatch,
@@ -95,8 +96,11 @@ export function OrdersToolbar({
   const paymentStatusLabel = filters.paymentStatus
     ? t(`paymentStatus.${filters.paymentStatus}`)
     : t("toolbar.allPayments");
+  const marketplaceIntegrations = integrations.filter(
+    (item) => item.type === IntegrationType.MARKETPLACE,
+  );
   const selectedIntegration = filters.integrationId
-    ? integrations.find((item) => item.id === filters.integrationId)
+    ? marketplaceIntegrations.find((item) => item.id === filters.integrationId)
     : undefined;
   const integrationLabel = selectedIntegration
     ? selectedIntegration.name
@@ -199,7 +203,7 @@ export function OrdersToolbar({
               </SelectContent>
             </Select>
 
-            {integrations.length > 0 ? (
+            {marketplaceIntegrations.length > 0 ? (
               <Select
                 value={filters.integrationId ?? ALL_VALUE}
                 onValueChange={(value) => {
@@ -218,7 +222,7 @@ export function OrdersToolbar({
                   <SelectItem value={ALL_VALUE}>
                     {t("toolbar.allIntegrations")}
                   </SelectItem>
-                  {integrations.map((integration) => (
+                  {marketplaceIntegrations.map((integration) => (
                     <SelectItem key={integration.id} value={integration.id}>
                       {integration.name}
                     </SelectItem>

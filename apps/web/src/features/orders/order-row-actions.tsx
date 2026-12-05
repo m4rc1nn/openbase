@@ -7,7 +7,6 @@ import {
   type OrderSummary,
 } from "@openbase/contracts";
 import {
-  ArrowRightCircle,
   ArrowUpRight,
   Download,
   ExternalLink,
@@ -34,10 +33,7 @@ import {
 } from "@/components/ui/tooltip";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { cn } from "@/lib/utils";
-import {
-  getPrimaryForwardOrderTransition,
-  isDestructiveOrderStatus,
-} from "./order-status-actions";
+import { isDestructiveOrderStatus } from "./order-status-actions";
 
 export interface OrderRowActionsProps {
   readonly order: OrderSummary;
@@ -56,7 +52,6 @@ export function OrderRowActions({
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
   const allowedNext = ORDER_STATUS_TRANSITIONS[order.status];
-  const primaryForwardStatus = getPrimaryForwardOrderTransition(order.status);
 
   const hasOverflowItems =
     allowedNext.length > 0 || Boolean(shipment?.trackingUrl);
@@ -78,39 +73,11 @@ export function OrderRowActions({
                 )}
               >
                 <PackageCheck aria-hidden="true" className="size-3.5" />
-                <span className="hidden xl:inline">{t("table.packShort")}</span>
+                <span>{t("table.packShort")}</span>
               </Link>
             }
           />
           <TooltipContent>{t("table.goToPacking")}</TooltipContent>
-        </Tooltip>
-      ) : null}
-
-      {primaryForwardStatus ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                className="size-8 shrink-0"
-                aria-label={t("table.markStatus", {
-                  status: t(`status.${primaryForwardStatus}`),
-                })}
-                onClick={() =>
-                  onRequestStatusTransition(order, primaryForwardStatus)
-                }
-              >
-                <ArrowRightCircle aria-hidden="true" className="size-3.5" />
-              </Button>
-            }
-          />
-          <TooltipContent>
-            {t("table.markStatus", {
-              status: t(`status.${primaryForwardStatus}`),
-            })}
-          </TooltipContent>
         </Tooltip>
       ) : null}
 

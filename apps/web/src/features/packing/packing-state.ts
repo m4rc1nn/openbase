@@ -3,7 +3,7 @@ import {
   IntegrationType,
   OrderStatus,
   type DispatchShipmentPackage,
-  type Integration,
+  type IntegrationSummary,
   type OrderLineItemResponse,
   type OrderSummary,
 } from "@openbase/contracts";
@@ -26,8 +26,8 @@ export function countTotalOrderUnits(
 }
 
 export function filterActiveCourierIntegrations(
-  integrations: readonly Integration[],
-): readonly Integration[] {
+  integrations: readonly IntegrationSummary[],
+): readonly IntegrationSummary[] {
   return integrations.filter(
     (integration) =>
       integration.type === IntegrationType.COURIER &&
@@ -89,9 +89,11 @@ export function buildPackagePayloadFromInputs(fields: {
   readonly height: string;
   readonly length: string;
 }): DispatchShipmentPackage {
-  const parseNumeric = (raw: string): number => Number(raw.trim());
+  const normalizeDecimal = (raw: string): string =>
+    raw.trim().replace(",", ".");
+  const parseNumeric = (raw: string): number => Number(normalizeDecimal(raw));
   const parseOptional = (raw: string): number | undefined => {
-    const trimmed = raw.trim();
+    const trimmed = normalizeDecimal(raw);
     if (trimmed.length === 0) {
       return undefined;
     }

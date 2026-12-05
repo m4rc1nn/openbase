@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import type { BatchUpdateOrderStatus } from "@openbase/contracts";
 import {
-  useIntegrationsListQuery,
+  useIntegrationSummariesQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 } from "@/hooks/use-order-queries";
@@ -18,7 +18,7 @@ import type { OrdersUrlFilters } from "./filters";
 export const ORDERS_PAGE_SIZE = 50;
 
 export { useOrderDetailQuery, useUpdateOrderStatusMutation };
-export const useIntegrationsFilterQuery = useIntegrationsListQuery;
+export const useIntegrationsFilterQuery = useIntegrationSummariesQuery;
 
 export function useOrdersInfiniteQuery(filters: OrdersUrlFilters) {
   return useInfiniteQuery({

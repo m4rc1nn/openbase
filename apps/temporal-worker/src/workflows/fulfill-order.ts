@@ -42,6 +42,9 @@ const {
       "UnsupportedCourierError",
       "IntegrationNotFoundError",
       "UnsupportedMarketplaceError",
+      "InvalidCodAmountError",
+      "MarketplaceConflictError",
+      "InvalidOrderStatusError",
     ],
   },
 });

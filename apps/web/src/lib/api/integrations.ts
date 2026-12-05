@@ -6,6 +6,7 @@ import type {
   AllegroOAuthStartResponse,
   CreateIntegrationRequest,
   Integration,
+  ListIntegrationSummariesResponse,
   ListIntegrationsResponse,
   ListOrderSyncRunsResponse,
   SyncIntegrationResponse,
@@ -21,6 +22,18 @@ export function listIntegrations(
     method: "GET",
     signal,
   });
+}
+
+export function listIntegrationSummaries(
+  signal?: AbortSignal,
+): Promise<ListIntegrationSummariesResponse> {
+  return apiRequest<ListIntegrationSummariesResponse>(
+    "/v1/integrations/summaries",
+    {
+      method: "GET",
+      signal,
+    },
+  );
 }
 
 export function getIntegration(

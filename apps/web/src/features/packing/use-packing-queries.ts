@@ -13,7 +13,7 @@ import {
   type DispatchShipmentResponse,
 } from "@openbase/contracts";
 import {
-  useIntegrationsListQuery,
+  useIntegrationSummariesQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 } from "@/hooks/use-order-queries";
@@ -30,7 +30,7 @@ const DISPATCH_POLL_INTERVAL_MS = 2000;
 const SHIPMENT_AWAIT_TIMEOUT_MS = 60_000;
 
 export {
-  useIntegrationsListQuery,
+  useIntegrationSummariesQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 };

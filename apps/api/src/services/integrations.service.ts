@@ -27,6 +27,7 @@ import {
   type AllegroOAuthStartResponse,
   type CreateIntegrationRequest,
   type Integration,
+  type IntegrationSummary,
   type ListOrderSyncRunsResponse,
   type OrderSyncRun,
   type SyncIntegrationResponse,
@@ -50,6 +51,7 @@ export interface IntegrationsOAuthOptions {
 
 export interface IntegrationsService {
   listIntegrations(auth: AuthContext): Promise<Integration[]>;
+  listIntegrationSummaries(auth: AuthContext): Promise<IntegrationSummary[]>;
   getIntegration(auth: AuthContext, id: string): Promise<Integration>;
   createIntegration(
     auth: AuthContext,
@@ -753,6 +755,30 @@ export function createDrizzleIntegrationsService(
         .orderBy(desc(integrations.createdAt));
 
       return rows.map(toIntegrationDto);
+    },
+
+    async listIntegrationSummaries(
+      auth: AuthContext,
+    ): Promise<IntegrationSummary[]> {
+      const rows = await db
+        .select({
+          id: integrations.id,
+          name: integrations.name,
+          type: integrations.type,
+          provider: integrations.provider,
+          status: integrations.status,
+        })
+        .from(integrations)
+        .where(eq(integrations.accountId, auth.accountId))
+        .orderBy(desc(integrations.createdAt));
+
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        type: INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE,
+        provider: row.provider,
+        status: INTEGRATION_STATUS_MAP[row.status] ?? IntegrationStatus.ACTIVE,
+      }));
     },
 
     async getIntegration(auth: AuthContext, id: string): Promise<Integration> {

@@ -158,6 +158,33 @@ export type ListIntegrationsResponse = Static<
   typeof ListIntegrationsResponseSchema
 >;
 
+/**
+ * Lightweight, secret- and config-free integration summary safe to expose to
+ * operational roles (e.g. `warehouse_picker`) for courier selection and
+ * marketplace channel labels without granting `integrations:read`.
+ */
+export const IntegrationSummarySchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    name: Type.String({ minLength: 1 }),
+    type: IntegrationTypeSchema,
+    provider: IntegrationProviderSchema,
+    status: IntegrationStatusSchema,
+  },
+  { additionalProperties: false },
+);
+export type IntegrationSummary = Static<typeof IntegrationSummarySchema>;
+
+export const ListIntegrationSummariesResponseSchema = Type.Object(
+  {
+    data: Type.Array(IntegrationSummarySchema),
+  },
+  { additionalProperties: false },
+);
+export type ListIntegrationSummariesResponse = Static<
+  typeof ListIntegrationSummariesResponseSchema
+>;
+
 export enum OrderSyncRunStatus {
   PENDING = "PENDING",
   RUNNING = "RUNNING",

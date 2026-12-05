@@ -22,8 +22,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailWorkspace } from "@/features/orders/order-detail-workspace";
 import { OrderExpandedRow } from "@/features/orders/order-expanded-row";
+import { OrderSafetyBanners } from "@/features/orders/order-safety-banners";
 import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
+import { StatusTransitionDialog } from "@/features/orders/status-transition-dialog";
 import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { ApiProblemError } from "@/lib/api/errors";
@@ -103,8 +105,15 @@ describe("BatchStatusBar", () => {
 
     expect(screen.getByText("2 selected (of 2 loaded)")).toBeDefined();
     expect(screen.queryByRole("button", { name: /mark paid/i })).toBeNull();
-    const cancelBtn = screen.getByRole("button", { name: /mark cancelled/i });
-    fireEvent.click(cancelBtn);
+    // Destructive CANCELLED is moved inside the Operations menu (not a direct primary button)
+    expect(
+      screen.queryByRole("button", { name: /mark cancelled/i }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /operations/i }));
+    const cancelMenuItem = screen.getByRole("menuitem", {
+      name: /mark cancelled/i,
+    });
+    fireEvent.click(cancelMenuItem);
     expect(onSelect).toHaveBeenCalledWith(OrderStatus.CANCELLED);
 
     rerender(
@@ -139,9 +148,7 @@ describe("BatchStatusBar", () => {
     );
 
     expect(screen.getByText("Zaznaczono 2 (z 2 wczytanych)")).toBeDefined();
-    expect(
-      screen.getByRole("button", { name: /oznacz jako anulowane/i }),
-    ).toBeDefined();
+    expect(screen.getByRole("button", { name: /operacje/i })).toBeDefined();
   });
 
   it("enforces the backend maximum batch size in the UI", () => {
@@ -200,12 +207,10 @@ describe("OrdersTable", () => {
     });
     expect(detailsLink.getAttribute("href")).toBe("/orders/ord-1");
 
-    // Primary forward status transition is visible inline (not hidden in overflow)
-    fireEvent.click(screen.getByRole("button", { name: /mark packed/i }));
-    expect(onRequestStatusTransition).toHaveBeenCalledWith(
-      order,
-      OrderStatus.PACKED,
-    );
+    // Blind icon-only forward status transition button is removed from row actions;
+    // explicit Pack link is always visible with text
+    expect(screen.queryByRole("button", { name: /mark packed/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /go to packing/i })).toBeDefined();
     expect(onToggleExpand).not.toHaveBeenCalled();
 
     // Checkbox click should not toggle inline expansion
@@ -755,5 +760,107 @@ describe("useUpdateOrderStatusMutation optimistic rollback", () => {
         queryClient.getQueryData<InfiniteData<ListOrdersResponse>>(listKey);
       expect(rolledBack?.pages[0]?.data[0]?.status).toBe(OrderStatus.NEW);
     });
+  });
+});
+
+describe("Stage 1 UI safety guards", () => {
+  it("renders marketplace cancellation conflict, compensation failure, and COD banners", () => {
+    const conflictOrder: OrderSummary = {
+      ...makeOrder("ord-conflict", OrderStatus.PACKED, "ALG-CONF-1"),
+      paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
+      metadata: {
+        marketplaceConflict: {
+          type: "MARKETPLACE_CANCELLATION_CONFLICT",
+          existingStatus: "PACKED",
+          incomingStatus: "CANCELLED",
+          detectedAt: "2026-12-05T10:00:00.000Z",
+        },
+        compensationFailure: {
+          shipmentId: "ship-orphan-9",
+          error: "Carrier cancel timeout",
+          occurredAt: "2026-12-05T10:02:00.000Z",
+        },
+        allegroTotalToPayAmount: "149.90",
+        allegroTotalToPayCurrency: "PLN",
+        allegroPaidAmount: "20.00",
+        allegroPaidCurrency: "PLN",
+      },
+    };
+
+    render(<OrderSafetyBanners order={conflictOrder} />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    expect(
+      screen.getByText(/buyer cancelled this order on the marketplace/i),
+    ).toBeDefined();
+    expect(
+      screen.getByText(/manual courier shipment check required/i),
+    ).toBeDefined();
+    expect(screen.getByText(/cash on delivery \(cod\)/i)).toBeDefined();
+  });
+
+  it("requires explicit acknowledgment before manually dispatching an order without a shipment", () => {
+    const onConfirm = vi.fn();
+    const unpackedShipmentOrder = makeOrder(
+      "ord-noship",
+      OrderStatus.PACKED,
+      "ALG-NOSHIP-1",
+    );
+
+    render(
+      <StatusTransitionDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        targetStatus={OrderStatus.DISPATCHED}
+        orderCount={1}
+        orderLabel="ALG-NOSHIP-1"
+        targetOrders={[unpackedShipmentOrder]}
+        isPending={false}
+        error={null}
+        onConfirm={onConfirm}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const confirmBtn = screen.getByRole("button", {
+      name: /confirm dispatched/i,
+    });
+    expect((confirmBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen
+        .getByRole("link", { name: /go to create label/i })
+        .getAttribute("href"),
+    ).toBe("/packing?orderId=ord-noship");
+
+    fireEvent.click(
+      screen.getByText(/i confirm the parcel was handed over to the carrier/i),
+    );
+    expect((confirmBtn as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirmBtn);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("explicitly informs operator that RETURNED does not automatically restore stock", () => {
+    render(
+      <StatusTransitionDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        targetStatus={OrderStatus.RETURNED}
+        orderCount={1}
+        orderLabel="ALG-RET-1"
+        targetOrders={[
+          makeOrder("ord-ret", OrderStatus.DISPATCHED, "ALG-RET-1"),
+        ]}
+        isPending={false}
+        error={null}
+        onConfirm={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(
+      screen.getByText(/inventory stock will not be restored automatically/i),
+    ).toBeDefined();
   });
 });

@@ -8,7 +8,13 @@ import {
   type OnChangeFn,
   type RowSelectionState,
 } from "@tanstack/react-table";
-import type { OrderStatus, OrderSummary } from "@openbase/contracts";
+import {
+  parseOrderCompensationFailure,
+  parseOrderMarketplaceConflict,
+  resolveCodAmountDue,
+  type OrderStatus,
+  type OrderSummary,
+} from "@openbase/contracts";
 import { useLocale, useTranslations } from "next-intl";
 import {
   DataTable,
@@ -147,25 +153,69 @@ export function OrdersTable({
       }),
       columnHelper.accessor("status", {
         header: t("table.columns.status"),
-        cell: ({ getValue }) => {
-          const status = getValue();
+        cell: ({ row }) => {
+          const order = row.original;
+          const status = order.status;
+          const conflict = parseOrderMarketplaceConflict(order.metadata);
+          const compensationFailure = parseOrderCompensationFailure(
+            order.metadata,
+          );
           return (
-            <StatusBadge
-              label={t(`status.${status}`)}
-              tone={mapOrderStatusTone(status)}
-            />
+            <div className="flex flex-col items-start gap-1">
+              <StatusBadge
+                label={t(`status.${status}`)}
+                tone={mapOrderStatusTone(status)}
+              />
+              {conflict ? (
+                <StatusBadge
+                  label={t("table.conflictBadge")}
+                  tone="danger"
+                  showDot={false}
+                  className="px-1.5 py-0 text-[10px]"
+                />
+              ) : null}
+              {compensationFailure ? (
+                <StatusBadge
+                  label={t("table.compensationBadge")}
+                  tone="danger"
+                  showDot={false}
+                  className="px-1.5 py-0 text-[10px]"
+                />
+              ) : null}
+            </div>
           );
         },
       }),
       columnHelper.accessor("paymentStatus", {
         header: t("table.columns.payment"),
-        cell: ({ getValue }) => {
-          const paymentStatus = getValue();
+        cell: ({ row }) => {
+          const order = row.original;
+          const paymentStatus = order.paymentStatus;
+          const cod = resolveCodAmountDue(order);
           return (
-            <StatusBadge
-              label={t(`paymentStatus.${paymentStatus}`)}
-              tone={mapPaymentStatusTone(paymentStatus)}
-            />
+            <div className="flex flex-col items-start gap-1">
+              <StatusBadge
+                label={t(`paymentStatus.${paymentStatus}`)}
+                tone={mapPaymentStatusTone(paymentStatus)}
+              />
+              {cod.isCod && cod.status === "RESOLVED" ? (
+                <StatusBadge
+                  label={t("table.codAmountBadge", {
+                    amount: formatMoney(cod.amount, cod.currency, locale),
+                  })}
+                  tone="warning"
+                  showDot={false}
+                  className="px-1.5 py-0 text-[10px]"
+                />
+              ) : cod.isCod && cod.status === "BLOCKED" ? (
+                <StatusBadge
+                  label={t("table.codBlockedBadge")}
+                  tone="danger"
+                  showDot={false}
+                  className="px-1.5 py-0 text-[10px]"
+                />
+              ) : null}
+            </div>
           );
         },
       }),
@@ -221,18 +271,15 @@ export function OrdersTable({
           </div>
         ),
       }),
-      columnHelper.accessor(
-        (row) => row.externalCreatedAt ?? row.createdAt,
-        {
-          id: "createdAt",
-          header: t("table.columns.created"),
-          cell: ({ getValue }) => (
-            <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {formatTimestamp(getValue(), locale)}
-            </span>
-          ),
-        },
-      ),
+      columnHelper.accessor((row) => row.externalCreatedAt ?? row.createdAt, {
+        id: "createdAt",
+        header: t("table.columns.created"),
+        cell: ({ getValue }) => (
+          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {formatTimestamp(getValue(), locale)}
+          </span>
+        ),
+      }),
       columnHelper.display({
         id: "actions",
         header: () => (

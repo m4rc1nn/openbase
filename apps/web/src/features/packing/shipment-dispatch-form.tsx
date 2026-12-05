@@ -1,7 +1,10 @@
 "use client";
 
 import type { FormEvent } from "react";
-import type { DispatchPackageField, Integration } from "@openbase/contracts";
+import type {
+  DispatchPackageField,
+  IntegrationSummary,
+} from "@openbase/contracts";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -24,15 +27,14 @@ export interface PackageFieldErrors {
 }
 
 export interface ShipmentDispatchFormProps {
-  readonly activeCouriers: readonly Integration[];
+  readonly activeCouriers: readonly IntegrationSummary[];
   readonly effectiveCourierId: string;
-  readonly selectedCourier: Integration | undefined;
+  readonly selectedCourier: IntegrationSummary | undefined;
   readonly weight: string;
   readonly width: string;
   readonly height: string;
   readonly length: string;
   readonly fieldErrors: PackageFieldErrors;
-  readonly idempotencyKey: string;
   readonly activeDispatchId: string | null;
   readonly isInFlight: boolean;
   readonly isSubmitting: boolean;
@@ -55,7 +57,6 @@ export function ShipmentDispatchForm({
   height,
   length,
   fieldErrors,
-  idempotencyKey,
   activeDispatchId,
   isInFlight,
   isSubmitting,
@@ -270,8 +271,8 @@ export function ShipmentDispatchForm({
 
       {!activeDispatchId ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-xs text-muted-foreground">
-            {t("idempotencyNote", { key: idempotencyKey.slice(0, 8) })}
+          <span className="text-xs text-muted-foreground">
+            {t("idempotencyNote")}
           </span>
           <Button type="submit" disabled={isInFlight}>
             {isSubmitting ? (

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   integrations,
   orders,
@@ -17,6 +17,8 @@ import {
 import type { AuthContext } from "@openbase/authorization";
 import {
   LabelFormat,
+  parseOrderMarketplaceConflict,
+  resolveCodAmountDue,
   resolveIntegrationBaseUrl,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
@@ -128,6 +130,10 @@ export function createDrizzleShipmentsService(
           .select({
             id: orders.id,
             status: orders.status,
+            paymentStatus: orders.paymentStatus,
+            totalGross: orders.totalGross,
+            currency: orders.currency,
+            metadata: orders.metadata,
           })
           .from(orders)
           .where(
@@ -137,15 +143,70 @@ export function createDrizzleShipmentsService(
               isNull(orders.deletedAt),
             ),
           )
+          .for("update")
           .limit(1);
 
         if (!order) {
           throw new NotFoundError(`Order '${input.orderId}' was not found.`);
         }
 
-        if (order.status === "CANCELLED" || order.status === "RETURNED") {
+        if (
+          order.status === "CANCELLED" ||
+          order.status === "RETURNED" ||
+          order.status === "DISPATCHED"
+        ) {
           throw new UnprocessableEntityError(
-            `Cannot dispatch shipment for order in terminal status '${order.status}'.`,
+            `Cannot create a shipment label for order in status '${order.status}'.`,
+          );
+        }
+
+        const marketplaceConflict = parseOrderMarketplaceConflict(
+          order.metadata,
+        );
+        if (marketplaceConflict) {
+          throw new ConflictError(
+            "Order has a marketplace cancellation conflict. Review the cancellation before creating a shipment.",
+          );
+        }
+
+        const [existingActiveShipment] = await tx
+          .select({
+            id: shipments.id,
+            trackingNumber: shipments.trackingNumber,
+          })
+          .from(shipments)
+          .where(
+            and(
+              eq(shipments.accountId, auth.accountId),
+              eq(shipments.orderId, order.id),
+              isNull(shipments.cancelledAt),
+            ),
+          )
+          .limit(1);
+
+        if (existingActiveShipment) {
+          throw new ConflictError(
+            `An active shipment (${existingActiveShipment.trackingNumber}) already exists for this order.`,
+          );
+        }
+
+        const [inFlightOutbox] = await tx
+          .select({ id: outboxEvents.id })
+          .from(outboxEvents)
+          .where(
+            and(
+              eq(outboxEvents.accountId, auth.accountId),
+              eq(outboxEvents.eventType, "fulfillOrderWorkflow"),
+              eq(outboxEvents.aggregateId, order.id),
+              inArray(outboxEvents.status, ["PENDING", "PROCESSING"]),
+              ne(outboxEvents.deduplicationKey, dedupKey),
+            ),
+          )
+          .limit(1);
+
+        if (inFlightOutbox) {
+          throw new ConflictError(
+            "A shipment creation request is already in progress for this order.",
           );
         }
 
@@ -177,6 +238,14 @@ export function createDrizzleShipmentsService(
           );
         }
 
+        const codResolution = resolveCodAmountDue(order, {
+          supportedCurrencies:
+            courier.provider.toUpperCase() === "INPOST" ? ["PLN"] : undefined,
+        });
+        if (codResolution.status === "BLOCKED") {
+          throw new UnprocessableEntityError(codResolution.reason);
+        }
+
         const [inserted] = await tx
           .insert(outboxEvents)
           .values({
@@ -200,6 +269,12 @@ export function createDrizzleShipmentsService(
                     heightMm: input.package.height ?? 100,
                     lengthMm: input.package.length ?? 300,
                   },
+                  ...(codResolution.status === "RESOLVED"
+                    ? {
+                        codAmount: codResolution.amount,
+                        codCurrency: codResolution.currency,
+                      }
+                    : {}),
                 },
               ],
             },
@@ -251,6 +326,7 @@ export function createDrizzleShipmentsService(
           and(
             eq(shipments.orderId, event.aggregateId),
             eq(shipments.accountId, auth.accountId),
+            isNull(shipments.cancelledAt),
           ),
         )
         .orderBy(desc(shipments.createdAt))

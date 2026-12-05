@@ -353,6 +353,13 @@ export function OrdersInbox() {
             ? pendingTransition.order.externalOrderId
             : undefined
         }
+        targetOrders={
+          pendingTransition?.kind === "batch"
+            ? pendingTransition.orders
+            : pendingTransition?.kind === "single"
+              ? [pendingTransition.order]
+              : []
+        }
         isPending={dialogPending}
         error={dialogError}
         onConfirm={handleConfirmTransition}

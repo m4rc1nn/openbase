@@ -23,6 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { OrderSafetyBanners } from "@/features/orders/order-safety-banners";
 import { countTotalOrderUnits } from "./packing-state";
 
 export interface PackingWorkspaceProps {
@@ -86,6 +87,8 @@ export function PackingWorkspace({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <OrderSafetyBanners order={order} />
+
         {items.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {tPacking("workspace.noItems")}

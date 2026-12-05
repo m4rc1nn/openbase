@@ -365,4 +365,33 @@ describe("BFF proxy handler", () => {
       "application/problem+json",
     );
   });
+
+  it("allows GET v1/integrations/summaries for operational roles without integrations:read", async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/integrations/summaries",
+      { method: "GET" },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "integrations", "summaries"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(String(mockFetch.mock.calls[0]?.[0])).toContain(
+      "/api/v1/integrations/summaries",
+    );
+  });
 });

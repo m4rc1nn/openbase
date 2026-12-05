@@ -38,6 +38,7 @@ export const CreateShipmentPayloadSchema = Type.Object(
     packages: Type.Array(ShipmentPackageSchema, { minItems: 1 }),
     insuranceAmount: Type.Optional(Type.Number({ minimum: 0 })),
     codAmount: Type.Optional(Type.Number({ minimum: 0 })),
+    codCurrency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
   },
   { additionalProperties: false },
 );

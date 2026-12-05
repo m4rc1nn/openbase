@@ -338,7 +338,11 @@ describe("PackingStation integration", () => {
       "ALG-TIE-A",
       "ALG-OLDEST",
     ]);
-    expect(compareOrdersNewestFirst(tieHighId, tieNullExternalMidId)).toBeLessThan(0);
-    expect(compareOrdersNewestFirst(tieNullExternalMidId, tieLowId)).toBeLessThan(0);
+    expect(
+      compareOrdersNewestFirst(tieHighId, tieNullExternalMidId),
+    ).toBeLessThan(0);
+    expect(
+      compareOrdersNewestFirst(tieNullExternalMidId, tieLowId),
+    ).toBeLessThan(0);
   });
 });

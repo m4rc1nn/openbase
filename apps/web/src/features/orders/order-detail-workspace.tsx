@@ -33,6 +33,7 @@ import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { OrderHistoryTimeline } from "./order-history-timeline";
 import { OrderItemsTable, getOrderItemCatalogHref } from "./order-items-table";
+import { OrderSafetyBanners } from "./order-safety-banners";
 import { OrderShippingPanel } from "./order-shipping-panel";
 import { OrderStatusActions } from "./order-status-actions";
 import { StatusTransitionDialog } from "./status-transition-dialog";
@@ -310,6 +311,8 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
           </div>
         </CardContent>
       </Card>
+
+      <OrderSafetyBanners order={order} />
 
       {/* URL-synced workspace tabs */}
       <div
@@ -617,6 +620,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
         targetStatus={pendingTargetStatus}
         orderCount={1}
         orderLabel={order.externalOrderId}
+        targetOrders={[order]}
         isPending={statusMutation.isPending}
         error={statusMutation.error}
         onConfirm={handleConfirmTransition}

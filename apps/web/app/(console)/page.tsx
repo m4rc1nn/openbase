@@ -9,9 +9,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
+import {
+  filterNavGroupsByScopes,
+  type NavItem,
+} from "@/components/layout/navigation";
 import { OperationsOverview } from "@/components/openbase/operations-overview";
 import { PageHeader } from "@/components/openbase/page-header";
+import { getServerAuthState } from "@/lib/auth/server-session";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -21,12 +25,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function OverviewPage() {
-  const [tOverview, tNav, tCommon] = await Promise.all([
+  const [tOverview, tNav, tCommon, auth] = await Promise.all([
     getTranslations("overview"),
     getTranslations("nav"),
     getTranslations("common"),
+    getServerAuthState(),
   ]);
-  const workspaceLinks = PRIMARY_NAV_ITEMS.filter((item) => item.href !== "/");
+  const workspaceLinks: readonly NavItem[] = filterNavGroupsByScopes(
+    auth.user?.scopes,
+  )
+    .flatMap((group) => group.items)
+    .filter((item) => item.href !== "/");
 
   return (
     <div className="space-y-6">

@@ -185,35 +185,42 @@ describe("Outbox-backed Temporal Workflows & Central Contract", () => {
       },
     });
 
-    const [webhookResult, openbaseResult] = await worker.runUntil(
-      Promise.all([
-        client.workflow.execute(orderStatusChangedWorkflow, {
-          workflowId: "test-order-status-webhook",
-          taskQueue: "test-order-status-queue",
-          args: [
-            {
-              orderId: "ord-1",
-              accountId: "acc-1",
-              previousStatus: OrderStatus.NEW,
-              newStatus: OrderStatus.PAID,
-              origin: "WEBHOOK",
-            },
-          ],
-        }),
-        client.workflow.execute(orderStatusChangedWorkflow, {
-          workflowId: "test-order-status-openbase",
-          taskQueue: "test-order-status-queue",
-          args: [
-            {
-              orderId: "ord-1",
-              accountId: "acc-1",
-              previousStatus: OrderStatus.PAID,
-              newStatus: OrderStatus.PACKED,
-              origin: "OPENBASE",
-            },
-          ],
-        }),
-      ]),
+    const { webhookResult, openbaseResult } = await worker.runUntil(
+      async () => {
+        const first = await client.workflow.execute(
+          orderStatusChangedWorkflow,
+          {
+            workflowId: "test-order-status-webhook",
+            taskQueue: "test-order-status-queue",
+            args: [
+              {
+                orderId: "ord-1",
+                accountId: "acc-1",
+                previousStatus: OrderStatus.NEW,
+                newStatus: OrderStatus.PAID,
+                origin: "WEBHOOK",
+              },
+            ],
+          },
+        );
+        const second = await client.workflow.execute(
+          orderStatusChangedWorkflow,
+          {
+            workflowId: "test-order-status-openbase",
+            taskQueue: "test-order-status-queue",
+            args: [
+              {
+                orderId: "ord-1",
+                accountId: "acc-1",
+                previousStatus: OrderStatus.PAID,
+                newStatus: OrderStatus.PACKED,
+                origin: "OPENBASE",
+              },
+            ],
+          },
+        );
+        return { webhookResult: first, openbaseResult: second };
+      },
     );
 
     expect(webhookResult.propagated).toBe(false);

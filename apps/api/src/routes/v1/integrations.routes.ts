@@ -8,6 +8,7 @@ import {
   AllegroOAuthStartResponseSchema,
   CreateIntegrationRequestSchema,
   IntegrationSchema,
+  ListIntegrationSummariesResponseSchema,
   ListIntegrationsResponseSchema,
   ListOrderSyncRunsResponseSchema,
   ProblemDetailsSchema,
@@ -57,6 +58,38 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       const data = await getService().listIntegrations(request.auth);
+      return { data };
+    },
+  );
+
+  fastify.get(
+    "/integrations/summaries",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireAnyScope([
+          "integrations:read",
+          "orders:read",
+          "shipments:create",
+          "products:read",
+        ]),
+      ],
+      schema: {
+        tags: ["Integrations"],
+        summary:
+          "List lightweight integration names, types, providers, and statuses for operational views",
+        response: {
+          200: ListIntegrationSummariesResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const data = await getService().listIntegrationSummaries(request.auth);
       return { data };
     },
   );

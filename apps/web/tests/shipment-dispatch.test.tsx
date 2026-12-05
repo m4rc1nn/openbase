@@ -3,7 +3,7 @@ import {
   IntegrationType,
   OrderStatus,
   PaymentStatus,
-  type Integration,
+  type IntegrationSummary,
   type OrderDetailResponse,
 } from "@openbase/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -53,42 +53,27 @@ function makeDetail(
   };
 }
 
-const SAMPLE_INTEGRATIONS: readonly Integration[] = [
+const SAMPLE_INTEGRATIONS: readonly IntegrationSummary[] = [
   {
     id: "01900000-0000-7000-8000-000000000020",
-    accountId: "01900000-0000-7000-8000-000000000010",
     name: "Allegro Store",
     type: IntegrationType.MARKETPLACE,
     provider: "ALLEGRO",
     status: IntegrationStatus.ACTIVE,
-    config: {},
-    lastSyncAt: null,
-    createdAt: "2026-11-26T12:00:00.000Z",
-    updatedAt: "2026-11-26T12:00:00.000Z",
   },
   {
     id: "01900000-0000-7000-8000-000000000088",
-    accountId: "01900000-0000-7000-8000-000000000010",
     name: "InPost Disabled",
     type: IntegrationType.COURIER,
     provider: "INPOST",
     status: IntegrationStatus.INACTIVE,
-    config: {},
-    lastSyncAt: null,
-    createdAt: "2026-11-26T12:00:00.000Z",
-    updatedAt: "2026-11-26T12:00:00.000Z",
   },
   {
     id: COURIER_ID,
-    accountId: "01900000-0000-7000-8000-000000000010",
     name: "InPost ShipX",
     type: IntegrationType.COURIER,
     provider: "INPOST",
     status: IntegrationStatus.ACTIVE,
-    config: {},
-    lastSyncAt: null,
-    createdAt: "2026-11-26T12:00:00.000Z",
-    updatedAt: "2026-11-26T12:00:00.000Z",
   },
 ];
 
@@ -119,7 +104,9 @@ describe("ShipmentDispatchPanel", () => {
 
     const weightInput = screen.getByLabelText(/package weight/i);
     fireEvent.change(weightInput, { target: { value: "0.01" } });
-    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /create shipping label/i }),
+    );
 
     expect(
       await screen.findByText(/weight must be between 0\.05 and 1000 kg/i),
@@ -134,7 +121,7 @@ describe("ShipmentDispatchPanel", () => {
       const url = String(input);
       const method = init?.method ?? "GET";
 
-      if (url.endsWith("/v1/integrations")) {
+      if (url.endsWith("/v1/integrations/summaries")) {
         return new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
           status: 200,
           headers: { "content-type": "application/json" },
@@ -211,7 +198,9 @@ describe("ShipmentDispatchPanel", () => {
       .mockReturnValue(true);
 
     // First submit fails at network layer
-    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /create shipping label/i }),
+    );
     const retryBtn = await screen.findByRole("button", {
       name: /retry failed request/i,
     });
@@ -242,7 +231,7 @@ describe("ShipmentDispatchPanel", () => {
       const url = String(input);
       const method = init?.method ?? "GET";
 
-      if (url.endsWith("/v1/integrations")) {
+      if (url.endsWith("/v1/integrations/summaries")) {
         return new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
           status: 200,
           headers: { "content-type": "application/json" },
@@ -298,26 +287,87 @@ describe("ShipmentDispatchPanel", () => {
     );
 
     await screen.findByText("InPost ShipX (INPOST)");
-    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /create shipping label/i }),
+    );
 
     expect(
       await screen.findByText(/courier api rejected postal code/i),
     ).toBeDefined();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /start new dispatch attempt/i }),
+      screen.getByRole("button", { name: /try creating label again/i }),
     );
 
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: /dispatch shipment/i }),
+        screen.getByRole("button", { name: /create shipping label/i }),
       ).toBeDefined();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /dispatch shipment/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /create shipping label/i }),
+    );
     await waitFor(() => {
       expect(postKeys).toHaveLength(2);
     });
     expect(postKeys[0]).not.toBe(postKeys[1]);
+  });
+
+  it("blocks label creation on unverified COD or marketplace cancellation conflict and shows explicit handover for existing label", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const codBlockedDetail: OrderDetailResponse = {
+      ...makeDetail(OrderStatus.PACKED),
+      order: {
+        ...makeDetail(OrderStatus.PACKED).order,
+        paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
+        metadata: {},
+      },
+    };
+
+    const { rerender } = render(
+      <ShipmentDispatchPanel detail={codBlockedDetail} soundEnabled={false} />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(
+      await screen.findByText(/cod label creation is blocked/i),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: /create shipping label/i }),
+    ).toBeNull();
+
+    const readyLabelDetail: OrderDetailResponse = {
+      ...makeDetail(OrderStatus.PACKED),
+      shipment: {
+        id: "ship-ready-1",
+        carrier: "INPOST",
+        trackingNumber: "INP-READY-1",
+        trackingUrl: "https://inpost.pl/INP-READY-1",
+        status: "CREATED",
+        labelFormat: "PDF",
+        hasLabel: true,
+      },
+    };
+
+    rerender(
+      <ShipmentDispatchPanel detail={readyLabelDetail} soundEnabled={false} />,
+    );
+
+    expect(
+      await screen.findByText(/shipping label ready to print/i),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /confirm carrier handover/i }),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: /create shipping label/i }),
+    ).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { ShipmentDispatchStatusResponse } from "@openbase/contracts";
 import {
   AlertCircle,
@@ -16,17 +17,21 @@ import { getShipmentLabelUrl } from "@/lib/api/shipments";
 export interface ShipmentSuccessBannerProps {
   readonly orderId: string;
   readonly heading: string;
+  readonly description?: string;
   readonly trackingNumber: string | null;
   readonly trackingUrl: string | null;
   readonly hasLabel: boolean;
+  readonly extraAction?: ReactNode;
 }
 
 export function ShipmentSuccessBanner({
   orderId,
   heading,
+  description,
   trackingNumber,
   trackingUrl,
   hasLabel,
+  extraAction,
 }: ShipmentSuccessBannerProps) {
   const t = useTranslations("packing.dispatch");
 
@@ -36,23 +41,15 @@ export function ShipmentSuccessBanner({
         <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
         <span>{heading}</span>
       </div>
+      {description ? (
+        <p className="text-xs text-muted-foreground">{description}</p>
+      ) : null}
       {trackingNumber ? (
         <p translate="no" className="font-mono text-xs text-foreground">
           {t("trackingNumber", { trackingNumber })}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        {trackingUrl ? (
-          <a
-            href={trackingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            <span>{t("trackShipment")}</span>
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-          </a>
-        ) : null}
+      <div className="flex flex-wrap items-center gap-2">
         {hasLabel ? (
           <a
             href={getShipmentLabelUrl(orderId)}
@@ -69,6 +66,18 @@ export function ShipmentSuccessBanner({
             {t("labelPending")}
           </span>
         )}
+        {trackingUrl ? (
+          <a
+            href={trackingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <span>{t("trackShipment")}</span>
+            <ExternalLink aria-hidden="true" className="size-3.5" />
+          </a>
+        ) : null}
+        {extraAction}
       </div>
     </div>
   );
@@ -82,6 +91,7 @@ export interface ShipmentDispatchStatusCardProps {
   readonly trackingNumber: string | null;
   readonly trackingUrl: string | null;
   readonly hasLabel: boolean;
+  readonly handoverAction?: ReactNode;
   readonly onStartFreshDispatchAttempt: () => void;
 }
 
@@ -93,6 +103,7 @@ export function ShipmentDispatchStatusCard({
   trackingNumber,
   trackingUrl,
   hasLabel,
+  handoverAction,
   onStartFreshDispatchAttempt,
 }: ShipmentDispatchStatusCardProps) {
   const t = useTranslations("packing.dispatch");
@@ -111,9 +122,8 @@ export function ShipmentDispatchStatusCard({
             {isAwaitingShipment
               ? t("awaitingCourierLabel")
               : dispatchStatus.status === "PENDING"
-                ? t("dispatchAccepted", { status: dispatchStatus.status })
+                ? t("dispatchAccepted")
                 : t("dispatchProcessing", {
-                    status: dispatchStatus.status,
                     retryCount: dispatchStatus.retryCount,
                   })}
           </span>
@@ -124,9 +134,11 @@ export function ShipmentDispatchStatusCard({
         <ShipmentSuccessBanner
           orderId={orderId}
           heading={t("dispatchProcessed")}
+          description={t("labelReadyDescription")}
           trackingNumber={trackingNumber}
           trackingUrl={trackingUrl}
           hasLabel={hasLabel}
+          extraAction={handoverAction}
         />
       )}
 

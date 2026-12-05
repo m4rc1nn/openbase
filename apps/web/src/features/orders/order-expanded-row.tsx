@@ -12,6 +12,7 @@ import { isApiProblemError } from "@/lib/api/errors";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { OrderHistoryTimeline } from "./order-history-timeline";
 import { OrderItemsTable } from "./order-items-table";
+import { OrderSafetyBanners } from "./order-safety-banners";
 import { OrderShippingPanel } from "./order-shipping-panel";
 import { OrderStatusActions } from "./order-status-actions";
 import { useOrderDetailQuery } from "./use-orders-queries";
@@ -48,6 +49,7 @@ export function OrderExpandedRow({
 
   return (
     <div className="space-y-3 px-4 py-3.5 text-sm">
+      <OrderSafetyBanners order={resolvedOrder} />
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <div
           role="tablist"
