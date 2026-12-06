@@ -5,6 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { SalesDashboard } from "@openbase/contracts";
 import { apiRequest } from "@/lib/api/client";
 
+const periods = [
+  "monthToDate",
+  "week",
+  "monthAgo",
+  "today",
+  "yesterday",
+] as const;
 type Bucket = SalesDashboard["buckets"][number];
 function totals(rows: Bucket[], today: boolean) {
   const selected = rows.filter((row) => row.today === today);
@@ -41,7 +48,7 @@ export function SalesOverview() {
     refetchInterval: 60000,
   });
   const currencies = Array.from(
-    new Set(data?.buckets.map((row) => row.currency)),
+    new Set(data?.periodTotals.map((row) => row.currency)),
   ).sort();
   const currency = currencies.includes(selectedCurrency)
     ? selectedCurrency
@@ -50,6 +57,8 @@ export function SalesOverview() {
     .format;
   const count = new Intl.NumberFormat(locale).format;
   const rows = data?.buckets.filter((row) => row.currency === currency) ?? [];
+  const periodRows =
+    data?.periodTotals.filter((row) => row.currency === currency) ?? [];
   const current = totals(rows, true),
     previous = totals(rows, false);
   const channels = new Set([
@@ -82,21 +91,11 @@ export function SalesOverview() {
   const max = Math.max(1, ...lines.flat());
   function tableRow(
     label: string,
-    subset: Bucket[],
+    subset: SalesDashboard["periodTotals"],
     nested = false,
     key = label,
   ) {
-    const now = totals(subset, true),
-      before = totals(subset, false);
     const format = metric === "gross" ? money : count;
-    const change = now[metric] - before[metric];
-    const percent = before[metric]
-      ? new Intl.NumberFormat(locale, {
-          style: "percent",
-          maximumFractionDigits: 1,
-          signDisplay: "exceptZero",
-        }).format(change / before[metric])
-      : null;
     return (
       <tr
         key={key}
@@ -114,21 +113,16 @@ export function SalesOverview() {
         >
           {label}
         </th>
-        <td>{format(now[metric])}</td>
-        <td>{format(before[metric])}</td>
-        <td
-          className={
-            change > 0
-              ? "text-emerald-700 dark:text-emerald-400"
-              : change < 0
-                ? "text-red-700 dark:text-red-400"
-                : ""
-          }
-        >
-          {change > 0 ? "+" : ""}
-          {format(change)}
-          {percent && ` (${percent})`}
-        </td>
+        {periods.map((period) => (
+          <td key={period}>
+            {format(
+              subset.reduce(
+                (sum, row) => (row.period === period ? sum + row[metric] : sum),
+                0,
+              ),
+            )}
+          </td>
+        ))}
       </tr>
     );
   }
@@ -204,20 +198,33 @@ export function SalesOverview() {
               <table className="w-full whitespace-nowrap text-right text-sm tabular-nums [&_td]:px-3">
                 <thead>
                   <tr>
-                    {[
-                      t("channel"),
-                      t("today"),
-                      t(compare === "week" ? "week" : "yesterday"),
-                      t(metric === "orders" ? "orderDelta" : "grossDelta"),
-                    ].map((label) => (
-                      <th key={label} className="p-3 first:text-left">
-                        {label}
-                      </th>
-                    ))}
+                    <th scope="col" className="p-3 text-left">
+                      {t("channel")}
+                    </th>
+                    {periods.map((period) => {
+                      const date = new Intl.DateTimeFormat(locale, {
+                        day: "2-digit",
+                        month: "2-digit",
+                        timeZone: "UTC",
+                      });
+                      const start = date.format(new Date(data.dates[period]));
+                      return (
+                        <th scope="col" key={period} className="p-3">
+                          {t(period)}
+                          <small className="block font-normal text-muted-foreground">
+                            {period === "monthToDate"
+                              ? start +
+                                " – " +
+                                date.format(new Date(data.dates.today))
+                              : start}
+                          </small>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
-                  {tableRow(t("all"), rows)}
+                  {tableRow(t("all"), periodRows)}
                   {Array.from(channels).flatMap((provider) => {
                     const accounts = data.accounts.filter(
                       (a) => channel(a.provider) === provider,
@@ -234,12 +241,12 @@ export function SalesOverview() {
                     return [
                       tableRow(
                         label,
-                        rows.filter((r) => ids.has(r.account)),
+                        periodRows.filter((r) => ids.has(r.account)),
                       ),
                       ...accounts.map((a) =>
                         tableRow(
                           a.name,
-                          rows.filter((r) => r.account === a.id),
+                          periodRows.filter((r) => r.account === a.id),
                           true,
                           a.id,
                         ),

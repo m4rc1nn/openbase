@@ -1213,6 +1213,8 @@
     "exportSelectedCsv": "Export selected (CSV)"
   },
   "sales": {
+    "monthToDate": "Month to date",
+    "monthAgo": "One month ago",
     "compare": "Compare with",
     "week": "Last week",
     "yesterday": "Yesterday",

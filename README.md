@@ -212,7 +212,7 @@ Shared security and authorization primitives:
 
 ### `apps/web` (Operator Console)
 
-The Overview dashboard compares today's sales through the current Warsaw time with yesterday or the same weekday last week. It groups order value by currency, sales channel and integration account, and identifies the SKU with the largest increase in units sold. The account-scoped `GET /api/v1/orders/dashboard` endpoint requires `orders:read`.
+The Overview dashboard compares today's sales through the current Warsaw time with yesterday or the same weekday last week. The channel table shows month to date, the same day last week and last month, today and yesterday side by side. Daily columns share a Warsaw-time cutoff. It groups order value by currency, sales channel and integration account, and identifies the SKU with the largest increase in units sold. The account-scoped `GET /api/v1/orders/dashboard` endpoint requires `orders:read`.
 
 Next.js 16 App Router operator console and WMS interface:
 
