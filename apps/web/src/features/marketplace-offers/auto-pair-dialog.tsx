@@ -42,6 +42,7 @@ export function AutoPairDialog({
   const [matchByEan, setMatchByEan] = useState(true);
   const [createMissingProducts, setCreateMissingProducts] =
     useState(defaultCreateMissing);
+  const [initializeLocalStock, setInitializeLocalStock] = useState(true);
   const [syncStockEnabled, setSyncStockEnabled] = useState(true);
   const [result, setResult] =
     useState<AutoPairMarketplaceOffersResponse | null>(null);
@@ -58,6 +59,9 @@ export function AutoPairDialog({
       matchBySku,
       matchByEan,
       createMissingProducts,
+      initializeLocalStock: createMissingProducts
+        ? initializeLocalStock
+        : undefined,
       syncStockEnabled,
     });
     setResult(res);
@@ -116,6 +120,16 @@ export function AutoPairDialog({
               />
               <span>{t("createMissing")}</span>
             </label>
+
+            {createMissingProducts ? (
+              <label className="flex items-center gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
+                <Checkbox
+                  checked={initializeLocalStock}
+                  onCheckedChange={(c) => setInitializeLocalStock(Boolean(c))}
+                />
+                <span>{t("initializeLocalStock")}</span>
+              </label>
+            ) : null}
 
             <label className="flex items-center gap-2.5 rounded-lg border p-3 text-sm">
               <Checkbox

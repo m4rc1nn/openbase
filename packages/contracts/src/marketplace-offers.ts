@@ -239,6 +239,7 @@ export const AutoPairMarketplaceOffersRequestSchema = Type.Object(
     matchBySku: Type.Optional(Type.Boolean({ default: true })),
     matchByEan: Type.Optional(Type.Boolean({ default: true })),
     createMissingProducts: Type.Optional(Type.Boolean({ default: false })),
+    initializeLocalStock: Type.Optional(Type.Boolean({ default: true })),
     syncStockEnabled: Type.Optional(Type.Boolean({ default: true })),
   },
   { additionalProperties: false },

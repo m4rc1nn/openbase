@@ -757,6 +757,8 @@ export function createDrizzleMarketplaceOffersService(
           autoPairMarketplaceOffersInTx(tx, {
             accountId: auth.accountId,
             input,
+            actorId: auth.actorId,
+            actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
           }),
         );
       } catch (err) {
