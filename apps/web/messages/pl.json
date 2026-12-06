@@ -237,7 +237,11 @@
       "printLabels": "Drukuj etykiety ({count})",
       "printingLabels": "Przygotowywanie etykiet…",
       "printPickingList": "Drukuj listę do spakowania",
-      "pickingListTitle": "Lista towarów do spakowania"
+      "pickingListTitle": "Lista towarów do spakowania",
+      "downloadWzaProtocol": "Pobierz protokół nadania WzA (PDF)",
+      "scheduleWzaPickup": "Zamów podjazd kuriera (WzA)",
+      "wzaProtocolFailedTitle": "Nie udało się pobrać protokołu nadania",
+      "wzaProtocolFailedFallback": "Sprawdź, czy zaznaczone zamówienia mają aktywne przesyłki Wysyłam z Allegro."
     },
     "dialog": {
       "titleSingle": "Zmienić status zamówienia {orderLabel} na {status}?",
@@ -387,6 +391,25 @@
       "deliveryMethod": "Dostawa",
       "trackingNumber": "Numer śledzenia",
       "createdAt": "Data zamówienia"
+    },
+    "wzaPickup": {
+      "title": "Zamów podjazd kuriera (Wysyłam z Allegro)",
+      "description": "Wybierz dostępny termin odbioru dla {count} zaznaczonych zamówień.",
+      "loadingProposals": "Pobieranie dostępnych terminów odbioru z Allegro…",
+      "noProposals": "Brak dostępnych terminów odbioru dla wybranych przesyłek lub przewoźnik nie obsługuje zamawiania podjazdów.",
+      "selectTimeHeading": "Dostępne terminy odbioru",
+      "wholeDay": "cały dzień",
+      "addressOverrideToggle": "Adres odbioru",
+      "addressName": "Nazwa / firma",
+      "addressStreet": "Ulica",
+      "addressBuilding": "Numer budynku",
+      "addressPostal": "Kod pocztowy",
+      "addressCity": "Miasto",
+      "refreshProposalsButton": "Odśwież terminy dla zmienionego adresu",
+      "confirmButton": "Zamów podjazd",
+      "submitting": "Zamawianie…",
+      "successTitle": "Zamówiono podjazd kuriera",
+      "successDescription": "Zlecenie odbioru ({pickupId}) na dzień {date} zostało przyjęte."
     },
     "toasts": {
       "exportedTitle": "Wyeksportowano plik CSV",

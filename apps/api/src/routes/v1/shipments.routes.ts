@@ -13,8 +13,13 @@ import {
   ShipmentDispatchStatusResponseSchema,
   ShipmentLabelQuerySchema,
   ShipmentTrackingResponseSchema,
+  WzaCreatePickupRequestSchema,
+  WzaCreatePickupResponseSchema,
   WzaDeliveryProposalsQuerySchema,
   WzaDeliveryProposalsResponseSchema,
+  WzaPickupProposalsRequestSchema,
+  WzaPickupProposalsResponseSchema,
+  WzaProtocolRequestSchema,
 } from "@openbase/contracts";
 import type { ShipmentsService } from "../../services/shipments.service";
 import { UnauthorizedError } from "../../lib/errors/domain-errors";
@@ -289,6 +294,110 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       return getService().cancelShipment(request.auth, request.params.orderId);
+    },
+  );
+
+  fastify.post(
+    "/shipments/wza/protocol",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:read"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary: "Download Wysylam z Allegro dispatch protocol PDF",
+        querystring: ShipmentLabelQuerySchema,
+        body: WzaProtocolRequestSchema,
+        response: {
+          200: Type.Unknown(),
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      const protocol = await getService().downloadWzaProtocolPdf(
+        request.auth,
+        request.body.orderIds,
+      );
+      const disposition =
+        request.query.disposition === "attachment" ? "attachment" : "inline";
+
+      reply.header("Content-Type", protocol.contentType);
+      reply.header(
+        "Content-Disposition",
+        `${disposition}; filename="${protocol.filename}"`,
+      );
+      reply.header("X-Content-Type-Options", "nosniff");
+      if (protocol.contentLength !== undefined) {
+        reply.header("Content-Length", protocol.contentLength);
+      }
+      return reply.send(protocol.stream);
+    },
+  );
+
+  fastify.post(
+    "/shipments/wza/pickup-proposals",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:read"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary: "Fetch available courier pickup times for WzA shipments",
+        body: WzaPickupProposalsRequestSchema,
+        response: {
+          200: WzaPickupProposalsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().getWzaPickupProposals(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
+    "/shipments/wza/pickups",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:create"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary: "Schedule a courier pickup for WzA shipments",
+        body: WzaCreatePickupRequestSchema,
+        response: {
+          200: WzaCreatePickupResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().createWzaPickup(request.auth, request.body);
     },
   );
 };

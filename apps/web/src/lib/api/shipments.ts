@@ -5,7 +5,11 @@ import type {
   LabelDisposition,
   ShipmentDispatchStatusResponse,
   ShipmentTrackingResponse,
+  WzaCreatePickupRequest,
+  WzaCreatePickupResponse,
   WzaDeliveryProposalsResponse,
+  WzaPickupProposalsRequest,
+  WzaPickupProposalsResponse,
 } from "@openbase/contracts";
 import { API_PROXY_BASE, apiRequest } from "./client";
 import { ApiProblemError } from "./errors";
@@ -143,4 +147,71 @@ export async function fetchBatchShipmentLabelsPdf(
     mergedCount: Number.isFinite(mergedCount) ? mergedCount : 0,
     skippedCount: Number.isFinite(skippedCount) ? skippedCount : 0,
   };
+}
+
+export async function fetchWzaProtocolPdf(
+  orderIds: readonly string[],
+  disposition: LabelDisposition = "inline",
+): Promise<Blob> {
+  const response = await fetch(
+    `${API_PROXY_BASE}/v1/shipments/wza/protocol?disposition=${encodeURIComponent(disposition)}`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/pdf, application/problem+json",
+      },
+      body: JSON.stringify({ orderIds }),
+    },
+  );
+
+  if (!response.ok) {
+    let title = `Request failed (${response.status})`;
+    let detail: string | undefined;
+    try {
+      const parsed: unknown = await response.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if ("title" in parsed && typeof parsed.title === "string") {
+          title = parsed.title;
+        }
+        if ("detail" in parsed && typeof parsed.detail === "string") {
+          detail = parsed.detail;
+        }
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new ApiProblemError({
+      type: "about:blank",
+      title,
+      status: response.status,
+      detail,
+    });
+  }
+
+  return response.blob();
+}
+
+export function fetchWzaPickupProposals(
+  payload: WzaPickupProposalsRequest,
+  signal?: AbortSignal,
+): Promise<WzaPickupProposalsResponse> {
+  return apiRequest<WzaPickupProposalsResponse>(
+    "/v1/shipments/wza/pickup-proposals",
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function createWzaPickup(
+  payload: WzaCreatePickupRequest,
+): Promise<WzaCreatePickupResponse> {
+  return apiRequest<WzaCreatePickupResponse>("/v1/shipments/wza/pickups", {
+    method: "POST",
+    body: payload,
+  });
 }

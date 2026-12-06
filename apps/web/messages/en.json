@@ -237,7 +237,11 @@
       "printLabels": "Print labels ({count})",
       "printingLabels": "Preparing labels…",
       "printPickingList": "Print picking list",
-      "pickingListTitle": "Order Picking List"
+      "pickingListTitle": "Order Picking List",
+      "downloadWzaProtocol": "Download WzA dispatch protocol (PDF)",
+      "scheduleWzaPickup": "Schedule courier pickup (WzA)",
+      "wzaProtocolFailedTitle": "Could not download dispatch protocol",
+      "wzaProtocolFailedFallback": "Verify that the selected orders have active Ship with Allegro shipments."
     },
     "dialog": {
       "titleSingle": "Transition order {orderLabel} to {status}?",
@@ -387,6 +391,25 @@
       "deliveryMethod": "Delivery Method",
       "trackingNumber": "Tracking Number",
       "createdAt": "Order Date"
+    },
+    "wzaPickup": {
+      "title": "Schedule courier pickup (Ship with Allegro)",
+      "description": "Select an available pickup slot for {count} selected orders.",
+      "loadingProposals": "Loading available pickup slots from Allegro…",
+      "noProposals": "No pickup slots available for the selected shipments, or the carrier does not support pickup scheduling.",
+      "selectTimeHeading": "Available pickup times",
+      "wholeDay": "all day",
+      "addressOverrideToggle": "Pickup address",
+      "addressName": "Name / company",
+      "addressStreet": "Street",
+      "addressBuilding": "Building number",
+      "addressPostal": "Postal code",
+      "addressCity": "City",
+      "refreshProposalsButton": "Refresh slots for updated address",
+      "confirmButton": "Schedule pickup",
+      "submitting": "Scheduling…",
+      "successTitle": "Courier pickup scheduled",
+      "successDescription": "Pickup request ({pickupId}) for {date} has been submitted."
     },
     "toasts": {
       "exportedTitle": "CSV exported",

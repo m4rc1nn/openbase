@@ -715,7 +715,9 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
               carrier: "INPOST",
               packages: [
                 {
-                  transportingInfo: [{ carrierId: "INPOST", carrierWaybill: "" }],
+                  transportingInfo: [
+                    { carrierId: "INPOST", carrierWaybill: "" },
+                  ],
                 },
               ],
             }),
@@ -735,5 +737,97 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     expect(result.tracking.trackingNumber).toBe("PENDING");
     expect(result.tracking.status).toBe("PENDING");
     expect(result.tracking.isDelivered).toBe(false);
+  });
+
+  it("exposes WzA protocol PDF, pickup-proposals, and pickups routes", async () => {
+    const ctx = await createJwtTestContext();
+    const token = await ctx.signUserToken({
+      role: "admin",
+      scopes: ["shipments:read", "shipments:create"],
+    });
+
+    const pickupAddress = {
+      name: "Magazyn",
+      street: "Prosta",
+      buildingNumber: "10",
+      postalCode: "00-001",
+      city: "Warszawa",
+      countryCode: "PL",
+    };
+
+    const app = await ctx.createApp({
+      shipments: {
+        dispatchShipment: vi.fn(),
+        getDispatchStatus: vi.fn(),
+        getShipmentLabel: vi.fn(),
+        getBatchShipmentLabelsPdf: vi.fn(),
+        getTrackingStatus: vi.fn(),
+        getWzaDeliveryProposals: vi.fn(),
+        cancelShipment: vi.fn(),
+        downloadWzaProtocolPdf: vi.fn().mockResolvedValue({
+          stream: (await import("node:stream")).Readable.from(
+            Buffer.from("%PDF-1.4 protocol"),
+          ),
+          contentType: "application/pdf",
+          contentLength: 17,
+          filename: "protokol-nadania-wza.pdf",
+        }),
+        getWzaPickupProposals: vi.fn().mockResolvedValue({
+          pickupTimes: [
+            { date: "2026-12-07", minTime: "10:00", maxTime: "14:00" },
+          ],
+          address: pickupAddress,
+          carrierId: "DPD",
+        }),
+        createWzaPickup: vi.fn().mockResolvedValue({
+          commandId: "pickup-cmd-1",
+          pickupId: "pickup-1",
+          status: "SUCCESS",
+          pickupTime: {
+            date: "2026-12-07",
+            minTime: "10:00",
+            maxTime: "14:00",
+          },
+          address: pickupAddress,
+        }),
+      },
+    });
+
+    const protocolRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/shipments/wza/protocol?disposition=inline",
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { orderIds: [ORDER_ID] },
+    });
+    expect(protocolRes.statusCode).toBe(200);
+    expect(protocolRes.headers["content-type"]).toBe("application/pdf");
+
+    const proposalsRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/shipments/wza/pickup-proposals",
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { orderIds: [ORDER_ID] },
+    });
+    expect(proposalsRes.statusCode).toBe(200);
+    expect(proposalsRes.json().pickupTimes[0].date).toBe("2026-12-07");
+
+    const pickupRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/shipments/wza/pickups",
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        orderIds: [ORDER_ID],
+        address: pickupAddress,
+        pickupTime: {
+          date: "2026-12-07",
+          minTime: "10:00",
+          maxTime: "14:00",
+        },
+      },
+    });
+    expect(pickupRes.statusCode).toBe(200);
+    expect(pickupRes.json().pickupId).toBe("pickup-1");
+
+    await app.close();
   });
 });
