@@ -1,4 +1,3 @@
-import { Type } from "@sinclair/typebox";
 import { SalesDashboardSchema } from "@openbase/contracts";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { AppServices } from "../../services/index";
@@ -23,24 +22,13 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
     "/orders/dashboard",
     {
       onRequest: [fastify.authenticate, fastify.requireScopes(["orders:read"])],
-      schema: {
-        querystring: Type.Object({
-          compare: Type.Union([
-            Type.Literal("week"),
-            Type.Literal("yesterday"),
-          ]),
-        }),
-        response: { 200: SalesDashboardSchema },
-      },
+      schema: { response: { 200: SalesDashboardSchema } },
     },
     async (request) => {
       if (!request.auth) throw fastify.httpErrors.unauthorized();
       if (!options.services.salesDashboard)
         throw fastify.httpErrors.serviceUnavailable();
-      return options.services.salesDashboard(
-        request.auth.accountId,
-        request.query.compare === "week" ? 7 : 1,
-      );
+      return options.services.salesDashboard(request.auth.accountId);
     },
   );
   await fastify.register(integrationsRoutes, {

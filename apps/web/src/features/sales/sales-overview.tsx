@@ -1,5 +1,7 @@
 "use client";
+
 import { useState } from "react";
+import { CircleHelp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import type { SalesDashboard } from "@openbase/contracts";
@@ -12,13 +14,18 @@ const periods = [
   "today",
   "yesterday",
 ] as const;
-type Bucket = SalesDashboard["buckets"][number];
-function totals(rows: Bucket[], today: boolean) {
-  const selected = rows.filter((row) => row.today === today);
-  const gross = selected.reduce((sum, row) => sum + row.gross, 0);
-  const orders = selected.reduce((sum, row) => sum + row.orders, 0);
-  return { gross, orders, average: orders ? gross / orders : 0 };
-}
+
+const periodHelpKeys = {
+  monthToDate: "monthToDateHelp",
+  week: "weekHelp",
+  monthAgo: "monthAgoHelp",
+  today: "todayHelp",
+  yesterday: "yesterdayHelp",
+} as const;
+
+type Period = (typeof periods)[number];
+type Metric = "gross" | "orders";
+
 function channel(provider: string) {
   return [
     "WWW",
@@ -31,41 +38,46 @@ function channel(provider: string) {
     ? "WWW"
     : provider;
 }
-const panel = "rounded-xl border bg-card p-5 space-y-4";
+
 export function SalesOverview() {
   const t = useTranslations("sales");
   const locale = useLocale();
-  const [compare, setCompare] = useState("week");
   const [selectedCurrency, setCurrency] = useState("PLN");
-  const [metric, setMetric] = useState<"gross" | "orders">("gross");
+  const [metric, setMetric] = useState<Metric>("gross");
   const { data, isError, refetch } = useQuery({
-    queryKey: ["sales-dashboard", compare],
+    queryKey: ["sales-dashboard"],
     queryFn: ({ signal }) =>
-      apiRequest<SalesDashboard>("/v1/orders/dashboard", {
-        query: { compare },
-        signal,
-      }),
+      apiRequest<SalesDashboard>("/v1/orders/dashboard", { signal }),
     refetchInterval: 60000,
   });
+
   const currencies = Array.from(
     new Set(data?.periodTotals.map((row) => row.currency)),
   ).sort();
   const currency = currencies.includes(selectedCurrency)
     ? selectedCurrency
     : (currencies[0] ?? "PLN");
-  const money = new Intl.NumberFormat(locale, { style: "currency", currency })
-    .format;
+  const money = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+  }).format;
   const count = new Intl.NumberFormat(locale).format;
-  const rows = data?.buckets.filter((row) => row.currency === currency) ?? [];
+  const axisFormat =
+    metric === "gross"
+      ? new Intl.NumberFormat(locale, {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format
+      : count;
   const periodRows =
     data?.periodTotals.filter((row) => row.currency === currency) ?? [];
-  const current = totals(rows, true),
-    previous = totals(rows, false);
+  const chartRows =
+    data?.buckets.filter((row) => row.currency === currency) ?? [];
   const channels = new Set([
     "ALLEGRO",
     "ERLI",
     "WWW",
-    ...(data?.accounts.map((a) => channel(a.provider)) ?? []),
+    ...(data?.accounts.map((account) => channel(account.provider)) ?? []),
   ]);
   const hour = data
     ? Number(
@@ -76,26 +88,36 @@ export function SalesOverview() {
         }).format(new Date(data.asOf)),
       )
     : 0;
-  const hours = Array.from({ length: hour + 1 }, (_, i) => i);
+  const hours = Array.from({ length: hour + 1 }, (_, index) => index);
+
   function series(today: boolean) {
     let value = 0;
-    return hours.map((h) => {
-      value += totals(
-        rows.filter((row) => row.hour === h),
-        today,
-      )[metric];
+    return hours.map((selectedHour) => {
+      const selectedRows = chartRows.filter(
+        (row) => row.hour === selectedHour && row.today === today,
+      );
+      value += selectedRows.reduce((sum, row) => sum + row[metric], 0);
       return value;
     });
   }
+
   const lines = [series(true), series(false)];
-  const max = Math.max(1, ...lines.flat());
+  const max = Math.max(1, ...lines.flat()) * 1.12;
+  const plot = { left: 92, right: 884, top: 18, bottom: 270 };
+  const plotWidth = plot.right - plot.left;
+  const plotHeight = plot.bottom - plot.top;
+  const chartHours = Math.max(hour, 1);
+  const xTicks = Array.from(
+    new Set([0, 6, 12, 18, hour].filter((tick) => tick <= hour)),
+  );
+  const yTicks = Array.from({ length: 5 }, (_, index) => (max * index) / 4);
+
   function tableRow(
     label: string,
     subset: SalesDashboard["periodTotals"],
     nested = false,
     key = label,
   ) {
-    const format = metric === "gross" ? money : count;
     return (
       <tr
         key={key}
@@ -113,22 +135,24 @@ export function SalesOverview() {
         >
           {label}
         </th>
-        {periods.map((period) => (
-          <td key={period}>
-            {format(
-              subset.reduce(
-                (sum, row) => (row.period === period ? sum + row[metric] : sum),
-                0,
-              ),
-            )}
-          </td>
-        ))}
+        {periods.map((period) => {
+          const value = subset.reduce(
+            (sum, row) => (row.period === period ? sum + row[metric] : sum),
+            0,
+          );
+          return (
+            <td key={period}>
+              {metric === "gross" ? money(value) : count(value)}
+            </td>
+          );
+        })}
       </tr>
     );
   }
+
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="flex gap-1">
           {(["gross", "orders"] as const).map((key) => (
             <button
@@ -146,42 +170,33 @@ export function SalesOverview() {
             </button>
           ))}
         </div>
-        <label>
-          {t("compare")}{" "}
-          <select
-            className="rounded border bg-background p-2"
-            value={compare}
-            onChange={(e) => setCompare(e.target.value)}
-          >
-            <option value="week">{t("week")}</option>
-            <option value="yesterday">{t("yesterday")}</option>
-          </select>
-        </label>
         {currencies.length > 1 && (
-          <label>
-            {t("currency")}{" "}
+          <label className="flex items-center gap-2 text-sm">
+            {t("currency")}
             <select
+              className="rounded border bg-background p-2"
               value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
+              onChange={(event) => setCurrency(event.target.value)}
             >
-              {currencies.map((c) => (
-                <option key={c}>{c}</option>
+              {currencies.map((availableCurrency) => (
+                <option key={availableCurrency}>{availableCurrency}</option>
               ))}
             </select>
           </label>
         )}
         {data && (
-          <small>
+          <small className="ml-auto text-muted-foreground">
             {t("until", {
               time: new Intl.DateTimeFormat(locale, {
-                timeZone: "Europe/Warsaw",
                 hour: "2-digit",
                 minute: "2-digit",
+                hourCycle: "h23",
               }).format(new Date(data.asOf)),
             })}
           </small>
         )}
       </div>
+
       {!data ? (
         <p role="status">
           {isError ? (
@@ -192,32 +207,32 @@ export function SalesOverview() {
         </p>
       ) : (
         <>
-          <div className={panel}>
-            <h2 className="font-semibold">{t("channels")}</h2>
+          <div className="overflow-hidden rounded-xl border bg-card">
             <div className="overflow-x-auto">
-              <table className="w-full whitespace-nowrap text-right text-sm tabular-nums [&_td]:px-3">
-                <thead>
+              <table className="w-full min-w-[980px] whitespace-nowrap text-right text-sm tabular-nums [&_td]:px-3">
+                <thead className="bg-background">
                   <tr>
                     <th scope="col" className="p-3 text-left">
                       {t("channel")}
                     </th>
-                    {periods.map((period) => {
-                      const date = new Intl.DateTimeFormat(locale, {
-                        day: "2-digit",
-                        month: "2-digit",
-                        timeZone: "UTC",
-                      });
-                      const start = date.format(new Date(data.dates[period]));
+                    {periods.map((period: Period) => {
+                      const help = t(periodHelpKeys[period]);
                       return (
-                        <th scope="col" key={period} className="p-3">
-                          {t(period)}
-                          <small className="block font-normal text-muted-foreground">
-                            {period === "monthToDate"
-                              ? start +
-                                " – " +
-                                date.format(new Date(data.dates.today))
-                              : start}
-                          </small>
+                        <th scope="col" key={period} className="p-3 align-top">
+                          <span className="inline-flex items-center gap-1.5">
+                            {t(period)}
+                            <button
+                              type="button"
+                              aria-label={help}
+                              title={help}
+                              className="text-muted-foreground hover:text-foreground focus-visible:rounded-sm"
+                            >
+                              <CircleHelp
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                            </button>
+                          </span>
                         </th>
                       );
                     })}
@@ -227,9 +242,11 @@ export function SalesOverview() {
                   {tableRow(t("all"), periodRows)}
                   {Array.from(channels).flatMap((provider) => {
                     const accounts = data.accounts.filter(
-                      (a) => channel(a.provider) === provider,
+                      (account) => channel(account.provider) === provider,
                     );
-                    const ids = new Set(accounts.map((a) => a.id));
+                    const accountIds = new Set(
+                      accounts.map((account) => account.id),
+                    );
                     const label =
                       provider === "WWW"
                         ? t("website")
@@ -241,14 +258,16 @@ export function SalesOverview() {
                     return [
                       tableRow(
                         label,
-                        periodRows.filter((r) => ids.has(r.account)),
+                        periodRows.filter((row) => accountIds.has(row.account)),
                       ),
-                      ...accounts.map((a) =>
+                      ...accounts.map((account) =>
                         tableRow(
-                          a.name,
-                          periodRows.filter((r) => r.account === a.id),
+                          account.name,
+                          periodRows.filter(
+                            (row) => row.account === account.id,
+                          ),
                           true,
-                          a.id,
+                          account.id,
                         ),
                       ),
                     ];
@@ -257,88 +276,153 @@ export function SalesOverview() {
               </table>
             </div>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            {(["gross", "orders", "average"] as const).map((key) => {
-              const format = key === "orders" ? count : money;
-              return (
-                <div key={key} className={panel}>
-                  <h2>{t(key)}</h2>
-                  <strong className="text-3xl tabular-nums">
-                    {format(current[key])}
-                  </strong>
-                  <p className="text-sm text-muted-foreground">
-                    {t("before")} {format(previous[key])} · Δ{" "}
-                    {format(current[key] - previous[key])}
-                  </p>
-                </div>
-              );
-            })}
+
+          <div className="rounded-xl border bg-card p-5 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">{t("trend")}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {t("trendDescription")}
+                </p>
+              </div>
+              <div className="flex items-center gap-4 text-sm">
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-0.5 w-5 bg-primary" aria-hidden="true" />
+                  {t("today")}
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    className="h-0.5 w-5 border-t-2 border-dashed border-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  {t("yesterday")}
+                </span>
+              </div>
+            </div>
+            <div className="mt-5 overflow-x-auto">
+              <svg
+                viewBox="0 0 900 320"
+                className="h-64 min-w-[680px] w-full md:h-80 md:min-w-0"
+                preserveAspectRatio="xMidYMid meet"
+                role="img"
+                aria-label={t("trendDescription")}
+              >
+                {yTicks.map((tick, index) => {
+                  const y = plot.bottom - (plotHeight * index) / 4;
+                  return (
+                    <g key={index}>
+                      <line
+                        x1={plot.left}
+                        x2={plot.right}
+                        y1={y}
+                        y2={y}
+                        stroke="currentColor"
+                        strokeOpacity="0.12"
+                        strokeDasharray={index === 0 ? undefined : "3 5"}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <text
+                        x={plot.left - 12}
+                        y={y + 4}
+                        textAnchor="end"
+                        className="fill-muted-foreground text-[12px]"
+                      >
+                        {axisFormat(tick)}
+                      </text>
+                    </g>
+                  );
+                })}
+                {xTicks.map((tick) => {
+                  const x = plot.left + (plotWidth * tick) / chartHours;
+                  return (
+                    <g key={tick}>
+                      <line
+                        x1={x}
+                        x2={x}
+                        y1={plot.top}
+                        y2={plot.bottom}
+                        stroke="currentColor"
+                        strokeOpacity="0.08"
+                        strokeDasharray="3 5"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <text
+                        x={x}
+                        y={plot.bottom + 27}
+                        textAnchor={
+                          tick === 0
+                            ? "start"
+                            : tick === hour
+                              ? "end"
+                              : "middle"
+                        }
+                        className="fill-muted-foreground text-[12px]"
+                      >
+                        {`${String(tick).padStart(2, "0")}:00`}
+                      </text>
+                    </g>
+                  );
+                })}
+                {lines.map((line, lineIndex) => (
+                  <g key={lineIndex}>
+                    <polyline
+                      points={line
+                        .map((value, index) => {
+                          const x =
+                            plot.left + (plotWidth * index) / chartHours;
+                          const y = plot.bottom - (plotHeight * value) / max;
+                          return `${x},${y}`;
+                        })
+                        .join(" ")}
+                      fill="none"
+                      stroke={
+                        lineIndex ? "var(--muted-foreground)" : "var(--primary)"
+                      }
+                      strokeDasharray={lineIndex ? "7 6" : undefined}
+                      strokeWidth={lineIndex ? 2 : 3}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {!lineIndex &&
+                      line.map((value, index) => {
+                        if (index % 3 !== 0 && index !== line.length - 1) {
+                          return null;
+                        }
+                        return (
+                          <circle
+                            key={index}
+                            cx={plot.left + (plotWidth * index) / chartHours}
+                            cy={plot.bottom - (plotHeight * value) / max}
+                            r="3.5"
+                            fill="var(--primary)"
+                          />
+                        );
+                      })}
+                  </g>
+                ))}
+              </svg>
+            </div>
           </div>
-          <div className={panel}>
-            <div className="flex flex-wrap justify-between gap-2">
-              <h2 className="font-semibold">{t("trend")}</h2>
-            </div>
-            <div className="text-sm">
-              {t("scale", {
-                value: metric === "gross" ? money(max) : count(max),
-              })}
-            </div>
-            <svg
-              viewBox="0 0 640 120"
-              className="w-full h-36"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={t("trend")}
-            >
-              {lines.map((line, i) => (
-                <polyline
-                  key={i}
-                  points={[
-                    "0,116",
-                    ...line.map(
-                      (v, h) =>
-                        `${((h + 1) * 638) / hours.length},${116 - (112 * v) / max}`,
-                    ),
-                  ].join(" ")}
-                  fill="none"
-                  stroke={i ? "currentColor" : "var(--primary)"}
-                  strokeDasharray={i ? "5 5" : undefined}
-                  strokeWidth={i ? 2 : 3}
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-            </svg>
-            <div className="flex justify-between text-xs">
-              <span>00:00</span>
-              <span>
-                {t("today")} ━ · {t(compare === "week" ? "week" : "yesterday")}{" "}
-                ┄
-              </span>
-              <span>
-                {new Intl.DateTimeFormat(locale, {
-                  timeZone: "Europe/Warsaw",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }).format(new Date(data.asOf))}
-              </span>
-            </div>
-          </div>
-          <div className={panel}>
+
+          <div className="rounded-xl border bg-card p-5">
             <h2 className="font-semibold">{t("rising")}</h2>
             {data.rising ? (
-              <>
+              <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <strong>{data.rising.name}</strong>
-                <p>
+                <span className="text-sm text-muted-foreground">
                   {data.rising.sku} ·{" "}
                   {t("growth", {
                     current: data.rising.current,
                     previous: data.rising.previous,
                     delta: data.rising.current - data.rising.previous,
                   })}
-                </p>
-              </>
+                </span>
+              </div>
             ) : (
-              <p>{t("noGrowth")}</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {t("noGrowth")}
+              </p>
             )}
           </div>
         </>

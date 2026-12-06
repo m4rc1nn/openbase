@@ -3,7 +3,7 @@ import type { SalesDashboard } from "@openbase/contracts";
 import { sql } from "drizzle-orm";
 
 export function createSalesDashboard(db: DbClient) {
-  return async (tenant: string, days: number): Promise<SalesDashboard> => {
+  return async (tenant: string): Promise<SalesDashboard> => {
     const [row] = await db.execute<{ report: SalesDashboard }>(sql`
       with clock as (
         select now() as instant, now() at time zone 'Europe/Warsaw' as local_now
@@ -12,13 +12,12 @@ export function createSalesDashboard(db: DbClient) {
           (local_now::date - day_offset)::timestamp at time zone 'Europe/Warsaw' as start_at,
           case when day_offset = 0 then instant else
             (local_now - make_interval(days => day_offset)) at time zone 'Europe/Warsaw' end as end_at
-        from clock cross join (values (0), (${days}::integer)) offsets(day_offset)
+        from clock cross join (values (0), (1)) offsets(day_offset)
       ), accounts as (
         select id, name, upper(provider) as provider from integrations
         where account_id = ${tenant} and type = 'MARKETPLACE'
       ), periods as (
-        select period, start_local::date as first_day,
-          start_local at time zone 'Europe/Warsaw' as start_at,
+        select period, start_local at time zone 'Europe/Warsaw' as start_at,
           case when period in ('monthToDate','today') then instant
             else end_local at time zone 'Europe/Warsaw' end as end_at
         from clock cross join lateral (values
@@ -51,7 +50,6 @@ export function createSalesDashboard(db: DbClient) {
         from eligible e join order_items i on i.order_id = e.id where i.sku <> '' group by i.sku
       )
       select jsonb_build_object('asOf', instant,
-        'dates', (select jsonb_object_agg(period,first_day) from periods),
         'periodTotals', coalesce((select jsonb_agg(p) from period_totals p),'[]'),
         'accounts', coalesce((select jsonb_agg(a order by provider,name,id) from accounts a),'[]'),
         'buckets', coalesce((select jsonb_agg(b) from buckets b),'[]'),

@@ -2,13 +2,6 @@ import { Type, type Static } from "@sinclair/typebox";
 
 export const SalesDashboardSchema = Type.Object({
   asOf: Type.String(),
-  dates: Type.Object({
-    monthToDate: Type.String(),
-    week: Type.String(),
-    monthAgo: Type.String(),
-    today: Type.String(),
-    yesterday: Type.String(),
-  }),
   periodTotals: Type.Array(
     Type.Object({
       period: Type.Union([
