@@ -29,6 +29,7 @@
     "@openbase/authorization": "workspace:*",
     "@openbase/contracts": "workspace:*",
     "@openbase/database": "workspace:*",
+    "@openbase/integration-allegro": "workspace:*",
     "@openbase/integrations-core": "workspace:*",
     "@openbase/security": "workspace:*",
     "@openbase/storage": "workspace:*",

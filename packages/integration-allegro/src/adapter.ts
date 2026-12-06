@@ -9,6 +9,7 @@ import {
 import {
   AllegroApiError,
   AllegroClient,
+  extractAllegroPackageWaybills,
   type AllegroCreateWzaShipmentInput,
 } from "./client/index";
 import {
@@ -247,8 +248,8 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
         422,
         "Unprocessable Entity",
         firstErr?.message ??
-          firstErr?.details ??
-          "Allegro WzA rejected shipment creation.",
+        firstErr?.details ??
+        "Allegro WzA rejected shipment creation.",
       );
     }
 
@@ -264,7 +265,10 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     const details = await client.shipments.getShipmentDetails(
       commandStatus.shipmentId,
     );
-    const waybill = details.packages?.[0]?.waybill?.trim() ?? "";
+    const extractedWaybill =
+      extractAllegroPackageWaybills(details).find((p) => p.carrierWaybill)
+        ?.carrierWaybill ?? "";
+    const waybill = extractedWaybill || details.packages?.[0]?.waybill?.trim() || "";
     if (!waybill) {
       throw new AllegroApiError(
         "createWzaShipmentAndLabel",

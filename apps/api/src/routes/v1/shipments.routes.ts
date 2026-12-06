@@ -12,6 +12,8 @@ import {
   ShipmentDispatchStatusResponseSchema,
   ShipmentLabelQuerySchema,
   ShipmentTrackingResponseSchema,
+  WzaDeliveryProposalsQuerySchema,
+  WzaDeliveryProposalsResponseSchema,
 } from "@openbase/contracts";
 import type { ShipmentsService } from "../../services/shipments.service";
 import { UnauthorizedError } from "../../lib/errors/domain-errors";
@@ -221,6 +223,41 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       return getService().getTrackingStatus(
         request.auth,
         request.params.orderId,
+      );
+    },
+  );
+
+  fastify.get(
+    "/orders/:orderId/wza/delivery-proposals",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:read"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary:
+          "Fetch Allegro WzA delivery proposals and options for a specific order",
+        params: OrderIdParamSchema,
+        querystring: WzaDeliveryProposalsQuerySchema,
+        response: {
+          200: WzaDeliveryProposalsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().getWzaDeliveryProposals(
+        request.auth,
+        request.params.orderId,
+        request.query.courierIntegrationId,
       );
     },
   );

@@ -1,3 +1,5 @@
+import { defaultRegistry } from "@openbase/integrations-core";
+import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
 import {
@@ -91,6 +93,10 @@ export function createAppServices(
 
   if (!db) {
     return { ...overrides };
+  }
+
+  if (!defaultRegistry.getCourier("ALLEGRO_WZA")) {
+    defaultRegistry.registerCourier(new AllegroWzaCourierAdapter());
   }
 
   return {

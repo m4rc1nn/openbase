@@ -564,6 +564,7 @@
       "providerLabel": "Dostawca",
       "providers": {
         "ALLEGRO": "Allegro (Marketplace)",
+        "ALLEGRO_WZA": "Wysyłam z Allegro (Kurier)",
         "INPOST": "InPost (Kurier)",
         "CUSTOM": "Niestandardowy dostawca"
       },
@@ -610,6 +611,31 @@
         "organizationId": "ID organizacji",
         "apiToken": "Token API"
       },
+      "wza": {
+        "linkedMarketplaceLabel": "Powiązane konto Allegro (Marketplace)",
+        "linkedMarketplaceDescription": "Wysyłam z Allegro pobiera automatycznie autoryzację OAuth2, środowisko oraz domyślne dane nadawcy z Twojego konta Allegro.",
+        "linkedMarketplacePlaceholder": "Wybierz aktywne konto Allegro",
+        "noActiveMarketplace": "Najpierw dodaj i połącz aktywne konto Allegro (Marketplace) na tym koncie.",
+        "overridesToggle": "Opcjonalne nadpisanie ustawień z Allegro",
+        "overridesNotice": "Pozostaw puste, aby korzystać z adresu i ustawień skonfigurowanych w panelu Wysyłam z Allegro.",
+        "senderOverrideTitle": "Nadpisz adres nadawcy (opcjonalnie)",
+        "senderOverrideDescription": "Wypełnij tylko wtedy, gdy etykiety mają mieć inny adres niż zapisany w książce adresowej Allegro.",
+        "useSamePickupAddressLabel": "Adres odbioru kuriera taki sam jak adres nadawcy",
+        "pickupAddressTitle": "Domyślny adres odbioru przesyłek (podjazd kuriera)",
+        "pickupAddressDescription": "Używany jako domyślny adres odbioru podczas zamawiania podjazdu kuriera. Możesz go zmienić dla pojedynczego podjazdu.",
+        "codTitle": "Płatność przy odbiorze (COD)",
+        "codDescription": "Numer IBAN musi być zgodny z rachunkiem bankowym skonfigurowanym w ustawieniach wypłat na Allegro.",
+        "codIbanLabel": "Numer rachunku IBAN do pobrań (opcjonalnie)",
+        "codOwnerNameLabel": "Właściciel rachunku (opcjonalnie)",
+        "wzaCredentialsIdLabel": "ID własnej umowy kurierskiej (credentialsId, opcjonalnie)",
+        "wzaCredentialsIdPlaceholder": "Pozostaw puste, aby użyć umowy Allegro Standard",
+        "textOnLabelTemplateLabel": "Domyślny opis na etykiecie (opcjonalnie)",
+        "textOnLabelTemplatePlaceholder": "np. Zamówienie {{orderNumber}}",
+        "additionalServicesLabel": "Domyślne usługi dodatkowe (oddzielone przecinkiem, opcjonalnie)",
+        "additionalServicesHint": "Identyfikatory usług dodatkowych (np. sendingAtPoint dla InPost). Walidowane względem opcji zamówienia.",
+        "additionalPropertiesLabel": "Domyślne właściwości przesyłki JSON (opcjonalnie)",
+        "additionalPropertiesHint": "Obiekt klucz-wartość dla właściwości przewoźnika (walidowany względem opcji zamówienia)."
+      },
       "baseUrlLabel": "Niestandardowy adres URL API (opcjonalnie)",
       "baseUrlPlaceholder": "Pozostaw puste, aby użyć domyślnego adresu dostawcy",
       "webhookSecretLabel": "Sekret webhooka (opcjonalnie)",
@@ -624,9 +650,11 @@
       "required": "To pole jest wymagane.",
       "providerRequired": "Wprowadź identyfikator niestandardowego dostawcy.",
       "invalidUrl": "Wprowadź poprawny adres URL HTTP lub HTTPS (np. https://api.allegro.pl).",
+      "invalidIban": "Wprowadź poprawny numer IBAN zgodny z rachunkiem wypłat w Allegro.",
       "invalidJson": "Wprowadź poprawną składnię JSON.",
       "jsonNotObject": "Wartość JSON musi być obiektem klucz-wartość.",
-      "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole."
+      "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole.",
+      "jsonValuesMustBeStrings": "Wszystkie wartości w obiekcie JSON muszą być tekstami."
     },
     "deactivateDialog": {
       "title": "Dezaktywować integrację?",

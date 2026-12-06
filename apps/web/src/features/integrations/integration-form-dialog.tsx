@@ -36,6 +36,7 @@ import {
   useStartAllegroOAuthMutation,
 } from "./use-integrations-queries";
 import {
+  AllegroWzaConfigFieldset,
   InPostSenderFieldset,
   IntegrationCredentialsFieldset,
   IntegrationFormField,
@@ -55,6 +56,7 @@ import {
 export interface IntegrationFormDialogProps {
   readonly open: boolean;
   readonly integration: Integration | null;
+  readonly availableIntegrations?: readonly Integration[];
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly onOpenChange: (open: boolean) => void;
@@ -68,6 +70,7 @@ export interface IntegrationFormDialogProps {
 const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   name: "integration-name",
   customProvider: "integration-custom-provider",
+  linkedMarketplaceIntegrationId: "wza-linked-marketplace",
   clientId: "allegro-oauth-client-id",
   clientSecret: "allegro-oauth-client-secret",
   accessToken: "integration-access-token",
@@ -83,17 +86,34 @@ const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
   senderPostalCode: "integration-sender-postal",
   senderCity: "integration-sender-city",
   senderCountryCode: "integration-sender-country",
+  pickupName: "integration-pickup-name",
+  pickupStreet: "integration-pickup-street",
+  pickupBuildingNumber: "integration-pickup-building",
+  pickupPostalCode: "integration-pickup-postal",
+  pickupCity: "integration-pickup-city",
+  pickupCountryCode: "integration-pickup-country",
+  codIban: "wza-cod-iban",
+  defaultAdditionalPropertiesJson: "wza-additional-properties",
 };
 
 const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
   "name",
   "customProvider",
+  "linkedMarketplaceIntegrationId",
   "senderName",
   "senderStreet",
   "senderBuildingNumber",
   "senderPostalCode",
   "senderCity",
   "senderCountryCode",
+  "pickupName",
+  "pickupStreet",
+  "pickupBuildingNumber",
+  "pickupPostalCode",
+  "pickupCity",
+  "pickupCountryCode",
+  "codIban",
+  "defaultAdditionalPropertiesJson",
   "accessToken",
   "organizationId",
   "apiToken",
@@ -105,6 +125,7 @@ const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
 
 function IntegrationFormInner({
   integration,
+  availableIntegrations = [],
   isPending,
   error,
   onClose,
@@ -112,6 +133,7 @@ function IntegrationFormInner({
   onUpdate,
 }: {
   readonly integration: Integration | null;
+  readonly availableIntegrations?: readonly Integration[];
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;
@@ -223,16 +245,27 @@ function IntegrationFormInner({
   const handleProviderModeChange = (nextValue: string | null) => {
     if (
       nextValue !== "ALLEGRO" &&
+      nextValue !== "ALLEGRO_WZA" &&
       nextValue !== "INPOST" &&
       nextValue !== "CUSTOM"
     ) {
       return;
     }
     const mode: ProviderPresetMode = nextValue;
+    const defaultLinkedId =
+      mode === "ALLEGRO_WZA"
+        ? (availableIntegrations.find(
+          (item) =>
+            item.type === IntegrationType.MARKETPLACE &&
+            item.provider.toUpperCase() === "ALLEGRO" &&
+            item.status === IntegrationStatus.ACTIVE,
+        )?.id ?? "")
+        : "";
     setValues((prev) => ({
       ...prev,
       providerMode: mode,
       type: defaultTypeForProviderMode(mode),
+      linkedMarketplaceIntegrationId: defaultLinkedId,
       accessToken: "",
       organizationId: "",
       apiToken: "",
@@ -270,13 +303,13 @@ function IntegrationFormInner({
       ...(checked
         ? {}
         : {
-            accessToken: "",
-            organizationId: "",
-            apiToken: "",
-            baseUrl: "",
-            webhookSecret: "",
-            customCredentialsJson: "",
-          }),
+          accessToken: "",
+          organizationId: "",
+          apiToken: "",
+          baseUrl: "",
+          webhookSecret: "",
+          customCredentialsJson: "",
+        }),
     }));
     setFieldErrors((prev) => ({
       ...prev,
@@ -386,6 +419,9 @@ function IntegrationFormInner({
                 <SelectContent>
                   <SelectItem value="ALLEGRO">
                     {t("form.providers.ALLEGRO")}
+                  </SelectItem>
+                  <SelectItem value="ALLEGRO_WZA">
+                    {t("form.providers.ALLEGRO_WZA")}
                   </SelectItem>
                   <SelectItem value="INPOST">
                     {t("form.providers.INPOST")}
@@ -521,24 +557,42 @@ function IntegrationFormInner({
           </IntegrationFormField>
         ) : (
           <div className="space-y-3">
-            <label
-              htmlFor="integration-sandbox"
-              className="flex cursor-pointer items-center gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs font-medium text-foreground select-none"
-            >
-              <Checkbox
-                id="integration-sandbox"
-                checked={values.sandbox}
-                onCheckedChange={(checked) =>
-                  handleFieldChange("sandbox", Boolean(checked))
-                }
-              />
-              <span>{t("form.sandboxLabel")}</span>
-            </label>
+            {values.providerMode !== "ALLEGRO_WZA" ? (
+              <label
+                htmlFor="integration-sandbox"
+                className="flex cursor-pointer items-center gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs font-medium text-foreground select-none"
+              >
+                <Checkbox
+                  id="integration-sandbox"
+                  checked={values.sandbox}
+                  onCheckedChange={(checked) =>
+                    handleFieldChange("sandbox", Boolean(checked))
+                  }
+                />
+                <span>{t("form.sandboxLabel")}</span>
+              </label>
+            ) : null}
 
             {values.providerMode === "INPOST" ? (
               <InPostSenderFieldset
                 values={values}
                 fieldErrors={fieldErrors}
+                onChangeField={handleFieldChange}
+                onBlurField={handleFieldBlur}
+                resolveErrorText={resolveErrorText}
+              />
+            ) : null}
+
+            {values.providerMode === "ALLEGRO_WZA" ? (
+              <AllegroWzaConfigFieldset
+                values={values}
+                fieldErrors={fieldErrors}
+                activeAllegroMarketplaces={availableIntegrations.filter(
+                  (item) =>
+                    item.type === IntegrationType.MARKETPLACE &&
+                    item.provider.toUpperCase() === "ALLEGRO" &&
+                    item.status === IntegrationStatus.ACTIVE,
+                )}
                 onChangeField={handleFieldChange}
                 onBlurField={handleFieldBlur}
                 resolveErrorText={resolveErrorText}
@@ -550,7 +604,8 @@ function IntegrationFormInner({
 
       <Separator />
 
-      {values.providerMode === "ALLEGRO" ? (
+      {values.providerMode === "ALLEGRO_WZA" ? null : values.providerMode ===
+        "ALLEGRO" ? (
         <div className="space-y-3">
           <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3.5">
             <div className="space-y-1">
@@ -727,6 +782,7 @@ function IntegrationFormInner({
 export function IntegrationFormDialog({
   open,
   integration,
+  availableIntegrations = [],
   isPending,
   error,
   onOpenChange,
@@ -762,6 +818,7 @@ export function IntegrationFormDialog({
           <IntegrationFormInner
             key={integration?.id ?? "__create__"}
             integration={integration}
+            availableIntegrations={availableIntegrations}
             isPending={isPending}
             error={error}
             onClose={() => handleOpenChange(false)}

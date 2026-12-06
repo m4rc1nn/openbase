@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
+import { AddressSchema } from "./orders";
 
 export enum IntegrationType {
   MARKETPLACE = "MARKETPLACE",
@@ -15,6 +16,7 @@ export enum IntegrationStatus {
 
 export enum CoreIntegrationProvider {
   ALLEGRO = "ALLEGRO",
+  ALLEGRO_WZA = "ALLEGRO_WZA",
   INPOST = "INPOST",
 }
 
@@ -28,6 +30,10 @@ export const PROVIDER_BASE_URLS: Readonly<
     production: "https://api.allegro.pl",
     sandbox: "https://api.allegro.pl.allegrosandbox.pl",
   },
+  [CoreIntegrationProvider.ALLEGRO_WZA]: {
+    production: "https://api.allegro.pl",
+    sandbox: "https://api.allegro.pl.allegrosandbox.pl",
+  },
   [CoreIntegrationProvider.INPOST]: {
     production: "https://api-shipx-pl.easypack24.net",
     sandbox: "https://sandbox-api-shipx-pl.easypack24.net",
@@ -38,6 +44,7 @@ export const CORE_PROVIDER_TYPES: Readonly<
   Record<CoreIntegrationProvider, IntegrationType>
 > = {
   [CoreIntegrationProvider.ALLEGRO]: IntegrationType.MARKETPLACE,
+  [CoreIntegrationProvider.ALLEGRO_WZA]: IntegrationType.COURIER,
   [CoreIntegrationProvider.INPOST]: IntegrationType.COURIER,
 };
 
@@ -47,6 +54,9 @@ export function getExpectedIntegrationTypeForProvider(
   const normalized = provider.trim().toUpperCase();
   if (normalized === CoreIntegrationProvider.ALLEGRO) {
     return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ALLEGRO];
+  }
+  if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ALLEGRO_WZA];
   }
   if (normalized === CoreIntegrationProvider.INPOST) {
     return CORE_PROVIDER_TYPES[CoreIntegrationProvider.INPOST];
@@ -68,6 +78,9 @@ export function resolveIntegrationBaseUrl(
     const normalized = provider.trim().toUpperCase();
     if (normalized === CoreIntegrationProvider.ALLEGRO) {
       return PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].sandbox;
+    }
+    if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO_WZA].sandbox;
     }
     if (normalized === CoreIntegrationProvider.INPOST) {
       return PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox;
@@ -438,3 +451,182 @@ export const AllegroOAuthExchangeResponseSchema = Type.Object(
 export type AllegroOAuthExchangeResponse = Static<
   typeof AllegroOAuthExchangeResponseSchema
 >;
+
+/**
+ * Validates IBAN syntax and Mod-97 checksum.
+ * Note: Allegro WzA additionally requires the IBAN to match the bank account
+ * configured in the seller's Allegro payout settings; Mod-97 alone cannot
+ * confirm ownership or payout-account matching on Allegro.
+ */
+export function isValidIbanSyntax(rawIban: string): boolean {
+  const normalized = rawIban.replace(/\s+/g, "").toUpperCase();
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(normalized)) {
+    return false;
+  }
+
+  const rearranged = normalized.slice(4) + normalized.slice(0, 4);
+  let remainder = 0;
+  for (let i = 0; i < rearranged.length; i += 1) {
+    const ch = rearranged.charCodeAt(i);
+    if (ch >= 48 && ch <= 57) {
+      remainder = (remainder * 10 + (ch - 48)) % 97;
+    } else if (ch >= 65 && ch <= 90) {
+      const value = ch - 55;
+      remainder = (remainder * 100 + value) % 97;
+    } else {
+      return false;
+    }
+  }
+  return remainder === 1;
+}
+
+export const AllegroWzaCredentialsSchema = Type.Object(
+  {
+    mode: Type.Literal("LINKED_MARKETPLACE"),
+    linkedMarketplaceIntegrationId: Type.String({ format: "uuid" }),
+  },
+  { additionalProperties: false },
+);
+export type AllegroWzaCredentials = Static<typeof AllegroWzaCredentialsSchema>;
+
+export type AllegroWzaCredentialField =
+  "mode" | "linkedMarketplaceIntegrationId" | "root";
+
+function toAllegroWzaCredentialField(path: string): AllegroWzaCredentialField {
+  switch (path) {
+    case "/mode":
+      return "mode";
+    case "/linkedMarketplaceIntegrationId":
+      return "linkedMarketplaceIntegrationId";
+    default:
+      return "root";
+  }
+}
+
+export function validateAllegroWzaCredentials(
+  candidate: unknown,
+): CredentialValidationResult<
+  AllegroWzaCredentials,
+  AllegroWzaCredentialField
+> {
+  if (Value.Check(AllegroWzaCredentialsSchema, candidate)) {
+    return { valid: true, value: candidate };
+  }
+
+  const rawErrors = [...Value.Errors(AllegroWzaCredentialsSchema, candidate)];
+  const seen = new Set<AllegroWzaCredentialField>();
+  const errors: CredentialValidationIssue<AllegroWzaCredentialField>[] = [];
+
+  for (const err of rawErrors) {
+    const field = toAllegroWzaCredentialField(err.path);
+    if (!seen.has(field)) {
+      seen.add(field);
+      errors.push({ field, message: err.message });
+    }
+  }
+
+  return { valid: false, errors };
+}
+
+export const AllegroWzaConfigSchema = Type.Object(
+  {
+    linkedMarketplaceIntegrationId: Type.String({ format: "uuid" }),
+    senderAddress: Type.Optional(AddressSchema),
+    defaultPickupAddress: Type.Optional(AddressSchema),
+    codIban: Type.Optional(Type.String({ minLength: 15, maxLength: 34 })),
+    codOwnerName: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    wzaCredentialsId: Type.Optional(
+      Type.String({ minLength: 1, maxLength: 128 }),
+    ),
+    defaultAdditionalServices: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
+        uniqueItems: true,
+      }),
+    ),
+    defaultAdditionalProperties: Type.Optional(
+      Type.Record(Type.String({ minLength: 1 }), Type.String()),
+    ),
+    textOnLabelTemplate: Type.Optional(Type.String({ maxLength: 100 })),
+    sandbox: Type.Optional(Type.Boolean()),
+  },
+  { additionalProperties: true },
+);
+export type AllegroWzaConfig = Static<typeof AllegroWzaConfigSchema>;
+
+export type AllegroWzaConfigField =
+  | "linkedMarketplaceIntegrationId"
+  | "senderAddress"
+  | "defaultPickupAddress"
+  | "codIban"
+  | "codOwnerName"
+  | "wzaCredentialsId"
+  | "defaultAdditionalServices"
+  | "defaultAdditionalProperties"
+  | "textOnLabelTemplate"
+  | "sandbox"
+  | "root";
+
+function toAllegroWzaConfigField(path: string): AllegroWzaConfigField {
+  if (path.startsWith("/senderAddress")) return "senderAddress";
+  if (path.startsWith("/defaultPickupAddress")) return "defaultPickupAddress";
+  if (path.startsWith("/defaultAdditionalServices")) {
+    return "defaultAdditionalServices";
+  }
+  if (path.startsWith("/defaultAdditionalProperties")) {
+    return "defaultAdditionalProperties";
+  }
+  switch (path) {
+    case "/linkedMarketplaceIntegrationId":
+      return "linkedMarketplaceIntegrationId";
+    case "/codIban":
+      return "codIban";
+    case "/codOwnerName":
+      return "codOwnerName";
+    case "/wzaCredentialsId":
+      return "wzaCredentialsId";
+    case "/textOnLabelTemplate":
+      return "textOnLabelTemplate";
+    case "/sandbox":
+      return "sandbox";
+    default:
+      return "root";
+  }
+}
+
+export function validateAllegroWzaConfig(
+  candidate: unknown,
+): CredentialValidationResult<AllegroWzaConfig, AllegroWzaConfigField> {
+  if (!Value.Check(AllegroWzaConfigSchema, candidate)) {
+    const rawErrors = [...Value.Errors(AllegroWzaConfigSchema, candidate)];
+    const seen = new Set<AllegroWzaConfigField>();
+    const errors: CredentialValidationIssue<AllegroWzaConfigField>[] = [];
+
+    for (const err of rawErrors) {
+      const field = toAllegroWzaConfigField(err.path);
+      if (!seen.has(field)) {
+        seen.add(field);
+        errors.push({ field, message: err.message });
+      }
+    }
+
+    return { valid: false, errors };
+  }
+
+  if (
+    candidate.codIban !== undefined &&
+    !isValidIbanSyntax(candidate.codIban)
+  ) {
+    return {
+      valid: false,
+      errors: [
+        {
+          field: "codIban",
+          message:
+            "IBAN failed syntax/Mod-97 validation. Ensure it matches the bank account configured in Allegro payout settings.",
+        },
+      ],
+    };
+  }
+
+  return { valid: true, value: candidate };
+}

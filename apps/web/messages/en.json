@@ -564,6 +564,7 @@
       "providerLabel": "Provider",
       "providers": {
         "ALLEGRO": "Allegro (Marketplace)",
+        "ALLEGRO_WZA": "Ship with Allegro (Courier)",
         "INPOST": "InPost (Courier)",
         "CUSTOM": "Custom provider"
       },
@@ -610,6 +611,31 @@
         "organizationId": "Organization ID",
         "apiToken": "API token"
       },
+      "wza": {
+        "linkedMarketplaceLabel": "Linked Allegro account (Marketplace)",
+        "linkedMarketplaceDescription": "Ship with Allegro automatically reuses OAuth2 authorization, environment, and default sender settings from your Allegro account.",
+        "linkedMarketplacePlaceholder": "Select an active Allegro account",
+        "noActiveMarketplace": "Connect an active Allegro (Marketplace) integration on this account first.",
+        "overridesToggle": "Optional overrides for Allegro settings",
+        "overridesNotice": "Leave blank to use the sender address and defaults configured in your Ship with Allegro panel.",
+        "senderOverrideTitle": "Override sender address (optional)",
+        "senderOverrideDescription": "Fill in only if shipping labels should use a different address than your Allegro address book.",
+        "useSamePickupAddressLabel": "Pickup address is the same as sender address",
+        "pickupAddressTitle": "Default courier pickup address",
+        "pickupAddressDescription": "Used as the default pickup address when scheduling courier pickups. Can be overridden per pickup.",
+        "codTitle": "Cash on Delivery (COD)",
+        "codDescription": "The IBAN must match the bank account configured in your Allegro payout settings.",
+        "codIbanLabel": "COD payout IBAN (optional)",
+        "codOwnerNameLabel": "Account owner name (optional)",
+        "wzaCredentialsIdLabel": "Own carrier contract ID (credentialsId, optional)",
+        "wzaCredentialsIdPlaceholder": "Leave blank to use Allegro Standard contracts",
+        "textOnLabelTemplateLabel": "Default text on label (optional)",
+        "textOnLabelTemplatePlaceholder": "e.g. Order {{orderNumber}}",
+        "additionalServicesLabel": "Default additional services (comma-separated, optional)",
+        "additionalServicesHint": "Additional service IDs (e.g. sendingAtPoint for InPost). Validated against order delivery options.",
+        "additionalPropertiesLabel": "Default shipment properties JSON (optional)",
+        "additionalPropertiesHint": "Key-value string object for carrier properties (validated against order delivery options)."
+      },
       "baseUrlLabel": "API base URL override (optional)",
       "baseUrlPlaceholder": "Leave blank to use the default provider endpoint",
       "webhookSecretLabel": "Webhook secret (optional)",
@@ -624,9 +650,11 @@
       "required": "This field is required.",
       "providerRequired": "Enter a custom provider identifier.",
       "invalidUrl": "Enter a valid HTTP or HTTPS URL (for example, https://api.allegro.pl).",
+      "invalidIban": "Enter a valid IBAN matching your Allegro payout settings.",
       "invalidJson": "Enter valid JSON syntax.",
       "jsonNotObject": "JSON value must be a plain key-value object.",
-      "jsonEmptyObject": "Credentials JSON object must include at least one property."
+      "jsonEmptyObject": "Credentials JSON object must include at least one property.",
+      "jsonValuesMustBeStrings": "All values in the JSON object must be strings."
     },
     "deactivateDialog": {
       "title": "Deactivate integration?",
