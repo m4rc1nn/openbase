@@ -212,6 +212,8 @@ Shared security and authorization primitives:
 
 ### `apps/web` (Operator Console)
 
+The Overview dashboard compares today's sales through the current Warsaw time with yesterday or the same weekday last week. It groups order value by currency, sales channel and integration account, and identifies the SKU with the largest increase in units sold. The account-scoped `GET /api/v1/orders/dashboard` endpoint requires `orders:read`.
+
 Next.js 16 App Router operator console and WMS interface:
 
 - Server-side BFF proxy (`/api/proxy/[...path]`) forwarding strictly allowlisted API paths and HTTP methods to `OPENBASE_API_URL` (never `NEXT_PUBLIC_API_URL`), with streaming support for waybill downloads and development-only `OPENBASE_DEV_API_KEY` injection

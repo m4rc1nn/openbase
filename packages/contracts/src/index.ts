@@ -13,3 +13,4 @@ export * from "./products";
 export * from "./inventory";
 export * from "./import-runs";
 export * from "./marketplace-offers";
+export * from "./sales-dashboard";

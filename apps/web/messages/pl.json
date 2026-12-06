@@ -115,7 +115,9 @@
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Brak danych",
     "apiNotRespondingTitle": "OpenBase API nie odpowiada",
-    "apiNotRespondingHint": "Upewnij się, że apps/api jest uruchomione oraz że OPENBASE_API_URL wskazuje jego wewnętrzny adres."
+    "apiNotRespondingHint": "Upewnij się, że apps/api jest uruchomione oraz że OPENBASE_API_URL wskazuje jego wewnętrzny adres.",
+    "salesTitle": "Wyniki sprzedaży",
+    "salesSubtitle": "Dzisiejsze zamówienia i wyniki kanałów sprzedaży."
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -1209,5 +1211,30 @@
     "filteredEmptyTitle": "Brak pasujących rekordów",
     "filteredEmptyDescription": "Zmień lub wyczyść aktywne filtry, aby zobaczyć rekordy.",
     "exportSelectedCsv": "Eksportuj zaznaczone (CSV)"
+  },
+  "sales": {
+    "compare": "Porównaj z",
+    "week": "Tydzień temu",
+    "yesterday": "Wczoraj",
+    "currency": "Waluta",
+    "until": "Do {time} czasu warszawskiego",
+    "retry": "Nie udało się pobrać wyników. Spróbuj ponownie",
+    "loading": "Pobieranie wyników…",
+    "gross": "Wartość zamówień",
+    "orders": "Zamówienia",
+    "average": "Średni koszyk",
+    "before": "Poprzednio",
+    "trend": "Sprzedaż narastająco",
+    "scale": "Skala do {value}",
+    "today": "Dziś",
+    "channels": "Sprzedaż według kanału i konta",
+    "channel": "Kanał / konto",
+    "orderDelta": "Zmiana liczby",
+    "grossDelta": "Zmiana wartości",
+    "all": "Łącznie",
+    "website": "Strona WWW",
+    "rising": "Produkt wschodzący",
+    "growth": "{current} szt. dziś, poprzednio {previous} szt. (+{delta})",
+    "noGrowth": "Żaden produkt nie odnotował wzrostu liczby sprzedanych sztuk."
   }
 }

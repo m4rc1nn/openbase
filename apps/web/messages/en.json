@@ -115,7 +115,9 @@
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Not reported",
     "apiNotRespondingTitle": "OpenBase API is not responding",
-    "apiNotRespondingHint": "Verify that apps/api is running and that OPENBASE_API_URL points to its internal address."
+    "apiNotRespondingHint": "Verify that apps/api is running and that OPENBASE_API_URL points to its internal address.",
+    "salesTitle": "Sales dashboard",
+    "salesSubtitle": "Today’s orders and sales channel performance."
   },
   "orders": {
     "pageTitle": "Orders",
@@ -1209,5 +1211,30 @@
     "filteredEmptyTitle": "No matching records",
     "filteredEmptyDescription": "Adjust or clear the active filters to see matching records.",
     "exportSelectedCsv": "Export selected (CSV)"
+  },
+  "sales": {
+    "compare": "Compare with",
+    "week": "Last week",
+    "yesterday": "Yesterday",
+    "currency": "Currency",
+    "until": "Through {time}, Warsaw time",
+    "retry": "Could not load sales. Try again",
+    "loading": "Loading sales…",
+    "gross": "Order value",
+    "orders": "Orders",
+    "average": "Average basket",
+    "before": "Previously",
+    "trend": "Cumulative sales",
+    "scale": "Scale up to {value}",
+    "today": "Today",
+    "channels": "Sales by channel and account",
+    "channel": "Channel / account",
+    "orderDelta": "Order change",
+    "grossDelta": "Value change",
+    "all": "Total",
+    "website": "Website",
+    "rising": "Rising product",
+    "growth": "{current} units today, previously {previous} (+{delta})",
+    "noGrowth": "No product increased in units sold."
   }
 }

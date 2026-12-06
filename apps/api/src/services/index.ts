@@ -1,3 +1,4 @@
+import { createSalesDashboard } from "./sales-dashboard";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
 import {
@@ -41,6 +42,7 @@ import {
 
 export interface AppServices {
   integrations?: IntegrationsService;
+  salesDashboard?: ReturnType<typeof createSalesDashboard>;
   orders?: OrdersService;
   shipments?: ShipmentsService;
   webhooks?: WebhooksService;
@@ -94,6 +96,7 @@ export function createAppServices(
         allegroRedirectUri: env.ALLEGRO_REDIRECT_URI,
         stateSecret: env.OPENBASE_SECRET_KEY,
       }),
+    salesDashboard: overrides.salesDashboard ?? createSalesDashboard(db),
     orders: overrides.orders ?? createDrizzleOrdersService(db),
     shipments:
       overrides.shipments ??
