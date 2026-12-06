@@ -467,12 +467,17 @@ export async function autoPairMarketplaceOffersInTx(
   params: {
     accountId: string;
     input: AutoPairMarketplaceOffersRequest;
+    actorId?: string;
+    actorType?: "USER" | "SYSTEM";
   },
 ): Promise<AutoPairMarketplaceOffersResponse> {
   const { accountId, input } = params;
+  const actorId = params.actorId ?? "auto-pair";
+  const actorType = params.actorType ?? "SYSTEM";
   const matchBySku = input.matchBySku ?? true;
   const matchByEan = input.matchByEan ?? true;
   const createMissingProducts = input.createMissingProducts ?? false;
+  const initializeLocalStock = input.initializeLocalStock ?? true;
   const syncStockEnabled = input.syncStockEnabled ?? true;
 
   const offerConditions: SQL[] = [eq(marketplaceOffers.accountId, accountId)];
@@ -651,12 +656,17 @@ export async function autoPairMarketplaceOffersInTx(
       continue;
     }
 
+    const shouldInitStock = initializeLocalStock && offer.availableStock > 0;
+    const initialRevision = shouldInitStock ? 1 : 0;
+    const initialStock = shouldInitStock ? offer.availableStock : 0;
+
     await tx
       .insert(variantInventoryRevisions)
       .values({
         accountId,
         variantId: createdVariant.id,
-        revision: 0,
+        revision: initialRevision,
+        updatedAt: now,
       })
       .onConflictDoNothing();
 
@@ -665,12 +675,50 @@ export async function autoPairMarketplaceOffersInTx(
       .values({
         accountId,
         variantId: createdVariant.id,
-        onHand: 0,
+        onHand: initialStock,
         reserved: 0,
         safetyStock: 0,
-        stockVersion: 0,
+        stockVersion: initialRevision,
+        updatedAt: now,
       })
       .onConflictDoNothing();
+
+    if (shouldInitStock) {
+      const [openingMovement] = await tx
+        .insert(inventoryMovements)
+        .values({
+          accountId,
+          variantId: createdVariant.id,
+          type: "OPENING_BALANCE",
+          deltaOnHand: initialStock,
+          deltaReserved: 0,
+          resultingOnHand: initialStock,
+          resultingReserved: 0,
+          resultingStockVersion: initialRevision,
+          resultingAggregateRevision: initialRevision,
+          expiresAt: null,
+          reason: `Opening balance initialized from marketplace offer ${offer.externalOfferId}`,
+          referenceType: "MANUAL",
+          referenceId: offer.id,
+          idempotencyKey: `auto-pair:${offer.id}:${createdVariant.id}`,
+          actorId,
+          actorType,
+        })
+        .returning({
+          id: inventoryMovements.id,
+          createdAt: inventoryMovements.createdAt,
+        });
+
+      await createInventoryLotInTx(tx, {
+        accountId,
+        variantId: createdVariant.id,
+        sourceMovementId: openingMovement?.id ?? null,
+        receivedAt: openingMovement?.createdAt ?? now,
+        expiresAt: null,
+        quantity: initialStock,
+        now,
+      });
+    }
 
     await tx.insert(productListings).values({
       accountId,
@@ -679,15 +727,12 @@ export async function autoPairMarketplaceOffersInTx(
       externalOfferId: offer.externalOfferId,
       externalSku: offer.externalSku,
       syncStockEnabled,
-      requestedVersion: 0,
-      lastSyncedVersion: -1,
-      lastSyncedStock: null,
+      requestedVersion: initialRevision,
+      lastSyncedVersion: shouldInitStock ? initialRevision : -1,
+      lastSyncedStock: shouldInitStock ? initialStock : null,
+      lastSyncedAt: shouldInitStock ? now : null,
       updatedAt: now,
     });
-
-    if (syncStockEnabled) {
-      variantsToSync.add(createdVariant.id);
-    }
 
     createdProducts += 1;
   }
