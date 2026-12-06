@@ -25,8 +25,11 @@ import {
 import { isApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
-  buildPackagePayloadFromCmInputs,
+  buildMultiPackagePayloads,
+  createDefaultPackageDraft,
   filterActiveCourierIntegrations,
+  MAX_DISPATCH_PACKAGES,
+  type DispatchPackageDraft,
 } from "./packing-state";
 import {
   ShipmentDispatchForm,
@@ -45,6 +48,7 @@ import {
   useIntegrationSummariesQuery,
   useShipmentDispatchStatusQuery,
   useUpdateOrderStatusMutation,
+  useWzaDeliveryProposalsQuery,
 } from "./use-packing-queries";
 
 export interface ShipmentDispatchPanelProps {
@@ -68,26 +72,6 @@ const FIELD_FOCUS_ORDER: readonly (keyof PackageFieldErrors)[] = [
   "length",
 ];
 
-function pickFieldError(
-  errors: PackageFieldErrors,
-  field: DispatchPackageField | "courier",
-): string | undefined {
-  switch (field) {
-    case "courier":
-      return errors.courier;
-    case "weight":
-      return errors.weight;
-    case "width":
-      return errors.width;
-    case "height":
-      return errors.height;
-    case "length":
-      return errors.length;
-    case "root":
-      return undefined;
-  }
-}
-
 export function ShipmentDispatchPanel({
   detail,
   soundEnabled = false,
@@ -99,11 +83,13 @@ export function ShipmentDispatchPanel({
   const handoverMutation = useUpdateOrderStatusMutation();
 
   const [selectedCourierId, setSelectedCourierId] = useState("");
-  const [weight, setWeight] = useState("1.0");
-  const [width, setWidth] = useState("");
-  const [height, setHeight] = useState("");
-  const [length, setLength] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<PackageFieldErrors>({});
+  const [packages, setPackages] = useState<readonly DispatchPackageDraft[]>(
+    () => [createDefaultPackageDraft("pkg-0")],
+  );
+  const [packageErrors, setPackageErrors] = useState<
+    readonly PackageFieldErrors[]
+  >([{}]);
+  const [courierError, setCourierError] = useState<string | undefined>();
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     crypto.randomUUID(),
   );
@@ -118,13 +104,27 @@ export function ShipmentDispatchPanel({
     orderIntegration?.provider.toUpperCase() === "ALLEGRO" &&
     orderIntegration.status === IntegrationStatus.ACTIVE;
 
+  const defaultCourier = isAllegroOrder
+    ? (activeCouriers.find((c) => c.provider.toUpperCase() === "ALLEGRO_WZA") ??
+      activeCouriers[0])
+    : activeCouriers[0];
+
   const effectiveCourierId =
     selectedCourierId && activeCouriers.some((c) => c.id === selectedCourierId)
       ? selectedCourierId
-      : (activeCouriers[0]?.id ?? "");
+      : (defaultCourier?.id ?? "");
 
   const selectedCourier = activeCouriers.find(
     (c) => c.id === effectiveCourierId,
+  );
+  const isWzaSelected =
+    selectedCourier?.provider.toUpperCase() === "ALLEGRO_WZA";
+  const wzaProposalsQuery = useWzaDeliveryProposalsQuery(
+    detail.order.id,
+    effectiveCourierId || undefined,
+    isWzaSelected &&
+      detail.order.status === OrderStatus.PACKED &&
+      !detail.shipment,
   );
 
   const marketplaceConflict = parseOrderMarketplaceConflict(
@@ -178,58 +178,75 @@ export function ShipmentDispatchPanel({
   ]);
 
   const validateForm = (
-    onlyField?: DispatchPackageField | "courier",
-  ): { readonly valid: boolean; readonly errors: PackageFieldErrors } => {
-    const pkg = buildPackagePayloadFromCmInputs({
-      weight,
-      widthCm: width,
-      heightCm: height,
-      lengthCm: length,
+    onlyIndex?: number,
+    onlyField?: DispatchPackageField,
+  ): {
+    readonly valid: boolean;
+    readonly errors: readonly PackageFieldErrors[];
+    readonly nextCourierError?: string;
+  } => {
+    const built = buildMultiPackagePayloads(packages);
+    const nextCourierError =
+      onlyIndex === undefined && !effectiveCourierId && !isAllegroOrder
+        ? t("courierRequiredError")
+        : undefined;
+
+    let allValid = !nextCourierError;
+    const nextErrors: PackageFieldErrors[] = built.map((pkg, idx) => {
+      if (onlyIndex !== undefined && idx !== onlyIndex) {
+        return packageErrors[idx] ?? {};
+      }
+      const result = validateDispatchShipmentPackage(pkg);
+      if (!result.valid) {
+        allValid = false;
+      }
+      const prevErr = packageErrors[idx] ?? {};
+      const itemErr: PackageFieldErrors =
+        onlyField && onlyField !== "root" ? { ...prevErr } : {};
+
+      if (onlyField && onlyField !== "root") {
+        const matchingIssue = !result.valid
+          ? result.errors.find((issue) => issue.field === onlyField)
+          : undefined;
+        if (onlyField === "weight") {
+          return {
+            ...itemErr,
+            weight: matchingIssue ? t("packageErrorWeight") : undefined,
+          };
+        }
+        return {
+          ...itemErr,
+          [onlyField]: matchingIssue ? t("packageErrorDimension") : undefined,
+        };
+      }
+
+      if (!result.valid) {
+        const mapped: Record<string, string> = {};
+        for (const issue of result.errors) {
+          if (issue.field === "weight") {
+            mapped.weight = t("packageErrorWeight");
+          } else if (
+            issue.field === "width" ||
+            issue.field === "height" ||
+            issue.field === "length"
+          ) {
+            mapped[issue.field] = t("packageErrorDimension");
+          }
+        }
+        return mapped;
+      }
+      return {};
     });
-    const result = validateDispatchShipmentPackage(pkg);
-    const nextErrors: PackageFieldErrors = {};
 
-    if (
-      (!onlyField || onlyField === "courier") &&
-      !effectiveCourierId &&
-      !isAllegroOrder
-    ) {
-      Object.assign(nextErrors, { courier: t("courierRequiredError") });
-    }
-
-    if (!result.valid) {
-      for (const issue of result.errors) {
-        if (onlyField && issue.field !== onlyField) {
-          continue;
-        }
-        if (issue.field === "weight") {
-          Object.assign(nextErrors, { weight: t("packageErrorWeight") });
-        } else if (
-          issue.field === "width" ||
-          issue.field === "height" ||
-          issue.field === "length"
-        ) {
-          Object.assign(nextErrors, {
-            [issue.field]: t("packageErrorDimension"),
-          });
-        }
-      }
-    }
-
-    if (onlyField) {
-      if (onlyField !== "root") {
-        setFieldErrors((prev) => ({
-          ...prev,
-          [onlyField]: pickFieldError(nextErrors, onlyField),
-        }));
-      }
-    } else {
-      setFieldErrors(nextErrors);
+    setPackageErrors(nextErrors);
+    if (onlyIndex === undefined) {
+      setCourierError(nextCourierError);
     }
 
     return {
-      valid: Object.keys(nextErrors).length === 0 && result.valid,
+      valid: allValid,
       errors: nextErrors,
+      nextCourierError,
     };
   };
 
@@ -252,10 +269,15 @@ export function ShipmentDispatchPanel({
       return;
     }
 
-    const { valid, errors } = validateForm();
+    const { valid, errors, nextCourierError } = validateForm();
     if (!valid || (!effectiveCourierId && !isAllegroOrder)) {
+      if (nextCourierError) {
+        document.getElementById(FIELD_ELEMENT_IDS.courier)?.focus();
+        return;
+      }
+      const firstErr = errors[0] ?? {};
       const firstInvalidField = FIELD_FOCUS_ORDER.find((field) =>
-        Boolean(errors[field]),
+        Boolean(firstErr[field]),
       );
       if (firstInvalidField) {
         document.getElementById(FIELD_ELEMENT_IDS[firstInvalidField])?.focus();
@@ -263,15 +285,11 @@ export function ShipmentDispatchPanel({
       return;
     }
 
-    const pkg = buildPackagePayloadFromCmInputs({
-      weight,
-      widthCm: width,
-      heightCm: height,
-      lengthCm: length,
-    });
-    const validation = validateDispatchShipmentPackage(pkg);
-    if (!validation.valid) {
-      return;
+    const builtPackages = buildMultiPackagePayloads(packages);
+    for (const pkg of builtPackages) {
+      if (!validateDispatchShipmentPackage(pkg).valid) {
+        return;
+      }
     }
 
     const requestPayload = {
@@ -279,7 +297,7 @@ export function ShipmentDispatchPanel({
       ...(effectiveCourierId
         ? { courierIntegrationId: effectiveCourierId }
         : {}),
-      package: validation.value,
+      packages: [...builtPackages],
     };
     const payloadSignature = JSON.stringify(requestPayload);
     let keyToSend = idempotencyKey;
@@ -470,45 +488,57 @@ export function ShipmentDispatchPanel({
             activeCouriers={activeCouriers}
             effectiveCourierId={effectiveCourierId}
             selectedCourier={selectedCourier}
-            weight={weight}
-            width={width}
-            height={height}
-            length={length}
-            fieldErrors={fieldErrors}
+            packages={packages}
+            packageErrors={packageErrors}
+            courierError={courierError}
+            wzaProposals={wzaProposalsQuery.data}
+            wzaProposalsLoading={wzaProposalsQuery.isPending}
             activeDispatchId={activeDispatchId}
             isInFlight={isInFlight}
             isSubmitting={dispatchMutation.isPending}
             submitError={dispatchMutation.error}
             onSelectCourier={(value) => {
               setSelectedCourierId(value);
-              setFieldErrors((prev) => ({ ...prev, courier: undefined }));
+              setCourierError(undefined);
             }}
-            onChangeWeight={(value) => {
-              setWeight(value);
-              if (fieldErrors.weight) {
-                setFieldErrors((prev) => ({ ...prev, weight: undefined }));
+            onAddPackage={() => {
+              if (packages.length >= MAX_DISPATCH_PACKAGES) {
+                return;
+              }
+              setPackages((prev) => [
+                ...prev,
+                createDefaultPackageDraft(`pkg-${Date.now()}-${prev.length}`),
+              ]);
+              setPackageErrors((prev) => [...prev, {}]);
+            }}
+            onRemovePackage={(index) => {
+              if (packages.length <= 1) {
+                return;
+              }
+              setPackages((prev) => prev.filter((_, i) => i !== index));
+              setPackageErrors((prev) => prev.filter((_, i) => i !== index));
+            }}
+            onChangePackageField={(index, field, value) => {
+              setPackages((prev) =>
+                prev.map((pkg, i) =>
+                  i === index ? { ...pkg, [field]: value } : pkg,
+                ),
+              );
+              if (
+                field === "weight" ||
+                field === "width" ||
+                field === "height" ||
+                field === "length"
+              ) {
+                setPackageErrors((prev) =>
+                  prev.map((err, i) =>
+                    i === index ? { ...err, [field]: undefined } : err,
+                  ),
+                );
               }
             }}
-            onChangeWidth={(value) => {
-              setWidth(value);
-              if (fieldErrors.width) {
-                setFieldErrors((prev) => ({ ...prev, width: undefined }));
-              }
-            }}
-            onChangeHeight={(value) => {
-              setHeight(value);
-              if (fieldErrors.height) {
-                setFieldErrors((prev) => ({ ...prev, height: undefined }));
-              }
-            }}
-            onChangeLength={(value) => {
-              setLength(value);
-              if (fieldErrors.length) {
-                setFieldErrors((prev) => ({ ...prev, length: undefined }));
-              }
-            }}
-            onBlurField={(field) => {
-              validateForm(field);
+            onBlurPackageField={(index, field) => {
+              validateForm(index, field);
             }}
             onSubmit={handleSubmit}
           />

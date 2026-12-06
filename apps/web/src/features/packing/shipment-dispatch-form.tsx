@@ -4,8 +4,9 @@ import type { FormEvent } from "react";
 import type {
   DispatchPackageField,
   IntegrationSummary,
+  WzaDeliveryProposalsResponse,
 } from "@openbase/contracts";
-import { Loader2, SlidersHorizontal } from "lucide-react";
+import { Loader2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  MAX_DISPATCH_PACKAGES,
+  type DispatchPackageDraft,
+} from "./packing-state";
 
 export interface PackageFieldErrors {
   readonly courier?: string;
@@ -31,21 +36,27 @@ export interface ShipmentDispatchFormProps {
   readonly activeCouriers: readonly IntegrationSummary[];
   readonly effectiveCourierId: string;
   readonly selectedCourier: IntegrationSummary | undefined;
-  readonly weight: string;
-  readonly width: string;
-  readonly height: string;
-  readonly length: string;
-  readonly fieldErrors: PackageFieldErrors;
+  readonly packages: readonly DispatchPackageDraft[];
+  readonly packageErrors: readonly PackageFieldErrors[];
+  readonly courierError?: string;
+  readonly wzaProposals?: WzaDeliveryProposalsResponse;
+  readonly wzaProposalsLoading?: boolean;
   readonly activeDispatchId: string | null;
   readonly isInFlight: boolean;
   readonly isSubmitting: boolean;
   readonly submitError: Error | null;
   readonly onSelectCourier: (courierId: string) => void;
-  readonly onChangeWeight: (value: string) => void;
-  readonly onChangeWidth: (value: string) => void;
-  readonly onChangeHeight: (value: string) => void;
-  readonly onChangeLength: (value: string) => void;
-  readonly onBlurField: (field: DispatchPackageField) => void;
+  readonly onAddPackage: () => void;
+  readonly onRemovePackage: (index: number) => void;
+  readonly onChangePackageField: (
+    index: number,
+    field: keyof Omit<DispatchPackageDraft, "id">,
+    value: string,
+  ) => void;
+  readonly onBlurPackageField: (
+    index: number,
+    field: DispatchPackageField,
+  ) => void;
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
 
@@ -54,34 +65,39 @@ export function ShipmentDispatchForm({
   activeCouriers,
   effectiveCourierId,
   selectedCourier,
-  weight,
-  width,
-  height,
-  length,
-  fieldErrors,
+  packages,
+  packageErrors,
+  courierError,
+  wzaProposals,
+  wzaProposalsLoading = false,
   activeDispatchId,
   isInFlight,
   isSubmitting,
   submitError,
   onSelectCourier,
-  onChangeWeight,
-  onChangeWidth,
-  onChangeHeight,
-  onChangeLength,
-  onBlurField,
+  onAddPackage,
+  onRemovePackage,
+  onChangePackageField,
+  onBlurPackageField,
   onSubmit,
 }: ShipmentDispatchFormProps) {
   const t = useTranslations("packing.dispatch");
-  const hasPackageError = Boolean(
-    fieldErrors.weight ||
-    fieldErrors.width ||
-    fieldErrors.height ||
-    fieldErrors.length,
+  const isWzaSelected =
+    selectedCourier?.provider.toUpperCase() === "ALLEGRO_WZA";
+  const hasAnyPackageError = packageErrors.some(
+    (err) => err.weight || err.width || err.height || err.length,
   );
+  const firstPackage = packages[0];
+  const matchedWzaOption = wzaProposals?.suggestedInput.deliveryMethodId
+    ? wzaProposals.deliveryOptions.find(
+        (opt) =>
+          opt.deliveryMethodId === wzaProposals.suggestedInput.deliveryMethodId,
+      )
+    : wzaProposals?.deliveryOptions[0];
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
-      {isAllegroOrder ? (
+      {isAllegroOrder && !isWzaSelected ? (
         <div
           role="note"
           className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-900 dark:text-blue-200"
@@ -96,7 +112,9 @@ export function ShipmentDispatchForm({
             htmlFor="packing-courier-select"
             className="block text-sm font-medium text-foreground"
           >
-            {isAllegroOrder ? t("fallbackCourierLabel") : t("courierLabel")}
+            {isAllegroOrder && !isWzaSelected
+              ? t("fallbackCourierLabel")
+              : t("courierLabel")}
           </label>
           <Select
             value={effectiveCourierId}
@@ -110,9 +128,9 @@ export function ShipmentDispatchForm({
             <SelectTrigger
               id="packing-courier-select"
               className="w-full"
-              aria-invalid={fieldErrors.courier ? "true" : "false"}
+              aria-invalid={courierError ? "true" : "false"}
               aria-describedby={
-                fieldErrors.courier ? "packing-courier-error" : undefined
+                courierError ? "packing-courier-error" : undefined
               }
             >
               <SelectValue>
@@ -129,161 +147,338 @@ export function ShipmentDispatchForm({
               ))}
             </SelectContent>
           </Select>
-          {fieldErrors.courier ? (
+          {courierError ? (
             <p
               id="packing-courier-error"
               role="alert"
               className="text-xs text-destructive"
             >
-              {fieldErrors.courier}
+              {courierError}
             </p>
           ) : null}
         </div>
       ) : null}
 
+      {isWzaSelected ? (
+        <div className="space-y-1 rounded-lg border bg-muted/20 p-3 text-xs">
+          {wzaProposalsLoading ? (
+            <p className="text-muted-foreground">{t("wzaLoadingProposals")}</p>
+          ) : matchedWzaOption ? (
+            <>
+              <p className="font-medium text-foreground">
+                {t("wzaMatchedOption", {
+                  name: matchedWzaOption.name ?? "Wysyłam z Allegro",
+                  carrier: matchedWzaOption.carrierId ?? "ALLEGRO",
+                })}
+              </p>
+              {packages.length > 1 && !wzaProposals?.supportsMultiPackage ? (
+                <p className="text-amber-700 dark:text-amber-300">
+                  {t("wzaSeparateShipmentsHint")}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
       <details
-        open={hasPackageError ? true : undefined}
+        open={hasAnyPackageError || packages.length > 1 ? true : undefined}
         className="rounded-lg border bg-muted/20 p-3"
       >
         <summary className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
           <SlidersHorizontal aria-hidden="true" className="size-3.5" />
           <span>{t("packageOverrideToggle")}</span>
           <span className="ml-auto text-muted-foreground tabular-nums">
-            {weight} kg
+            {packages.length > 1
+              ? t("packagesCountSummary", { count: packages.length })
+              : `${firstPackage?.weight ?? "1.0"} kg`}
           </span>
         </summary>
 
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pkg-weight"
-              className="block text-sm font-medium text-foreground"
-            >
-              {t("weightLabel")} <span aria-hidden="true">*</span>
-            </label>
-            <p id="pkg-weight-hint" className="text-xs text-muted-foreground">
-              {t("weightHint")}
-            </p>
-            <Input
-              id="pkg-weight"
-              name="weight"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="1,0…"
-              required
-              value={weight}
-              onChange={(event) => onChangeWeight(event.target.value)}
-              onBlur={() => onBlurField("weight")}
-              aria-invalid={fieldErrors.weight ? "true" : "false"}
-              aria-describedby={
-                fieldErrors.weight
-                  ? "pkg-weight-hint pkg-weight-err"
-                  : "pkg-weight-hint"
-              }
-              disabled={isInFlight}
-            />
-            {fieldErrors.weight ? (
-              <p id="pkg-weight-err" className="text-xs text-destructive">
-                {fieldErrors.weight}
-              </p>
-            ) : null}
-          </div>
+        <div className="mt-3 space-y-4">
+          {packages.map((pkg, index) => {
+            const errs = packageErrors[index] ?? {};
+            const suffix = index === 0 ? "" : `-${index}`;
+            const weightId = `pkg-weight${suffix}`;
+            const widthId = `pkg-width${suffix}`;
+            const heightId = `pkg-height${suffix}`;
+            const lengthId = `pkg-length${suffix}`;
+            const typeId = `pkg-type${suffix}`;
+            const textId = `pkg-text${suffix}`;
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pkg-width"
-              className="block text-sm font-medium text-foreground"
-            >
-              {t("widthLabel")}
-            </label>
-            <p id="pkg-dim-hint" className="text-xs text-muted-foreground">
-              {t("dimensionsHint")}
-            </p>
-            <Input
-              id="pkg-width"
-              name="width"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="35…"
-              value={width}
-              onChange={(event) => onChangeWidth(event.target.value)}
-              onBlur={() => onBlurField("width")}
-              aria-invalid={fieldErrors.width ? "true" : "false"}
-              aria-describedby={
-                fieldErrors.width
-                  ? "pkg-dim-hint pkg-width-err"
-                  : "pkg-dim-hint"
-              }
-              disabled={isInFlight}
-            />
-            {fieldErrors.width ? (
-              <p id="pkg-width-err" className="text-xs text-destructive">
-                {fieldErrors.width}
-              </p>
-            ) : null}
-          </div>
+            return (
+              <div
+                key={pkg.id}
+                className="space-y-3 rounded-md border bg-background p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    {t("packageItemHeading", { index: index + 1 })}
+                  </span>
+                  {packages.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={isInFlight}
+                      onClick={() => onRemovePackage(index)}
+                    >
+                      <Trash2 aria-hidden="true" className="size-3.5" />
+                      <span>{t("removePackage")}</span>
+                    </Button>
+                  ) : null}
+                </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pkg-height"
-              className="block text-sm font-medium text-foreground"
-            >
-              {t("heightLabel")}
-            </label>
-            <Input
-              id="pkg-height"
-              name="height"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="19…"
-              value={height}
-              onChange={(event) => onChangeHeight(event.target.value)}
-              onBlur={() => onBlurField("height")}
-              aria-invalid={fieldErrors.height ? "true" : "false"}
-              aria-describedby={
-                fieldErrors.height ? "pkg-height-err" : "pkg-dim-hint"
-              }
-              disabled={isInFlight}
-            />
-            {fieldErrors.height ? (
-              <p id="pkg-height-err" className="text-xs text-destructive">
-                {fieldErrors.height}
-              </p>
-            ) : null}
-          </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={weightId}
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      {t("weightLabel")} <span aria-hidden="true">*</span>
+                    </label>
+                    <p
+                      id={`${weightId}-hint`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {t("weightHint")}
+                    </p>
+                    <Input
+                      id={weightId}
+                      name={`weight${suffix}`}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="1,0…"
+                      required
+                      value={pkg.weight}
+                      onChange={(event) =>
+                        onChangePackageField(
+                          index,
+                          "weight",
+                          event.target.value,
+                        )
+                      }
+                      onBlur={() => onBlurPackageField(index, "weight")}
+                      aria-invalid={errs.weight ? "true" : "false"}
+                      aria-describedby={
+                        errs.weight
+                          ? `${weightId}-hint ${weightId}-err`
+                          : `${weightId}-hint`
+                      }
+                      disabled={isInFlight}
+                    />
+                    {errs.weight ? (
+                      <p
+                        id={`${weightId}-err`}
+                        className="text-xs text-destructive"
+                      >
+                        {errs.weight}
+                      </p>
+                    ) : null}
+                  </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pkg-length"
-              className="block text-sm font-medium text-foreground"
-            >
-              {t("lengthLabel")}
-            </label>
-            <Input
-              id="pkg-length"
-              name="length"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="40…"
-              value={length}
-              onChange={(event) => onChangeLength(event.target.value)}
-              onBlur={() => onBlurField("length")}
-              aria-invalid={fieldErrors.length ? "true" : "false"}
-              aria-describedby={
-                fieldErrors.length ? "pkg-length-err" : "pkg-dim-hint"
-              }
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={typeId}
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      {t("packageTypeLabel")}
+                    </label>
+                    <Select
+                      value={pkg.type}
+                      onValueChange={(value) => {
+                        if (value) {
+                          onChangePackageField(index, "type", value);
+                        }
+                      }}
+                      disabled={isInFlight}
+                    >
+                      <SelectTrigger id={typeId} className="w-full">
+                        <SelectValue>
+                          {t(`packageTypes.${pkg.type}`)}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="PACKAGE">
+                          {t("packageTypes.PACKAGE")}
+                        </SelectItem>
+                        <SelectItem value="DOX">
+                          {t("packageTypes.DOX")}
+                        </SelectItem>
+                        <SelectItem value="PALLET">
+                          {t("packageTypes.PALLET")}
+                        </SelectItem>
+                        <SelectItem value="OTHER">
+                          {t("packageTypes.OTHER")}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={widthId}
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      {t("widthLabel")}
+                    </label>
+                    <p
+                      id={`${widthId}-hint`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {t("dimensionsHint")}
+                    </p>
+                    <Input
+                      id={widthId}
+                      name={`width${suffix}`}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="35…"
+                      value={pkg.width}
+                      onChange={(event) =>
+                        onChangePackageField(index, "width", event.target.value)
+                      }
+                      onBlur={() => onBlurPackageField(index, "width")}
+                      aria-invalid={errs.width ? "true" : "false"}
+                      aria-describedby={
+                        errs.width
+                          ? `${widthId}-hint ${widthId}-err`
+                          : `${widthId}-hint`
+                      }
+                      disabled={isInFlight}
+                    />
+                    {errs.width ? (
+                      <p
+                        id={`${widthId}-err`}
+                        className="text-xs text-destructive"
+                      >
+                        {errs.width}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={heightId}
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      {t("heightLabel")}
+                    </label>
+                    <Input
+                      id={heightId}
+                      name={`height${suffix}`}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="19…"
+                      value={pkg.height}
+                      onChange={(event) =>
+                        onChangePackageField(
+                          index,
+                          "height",
+                          event.target.value,
+                        )
+                      }
+                      onBlur={() => onBlurPackageField(index, "height")}
+                      aria-invalid={errs.height ? "true" : "false"}
+                      aria-describedby={
+                        errs.height ? `${heightId}-err` : `${widthId}-hint`
+                      }
+                      disabled={isInFlight}
+                    />
+                    {errs.height ? (
+                      <p
+                        id={`${heightId}-err`}
+                        className="text-xs text-destructive"
+                      >
+                        {errs.height}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={lengthId}
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      {t("lengthLabel")}
+                    </label>
+                    <Input
+                      id={lengthId}
+                      name={`length${suffix}`}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="40…"
+                      value={pkg.length}
+                      onChange={(event) =>
+                        onChangePackageField(
+                          index,
+                          "length",
+                          event.target.value,
+                        )
+                      }
+                      onBlur={() => onBlurPackageField(index, "length")}
+                      aria-invalid={errs.length ? "true" : "false"}
+                      aria-describedby={
+                        errs.length ? `${lengthId}-err` : `${widthId}-hint`
+                      }
+                      disabled={isInFlight}
+                    />
+                    {errs.length ? (
+                      <p
+                        id={`${lengthId}-err`}
+                        className="text-xs text-destructive"
+                      >
+                        {errs.length}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={textId}
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      {t("textOnLabelInputLabel")}
+                    </label>
+                    <Input
+                      id={textId}
+                      name={`textOnLabel${suffix}`}
+                      type="text"
+                      maxLength={100}
+                      autoComplete="off"
+                      placeholder={t("textOnLabelInputPlaceholder")}
+                      value={pkg.textOnLabel}
+                      onChange={(event) =>
+                        onChangePackageField(
+                          index,
+                          "textOnLabel",
+                          event.target.value,
+                        )
+                      }
+                      disabled={isInFlight}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {packages.length < MAX_DISPATCH_PACKAGES ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               disabled={isInFlight}
-            />
-            {fieldErrors.length ? (
-              <p id="pkg-length-err" className="text-xs text-destructive">
-                {fieldErrors.length}
-              </p>
-            ) : null}
-          </div>
+              onClick={onAddPackage}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              <span>{t("addPackage")}</span>
+            </Button>
+          ) : null}
         </div>
       </details>
 

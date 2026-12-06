@@ -3,9 +3,11 @@ import { Readable } from "node:stream";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import {
+  auditLogs,
   integrations,
   orders,
   outboxEvents,
+  shipmentCommands,
   shipments,
   type DbClient,
 } from "@openbase/database";
@@ -13,6 +15,7 @@ import type { CredentialVault } from "@openbase/security";
 import { sanitizeExtension, type ObjectStorage } from "@openbase/storage";
 import {
   defaultRegistry,
+  isRecord,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
@@ -25,6 +28,7 @@ import {
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
   resolveIntegrationBaseUrl,
+  type CancelShipmentResponse,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
   type ShipmentDispatchStatusResponse,
@@ -80,6 +84,10 @@ export interface ShipmentsService {
     orderId: string,
     courierIntegrationId?: string,
   ): Promise<WzaDeliveryProposalsResponse>;
+  cancelShipment(
+    auth: AuthContext,
+    orderId: string,
+  ): Promise<CancelShipmentResponse>;
 }
 
 const LABEL_FORMATS: ReadonlySet<unknown> = new Set(Object.values(LabelFormat));
@@ -373,9 +381,9 @@ export function createDrizzleShipmentsService(
                   orderId: order.id,
                   ...(courier
                     ? {
-                      courierIntegrationId: courier.id,
-                      courierProvider: courier.provider,
-                    }
+                        courierIntegrationId: courier.id,
+                        courierProvider: courier.provider,
+                      }
                     : {}),
                   dimensions: {
                     weightKg: primaryPkg.weight,
@@ -389,13 +397,15 @@ export function createDrizzleShipmentsService(
                     widthMm: pkg.width ?? 200,
                     heightMm: pkg.height ?? 100,
                     lengthMm: pkg.length ?? 300,
-                    ...(pkg.textOnLabel ? { textOnLabel: pkg.textOnLabel } : {}),
+                    ...(pkg.textOnLabel
+                      ? { textOnLabel: pkg.textOnLabel }
+                      : {}),
                   })),
                   ...(codResolution.status === "RESOLVED"
                     ? {
-                      codAmount: codResolution.amount,
-                      codCurrency: codResolution.currency,
-                    }
+                        codAmount: codResolution.amount,
+                        codCurrency: codResolution.currency,
+                      }
                     : {}),
                 },
               ],
@@ -464,17 +474,17 @@ export function createDrizzleShipmentsService(
         createdAt: event.createdAt.toISOString(),
         shipment: shipmentRow
           ? {
-            id: shipmentRow.id,
-            externalShipmentId: shipmentRow.externalShipmentId,
-            carrier: shipmentRow.carrier,
-            trackingNumber: shipmentRow.trackingNumber,
-            trackingUrl: shipmentRow.trackingUrl,
-            status: shipmentRow.status,
-            labelFormat: isLabelFormat(shipmentRow.labelFormat)
-              ? shipmentRow.labelFormat
-              : null,
-            labelSizeBytes: shipmentRow.labelSizeBytes,
-          }
+              id: shipmentRow.id,
+              externalShipmentId: shipmentRow.externalShipmentId,
+              carrier: shipmentRow.carrier,
+              trackingNumber: shipmentRow.trackingNumber,
+              trackingUrl: shipmentRow.trackingUrl,
+              status: shipmentRow.status,
+              labelFormat: isLabelFormat(shipmentRow.labelFormat)
+                ? shipmentRow.labelFormat
+                : null,
+              labelSizeBytes: shipmentRow.labelSizeBytes,
+            }
           : null,
       };
     },
@@ -719,16 +729,16 @@ export function createDrizzleShipmentsService(
         .where(
           courierIntegrationId
             ? and(
-              eq(integrations.id, courierIntegrationId),
-              eq(integrations.accountId, auth.accountId),
-              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
-              eq(integrations.status, IntegrationStatus.ACTIVE),
-            )
+                eq(integrations.id, courierIntegrationId),
+                eq(integrations.accountId, auth.accountId),
+                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
+                eq(integrations.status, IntegrationStatus.ACTIVE),
+              )
             : and(
-              eq(integrations.accountId, auth.accountId),
-              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
-              eq(integrations.status, IntegrationStatus.ACTIVE),
-            ),
+                eq(integrations.accountId, auth.accountId),
+                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
+                eq(integrations.status, IntegrationStatus.ACTIVE),
+              ),
         )
         .limit(1);
 
@@ -740,7 +750,7 @@ export function createDrizzleShipmentsService(
 
       const linkedId =
         typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
-          "string"
+        "string"
           ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
           : "";
 
@@ -805,40 +815,44 @@ export function createDrizzleShipmentsService(
         throw err;
       }
 
-      const deliveryOptions = (rawProposals.deliveryOptions ?? []).map((opt) => ({
-        deliveryMethodId:
-          opt.deliveryMethodId ?? opt.id?.deliveryMethodId ?? null,
-        credentialsId: opt.credentialsId ?? opt.id?.credentialsId ?? null,
-        name: opt.name ?? null,
-        carrierId: opt.carrierId ?? null,
-        owner: opt.owner ?? null,
-        packageTypes: opt.packageTypes ?? [],
-        additionalServices: (opt.additionalServices ?? []).map((svc) => ({
-          id: svc.id,
-          name: svc.name ?? null,
-          description: svc.description ?? null,
-        })),
-        additionalProperties: (opt.additionalProperties ?? []).map((prop) => ({
-          id: prop.id,
-          name: prop.name ?? null,
-          description: prop.description ?? null,
-          required: prop.required ?? false,
-          options: prop.options ?? [],
-        })),
-        cashOnDeliveryLimit: opt.cashOnDelivery?.limit
-          ? {
-            amount: String(opt.cashOnDelivery.limit.amount ?? ""),
-            currency: String(opt.cashOnDelivery.limit.currency ?? "PLN"),
-          }
-          : null,
-        forceRequireIban: opt.cashOnDelivery?.forceRequireIban ?? false,
-        insuranceLimit: opt.insurance?.limit
-          ? {
-            amount: String(opt.insurance.limit.amount ?? ""),
-            currency: String(opt.insurance.limit.currency ?? "PLN"),
-          }
-          : null,
-      }));
+      const deliveryOptions = (rawProposals.deliveryOptions ?? []).map(
+        (opt) => ({
+          deliveryMethodId:
+            opt.deliveryMethodId ?? opt.id?.deliveryMethodId ?? null,
+          credentialsId: opt.credentialsId ?? opt.id?.credentialsId ?? null,
+          name: opt.name ?? null,
+          carrierId: opt.carrierId ?? null,
+          owner: opt.owner ?? null,
+          packageTypes: opt.packageTypes ?? [],
+          additionalServices: (opt.additionalServices ?? []).map((svc) => ({
+            id: svc.id,
+            name: svc.name ?? null,
+            description: svc.description ?? null,
+          })),
+          additionalProperties: (opt.additionalProperties ?? []).map(
+            (prop) => ({
+              id: prop.id,
+              name: prop.name ?? null,
+              description: prop.description ?? null,
+              required: prop.required ?? false,
+              options: prop.options ?? [],
+            }),
+          ),
+          cashOnDeliveryLimit: opt.cashOnDelivery?.limit
+            ? {
+                amount: String(opt.cashOnDelivery.limit.amount ?? ""),
+                currency: String(opt.cashOnDelivery.limit.currency ?? "PLN"),
+              }
+            : null,
+          forceRequireIban: opt.cashOnDelivery?.forceRequireIban ?? false,
+          insuranceLimit: opt.insurance?.limit
+            ? {
+                amount: String(opt.insurance.limit.amount ?? ""),
+                currency: String(opt.insurance.limit.currency ?? "PLN"),
+              }
+            : null,
+        }),
+      );
 
       const suggested = rawProposals.suggestedInput;
       const suggestedMethodId = suggested?.deliveryMethodId ?? null;
@@ -850,27 +864,271 @@ export function createDrizzleShipmentsService(
         orderId: order.id,
         wzaIntegrationId: wzaIntegration.id,
         linkedMarketplaceIntegrationId: linkedMarketplace.id,
-        supportsMultiPackage:
-          matchedOption?.carrierId?.toUpperCase() === "DPD",
+        supportsMultiPackage: matchedOption?.carrierId?.toUpperCase() === "DPD",
         suggestedInput: {
           deliveryMethodId: suggestedMethodId,
           credentialsId: suggested?.credentialsId ?? null,
           cashOnDelivery: suggested?.cashOnDelivery
             ? {
-              amount: String(suggested.cashOnDelivery.amount ?? ""),
-              currency: String(suggested.cashOnDelivery.currency ?? "PLN"),
-            }
+                amount: String(suggested.cashOnDelivery.amount ?? ""),
+                currency: String(suggested.cashOnDelivery.currency ?? "PLN"),
+              }
             : null,
           insurance: suggested?.insurance
             ? {
-              amount: String(suggested.insurance.amount ?? ""),
-              currency: String(suggested.insurance.currency ?? "PLN"),
-            }
+                amount: String(suggested.insurance.amount ?? ""),
+                currency: String(suggested.insurance.currency ?? "PLN"),
+              }
             : null,
           additionalServices: suggested?.additionalServices ?? [],
           additionalProperties: suggested?.additionalProperties ?? {},
         },
         deliveryOptions,
+      };
+    },
+
+    async cancelShipment(
+      auth: AuthContext,
+      orderId: string,
+    ): Promise<CancelShipmentResponse> {
+      const [order] = await db
+        .select({
+          id: orders.id,
+          status: orders.status,
+        })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.accountId, auth.accountId),
+            isNull(orders.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!order) {
+        throw new NotFoundError(`Order '${orderId}' was not found.`);
+      }
+
+      if (order.status === "DISPATCHED") {
+        throw new UnprocessableEntityError(
+          "Cannot cancel shipment for an order that has already been dispatched.",
+        );
+      }
+
+      const [shipmentRow] = await db
+        .select()
+        .from(shipments)
+        .where(
+          and(
+            eq(shipments.orderId, orderId),
+            eq(shipments.accountId, auth.accountId),
+            isNull(shipments.cancelledAt),
+          ),
+        )
+        .orderBy(desc(shipments.createdAt))
+        .limit(1);
+
+      if (!shipmentRow) {
+        throw new NotFoundError(
+          `No active shipment found for order '${orderId}'.`,
+        );
+      }
+
+      const meta = isRecord(shipmentRow.metadata) ? shipmentRow.metadata : {};
+      const source =
+        typeof meta["source"] === "string" ? meta["source"] : "DIRECT_COURIER";
+      const createdIdsRaw = Array.isArray(meta["createdShipmentIds"])
+        ? meta["createdShipmentIds"].filter(
+            (id): id is string =>
+              typeof id === "string" && id.trim().length > 0,
+          )
+        : [];
+      const targetShipmentIds =
+        createdIdsRaw.length > 0
+          ? createdIdsRaw
+          : [shipmentRow.externalShipmentId];
+
+      if (source === "ALLEGRO_WZA") {
+        const [wzaIntegration] = await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, shipmentRow.integrationId),
+              eq(integrations.accountId, auth.accountId),
+            ),
+          )
+          .limit(1);
+
+        const linkedId =
+          wzaIntegration &&
+          typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
+            "string"
+            ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
+            : "";
+
+        if (!linkedId) {
+          throw new UnprocessableEntityError(
+            "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
+          );
+        }
+
+        const [linkedMarketplace] = await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, linkedId),
+              eq(integrations.accountId, auth.accountId),
+              eq(integrations.type, IntegrationType.MARKETPLACE),
+              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+              eq(integrations.status, IntegrationStatus.ACTIVE),
+            ),
+          )
+          .limit(1);
+
+        if (!linkedMarketplace) {
+          throw new UnprocessableEntityError(
+            `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
+          );
+        }
+
+        const decrypted = getVault().decrypt(
+          linkedMarketplace.encryptedCredentials,
+        );
+        const resolvedBaseUrl = resolveIntegrationBaseUrl(
+          linkedMarketplace.provider,
+          decrypted,
+          linkedMarketplace.config,
+        );
+        if (resolvedBaseUrl) {
+          decrypted["baseUrl"] = resolvedBaseUrl;
+        }
+
+        const registered = registry.getCourier(
+          CoreIntegrationProvider.ALLEGRO_WZA,
+        );
+        const wzaAdapter =
+          registered instanceof AllegroWzaCourierAdapter
+            ? registered
+            : new AllegroWzaCourierAdapter();
+
+        for (const targetId of targetShipmentIds) {
+          try {
+            await wzaAdapter.cancelWzaShipment(decrypted, targetId);
+          } catch (err: unknown) {
+            if (err instanceof AllegroAuthorizationError) {
+              throw new UnprocessableEntityError(
+                "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
+              );
+            }
+            const msg = err instanceof Error ? err.message : String(err);
+            const alreadyCancelled =
+              msg.includes("404") ||
+              msg.toLowerCase().includes("not found") ||
+              msg.toLowerCase().includes("already cancelled");
+            if (!alreadyCancelled) {
+              throw err;
+            }
+          }
+        }
+      } else if (source !== "ALLEGRO_EXISTING") {
+        const [courier] = await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, shipmentRow.integrationId),
+              eq(integrations.accountId, auth.accountId),
+            ),
+          )
+          .limit(1);
+
+        if (courier && courier.type === IntegrationType.COURIER) {
+          const adapter = registry.getCourier(courier.provider);
+          if (adapter) {
+            const decrypted = getVault().decrypt(courier.encryptedCredentials);
+            const resolvedBaseUrl = resolveIntegrationBaseUrl(
+              courier.provider,
+              decrypted,
+              courier.config,
+            );
+            if (resolvedBaseUrl) {
+              decrypted["baseUrl"] = resolvedBaseUrl;
+            }
+            try {
+              await adapter.cancelShipment(
+                decrypted,
+                shipmentRow.externalShipmentId,
+              );
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : String(err);
+              const alreadyCancelled =
+                msg.includes("404") ||
+                msg.toLowerCase().includes("not found") ||
+                msg.toLowerCase().includes("already cancelled");
+              if (!alreadyCancelled) {
+                throw err;
+              }
+            }
+          }
+        }
+      }
+
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(shipments)
+          .set({
+            status: "CANCELLED",
+            cancelledAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(shipments.id, shipmentRow.id),
+              eq(shipments.accountId, auth.accountId),
+            ),
+          );
+
+        if (source === "ALLEGRO_WZA") {
+          await tx
+            .update(shipmentCommands)
+            .set({
+              status: "CANCELLED",
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(shipmentCommands.accountId, auth.accountId),
+                eq(
+                  shipmentCommands.dispatchIdempotencyKey,
+                  shipmentRow.idempotencyKey,
+                ),
+              ),
+            );
+        }
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "SHIPMENT_CANCELLED",
+          resource: "order",
+          resourceId: orderId,
+          changes: {
+            shipmentId: shipmentRow.id,
+            externalShipmentIds: targetShipmentIds,
+            source,
+          },
+        });
+      });
+
+      return {
+        orderId,
+        cancelledShipmentIds: targetShipmentIds,
+        status: "CANCELLED",
       };
     },
   };

@@ -1,9 +1,11 @@
 import type {
+  CancelShipmentResponse,
   DispatchShipmentRequest,
   DispatchShipmentResponse,
   LabelDisposition,
   ShipmentDispatchStatusResponse,
   ShipmentTrackingResponse,
+  WzaDeliveryProposalsResponse,
 } from "@openbase/contracts";
 import { API_PROXY_BASE, apiRequest } from "./client";
 import { ApiProblemError } from "./errors";
@@ -41,6 +43,34 @@ export function getShipmentTracking(
     {
       method: "GET",
       signal,
+    },
+  );
+}
+
+export function getWzaDeliveryProposals(
+  orderId: string,
+  courierIntegrationId?: string,
+  signal?: AbortSignal,
+): Promise<WzaDeliveryProposalsResponse> {
+  const qs = courierIntegrationId
+    ? `?courierIntegrationId=${encodeURIComponent(courierIntegrationId)}`
+    : "";
+  return apiRequest<WzaDeliveryProposalsResponse>(
+    `/v1/orders/${encodeURIComponent(orderId)}/wza/delivery-proposals${qs}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
+export function cancelOrderShipment(
+  orderId: string,
+): Promise<CancelShipmentResponse> {
+  return apiRequest<CancelShipmentResponse>(
+    `/v1/shipments/${encodeURIComponent(orderId)}/cancel`,
+    {
+      method: "POST",
     },
   );
 }

@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import {
   OrderStatus,
+  type CancelShipmentResponse,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
 } from "@openbase/contracts";
@@ -18,8 +19,10 @@ import {
   useUpdateOrderStatusMutation,
 } from "@/hooks/use-order-queries";
 import {
+  cancelOrderShipment,
   dispatchShipment,
   getShipmentDispatchStatus,
+  getWzaDeliveryProposals,
   listOrders,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -183,6 +186,39 @@ export function useShipmentDispatchStatusQuery(dispatchId: string | null) {
         }
       }
       return DISPATCH_POLL_INTERVAL_MS;
+    },
+  });
+}
+
+export function useWzaDeliveryProposalsQuery(
+  orderId: string,
+  courierIntegrationId: string | undefined,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: queryKeys.shipments.wzaProposals(orderId, courierIntegrationId),
+    queryFn: ({ signal }) =>
+      getWzaDeliveryProposals(orderId, courierIntegrationId, signal),
+    enabled: Boolean(orderId) && enabled,
+    retry: false,
+  });
+}
+
+export function useCancelOrderShipmentMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<CancelShipmentResponse, Error, string>({
+    mutationFn: (orderId) => cancelOrderShipment(orderId),
+    onSuccess: (_data, orderId) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orders.detail(orderId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orders.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.shipments.all(),
+      });
     },
   });
 }

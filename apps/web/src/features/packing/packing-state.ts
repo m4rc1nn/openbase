@@ -7,6 +7,7 @@ import {
   type IntegrationSummary,
   type OrderLineItemResponse,
   type OrderSummary,
+  type ShipmentPackageType,
 } from "@openbase/contracts";
 
 const UUID_REGEX =
@@ -210,4 +211,47 @@ export function buildPackagePayloadFromCmInputs(fields: {
     ...(height !== undefined ? { height } : {}),
     ...(length !== undefined ? { length } : {}),
   };
+}
+
+export const MAX_DISPATCH_PACKAGES = 10;
+
+export interface DispatchPackageDraft {
+  readonly id: string;
+  readonly type: ShipmentPackageType;
+  readonly weight: string;
+  readonly width: string;
+  readonly height: string;
+  readonly length: string;
+  readonly textOnLabel: string;
+}
+
+export function createDefaultPackageDraft(id = "pkg-0"): DispatchPackageDraft {
+  return {
+    id,
+    type: "PACKAGE",
+    weight: "1.0",
+    width: "",
+    height: "",
+    length: "",
+    textOnLabel: "",
+  };
+}
+
+export function buildMultiPackagePayloads(
+  drafts: readonly DispatchPackageDraft[],
+): readonly DispatchShipmentPackage[] {
+  return drafts.slice(0, MAX_DISPATCH_PACKAGES).map((draft) => {
+    const base = buildPackagePayloadFromCmInputs({
+      weight: draft.weight,
+      widthCm: draft.width,
+      heightCm: draft.height,
+      lengthCm: draft.length,
+    });
+    const text = draft.textOnLabel.trim();
+    return {
+      ...base,
+      type: draft.type,
+      ...(text.length > 0 ? { textOnLabel: text } : {}),
+    };
+  });
 }

@@ -80,6 +80,9 @@ describe("shipments activities", () => {
         "tenants/acc-1/shipments/order-123/shipment-existing-123.pdf",
       labelFormat: LabelFormat.PDF,
       labelSizeBytes: 128,
+      source: "DIRECT_COURIER",
+      createdByOperation: true,
+      createdShipmentIds: ["shipment-existing-123"],
     });
   });
 

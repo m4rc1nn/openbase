@@ -267,6 +267,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
         getBatchShipmentLabelsPdf: vi.fn(),
         getTrackingStatus: vi.fn(),
         getWzaDeliveryProposals: vi.fn().mockResolvedValue(mockProposals),
+        cancelShipment: vi.fn(),
       },
     });
 
@@ -278,6 +279,43 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual(mockProposals);
+    await app.close();
+  });
+
+  it("exposes POST /api/v1/shipments/:orderId/cancel with shipments:cancel scope", async () => {
+    const ctx = await createJwtTestContext();
+    const token = await ctx.signUserToken({
+      role: "manager",
+      scopes: ["shipments:cancel"],
+    });
+    const app = await ctx.createApp({
+      shipments: {
+        dispatchShipment: vi.fn(),
+        getDispatchStatus: vi.fn(),
+        getShipmentLabel: vi.fn(),
+        getBatchShipmentLabelsPdf: vi.fn(),
+        getTrackingStatus: vi.fn(),
+        getWzaDeliveryProposals: vi.fn(),
+        cancelShipment: vi.fn().mockResolvedValue({
+          orderId: ORDER_ID,
+          cancelledShipmentIds: ["wza-ship-1", "wza-ship-2"],
+          status: "CANCELLED",
+        }),
+      },
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/v1/shipments/${ORDER_ID}/cancel`,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      orderId: ORDER_ID,
+      cancelledShipmentIds: ["wza-ship-1", "wza-ship-2"],
+      status: "CANCELLED",
+    });
     await app.close();
   });
 });

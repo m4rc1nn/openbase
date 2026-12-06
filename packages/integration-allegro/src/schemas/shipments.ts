@@ -166,11 +166,29 @@ export const AllegroDeliveryOptionSchema = Type.Object({
 });
 export type AllegroDeliveryOption = Static<typeof AllegroDeliveryOptionSchema>;
 
+export const AllegroDeliveryProposalPartySchema = Type.Object({
+  name: OptionalNullable(Type.String()),
+  company: OptionalNullable(Type.String()),
+  street: OptionalNullable(Type.String()),
+  postCode: OptionalNullable(Type.String()),
+  postalCode: OptionalNullable(Type.String()),
+  city: OptionalNullable(Type.String()),
+  countryCode: OptionalNullable(Type.String()),
+  email: OptionalNullable(Type.String()),
+  phone: OptionalNullable(Type.String()),
+  point: OptionalNullable(Type.String()),
+});
+export type AllegroDeliveryProposalParty = Static<
+  typeof AllegroDeliveryProposalPartySchema
+>;
+
 export const AllegroDeliveryProposalsResponseSchema = Type.Object({
   suggestedInput: OptionalNullable(
     Type.Object({
       deliveryMethodId: OptionalNullable(Type.String()),
       credentialsId: OptionalNullable(Type.String()),
+      sender: OptionalNullable(AllegroDeliveryProposalPartySchema),
+      receiver: OptionalNullable(AllegroDeliveryProposalPartySchema),
       cashOnDelivery: OptionalNullable(AllegroMoneyValueSchema),
       insurance: OptionalNullable(AllegroMoneyValueSchema),
       additionalServices: OptionalNullable(Type.Array(Type.String())),

@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import {
   BatchShipmentLabelsQuerySchema,
   BatchShipmentLabelsRequestSchema,
+  CancelShipmentResponseSchema,
   DispatchIdParamSchema,
   DispatchShipmentHeadersSchema,
   DispatchShipmentRequestSchema,
@@ -259,6 +260,35 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
         request.params.orderId,
         request.query.courierIntegrationId,
       );
+    },
+  );
+
+  fastify.post(
+    "/shipments/:orderId/cancel",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["shipments:cancel"]),
+      ],
+      schema: {
+        tags: ["Shipments"],
+        summary: "Cancel active shipment for an order",
+        params: OrderIdParamSchema,
+        response: {
+          200: CancelShipmentResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().cancelShipment(request.auth, request.params.orderId);
     },
   );
 };

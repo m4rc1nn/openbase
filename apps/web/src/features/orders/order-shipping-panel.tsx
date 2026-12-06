@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   extractOrderOperationalSignals,
@@ -18,16 +19,19 @@ import {
   Printer,
   Truck,
   User,
+  XCircle,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import {
   StatusBadge,
   isKnownShipmentStatus,
   mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCancelOrderShipmentMutation } from "@/features/packing/use-packing-queries";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 
 function formatAddressLines(
@@ -58,8 +62,14 @@ export function OrderShippingPanel({
   shipment,
 }: OrderShippingPanelProps) {
   const tOrders = useTranslations("orders");
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const cancelMutation = useCancelOrderShipmentMutation();
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
+  const canCancelShipment =
+    Boolean(shipment) &&
+    shipment?.status !== "CANCELLED" &&
+    order.status !== OrderStatus.DISPATCHED;
   const signals = extractOrderOperationalSignals(order);
   const buyerLogin = order.buyerLogin ?? signals.buyerLogin;
   const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;
@@ -199,7 +209,10 @@ export function OrderShippingPanel({
                 </div>
                 <p translate="no" className="font-mono text-sm text-foreground">
                   {tOrders("detail.trackingLabel", {
-                    trackingNumber: shipment.trackingNumber,
+                    trackingNumber:
+                      shipment.trackingNumber === "PENDING"
+                        ? tOrders("detail.pendingWaybill")
+                        : shipment.trackingNumber,
                   })}
                 </p>
               </div>
@@ -255,7 +268,42 @@ export function OrderShippingPanel({
                     <ExternalLink aria-hidden="true" className="size-3.5" />
                   </a>
                 ) : null}
+                {canCancelShipment ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      cancelMutation.reset();
+                      setCancelDialogOpen(true);
+                    }}
+                  >
+                    <XCircle aria-hidden="true" className="size-3.5" />
+                    <span>{tOrders("detail.cancelShipmentAction")}</span>
+                  </Button>
+                ) : null}
               </div>
+
+              <ConfirmActionDialog
+                open={cancelDialogOpen}
+                title={tOrders("detail.cancelShipmentDialogTitle")}
+                description={tOrders("detail.cancelShipmentDialogDescription", {
+                  trackingNumber: shipment.trackingNumber,
+                })}
+                confirmLabel={tOrders("detail.cancelShipmentConfirm")}
+                pendingLabel={tOrders("detail.cancelShipmentPending")}
+                errorTitle={tOrders("detail.cancelShipmentErrorTitle")}
+                isPending={cancelMutation.isPending}
+                error={cancelMutation.error}
+                onOpenChange={setCancelDialogOpen}
+                onConfirm={() => {
+                  cancelMutation.mutate(order.id, {
+                    onSuccess: () => {
+                      setCancelDialogOpen(false);
+                    },
+                  });
+                }}
+              />
             </>
           ) : (
             <div className="space-y-3">
