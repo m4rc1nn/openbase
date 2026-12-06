@@ -318,4 +318,422 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     });
     await app.close();
   });
+
+  it("fetches WzA tracking using carrierId and multi-package waybills from metadata", async () => {
+    const encrypted = VAULT.encrypt({
+      accessToken: "linked-token",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [
+                {
+                  id: "ship-row-1",
+                  accountId: AUTH.accountId,
+                  orderId: ORDER_ID,
+                  integrationId: WZA_ID,
+                  carrier: "DPD",
+                  externalShipmentId: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+                  trackingNumber: "DPD-001",
+                  updatedAt: new Date("2026-12-06T12:00:00Z"),
+                  metadata: {
+                    source: "ALLEGRO_WZA",
+                    packages: [
+                      { carrierId: "DPD", carrierWaybill: "DPD-001" },
+                      { carrierId: "DPD", carrierWaybill: "DPD-002" },
+                    ],
+                  },
+                },
+              ]
+            : selectStep === 2
+              ? [
+                  {
+                    id: WZA_ID,
+                    accountId: AUTH.accountId,
+                    provider: "ALLEGRO_WZA",
+                    config: {
+                      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: MARKETPLACE_ID,
+                    accountId: AUTH.accountId,
+                    type: "MARKETPLACE",
+                    provider: "ALLEGRO",
+                    status: "ACTIVE",
+                    encryptedCredentials: encrypted,
+                    config: {},
+                  },
+                ];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue(rows),
+              }),
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({
+        fetcher: async (url) => {
+          expect(url.toString()).toBe(
+            "https://api.allegro.mock/order/carriers/DPD/tracking?waybill=DPD-001&waybill=DPD-002",
+          );
+          return new Response(
+            JSON.stringify({
+              carrierId: "DPD",
+              waybills: [
+                {
+                  waybill: "DPD-001",
+                  trackingDetails: {
+                    statuses: [
+                      {
+                        occurredAt: "2026-12-06T14:00:00Z",
+                        code: "DELIVERED",
+                        description: "Doręczona",
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        },
+      }),
+    );
+
+    const service = createDrizzleShipmentsService(
+      db,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+      registry,
+    );
+
+    const result = await service.getTrackingStatus(AUTH, ORDER_ID);
+    expect(result.carrier).toBe("DPD");
+    expect(result.tracking.status).toBe("DELIVERED");
+    expect(result.tracking.isDelivered).toBe(true);
+  });
+
+  it("refreshes pending waybill from transportingInfo and returns PENDING cleanly when still empty", async () => {
+    const encrypted = VAULT.encrypt({
+      accessToken: "linked-token",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [
+                {
+                  id: "ship-row-2",
+                  accountId: AUTH.accountId,
+                  orderId: ORDER_ID,
+                  integrationId: WZA_ID,
+                  carrier: "INPOST",
+                  externalShipmentId: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+                  trackingNumber: "PENDING",
+                  updatedAt: new Date("2026-12-06T12:00:00Z"),
+                  metadata: {
+                    source: "ALLEGRO_WZA",
+                    createdShipmentIds: [
+                      "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+                    ],
+                    packages: [{ carrierId: "INPOST", carrierWaybill: null }],
+                  },
+                },
+              ]
+            : selectStep === 2
+              ? [
+                  {
+                    id: WZA_ID,
+                    accountId: AUTH.accountId,
+                    provider: "ALLEGRO_WZA",
+                    config: {
+                      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: MARKETPLACE_ID,
+                    accountId: AUTH.accountId,
+                    type: "MARKETPLACE",
+                    provider: "ALLEGRO",
+                    status: "ACTIVE",
+                    encryptedCredentials: encrypted,
+                    config: {},
+                  },
+                ];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue(rows),
+              }),
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({
+        fetcher: async () =>
+          new Response(
+            JSON.stringify({
+              id: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+              carrier: "INPOST",
+              packages: [
+                {
+                  transportingInfo: [
+                    { carrierId: "INPOST", carrierWaybill: "" },
+                  ],
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      }),
+    );
+
+    const service = createDrizzleShipmentsService(
+      db,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+      registry,
+    );
+
+    const result = await service.getTrackingStatus(AUTH, ORDER_ID);
+    expect(result.tracking.trackingNumber).toBe("PENDING");
+    expect(result.tracking.status).toBe("PENDING");
+    expect(result.tracking.isDelivered).toBe(false);
+  });
+
+  it("fetches WzA tracking using carrierId and multi-package waybills from metadata", async () => {
+    const encrypted = VAULT.encrypt({
+      accessToken: "linked-token",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [
+                {
+                  id: "ship-row-1",
+                  accountId: AUTH.accountId,
+                  orderId: ORDER_ID,
+                  integrationId: WZA_ID,
+                  carrier: "DPD",
+                  externalShipmentId: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+                  trackingNumber: "DPD-001",
+                  updatedAt: new Date("2026-12-06T12:00:00Z"),
+                  metadata: {
+                    source: "ALLEGRO_WZA",
+                    packages: [
+                      { carrierId: "DPD", carrierWaybill: "DPD-001" },
+                      { carrierId: "DPD", carrierWaybill: "DPD-002" },
+                    ],
+                  },
+                },
+              ]
+            : selectStep === 2
+              ? [
+                  {
+                    id: WZA_ID,
+                    accountId: AUTH.accountId,
+                    provider: "ALLEGRO_WZA",
+                    config: {
+                      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: MARKETPLACE_ID,
+                    accountId: AUTH.accountId,
+                    type: "MARKETPLACE",
+                    provider: "ALLEGRO",
+                    status: "ACTIVE",
+                    encryptedCredentials: encrypted,
+                    config: {},
+                  },
+                ];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue(rows),
+              }),
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({
+        fetcher: async (url) => {
+          expect(url.toString()).toBe(
+            "https://api.allegro.mock/order/carriers/DPD/tracking?waybill=DPD-001&waybill=DPD-002",
+          );
+          return new Response(
+            JSON.stringify({
+              carrierId: "DPD",
+              waybills: [
+                {
+                  waybill: "DPD-001",
+                  trackingDetails: {
+                    statuses: [
+                      {
+                        occurredAt: "2026-12-06T14:00:00Z",
+                        code: "DELIVERED",
+                        description: "Doręczona",
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        },
+      }),
+    );
+
+    const service = createDrizzleShipmentsService(
+      db,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+      registry,
+    );
+
+    const result = await service.getTrackingStatus(AUTH, ORDER_ID);
+    expect(result.carrier).toBe("DPD");
+    expect(result.tracking.status).toBe("DELIVERED");
+    expect(result.tracking.isDelivered).toBe(true);
+  });
+
+  it("refreshes pending waybill from transportingInfo and returns PENDING cleanly when still empty", async () => {
+    const encrypted = VAULT.encrypt({
+      accessToken: "linked-token",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [
+                {
+                  id: "ship-row-2",
+                  accountId: AUTH.accountId,
+                  orderId: ORDER_ID,
+                  integrationId: WZA_ID,
+                  carrier: "INPOST",
+                  externalShipmentId: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+                  trackingNumber: "PENDING",
+                  updatedAt: new Date("2026-12-06T12:00:00Z"),
+                  metadata: {
+                    source: "ALLEGRO_WZA",
+                    createdShipmentIds: [
+                      "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+                    ],
+                    packages: [{ carrierId: "INPOST", carrierWaybill: null }],
+                  },
+                },
+              ]
+            : selectStep === 2
+              ? [
+                  {
+                    id: WZA_ID,
+                    accountId: AUTH.accountId,
+                    provider: "ALLEGRO_WZA",
+                    config: {
+                      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: MARKETPLACE_ID,
+                    accountId: AUTH.accountId,
+                    type: "MARKETPLACE",
+                    provider: "ALLEGRO",
+                    status: "ACTIVE",
+                    encryptedCredentials: encrypted,
+                    config: {},
+                  },
+                ];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue(rows),
+              }),
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({
+        fetcher: async () =>
+          new Response(
+            JSON.stringify({
+              id: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+              carrier: "INPOST",
+              packages: [
+                {
+                  transportingInfo: [{ carrierId: "INPOST", carrierWaybill: "" }],
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      }),
+    );
+
+    const service = createDrizzleShipmentsService(
+      db,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+      registry,
+    );
+
+    const result = await service.getTrackingStatus(AUTH, ORDER_ID);
+    expect(result.tracking.trackingNumber).toBe("PENDING");
+    expect(result.tracking.status).toBe("PENDING");
+    expect(result.tracking.isDelivered).toBe(false);
+  });
 });
