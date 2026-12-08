@@ -6,6 +6,8 @@ export interface OrderOperationalSignals {
   readonly hasBuyerMessage: boolean;
   readonly hasInvoiceRequest: boolean;
   readonly dispatchDeadline: string | null;
+  readonly deliveryCostAmount: string | null;
+  readonly deliveryCostCurrency: string | null;
 }
 
 function readTrimmedMetadataString(
@@ -68,6 +70,14 @@ export function extractOrderOperationalSignals(input: {
     "allegroDispatchDeadline",
     "dispatchDeadline",
   ]);
+  const deliveryCostAmount = readTrimmedMetadataString(metadata, [
+    "deliveryCostAmount",
+    "allegroDeliveryCostAmount",
+  ]);
+  const deliveryCostCurrency = readTrimmedMetadataString(metadata, [
+    "deliveryCostCurrency",
+    "allegroDeliveryCostCurrency",
+  ]);
   const hasInvoiceRequest =
     Boolean(input.invoiceAddress) ||
     metadata?.["allegroInvoiceRequired"] === true ||
@@ -81,5 +91,7 @@ export function extractOrderOperationalSignals(input: {
     hasBuyerMessage: buyerMessage !== null,
     hasInvoiceRequest,
     dispatchDeadline,
+    deliveryCostAmount,
+    deliveryCostCurrency,
   };
 }

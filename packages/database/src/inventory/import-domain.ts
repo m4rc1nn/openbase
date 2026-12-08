@@ -81,6 +81,7 @@ export async function persistImportedOfferInTx(
     .from(importRunOffers)
     .where(
       and(
+        eq(importRunOffers.accountId, accountId),
         eq(importRunOffers.importRunId, importRunId),
         eq(importRunOffers.externalOfferId, offer.externalOfferId),
       ),
@@ -101,6 +102,7 @@ export async function persistImportedOfferInTx(
     .from(productListings)
     .where(
       and(
+        eq(productListings.accountId, accountId),
         eq(productListings.integrationId, integrationId),
         eq(productListings.externalOfferId, offer.externalOfferId),
       ),
@@ -295,7 +297,12 @@ export async function reconcileImportRunStock(
   const staged = await db
     .select()
     .from(importRunOffers)
-    .where(eq(importRunOffers.importRunId, importRunId));
+    .where(
+      and(
+        eq(importRunOffers.accountId, accountId),
+        eq(importRunOffers.importRunId, importRunId),
+      ),
+    );
 
   const byVariant = new Map<
     string,
@@ -314,7 +321,12 @@ export async function reconcileImportRunStock(
       const [variant] = await tx
         .select({ sku: productVariants.sku })
         .from(productVariants)
-        .where(eq(productVariants.id, variantId))
+        .where(
+          and(
+            eq(productVariants.accountId, accountId),
+            eq(productVariants.id, variantId),
+          ),
+        )
         .limit(1);
 
       const sku = variant?.sku ?? variantId;
@@ -409,7 +421,12 @@ export async function reconcileImportRunStock(
               lastSyncedAt: new Date(),
               updatedAt: new Date(),
             })
-            .where(eq(productListings.id, single.listingId));
+            .where(
+              and(
+                eq(productListings.accountId, accountId),
+                eq(productListings.id, single.listingId),
+              ),
+            );
         }
       } else {
         // Never reset existing listing's lastSyncedVersion/lastSyncedStock;

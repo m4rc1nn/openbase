@@ -9,6 +9,7 @@ export * from "./cod";
 export * from "./order-metadata";
 export * from "./order-status-machine";
 export * from "./couriers";
+export * from "./tracking-status";
 export * from "./shipments";
 export * from "./webhooks";
 export * from "./integrations";

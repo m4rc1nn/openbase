@@ -28,7 +28,7 @@ export class CredentialVault {
           `CredentialVault master key buffer must be exactly 32 bytes (256 bits). Received ${secretKey.length} bytes.`,
         );
       }
-      this.key = secretKey;
+      this.key = Buffer.from(secretKey);
     }
   }
 
@@ -49,10 +49,26 @@ export class CredentialVault {
   }
 
   decrypt(encrypted: EncryptedCredentialsDto): Record<string, unknown> {
+    if (!/^[0-9a-fA-F]{24}$/.test(encrypted.iv)) {
+      throw new Error("Invalid credential IV: expected 12-byte hex string.");
+    }
+    if (!/^[0-9a-fA-F]{32}$/.test(encrypted.tag)) {
+      throw new Error(
+        "Invalid credential auth tag: expected 16-byte hex string.",
+      );
+    }
+    if (!/^(?:[0-9a-fA-F]{2})*$/.test(encrypted.ciphertext)) {
+      throw new Error(
+        "Invalid credential ciphertext: expected even-length hex string.",
+      );
+    }
+
     const iv = Buffer.from(encrypted.iv, "hex");
     const tag = Buffer.from(encrypted.tag, "hex");
 
-    const decipher = createDecipheriv(this.algorithm, this.key, iv);
+    const decipher = createDecipheriv(this.algorithm, this.key, iv, {
+      authTagLength: 16,
+    });
     decipher.setAuthTag(tag);
 
     let decrypted = decipher.update(encrypted.ciphertext, "hex", "utf8");

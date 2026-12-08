@@ -27,6 +27,15 @@ describe("Shared order status state machine", () => {
       canTransitionOrderStatus(OrderStatus.PAID, OrderStatus.RETURNED),
     ).toBe(false);
     expect(
+      canTransitionOrderStatus(OrderStatus.DISPATCHED, OrderStatus.DELIVERED),
+    ).toBe(true);
+    expect(
+      canTransitionOrderStatus(OrderStatus.DELIVERED, OrderStatus.RETURNED),
+    ).toBe(true);
+    expect(
+      canTransitionOrderStatus(OrderStatus.PACKED, OrderStatus.DELIVERED),
+    ).toBe(false);
+    expect(
       canTransitionOrderStatus(OrderStatus.DISPATCHED, OrderStatus.RETURNED),
     ).toBe(true);
     expect(
@@ -50,6 +59,12 @@ describe("Shared order status state machine", () => {
     ).toEqual([OrderStatus.PAID, OrderStatus.CANCELLED]);
 
     // Mixed statuses with common transitions.
+    expect(
+      getAllowedBatchOrderTransitions([
+        OrderStatus.DISPATCHED,
+        OrderStatus.DELIVERED,
+      ]),
+    ).toEqual([OrderStatus.RETURNED]);
     expect(
       getAllowedBatchOrderTransitions([OrderStatus.NEW, OrderStatus.PAID]),
     ).toEqual([OrderStatus.CANCELLED]);
