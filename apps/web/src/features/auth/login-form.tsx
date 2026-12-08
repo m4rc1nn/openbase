@@ -35,6 +35,7 @@ function resolveSafeNextPath(rawPath: string | undefined): string {
   if (
     !rawPath.startsWith("/") ||
     rawPath.startsWith("//") ||
+    rawPath.includes("\\") ||
     rawPath.startsWith("/login") ||
     rawPath.startsWith("/setup")
   ) {

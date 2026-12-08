@@ -32,6 +32,29 @@ describe("CredentialVault (@openbase/security)", () => {
     };
     expect(() => vault.decrypt(tampered)).toThrow();
   });
+
+  it("rejects truncated auth tags, malformed IVs, and non-hex ciphertext", () => {
+    const vault = new CredentialVault(validHexKey);
+    const encrypted = vault.encrypt({ secret: "abc" });
+
+    expect(() =>
+      vault.decrypt({ ...encrypted, tag: encrypted.tag.slice(0, 8) }),
+    ).toThrow(/auth tag/i);
+    expect(() =>
+      vault.decrypt({ ...encrypted, iv: encrypted.iv.slice(0, 10) }),
+    ).toThrow(/iv/i);
+    expect(() => vault.decrypt({ ...encrypted, ciphertext: "zzzz" })).toThrow(
+      /ciphertext/i,
+    );
+  });
+
+  it("copies Buffer master keys defensively so external mutation does not corrupt decryption", () => {
+    const keyBuf = Buffer.from(validHexKey, "hex");
+    const vault = new CredentialVault(keyBuf);
+    const encrypted = vault.encrypt({ secret: "abc" });
+    keyBuf.fill(0);
+    expect(vault.decrypt(encrypted)).toEqual({ secret: "abc" });
+  });
 });
 
 describe("verifyWebhookSignature (@openbase/security)", () => {

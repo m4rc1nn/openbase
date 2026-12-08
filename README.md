@@ -18,6 +18,12 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 
 ---
 
+## Architecture Diagrams
+
+Mermaid architecture diagrams (system and runtime topology, order lifecycle, fulfillment and tracking sync, package dependencies, database schema, inventory engine, auth and OAuth2 flow, order sync and webhooks, deployment isolation) live in [docs/architecture.md](docs/architecture.md).
+
+---
+
 ## Repository Structure
 
 ```
@@ -159,6 +165,7 @@ pnpm --filter @openbase/database db:studio     # Launch Drizzle Studio web GUI
 Unified connector SDK and security foundation:
 
 - `MarketplaceAdapter`, `CourierAdapter`, `InvoiceAdapter` - Standardized connector interface contracts
+- `BaseHttpClient` - Provider-agnostic HTTP client with trailing-slash normalization, `AbortSignal.timeout`, `RateLimiter`, and HTTP 429 `Retry-After` handling
 - `CredentialVault` - AES-256-GCM envelope encryption with unique 12-byte IVs and authentication tags
 - `RateLimiter` - Token-bucket rate limiter for external platform quota compliance
 - `InMemoryRefreshLock` - Concurrency lock preventing OAuth2 token refresh stampedes
@@ -192,7 +199,8 @@ InPost ShipX courier connector with domain-driven modular architecture:
 
 Temporal background orchestration engine and activity worker:
 
-- Deterministic workflow execution sandbox (`syncOrdersWorkflow`, `fulfillOrderWorkflow`, `syncInventoryWorkflow`)
+- Deterministic workflow execution sandbox (`syncOrdersWorkflow`, `fulfillOrderWorkflow`, `syncInventoryWorkflow`, `syncShipmentTrackingWorkflow`)
+- Scheduled tracking reconciliation (`syncShipmentTrackingWorkflow`, `TRACKING_SYNC_INTERVAL_MINUTES` default `10`) splitting marketplace event/backfill reconciliation from paginated provider-agnostic carrier tracking, transitioning `DISPATCHED -> DELIVERED` atomically with `audit_logs`
 - Zero credentials in workflow history: activity-level decryption via `CredentialVault`
 - Saga pattern courier compensation pipeline with explicit compensation failure escalation
 - Workflow-level page-by-page synchronization with single-activity idempotent order page processing (`syncOrdersPageActivity` with `FOR UPDATE` page-index guard and `continueAsNew`), keeping full order payloads and PII out of Temporal history

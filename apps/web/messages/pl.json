@@ -27,6 +27,7 @@
     "cancel": "Anuluj",
     "close": "Zamknij",
     "openWorkspace": "Otwórz moduł",
+    "technicalDetails": "Szczegóły techniczne",
     "correlationId": "ID korelacji: {id}"
   },
   "nav": {
@@ -259,7 +260,7 @@
       "descStandardSingle": "Status zamówienia zostanie zmieniony na {status}, a zmiana zostanie zapisana w historii.",
       "descStandardBatch": "Status {count, plural, one {# zaznaczonego zamówienia} few {# zaznaczonych zamówień} many {# zaznaczonych zamówień} other {# zaznaczonego zamówienia}} zostanie zmieniony na {status} wraz z zapisem w historii.",
       "warningUnpaidTitle": "Uwaga: płatność nadal ma status Nieopłacone",
-      "warningUnpaidDescription": "Ręczne oznaczenie jako Opłacone przeniesie zamówienie do kolejki pakowania i nie będzie można cofnąć go do statusu Nowe. Kontynuuj tylko, jeśli potwierdziłeś wpłatę poza systemem.",
+      "warningUnpaidDescription": "Ręczne oznaczenie jako Do realizacji przeniesie zamówienie do kolejki pakowania i nie będzie można cofnąć go do statusu Nowe. Kontynuuj tylko, jeśli potwierdziłeś wpłatę poza systemem.",
       "warningNoShipmentTitle": "Uwaga: brak utworzonej etykiety w systemie",
       "warningNoShipmentDescription": "To zamówienie nie ma utworzonej przesyłki ani numeru śledzenia. Po oznaczeniu jako Wysłane stan magazynowy zostanie zdjęty i nie będzie można utworzyć etykiety w OpenBase.",
       "warningNoShipmentAck": "Potwierdzam, że paczka została przekazana kurierowi poza systemem",
@@ -495,6 +496,7 @@
       "subtitle": "Utwórz etykietę kurierską, wydrukuj ją, a po przekazaniu paczki kurierowi potwierdź wysyłkę.",
       "requiresPacked": "Oznacz zamówienie jako Spakowane przed utworzeniem etykiety.",
       "alreadyDispatched": "Przesyłka została przekazana kurierowi — zamówienie ma status Wysłane.",
+      "alreadyDelivered": "Przesyłka została doręczona — zamówienie ma status Doręczone.",
       "labelReadyHeading": "Etykieta gotowa do wydruku (zamówienie spakowane)",
       "labelReadyDescription": "Wydrukuj i naklej etykietę na paczkę. Gdy przekażesz paczkę kurierowi lub nadasz ją w punkcie, potwierdź wysyłkę poniżej — wtedy stan magazynowy zostanie zdjęty.",
       "confirmHandoverButton": "Potwierdź przekazanie kurierowi (Wysłane)",

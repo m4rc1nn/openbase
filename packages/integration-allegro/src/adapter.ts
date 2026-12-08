@@ -62,7 +62,9 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     );
     const client = this.pool.get(validated);
 
-    const offset = cursor ? parseInt(cursor, 10) : 0;
+    const parsedOffset = cursor ? Number.parseInt(cursor, 10) : 0;
+    const offset =
+      Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
     const limit = 100;
 
     const response = await client.orders.getCheckoutForms({
@@ -76,6 +78,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     );
 
     const nextCursor =
+      response.checkoutForms.length > 0 &&
       offset + response.checkoutForms.length < response.totalCount
         ? (offset + limit).toString()
         : undefined;

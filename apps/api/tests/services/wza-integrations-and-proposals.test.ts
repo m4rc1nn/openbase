@@ -192,6 +192,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
           }),
         };
       }),
+      transaction: vi.fn(),
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
@@ -383,6 +384,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
           }),
         };
       }),
+      transaction: vi.fn(),
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
@@ -402,6 +404,18 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
                     statuses: [
                       {
                         occurredAt: "2026-12-06T14:00:00Z",
+                        code: "DELIVERED",
+                        description: "Doręczona",
+                      },
+                    ],
+                  },
+                },
+                {
+                  waybill: "DPD-002",
+                  trackingDetails: {
+                    statuses: [
+                      {
+                        occurredAt: "2026-12-06T14:05:00Z",
                         code: "DELIVERED",
                         description: "Doręczona",
                       },
@@ -493,6 +507,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
           }),
         };
       }),
+      transaction: vi.fn(),
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
@@ -593,6 +608,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
           }),
         };
       }),
+      transaction: vi.fn(),
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
@@ -612,6 +628,18 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
                     statuses: [
                       {
                         occurredAt: "2026-12-06T14:00:00Z",
+                        code: "DELIVERED",
+                        description: "Doręczona",
+                      },
+                    ],
+                  },
+                },
+                {
+                  waybill: "DPD-002",
+                  trackingDetails: {
+                    statuses: [
+                      {
+                        occurredAt: "2026-12-06T14:05:00Z",
                         code: "DELIVERED",
                         description: "Doręczona",
                       },
@@ -703,6 +731,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
           }),
         };
       }),
+      transaction: vi.fn(),
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();

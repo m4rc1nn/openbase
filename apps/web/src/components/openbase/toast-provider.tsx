@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Toast } from "@base-ui/react/toast";
 import {
   AlertCircle,
@@ -148,51 +148,54 @@ export interface NotifyOptions {
 export function useToast() {
   const manager = Toast.useToastManager<ToastPayload>();
 
-  return {
-    success(title: string, description?: string) {
-      return manager.add({
-        type: "success",
-        title,
-        description,
-        priority: "low",
-      });
-    },
-    error(title: string, description?: string) {
-      return manager.add({
-        type: "error",
-        title,
-        description,
-        timeout: 7000,
-        priority: "high",
-      });
-    },
-    warning(title: string, description?: string) {
-      return manager.add({
-        type: "warning",
-        title,
-        description,
-        priority: "low",
-      });
-    },
-    info(title: string, description?: string) {
-      return manager.add({
-        type: "info",
-        title,
-        description,
-        priority: "low",
-      });
-    },
-    notify(variant: ToastVariant, options: NotifyOptions) {
-      return manager.add({
-        type: variant,
-        title: options.title,
-        description: options.description,
-        timeout: options.timeout,
-        priority: variant === "error" ? "high" : "low",
-      });
-    },
-    dismiss(toastId?: string) {
-      manager.close(toastId);
-    },
-  };
+  return useMemo(
+    () => ({
+      success(title: string, description?: string) {
+        return manager.add({
+          type: "success",
+          title,
+          description,
+          priority: "low",
+        });
+      },
+      error(title: string, description?: string) {
+        return manager.add({
+          type: "error",
+          title,
+          description,
+          timeout: 7000,
+          priority: "high",
+        });
+      },
+      warning(title: string, description?: string) {
+        return manager.add({
+          type: "warning",
+          title,
+          description,
+          priority: "low",
+        });
+      },
+      info(title: string, description?: string) {
+        return manager.add({
+          type: "info",
+          title,
+          description,
+          priority: "low",
+        });
+      },
+      notify(variant: ToastVariant, options: NotifyOptions) {
+        return manager.add({
+          type: variant,
+          title: options.title,
+          description: options.description,
+          timeout: options.timeout,
+          priority: variant === "error" ? "high" : "low",
+        });
+      },
+      dismiss(toastId?: string) {
+        manager.close(toastId);
+      },
+    }),
+    [manager],
+  );
 }

@@ -21,6 +21,7 @@ import { marketplaceOffers } from "../schema/marketplace-offers";
 import { productListings } from "../schema/product-listings";
 import { products, productVariants } from "../schema/products";
 import { generateUuidV7 } from "../uuid";
+import { isPgUniqueViolation } from "../pg-errors";
 import {
   createInventoryLotInTx,
   enqueueListingInventorySyncsForVariantInTx,
@@ -838,21 +839,6 @@ export async function bulkUnpairMarketplaceOffersInTx(
     skippedCount,
     results,
   };
-}
-
-function isPgUniqueViolation(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  if ("code" in err && err.code === "23505") return true;
-  if (
-    "cause" in err &&
-    err.cause &&
-    typeof err.cause === "object" &&
-    "code" in err.cause &&
-    err.cause.code === "23505"
-  ) {
-    return true;
-  }
-  return false;
 }
 
 /**

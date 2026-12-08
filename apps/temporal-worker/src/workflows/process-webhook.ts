@@ -7,7 +7,7 @@ export interface ProcessWebhookInput {
 
 export interface ProcessWebhookResult {
   webhookEventId: string;
-  status: "PROCESSED" | "ALREADY_PROCESSED";
+  status: "PROCESSED" | "ALREADY_PROCESSED" | "IGNORED";
 }
 
 const {
@@ -51,9 +51,16 @@ export async function processWebhookWorkflow(
   }
 
   try {
-    await processWebhookEventActivity({
+    const processResult = await processWebhookEventActivity({
       webhookEventId: input.webhookEventId,
     });
+
+    if (processResult?.ignored) {
+      return {
+        webhookEventId: input.webhookEventId,
+        status: "IGNORED",
+      };
+    }
 
     await markWebhookProcessedActivity({
       webhookEventId: input.webhookEventId,

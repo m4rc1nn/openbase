@@ -36,10 +36,14 @@ export function CopyableId({
     return () => clearTimeout(timer);
   }, [copied]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(value);
-      setCopied(true);
+      try {
+        await navigator.clipboard.writeText(value);
+        setCopied(true);
+      } catch {
+        // Clipboard API may reject on insecure HTTP LAN origins.
+      }
     }
   };
 

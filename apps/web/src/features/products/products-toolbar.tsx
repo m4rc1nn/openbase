@@ -62,11 +62,24 @@ export function ProductsToolbar({
     filters.status === ProductStatus.ACTIVE &&
     !filters.stockStatus &&
     !filters.nearExpiryOnly;
-  const isLowStockPill = filters.stockStatus === ProductStockStatus.LOW_STOCK;
+  const isInStockPill =
+    filters.stockStatus === ProductStockStatus.IN_STOCK &&
+    !filters.status &&
+    !filters.nearExpiryOnly;
+  const isLowStockPill =
+    filters.stockStatus === ProductStockStatus.LOW_STOCK &&
+    !filters.status &&
+    !filters.nearExpiryOnly;
   const isOutOfStockPill =
-    filters.stockStatus === ProductStockStatus.OUT_OF_STOCK;
-  const isNearExpiryPill = Boolean(filters.nearExpiryOnly);
-  const isArchivedPill = filters.status === ProductStatus.ARCHIVED;
+    filters.stockStatus === ProductStockStatus.OUT_OF_STOCK &&
+    !filters.status &&
+    !filters.nearExpiryOnly;
+  const isNearExpiryPill =
+    Boolean(filters.nearExpiryOnly) && !filters.status && !filters.stockStatus;
+  const isArchivedPill =
+    filters.status === ProductStatus.ARCHIVED &&
+    !filters.stockStatus &&
+    !filters.nearExpiryOnly;
 
   return (
     <DataTableToolbar
@@ -107,16 +120,33 @@ export function ProductsToolbar({
                 ),
             },
             {
+              id: "in-stock",
+              label: t("stockStatus.IN_STOCK"),
+              active: isInStockPill,
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    status: null,
+                    nearExpiryOnly: null,
+                    stockStatus: isInStockPill
+                      ? null
+                      : ProductStockStatus.IN_STOCK,
+                  },
+                  "push",
+                ),
+            },
+            {
               id: "low-stock",
               label: t("stockStatus.LOW_STOCK"),
               active: isLowStockPill,
               onSelect: () =>
                 onFilterChange(
                   {
-                    stockStatus:
-                      filters.stockStatus === ProductStockStatus.LOW_STOCK
-                        ? null
-                        : ProductStockStatus.LOW_STOCK,
+                    status: null,
+                    nearExpiryOnly: null,
+                    stockStatus: isLowStockPill
+                      ? null
+                      : ProductStockStatus.LOW_STOCK,
                   },
                   "push",
                 ),
@@ -129,10 +159,11 @@ export function ProductsToolbar({
               onSelect: () =>
                 onFilterChange(
                   {
-                    stockStatus:
-                      filters.stockStatus === ProductStockStatus.OUT_OF_STOCK
-                        ? null
-                        : ProductStockStatus.OUT_OF_STOCK,
+                    status: null,
+                    nearExpiryOnly: null,
+                    stockStatus: isOutOfStockPill
+                      ? null
+                      : ProductStockStatus.OUT_OF_STOCK,
                   },
                   "push",
                 ),
@@ -150,7 +181,9 @@ export function ProductsToolbar({
               onSelect: () =>
                 onFilterChange(
                   {
-                    nearExpiryOnly: filters.nearExpiryOnly ? null : true,
+                    status: null,
+                    stockStatus: null,
+                    nearExpiryOnly: isNearExpiryPill ? null : true,
                   },
                   "push",
                 ),

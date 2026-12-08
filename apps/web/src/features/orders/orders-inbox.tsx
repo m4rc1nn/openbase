@@ -254,8 +254,10 @@ export function OrdersInbox({
       const { blob, mergedCount, skippedCount } =
         await fetchBatchShipmentLabelsPdf(printableIds, "inline");
       const objectUrl = URL.createObjectURL(blob);
-      const opened = window.open(objectUrl, "_blank", "noopener,noreferrer");
-      if (!opened) {
+      const opened = window.open(objectUrl, "_blank");
+      if (opened) {
+        opened.opener = null;
+      } else {
         const link = document.createElement("a");
         link.href = objectUrl;
         link.download = "etykiety-zbiorcze-100x150.pdf";
@@ -296,8 +298,10 @@ export function OrdersInbox({
     try {
       const blob = await fetchWzaProtocolPdf(orderIds, "inline");
       const objectUrl = URL.createObjectURL(blob);
-      const opened = window.open(objectUrl, "_blank", "noopener,noreferrer");
-      if (!opened) {
+      const opened = window.open(objectUrl, "_blank");
+      if (opened) {
+        opened.opener = null;
+      } else {
         const link = document.createElement("a");
         link.href = objectUrl;
         link.download = "protokol-nadania-wza.pdf";
@@ -362,10 +366,11 @@ export function OrdersInbox({
       })
       .join("");
 
-    const printWindow = window.open("", "_blank", "noopener,noreferrer");
+    const printWindow = window.open("", "_blank");
     if (!printWindow) {
       return;
     }
+    printWindow.opener = null;
     printWindow.document.write(`<!doctype html>
 <html>
 <head>

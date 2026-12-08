@@ -166,13 +166,17 @@ describe("ProductsToolbar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Low stock" }));
     expect(onFilterChange).toHaveBeenCalledWith(
-      { stockStatus: ProductStockStatus.LOW_STOCK },
+      {
+        status: null,
+        nearExpiryOnly: null,
+        stockStatus: ProductStockStatus.LOW_STOCK,
+      },
       "push",
     );
 
     fireEvent.click(screen.getByRole("button", { name: /near expiry/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
-      { nearExpiryOnly: true },
+      { status: null, stockStatus: null, nearExpiryOnly: true },
       "push",
     );
 

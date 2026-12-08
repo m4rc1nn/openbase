@@ -359,6 +359,11 @@ export function PackingQueue({
                         }
                       />
                     </div>
+                    {order.customerName ? (
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                        {order.externalOrderId}
+                      </div>
+                    ) : null}
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span className="truncate">
                         {order.primaryItem?.name ?? order.customerEmail}

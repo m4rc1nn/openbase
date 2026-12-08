@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type {
   AuthSessionApiResponse,
   AuthenticatedUser,
@@ -101,21 +101,23 @@ export function createDrizzleAuthService(
 
       if (!user || user.status !== "ACTIVE" || !passwordMatches) {
         if (user) {
-          const nextAttempts = user.failedLoginAttempts + 1;
-          const nextLockedUntil =
-            nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS
-              ? new Date(now.getTime() + ACCOUNT_LOCKOUT_MS)
-              : null;
+          const lockedUntilTarget = new Date(
+            now.getTime() + ACCOUNT_LOCKOUT_MS,
+          );
 
           await db.transaction(async (tx) => {
-            await tx
+            const [updatedUser] = await tx
               .update(users)
               .set({
-                failedLoginAttempts: nextAttempts,
-                lockedUntil: nextLockedUntil,
+                failedLoginAttempts: sql`${users.failedLoginAttempts} + 1`,
+                lockedUntil: sql`CASE WHEN ${users.failedLoginAttempts} + 1 >= ${MAX_FAILED_LOGIN_ATTEMPTS} THEN ${lockedUntilTarget} ELSE ${users.lockedUntil} END`,
                 updatedAt: now,
               })
-              .where(eq(users.id, user.id));
+              .where(eq(users.id, user.id))
+              .returning({
+                failedLoginAttempts: users.failedLoginAttempts,
+                lockedUntil: users.lockedUntil,
+              });
 
             await writeSecurityAuditLog(tx, {
               accountId: user.accountId,
@@ -125,8 +127,10 @@ export function createDrizzleAuthService(
               resource: "user",
               resourceId: user.id,
               changes: {
-                attempts: nextAttempts,
-                locked: Boolean(nextLockedUntil),
+                attempts:
+                  updatedUser?.failedLoginAttempts ??
+                  user.failedLoginAttempts + 1,
+                locked: Boolean(updatedUser?.lockedUntil),
               },
               ipAddress: meta.ipAddress,
             });

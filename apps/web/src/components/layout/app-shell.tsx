@@ -321,7 +321,7 @@ export function AppShell({ children }: AppShellProps) {
                             aria-label={tTheme("switchToLight")}
                             onClick={() => handleThemeSelect("light")}
                             className={cn(
-                              "inline-flex size-6 items-center justify-center rounded-sm transition-colors",
+                              "inline-flex size-8 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               currentScheme === "light"
                                 ? "bg-background text-foreground shadow-xs"
                                 : "text-muted-foreground hover:text-foreground",
@@ -335,7 +335,7 @@ export function AppShell({ children }: AppShellProps) {
                             aria-label={tTheme("switchToDark")}
                             onClick={() => handleThemeSelect("dark")}
                             className={cn(
-                              "inline-flex size-6 items-center justify-center rounded-sm transition-colors",
+                              "inline-flex size-8 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               currentScheme === "dark"
                                 ? "bg-background text-foreground shadow-xs"
                                 : "text-muted-foreground hover:text-foreground",
@@ -362,7 +362,7 @@ export function AppShell({ children }: AppShellProps) {
                               aria-pressed={currentLocale === loc}
                               onClick={() => handleLocaleSelect(loc)}
                               className={cn(
-                                "rounded-sm px-2 py-0.5 text-[11px] font-medium uppercase transition-colors",
+                                "min-h-8 min-w-8 rounded-sm px-2.5 py-1 text-xs font-medium uppercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 currentLocale === loc
                                   ? "bg-background text-foreground shadow-xs"
                                   : "text-muted-foreground hover:text-foreground",

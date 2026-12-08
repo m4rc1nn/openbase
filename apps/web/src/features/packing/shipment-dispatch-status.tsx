@@ -14,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
+import { toSafeExternalUrl } from "@/lib/safe-url";
 
 export interface ShipmentSuccessBannerProps {
   readonly orderId: string;
@@ -76,17 +77,20 @@ export function ShipmentSuccessBanner({
             {t("labelPending")}
           </span>
         )}
-        {trackingUrl ? (
-          <a
-            href={trackingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            <span>{t("trackShipment")}</span>
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-          </a>
-        ) : null}
+        {(() => {
+          const safeTrackingUrl = toSafeExternalUrl(trackingUrl);
+          return safeTrackingUrl ? (
+            <a
+              href={safeTrackingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <span>{t("trackShipment")}</span>
+              <ExternalLink aria-hidden="true" className="size-3.5" />
+            </a>
+          ) : null;
+        })()}
         {extraAction}
       </div>
       {hasLabel ? (

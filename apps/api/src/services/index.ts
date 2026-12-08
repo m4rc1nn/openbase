@@ -80,14 +80,26 @@ export function createAppServices(
     return cachedVault;
   };
 
+  const s3Endpoint = env.S3_ENDPOINT;
+  const s3AccessKey = env.S3_ACCESS_KEY;
+  const s3SecretKey = env.S3_SECRET_KEY;
+  if (
+    env.NODE_ENV === "production" &&
+    (!s3Endpoint || !s3AccessKey || !s3SecretKey)
+  ) {
+    throw new Error(
+      "S3_ENDPOINT, S3_ACCESS_KEY, and S3_SECRET_KEY are required in production.",
+    );
+  }
+
   const storage: ObjectStorage =
-    env.S3_ENDPOINT && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
+    s3Endpoint && s3AccessKey && s3SecretKey
       ? new S3ObjectStorage({
-          endpoint: env.S3_ENDPOINT,
+          endpoint: s3Endpoint,
           region: env.S3_REGION,
           bucket: env.S3_BUCKET,
-          accessKeyId: env.S3_ACCESS_KEY,
-          secretAccessKey: env.S3_SECRET_KEY,
+          accessKeyId: s3AccessKey,
+          secretAccessKey: s3SecretKey,
         })
       : new InMemoryObjectStorage();
 

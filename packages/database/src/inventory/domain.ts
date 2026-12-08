@@ -963,6 +963,37 @@ export async function reserveOrderInventoryInTx(
       .onConflictDoNothing();
   }
 
+  // Lock reservations FIRST in deterministic order (matching releaseOrderInventoryInTx
+  // and fulfillOrderInventoryInTx) to prevent AB-BA deadlocks across concurrent order updates.
+  const matchedOrderItemIds = [
+    ...new Set(matchedItems.map((m) => m.item.orderItemId)),
+  ].sort();
+  const lockedReservations = await tx
+    .select()
+    .from(inventoryReservations)
+    .where(
+      and(
+        eq(inventoryReservations.accountId, accountId),
+        inArray(inventoryReservations.orderItemId, matchedOrderItemIds),
+        eq(inventoryReservations.status, "ACTIVE"),
+      ),
+    )
+    .orderBy(
+      asc(inventoryReservations.variantId),
+      asc(inventoryReservations.id),
+    )
+    .for("update");
+
+  const reservationsByOrderItem = new Map<
+    string,
+    Array<typeof inventoryReservations.$inferSelect>
+  >();
+  for (const row of lockedReservations) {
+    const list = reservationsByOrderItem.get(row.orderItemId) ?? [];
+    list.push(row);
+    reservationsByOrderItem.set(row.orderItemId, list);
+  }
+
   // Lock revisions in deterministic variant order
   await tx
     .select()
@@ -998,17 +1029,7 @@ export async function reserveOrderInventoryInTx(
   const now = new Date();
 
   for (const { item, variantId } of matchedItems) {
-    const existingRes = await tx
-      .select()
-      .from(inventoryReservations)
-      .where(
-        and(
-          eq(inventoryReservations.accountId, accountId),
-          eq(inventoryReservations.orderItemId, item.orderItemId),
-          eq(inventoryReservations.status, "ACTIVE"),
-        ),
-      )
-      .for("update");
+    const existingRes = reservationsByOrderItem.get(item.orderItemId) ?? [];
 
     const currentReservedQty = existingRes.reduce(
       (sum, row) => sum + row.quantity,

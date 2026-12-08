@@ -6,6 +6,7 @@ import { ExternalLink, Link2, RefreshCw, Unlink } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/formatters";
+import { toSafeExternalUrl } from "@/lib/safe-url";
 
 export interface OfferExpandedRowProps {
   readonly offer: MarketplaceOfferSummary;
@@ -92,17 +93,20 @@ export function OfferExpandedRow({
               </Button>
             </>
           )}
-          {offer.externalUrl ? (
-            <a
-              href={offer.externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({ variant: "outline", size: "xs" })}
-            >
-              <ExternalLink aria-hidden="true" className="size-3.5" />
-              <span>{t("actions.openOnMarketplace")}</span>
-            </a>
-          ) : null}
+          {(() => {
+            const safeUrl = toSafeExternalUrl(offer.externalUrl);
+            return safeUrl ? (
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: "outline", size: "xs" })}
+              >
+                <ExternalLink aria-hidden="true" className="size-3.5" />
+                <span>{t("actions.openOnMarketplace")}</span>
+              </a>
+            ) : null;
+          })()}
         </div>
       </div>
 

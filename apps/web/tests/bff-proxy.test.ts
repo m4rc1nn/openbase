@@ -429,4 +429,102 @@ describe("BFF proxy handler", () => {
       "/api/v1/integrations/summaries",
     );
   });
+
+  it("allowlists WzA delivery-proposals, cancel, protocol, pickup-proposals, and pickups routes and forwards batch label headers", async () => {
+    const routes: Array<{
+      method: string;
+      segments: string[];
+      expectedPath: string;
+    }> = [
+      {
+        method: "GET",
+        segments: ["v1", "orders", "ord-1", "wza", "delivery-proposals"],
+        expectedPath: "/api/v1/orders/ord-1/wza/delivery-proposals",
+      },
+      {
+        method: "POST",
+        segments: ["v1", "shipments", "ord-1", "cancel"],
+        expectedPath: "/api/v1/shipments/ord-1/cancel",
+      },
+      {
+        method: "POST",
+        segments: ["v1", "shipments", "wza", "protocol"],
+        expectedPath: "/api/v1/shipments/wza/protocol",
+      },
+      {
+        method: "POST",
+        segments: ["v1", "shipments", "wza", "pickup-proposals"],
+        expectedPath: "/api/v1/shipments/wza/pickup-proposals",
+      },
+      {
+        method: "POST",
+        segments: ["v1", "shipments", "wza", "pickups"],
+        expectedPath: "/api/v1/shipments/wza/pickups",
+      },
+    ];
+
+    for (const route of routes) {
+      const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "x-openbase-labels-count": "3",
+            "x-openbase-labels-skipped": "1",
+          },
+        }),
+      );
+
+      const request = new Request(
+        `http://localhost:3000/api/proxy/${route.segments.join("/")}`,
+        {
+          method: route.method,
+          ...(route.method === "POST"
+            ? {
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ orderIds: ["ord-1"] }),
+              }
+            : {}),
+        },
+      );
+
+      const response = await handleProxyRequest(request, route.segments, {
+        env: { NODE_ENV: "development" },
+        fetchImpl: mockFetch,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-openbase-labels-count")).toBe("3");
+      expect(response.headers.get("x-openbase-labels-skipped")).toBe("1");
+      expect(String(mockFetch.mock.calls[0]?.[0])).toContain(
+        route.expectedPath,
+      );
+    }
+  });
+
+  it("rejects oversized proxy request bodies with 413 Payload Too Large", async () => {
+    const oversized = new Uint8Array(2 * 1024 * 1024 + 10);
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/shipments/wza/protocol",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(oversized.byteLength),
+        },
+        body: oversized,
+      },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "shipments", "wza", "protocol"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: vi.fn<typeof fetch>(),
+      },
+    );
+
+    expect(response.status).toBe(413);
+  });
 });

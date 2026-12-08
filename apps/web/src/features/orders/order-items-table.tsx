@@ -122,17 +122,13 @@ function buildOrderItemsSummary(
 ): OrderItemsTableSummary {
   const totalUnits =
     order.totalUnits ?? items.reduce((sum, item) => sum + item.quantity, 0);
-  const rawDeliveryCost = order.metadata["allegroDeliveryCostAmount"];
-  const deliveryCostAmount =
-    typeof rawDeliveryCost === "string" || typeof rawDeliveryCost === "number"
-      ? rawDeliveryCost
-      : null;
+  const signals = extractOrderOperationalSignals(order);
 
   return {
     totalGross: order.totalGross,
     totalUnits,
-    deliveryCostAmount,
-    deliveryMethod: extractOrderOperationalSignals(order).deliveryMethod,
+    deliveryCostAmount: signals.deliveryCostAmount,
+    deliveryMethod: signals.deliveryMethod,
   };
 }
 

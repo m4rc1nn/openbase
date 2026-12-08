@@ -1,4 +1,5 @@
 import {
+  ContinueAsNew,
   continueAsNew,
   proxyActivities,
   workflowInfo,
@@ -216,6 +217,9 @@ export async function syncOrdersWorkflow(
       completedAt,
     };
   } catch (err: unknown) {
+    if (err instanceof ContinueAsNew) {
+      throw err;
+    }
     if (activeSyncRunId) {
       const { errorCode, errorMessage } = extractWorkflowSyncError(err);
       await failOrderSyncRunActivity({

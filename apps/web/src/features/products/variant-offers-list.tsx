@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toSafeExternalUrl } from "@/lib/safe-url";
 import {
   computeOfferSyncStatus,
   OfferSyncStatus,
@@ -215,20 +216,26 @@ export function VariantOffersList({
                       />
                     </Button>
                   ) : null}
-                  {listing.offerExternalUrl ? (
-                    <a
-                      href={listing.offerExternalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={cn(
-                        buttonVariants({ size: "icon-sm", variant: "outline" }),
-                      )}
-                      aria-label={t("openOnMarketplace")}
-                      title={t("openOnMarketplace")}
-                    >
-                      <ExternalLink aria-hidden="true" className="size-3.5" />
-                    </a>
-                  ) : null}
+                  {(() => {
+                    const safeUrl = toSafeExternalUrl(listing.offerExternalUrl);
+                    return safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={cn(
+                          buttonVariants({
+                            size: "icon-sm",
+                            variant: "outline",
+                          }),
+                        )}
+                        aria-label={t("openOnMarketplace")}
+                        title={t("openOnMarketplace")}
+                      >
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                      </a>
+                    ) : null;
+                  })()}
                   <Button
                     type="button"
                     size="sm"

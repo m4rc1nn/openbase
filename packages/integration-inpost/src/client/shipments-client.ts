@@ -14,7 +14,7 @@ export class InPostShipmentsClient {
   ): Promise<InPostShipmentResponse> {
     inPostShipmentRequestValidator.assert(payload, "InPost shipment request");
 
-    const url = `${this.baseClient.baseUrl}/v1/organizations/${this.baseClient.organizationId}/shipments`;
+    const url = `${this.baseClient.baseUrl}/v1/organizations/${encodeURIComponent(this.baseClient.organizationId)}/shipments`;
     const response = await this.baseClient.fetch(url, {
       method: "POST",
       headers: {
@@ -38,7 +38,7 @@ export class InPostShipmentsClient {
   }
 
   async cancelShipment(shipmentId: string): Promise<void> {
-    const url = `${this.baseClient.baseUrl}/v1/shipments/${shipmentId}`;
+    const url = `${this.baseClient.baseUrl}/v1/shipments/${encodeURIComponent(shipmentId)}`;
     const response = await this.baseClient.fetch(url, {
       method: "DELETE",
       headers: { Accept: "application/json" },
@@ -55,7 +55,7 @@ export class InPostShipmentsClient {
     shipmentId: string,
     format: "pdf" | "zpl" | "epl" = "pdf",
   ): Promise<string> {
-    const url = `${this.baseClient.baseUrl}/v1/shipments/${shipmentId}/label?format=${format}`;
+    const url = `${this.baseClient.baseUrl}/v1/shipments/${encodeURIComponent(shipmentId)}/label?format=${format}`;
     const response = await this.baseClient.fetch(url, {
       method: "GET",
       headers: {

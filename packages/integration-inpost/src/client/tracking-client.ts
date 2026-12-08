@@ -8,7 +8,7 @@ export class InPostTrackingClient {
   constructor(private readonly baseClient: InPostBaseClient) {}
 
   async getTracking(trackingNumber: string): Promise<InPostTrackingResponse> {
-    const url = `${this.baseClient.baseUrl}/v1/tracking/${trackingNumber}`;
+    const url = `${this.baseClient.baseUrl}/v1/tracking/${encodeURIComponent(trackingNumber)}`;
     const response = await this.baseClient.fetch(url, {
       method: "GET",
       headers: { Accept: "application/json" },

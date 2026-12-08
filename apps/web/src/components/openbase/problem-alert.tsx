@@ -48,9 +48,14 @@ export function ProblemAlert({
           <p>{message}</p>
           {hint ? <p className="text-muted-foreground">{hint}</p> : null}
           {correlationId ? (
-            <p className="font-mono opacity-80">
-              {tCommon("correlationId", { id: correlationId })}
-            </p>
+            <details className="pt-1">
+              <summary className="cursor-pointer select-none text-[11px] opacity-80 hover:opacity-100">
+                {tCommon("technicalDetails")}
+              </summary>
+              <p className="mt-1 font-mono opacity-80">
+                {tCommon("correlationId", { id: correlationId })}
+              </p>
+            </details>
           ) : null}
         </div>
       </div>

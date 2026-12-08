@@ -178,6 +178,31 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/orders\/[^/]+\/wza\/delivery-proposals$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/[^/]+\/cancel$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/wza\/protocol$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/wza\/pickup-proposals$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/shipments\/wza\/pickups$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/inventory\/reservations$/,
     methods: ["GET"],
     upstreamPrefix: "/api",
@@ -280,7 +305,11 @@ const FORWARDED_RESPONSE_HEADERS = [
   "cache-control",
   "etag",
   "retry-after",
+  "x-openbase-labels-count",
+  "x-openbase-labels-skipped",
 ] as const;
+
+const MAX_PROXY_BODY_BYTES = 2 * 1024 * 1024;
 
 export interface ProxyHandlerOptions {
   readonly config?: BffConfig;
@@ -472,7 +501,32 @@ export async function handleProxyRequest(
 
   let bodyBuffer: ArrayBuffer | undefined;
   if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader) {
+      const declaredBytes = Number(contentLengthHeader);
+      if (
+        Number.isFinite(declaredBytes) &&
+        declaredBytes > MAX_PROXY_BODY_BYTES
+      ) {
+        return createProblemResponse({
+          status: 413,
+          type: resolveProblemType("payload-too-large"),
+          title: "Payload Too Large",
+          detail: `Request body exceeds maximum allowed size of ${MAX_PROXY_BODY_BYTES} bytes.`,
+          correlationId,
+        });
+      }
+    }
     const rawBody = await request.arrayBuffer();
+    if (rawBody.byteLength > MAX_PROXY_BODY_BYTES) {
+      return createProblemResponse({
+        status: 413,
+        type: resolveProblemType("payload-too-large"),
+        title: "Payload Too Large",
+        detail: `Request body exceeds maximum allowed size of ${MAX_PROXY_BODY_BYTES} bytes.`,
+        correlationId,
+      });
+    }
     if (rawBody.byteLength > 0) {
       bodyBuffer = rawBody;
     }

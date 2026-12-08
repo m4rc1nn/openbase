@@ -25,11 +25,6 @@ import {
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
@@ -247,23 +242,17 @@ export function ProductsTable({
           const label = t("table.openDetails", { name: product.name });
           return (
             <div className="flex justify-end">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Link
-                      href={`/products/${encodeURIComponent(product.id)}`}
-                      aria-label={label}
-                      className={cn(
-                        buttonVariants({ variant: "outline", size: "icon-sm" }),
-                        "size-8",
-                      )}
-                    >
-                      <Pencil aria-hidden="true" className="size-4" />
-                    </Link>
-                  }
-                />
-                <TooltipContent>{t("table.detailsTooltip")}</TooltipContent>
-              </Tooltip>
+              <Link
+                href={`/products/${encodeURIComponent(product.id)}`}
+                aria-label={label}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "sm" }),
+                  "h-8 gap-1.5 px-2.5",
+                )}
+              >
+                <Pencil aria-hidden="true" className="size-3.5" />
+                <span>{t("table.detailsTooltip")}</span>
+              </Link>
             </div>
           );
         },

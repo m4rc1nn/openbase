@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import pino from "pino";
 import { Worker, NativeConnection } from "@temporalio/worker";
+import { sql } from "@openbase/database";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "./config/env";
 import * as activities from "./activities/index";
@@ -11,7 +12,10 @@ import {
   registerTrackingSyncSchedule,
 } from "./scheduler";
 
-export async function createWorker(): Promise<Worker> {
+export async function createWorker(): Promise<{
+  worker: Worker;
+  connection: NativeConnection;
+}> {
   const env = loadEnv();
 
   const connection = await NativeConnection.connect({
@@ -22,13 +26,15 @@ export async function createWorker(): Promise<Worker> {
     new URL("./workflows/index.js", import.meta.url),
   );
 
-  return Worker.create({
+  const worker = await Worker.create({
     connection,
     namespace: env.TEMPORAL_NAMESPACE,
     taskQueue: env.TEMPORAL_TASK_QUEUE,
     workflowsPath,
     activities,
   });
+
+  return { worker, connection };
 }
 
 export async function runWorker(): Promise<void> {
@@ -36,7 +42,7 @@ export async function runWorker(): Promise<void> {
   const env = loadEnv();
   const logger = pino({ level: env.LOG_LEVEL, name: "temporal-worker" });
 
-  const worker = await createWorker();
+  const { worker, connection } = await createWorker();
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, "Shutting down Temporal worker gracefully...");
@@ -50,14 +56,31 @@ export async function runWorker(): Promise<void> {
     const context = getActivityContext();
     if (context.db) {
       try {
-        const backfilledHistory = await backfillMissingOrderStatusHistory(
-          context.db,
+        const lockRows = await context.db.execute(
+          sql`SELECT pg_try_advisory_lock(88421001) AS acquired`,
         );
-        if (backfilledHistory > 0) {
-          logger.info(
-            { backfilledHistory },
-            "Backfilled baseline order status history",
-          );
+        const acquired =
+          Array.isArray(lockRows) &&
+          typeof lockRows[0] === "object" &&
+          lockRows[0] !== null &&
+          "acquired" in lockRows[0] &&
+          Boolean(lockRows[0].acquired);
+        if (acquired) {
+          try {
+            const backfilledHistory = await backfillMissingOrderStatusHistory(
+              context.db,
+            );
+            if (backfilledHistory > 0) {
+              logger.info(
+                { backfilledHistory },
+                "Backfilled baseline order status history",
+              );
+            }
+          } finally {
+            await context.db
+              .execute(sql`SELECT pg_advisory_unlock(88421001)`)
+              .catch(() => undefined);
+          }
         }
       } catch (historyErr) {
         logger.warn(
@@ -117,6 +140,7 @@ export async function runWorker(): Promise<void> {
     await worker.run();
   } finally {
     await closeActivityContext();
+    await connection.close().catch(() => undefined);
     logger.info("Temporal worker shut down cleanly.");
   }
 }

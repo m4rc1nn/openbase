@@ -29,6 +29,8 @@ describe("extractOrderOperationalSignals", () => {
       hasBuyerMessage: true,
       hasInvoiceRequest: true,
       dispatchDeadline: "2026-12-06T11:00:00.000Z",
+      deliveryCostAmount: null,
+      deliveryCostCurrency: null,
     });
   });
 
@@ -50,6 +52,8 @@ describe("extractOrderOperationalSignals", () => {
       hasBuyerMessage: false,
       hasInvoiceRequest: true,
       dispatchDeadline: null,
+      deliveryCostAmount: null,
+      deliveryCostCurrency: null,
     });
   });
 });

@@ -17,6 +17,7 @@ export const healthPlugin = fp<HealthPluginOptions>(
   async function (fastify: FastifyInstance, options: HealthPluginOptions) {
     fastify.get(
       "/health/live",
+      { config: { rateLimit: false } },
       async (
         _request: FastifyRequest,
         _reply: FastifyReply,
@@ -30,6 +31,7 @@ export const healthPlugin = fp<HealthPluginOptions>(
 
     fastify.get(
       "/health/ready",
+      { config: { rateLimit: false } },
       async (_request: FastifyRequest, reply: FastifyReply) => {
         const timestamp = new Date().toISOString();
         const checks: {

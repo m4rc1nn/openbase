@@ -57,6 +57,7 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
   readonly id = "ALLEGRO_WZA";
   readonly name = "Wysyłam z Allegro";
   readonly supportedFormats = [LabelFormat.PDF];
+  readonly trackingBatchSize = 20;
 
   private readonly pool: ClientPool<AllegroClient, AllegroCredentials>;
 
@@ -366,27 +367,48 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
     await this.cancelWzaShipment(credentials, shipmentId);
   }
 
+  async getBatchTrackingStatus(
+    credentials: Record<string, unknown>,
+    carrierId: string,
+    waybills: readonly string[],
+  ): Promise<ReadonlyMap<string, TrackingStatus>> {
+    const response = await this.getCarrierTracking(credentials, carrierId, [
+      ...waybills,
+    ]);
+    const results = new Map<string, TrackingStatus>();
+    for (const entry of response.waybills) {
+      const statuses = entry.trackingDetails?.statuses ?? [];
+      const latest = statuses[statuses.length - 1];
+      const code = latest?.code?.trim() || "PENDING";
+      results.set(entry.waybill, {
+        trackingNumber: entry.waybill,
+        status: code,
+        statusDescription: latest?.description ?? undefined,
+        timestamp:
+          latest?.occurredAt ??
+          entry.trackingDetails?.updatedAt ??
+          new Date().toISOString(),
+        isDelivered: code.toUpperCase() === "DELIVERED",
+      });
+    }
+    return results;
+  }
+
   async getTrackingStatus(
     credentials: Record<string, unknown>,
     trackingNumber: string,
   ): Promise<TrackingStatus> {
-    const response = await this.getCarrierTracking(credentials, "ALLEGRO", [
+    const batch = await this.getBatchTrackingStatus(credentials, "ALLEGRO", [
       trackingNumber,
     ]);
-    const entry = response.waybills.find((w) => w.waybill === trackingNumber);
-    const statuses = entry?.trackingDetails?.statuses ?? [];
-    const latest = statuses[statuses.length - 1];
-    const code = latest?.code?.trim() || "PENDING";
-    return {
-      trackingNumber,
-      status: code,
-      statusDescription: latest?.description ?? undefined,
-      timestamp:
-        latest?.occurredAt ??
-        entry?.trackingDetails?.updatedAt ??
-        new Date().toISOString(),
-      isDelivered: code.toUpperCase() === "DELIVERED",
-    };
+    return (
+      batch.get(trackingNumber) ?? {
+        trackingNumber,
+        status: "PENDING",
+        timestamp: new Date().toISOString(),
+        isDelivered: false,
+      }
+    );
   }
 
   destroy(): void {

@@ -394,10 +394,15 @@ export function ShipmentDispatchPanel({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {detail.order.status === OrderStatus.DISPATCHED ? (
+        {detail.order.status === OrderStatus.DISPATCHED ||
+        detail.order.status === OrderStatus.DELIVERED ? (
           <ShipmentSuccessBanner
             orderId={detail.order.id}
-            heading={t("alreadyDispatched")}
+            heading={
+              detail.order.status === OrderStatus.DELIVERED
+                ? t("alreadyDelivered")
+                : t("alreadyDispatched")
+            }
             trackingNumber={trackingNumber}
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}

@@ -1,4 +1,8 @@
-import { continueAsNew, proxyActivities } from "@temporalio/workflow";
+import {
+  ContinueAsNew,
+  continueAsNew,
+  proxyActivities,
+} from "@temporalio/workflow";
 import type * as activities from "../activities/index";
 
 export interface SyncMarketplaceOffersInput {
@@ -104,6 +108,9 @@ export async function syncMarketplaceOffersWorkflow(
       });
     }
   } catch (err: unknown) {
+    if (err instanceof ContinueAsNew) {
+      throw err;
+    }
     if (input.syncRunId) {
       const message = extractWorkflowErrorMessage(err);
       await failMarketplaceOfferSyncRunActivity({

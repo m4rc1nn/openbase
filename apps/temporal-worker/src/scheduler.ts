@@ -41,6 +41,7 @@ function isScheduleAlreadyExistsError(err: unknown): boolean {
 function buildScheduleSpec(
   intervalMinutes?: number,
   cronExpression?: string,
+  envVarName = "ORDER_SYNC_INTERVAL_MINUTES",
 ): ScheduleOptions["spec"] {
   if (cronExpression) {
     return {
@@ -50,7 +51,7 @@ function buildScheduleSpec(
   const minutes = intervalMinutes ?? 5;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
     throw new Error(
-      `Invalid ORDER_SYNC_INTERVAL_MINUTES '${String(minutes)}': must be an integer between 1 and 1440.`,
+      `Invalid ${envVarName} '${String(minutes)}': must be an integer between 1 and 1440.`,
     );
   }
   return {
@@ -162,7 +163,11 @@ export async function registerOrderSyncSchedule(
     workflowType: "syncOrdersWorkflow",
     workflowId: `sync-orders:${integrationId}`,
     args: [input],
-    spec: buildScheduleSpec(intervalMinutes, cronExpression),
+    spec: buildScheduleSpec(
+      intervalMinutes,
+      cronExpression,
+      "TRACKING_SYNC_INTERVAL_MINUTES",
+    ),
     taskQueue,
   });
 }
@@ -185,7 +190,11 @@ export async function registerOfferSyncSchedule(
     workflowType: "syncMarketplaceOffersWorkflow",
     workflowId: `sync-offers:${integrationId}`,
     args: [input],
-    spec: buildScheduleSpec(intervalMinutes, cronExpression),
+    spec: buildScheduleSpec(
+      intervalMinutes,
+      cronExpression,
+      "TRACKING_SYNC_INTERVAL_MINUTES",
+    ),
     taskQueue,
   });
 }
@@ -213,7 +222,11 @@ export async function registerTrackingSyncSchedule(
     workflowType: "syncShipmentTrackingWorkflow",
     workflowId: "sync-shipment-tracking",
     args: [{}],
-    spec: buildScheduleSpec(intervalMinutes, cronExpression),
+    spec: buildScheduleSpec(
+      intervalMinutes,
+      cronExpression,
+      "TRACKING_SYNC_INTERVAL_MINUTES",
+    ),
     taskQueue,
   });
 }

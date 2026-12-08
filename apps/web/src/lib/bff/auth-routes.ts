@@ -23,6 +23,44 @@ export interface AuthBffOptions {
   readonly fetchImpl?: typeof fetch;
 }
 
+const MAX_AUTH_BODY_BYTES = 64 * 1024;
+
+async function readBoundedAuthBody(
+  request: Request,
+  correlationId: string,
+): Promise<{ ok: true; body: string } | { ok: false; response: Response }> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_AUTH_BODY_BYTES) {
+      return {
+        ok: false,
+        response: createProblemResponse({
+          status: 413,
+          type: resolveProblemType("payload-too-large"),
+          title: "Payload Too Large",
+          detail: `Request body exceeds maximum allowed size of ${MAX_AUTH_BODY_BYTES} bytes.`,
+          correlationId,
+        }),
+      };
+    }
+  }
+  const rawBuffer = await request.arrayBuffer();
+  if (rawBuffer.byteLength > MAX_AUTH_BODY_BYTES) {
+    return {
+      ok: false,
+      response: createProblemResponse({
+        status: 413,
+        type: resolveProblemType("payload-too-large"),
+        title: "Payload Too Large",
+        detail: `Request body exceeds maximum allowed size of ${MAX_AUTH_BODY_BYTES} bytes.`,
+        correlationId,
+      }),
+    };
+  }
+  return { ok: true, body: new TextDecoder().decode(rawBuffer) };
+}
+
 function resolveCorrelationId(request: Request): string {
   const incoming = request.headers.get("x-request-id")?.trim();
   if (incoming && incoming.length > 0 && incoming.length <= 128) {
@@ -281,7 +319,11 @@ async function handleSessionIssuingPost(
 
   const config = options.config ?? getBffConfig(options.env);
   const fetchImpl = options.fetchImpl ?? fetch;
-  const rawBody = await request.text();
+  const bodyResult = await readBoundedAuthBody(request, correlationId);
+  if (!bodyResult.ok) {
+    return bodyResult.response;
+  }
+  const rawBody = bodyResult.body;
 
   let upstreamRes: Response;
   try {
@@ -423,7 +465,11 @@ export async function handleChangePassword(
   const config = options.config ?? getBffConfig(options.env);
   const fetchImpl = options.fetchImpl ?? fetch;
   const sessionToken = readSessionCookie(request, config.sessionCookieName);
-  const rawBody = await request.text();
+  const bodyResult = await readBoundedAuthBody(request, correlationId);
+  if (!bodyResult.ok) {
+    return bodyResult.response;
+  }
+  const rawBody = bodyResult.body;
 
   let upstreamRes: Response;
   try {
@@ -477,7 +523,11 @@ export async function handleResetPassword(
 
   const config = options.config ?? getBffConfig(options.env);
   const fetchImpl = options.fetchImpl ?? fetch;
-  const rawBody = await request.text();
+  const bodyResult = await readBoundedAuthBody(request, correlationId);
+  if (!bodyResult.ok) {
+    return bodyResult.response;
+  }
+  const rawBody = bodyResult.body;
 
   let upstreamRes: Response;
   try {

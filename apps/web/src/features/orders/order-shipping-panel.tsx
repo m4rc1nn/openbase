@@ -33,6 +33,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCancelOrderShipmentMutation } from "@/features/packing/use-packing-queries";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
+import { toSafeExternalUrl } from "@/lib/safe-url";
 
 function formatAddressLines(
   address: Address,
@@ -255,20 +256,25 @@ export function OrderShippingPanel({
                     {tOrders("detail.labelNotAvailable")}
                   </span>
                 )}
-                {shipment.trackingUrl ? (
-                  <a
-                    href={shipment.trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    <span>{tOrders("detail.trackAction")}</span>
-                    <ExternalLink aria-hidden="true" className="size-3.5" />
-                  </a>
-                ) : null}
+                {(() => {
+                  const safeTrackingUrl = toSafeExternalUrl(
+                    shipment.trackingUrl,
+                  );
+                  return safeTrackingUrl ? (
+                    <a
+                      href={safeTrackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
+                    >
+                      <span>{tOrders("detail.trackAction")}</span>
+                      <ExternalLink aria-hidden="true" className="size-3.5" />
+                    </a>
+                  ) : null;
+                })()}
                 {canCancelShipment ? (
                   <Button
                     type="button"

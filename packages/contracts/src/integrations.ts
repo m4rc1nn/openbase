@@ -630,3 +630,22 @@ export function validateAllegroWzaConfig(
 
   return { valid: true, value: candidate };
 }
+
+export function readLinkedMarketplaceIntegrationId(
+  config: unknown,
+): string | null {
+  if (
+    typeof config !== "object" ||
+    config === null ||
+    Array.isArray(config) ||
+    !("linkedMarketplaceIntegrationId" in config)
+  ) {
+    return null;
+  }
+  const raw = config.linkedMarketplaceIntegrationId;
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
