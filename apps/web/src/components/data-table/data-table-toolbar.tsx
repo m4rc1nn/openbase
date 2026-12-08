@@ -87,10 +87,10 @@ export function DataTableToolbar({
   return (
     <div className={cn("space-y-2", className)}>
       {pills || actions ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">{pills}</div>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0 flex-1">{pills}</div>
           {actions ? (
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
               {actions}
             </div>
           ) : null}

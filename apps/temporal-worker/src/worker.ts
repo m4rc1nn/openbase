@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 import { loadEnv } from "./config/env";
 import * as activities from "./activities/index";
 import { closeActivityContext, getActivityContext } from "./activities/context";
-import { reconcileMarketplaceSyncSchedules } from "./scheduler";
+import { backfillMissingOrderStatusHistory } from "./activities/orders";
+import {
+  reconcileMarketplaceSyncSchedules,
+  registerTrackingSyncSchedule,
+} from "./scheduler";
 
 export async function createWorker(): Promise<Worker> {
   const env = loadEnv();
@@ -44,6 +48,24 @@ export async function runWorker(): Promise<void> {
 
   try {
     const context = getActivityContext();
+    if (context.db) {
+      try {
+        const backfilledHistory = await backfillMissingOrderStatusHistory(
+          context.db,
+        );
+        if (backfilledHistory > 0) {
+          logger.info(
+            { backfilledHistory },
+            "Backfilled baseline order status history",
+          );
+        }
+      } catch (historyErr) {
+        logger.warn(
+          { err: historyErr },
+          "Failed to backfill baseline order status history at startup",
+        );
+      }
+    }
     if (context.db && context.getTemporalClient) {
       try {
         const temporalClient = await context.getTemporalClient();
@@ -60,6 +82,26 @@ export async function runWorker(): Promise<void> {
           },
           "Reconciled marketplace order sync schedules",
         );
+        const trackingSchedule = await registerTrackingSyncSchedule({
+          client: temporalClient,
+          intervalMinutes: env.TRACKING_SYNC_INTERVAL_MINUTES,
+          taskQueue: env.TEMPORAL_TASK_QUEUE,
+        });
+        logger.info(
+          {
+            intervalMinutes: env.TRACKING_SYNC_INTERVAL_MINUTES,
+          },
+          "Registered shipment tracking sync schedule",
+        );
+        try {
+          await trackingSchedule.trigger();
+          logger.info("Triggered initial shipment tracking sync");
+        } catch (triggerErr) {
+          logger.warn(
+            { err: triggerErr },
+            "Could not trigger initial shipment tracking sync at startup",
+          );
+        }
       } catch (reconcileErr) {
         logger.warn(
           { err: reconcileErr },

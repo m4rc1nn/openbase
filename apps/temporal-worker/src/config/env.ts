@@ -25,6 +25,11 @@ export const EnvSchema = Type.Object({
     maximum: 1440,
     default: 5,
   }),
+  TRACKING_SYNC_INTERVAL_MINUTES: Type.Number({
+    minimum: 5,
+    maximum: 1440,
+    default: 10,
+  }),
   ORDER_SYNC_INITIAL_LOOKBACK_DAYS: Type.Number({
     minimum: 1,
     maximum: 365,
@@ -69,6 +74,14 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
       delete raw["ORDER_SYNC_INTERVAL_MINUTES"];
     } else {
       raw["ORDER_SYNC_INTERVAL_MINUTES"] = parsed;
+    }
+  }
+  if ("TRACKING_SYNC_INTERVAL_MINUTES" in raw) {
+    const parsed = parseOptionalInt(raw["TRACKING_SYNC_INTERVAL_MINUTES"]);
+    if (parsed === undefined) {
+      delete raw["TRACKING_SYNC_INTERVAL_MINUTES"];
+    } else {
+      raw["TRACKING_SYNC_INTERVAL_MINUTES"] = parsed;
     }
   }
   if ("ORDER_SYNC_INITIAL_LOOKBACK_DAYS" in raw) {

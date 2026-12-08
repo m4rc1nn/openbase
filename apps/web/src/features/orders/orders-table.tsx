@@ -139,21 +139,24 @@ export function OrdersTable({
                     </span>
                   ) : null}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <span translate="no" className="truncate font-mono">
-                    {order.externalOrderId}
-                  </span>
-                  {extraItemsCount > 0 ? (
-                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
-                      {t("table.moreItemsBadge", { count: extraItemsCount })}
-                    </Badge>
-                  ) : null}
-                  {showChannelBadge && integrationName ? (
-                    <Badge variant="secondary" className="px-1.5 py-0 text-xs">
-                      {integrationName}
-                    </Badge>
-                  ) : null}
-                </div>
+                {extraItemsCount > 0 ||
+                (showChannelBadge && integrationName) ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    {extraItemsCount > 0 ? (
+                      <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                        {t("table.moreItemsBadge", { count: extraItemsCount })}
+                      </Badge>
+                    ) : null}
+                    {showChannelBadge && integrationName ? (
+                      <Badge
+                        variant="secondary"
+                        className="px-1.5 py-0 text-xs"
+                      >
+                        {integrationName}
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </div>
           );

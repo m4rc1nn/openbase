@@ -336,10 +336,9 @@ describe("OrderExpandedRow", () => {
       }),
     );
 
-    render(
-      <OrderExpandedRow order={order} onRequestStatusTransition={vi.fn()} />,
-      { wrapper: createTestWrapper({ locale: "en" }) },
-    );
+    render(<OrderExpandedRow order={order} />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
 
     expect(await screen.findByText("Mechanical Keyboard")).toBeDefined();
     expect(
@@ -383,6 +382,7 @@ describe("Orders list 50-year-old acceptance (task tabs and essential signals)",
           toShip: 12,
           unpaid: 3,
           dispatched: 4,
+          delivered: 0,
           cancelledReturned: 1,
         }}
         integrations={[]}

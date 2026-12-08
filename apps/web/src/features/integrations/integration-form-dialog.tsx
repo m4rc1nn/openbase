@@ -255,11 +255,11 @@ function IntegrationFormInner({
     const defaultLinkedId =
       mode === "ALLEGRO_WZA"
         ? (availableIntegrations.find(
-          (item) =>
-            item.type === IntegrationType.MARKETPLACE &&
-            item.provider.toUpperCase() === "ALLEGRO" &&
-            item.status === IntegrationStatus.ACTIVE,
-        )?.id ?? "")
+            (item) =>
+              item.type === IntegrationType.MARKETPLACE &&
+              item.provider.toUpperCase() === "ALLEGRO" &&
+              item.status === IntegrationStatus.ACTIVE,
+          )?.id ?? "")
         : "";
     setValues((prev) => ({
       ...prev,
@@ -303,13 +303,13 @@ function IntegrationFormInner({
       ...(checked
         ? {}
         : {
-          accessToken: "",
-          organizationId: "",
-          apiToken: "",
-          baseUrl: "",
-          webhookSecret: "",
-          customCredentialsJson: "",
-        }),
+            accessToken: "",
+            organizationId: "",
+            apiToken: "",
+            baseUrl: "",
+            webhookSecret: "",
+            customCredentialsJson: "",
+          }),
     }));
     setFieldErrors((prev) => ({
       ...prev,

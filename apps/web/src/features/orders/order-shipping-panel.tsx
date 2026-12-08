@@ -69,7 +69,8 @@ export function OrderShippingPanel({
   const canCancelShipment =
     Boolean(shipment) &&
     shipment?.status !== "CANCELLED" &&
-    order.status !== OrderStatus.DISPATCHED;
+    order.status !== OrderStatus.DISPATCHED &&
+    order.status !== OrderStatus.DELIVERED;
   const signals = extractOrderOperationalSignals(order);
   const buyerLogin = order.buyerLogin ?? signals.buyerLogin;
   const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;

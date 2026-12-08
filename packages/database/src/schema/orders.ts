@@ -19,6 +19,7 @@ export const ORDER_STATUSES = [
   "PAID",
   "PACKED",
   "DISPATCHED",
+  "DELIVERED",
   "CANCELLED",
   "RETURNED",
 ] as const;

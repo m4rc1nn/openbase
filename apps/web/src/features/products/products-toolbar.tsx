@@ -8,7 +8,7 @@ import {
 import { AlertTriangle, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableToolbar } from "@/components/data-table";
-import { Badge } from "@/components/ui/badge";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -17,27 +17,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import {
   countActiveProductFilters,
-  parseProductStatusParam,
-  parseProductStockStatusParam,
   type ProductsUrlFilters,
   type ProductsUrlPatch,
 } from "./filters";
 
 const ALL_VALUE = "__all__";
-
-const PRODUCT_STATUS_OPTIONS: readonly ProductStatus[] = [
-  ProductStatus.ACTIVE,
-  ProductStatus.ARCHIVED,
-];
-
-const STOCK_STATUS_OPTIONS: readonly ProductStockStatus[] = [
-  ProductStockStatus.IN_STOCK,
-  ProductStockStatus.LOW_STOCK,
-  ProductStockStatus.OUT_OF_STOCK,
-];
 
 export interface ProductsToolbarProps {
   readonly filters: ProductsUrlFilters;
@@ -63,12 +49,6 @@ export function ProductsToolbar({
 
   const activeFilterCount = countActiveProductFilters(filters);
 
-  const statusLabel = filters.status
-    ? t(`status.${filters.status}`)
-    : t("allStatuses");
-  const stockStatusLabel = filters.stockStatus
-    ? t(`stockStatus.${filters.stockStatus}`)
-    : t("toolbar.allStock");
   const selectedIntegration = filters.integrationId
     ? marketplaceIntegrations.find((i) => i.id === filters.integrationId)
     : undefined;
@@ -99,120 +79,98 @@ export function ProductsToolbar({
       activeFilterCount={activeFilterCount}
       onClearFilters={onClearFilters}
       pills={
-        <>
-          <Button
-            type="button"
-            size="sm"
-            variant={isAllActive ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                { status: null, stockStatus: null, nearExpiryOnly: null },
-                "push",
-              )
-            }
-          >
-            {t("toolbar.pillAll")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isActivePill ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                {
-                  status: ProductStatus.ACTIVE,
-                  stockStatus: null,
-                  nearExpiryOnly: null,
-                },
-                "push",
-              )
-            }
-          >
-            {t("statusActive")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isLowStockPill ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                {
-                  stockStatus:
-                    filters.stockStatus === ProductStockStatus.LOW_STOCK
-                      ? null
-                      : ProductStockStatus.LOW_STOCK,
-                },
-                "push",
-              )
-            }
-          >
-            {t("stockStatus.LOW_STOCK")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isOutOfStockPill ? "destructive" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                {
-                  stockStatus:
-                    filters.stockStatus === ProductStockStatus.OUT_OF_STOCK
-                      ? null
-                      : ProductStockStatus.OUT_OF_STOCK,
-                },
-                "push",
-              )
-            }
-          >
-            {t("stockStatus.OUT_OF_STOCK")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isNearExpiryPill ? "default" : "outline"}
-            className={cn(
-              !isNearExpiryPill &&
-                nearExpiryProductsCount > 0 &&
-                "border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:border-amber-400/40 dark:text-amber-300",
-            )}
-            onClick={() =>
-              onFilterChange(
-                {
-                  nearExpiryOnly: filters.nearExpiryOnly ? null : true,
-                },
-                "push",
-              )
-            }
-          >
-            <AlertTriangle aria-hidden="true" className="size-3.5" />
-            <span>{t("toolbar.nearExpiryPill")}</span>
-            {nearExpiryProductsCount > 0 ? (
-              <Badge
-                variant={isNearExpiryPill ? "secondary" : "outline"}
-                className="ml-0.5 px-1.5 py-0 text-[10px] tabular-nums"
-              >
-                {nearExpiryProductsCount}
-              </Badge>
-            ) : null}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isArchivedPill ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                {
-                  status: ProductStatus.ARCHIVED,
-                  stockStatus: null,
-                  nearExpiryOnly: null,
-                },
-                "push",
-              )
-            }
-          >
-            {t("statusArchived")}
-          </Button>
-        </>
+        <UnderlineTabBar
+          ariaLabel={t("pageTitle")}
+          items={[
+            {
+              id: "all",
+              label: t("toolbar.pillAll"),
+              active: isAllActive,
+              onSelect: () =>
+                onFilterChange(
+                  { status: null, stockStatus: null, nearExpiryOnly: null },
+                  "push",
+                ),
+            },
+            {
+              id: "active",
+              label: t("statusActive"),
+              active: isActivePill,
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    status: ProductStatus.ACTIVE,
+                    stockStatus: null,
+                    nearExpiryOnly: null,
+                  },
+                  "push",
+                ),
+            },
+            {
+              id: "low-stock",
+              label: t("stockStatus.LOW_STOCK"),
+              active: isLowStockPill,
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    stockStatus:
+                      filters.stockStatus === ProductStockStatus.LOW_STOCK
+                        ? null
+                        : ProductStockStatus.LOW_STOCK,
+                  },
+                  "push",
+                ),
+            },
+            {
+              id: "out-of-stock",
+              label: t("stockStatus.OUT_OF_STOCK"),
+              active: isOutOfStockPill,
+              tone: "danger",
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    stockStatus:
+                      filters.stockStatus === ProductStockStatus.OUT_OF_STOCK
+                        ? null
+                        : ProductStockStatus.OUT_OF_STOCK,
+                  },
+                  "push",
+                ),
+            },
+            {
+              id: "near-expiry",
+              label: t("toolbar.nearExpiryPill"),
+              count:
+                nearExpiryProductsCount > 0
+                  ? nearExpiryProductsCount
+                  : undefined,
+              active: isNearExpiryPill,
+              tone: "warning",
+              icon: <AlertTriangle aria-hidden="true" className="size-3.5" />,
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    nearExpiryOnly: filters.nearExpiryOnly ? null : true,
+                  },
+                  "push",
+                ),
+            },
+            {
+              id: "archived",
+              label: t("statusArchived"),
+              active: isArchivedPill,
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    status: ProductStatus.ARCHIVED,
+                    stockStatus: null,
+                    nearExpiryOnly: null,
+                  },
+                  "push",
+                ),
+            },
+          ]}
+        />
       }
       actions={
         <Button type="button" size="sm" onClick={onOpenCreate}>
@@ -221,87 +179,32 @@ export function ProductsToolbar({
         </Button>
       }
       filters={
-        <>
+        marketplaceIntegrations.length > 0 ? (
           <Select
-            value={filters.status ?? ALL_VALUE}
+            value={filters.integrationId ?? ALL_VALUE}
             onValueChange={(value) => {
-              const parsed =
-                value === null || value === ALL_VALUE
-                  ? null
-                  : (parseProductStatusParam(value) ?? null);
-              onFilterChange({ status: parsed }, "push");
+              const next = value === null || value === ALL_VALUE ? null : value;
+              onFilterChange({ integrationId: next }, "push");
             }}
           >
             <SelectTrigger
-              aria-label={t("toolbar.statusAriaLabel")}
-              className="w-40"
-            >
-              <SelectValue>{statusLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>{t("allStatuses")}</SelectItem>
-              {PRODUCT_STATUS_OPTIONS.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {t(`status.${status}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={filters.stockStatus ?? ALL_VALUE}
-            onValueChange={(value) => {
-              const parsed =
-                value === null || value === ALL_VALUE
-                  ? null
-                  : (parseProductStockStatusParam(value) ?? null);
-              onFilterChange({ stockStatus: parsed }, "push");
-            }}
-          >
-            <SelectTrigger
-              aria-label={t("toolbar.stockStatusAriaLabel")}
+              aria-label={t("toolbar.channelAriaLabel")}
               className="w-44"
             >
-              <SelectValue>{stockStatusLabel}</SelectValue>
+              <SelectValue>{integrationLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL_VALUE}>{t("toolbar.allStock")}</SelectItem>
-              {STOCK_STATUS_OPTIONS.map((stockStatus) => (
-                <SelectItem key={stockStatus} value={stockStatus}>
-                  {t(`stockStatus.${stockStatus}`)}
+              <SelectItem value={ALL_VALUE}>
+                {t("toolbar.allChannels")}
+              </SelectItem>
+              {marketplaceIntegrations.map((int) => (
+                <SelectItem key={int.id} value={int.id}>
+                  {int.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-
-          {marketplaceIntegrations.length > 0 ? (
-            <Select
-              value={filters.integrationId ?? ALL_VALUE}
-              onValueChange={(value) => {
-                const next =
-                  value === null || value === ALL_VALUE ? null : value;
-                onFilterChange({ integrationId: next }, "push");
-              }}
-            >
-              <SelectTrigger
-                aria-label={t("toolbar.channelAriaLabel")}
-                className="w-44"
-              >
-                <SelectValue>{integrationLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_VALUE}>
-                  {t("toolbar.allChannels")}
-                </SelectItem>
-                {marketplaceIntegrations.map((int) => (
-                  <SelectItem key={int.id} value={int.id}>
-                    {int.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-        </>
+        ) : undefined
       }
     />
   );

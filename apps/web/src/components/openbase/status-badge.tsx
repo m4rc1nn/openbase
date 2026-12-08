@@ -38,6 +38,8 @@ export function mapOrderStatusTone(status: OrderStatus): StatusTone {
       return "warning";
     case OrderStatus.DISPATCHED:
       return "success";
+    case OrderStatus.DELIVERED:
+      return "success";
     case OrderStatus.CANCELLED:
       return "danger";
     case OrderStatus.RETURNED:

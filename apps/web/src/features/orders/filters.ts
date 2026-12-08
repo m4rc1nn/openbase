@@ -35,6 +35,7 @@ const ORDER_STATUS_LOOKUP: Readonly<Record<string, OrderStatus>> = {
   [OrderStatus.PAID]: OrderStatus.PAID,
   [OrderStatus.PACKED]: OrderStatus.PACKED,
   [OrderStatus.DISPATCHED]: OrderStatus.DISPATCHED,
+  [OrderStatus.DELIVERED]: OrderStatus.DELIVERED,
   [OrderStatus.CANCELLED]: OrderStatus.CANCELLED,
   [OrderStatus.RETURNED]: OrderStatus.RETURNED,
 };
@@ -43,6 +44,7 @@ const ORDER_STATUS_GROUP_LOOKUP: Readonly<Record<string, OrderStatusGroup>> = {
   [OrderStatusGroup.TO_SHIP]: OrderStatusGroup.TO_SHIP,
   [OrderStatusGroup.UNPAID]: OrderStatusGroup.UNPAID,
   [OrderStatusGroup.DISPATCHED]: OrderStatusGroup.DISPATCHED,
+  [OrderStatusGroup.DELIVERED]: OrderStatusGroup.DELIVERED,
   [OrderStatusGroup.CANCELLED_RETURNED]: OrderStatusGroup.CANCELLED_RETURNED,
 };
 

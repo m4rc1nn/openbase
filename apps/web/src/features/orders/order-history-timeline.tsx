@@ -53,20 +53,30 @@ export function OrderHistoryTimeline({
           return (
             <li key={entry.id} className="space-y-1 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge
-                  label={tOrders(`status.${entry.previousStatus}`)}
-                  tone={mapOrderStatusTone(entry.previousStatus)}
-                  showDot={false}
-                />
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-3.5 text-muted-foreground"
-                />
-                <StatusBadge
-                  label={tOrders(`status.${entry.newStatus}`)}
-                  tone={mapOrderStatusTone(entry.newStatus)}
-                  showDot={false}
-                />
+                {entry.previousStatus === entry.newStatus ? (
+                  <StatusBadge
+                    label={tOrders(`status.${entry.newStatus}`)}
+                    tone={mapOrderStatusTone(entry.newStatus)}
+                    showDot={false}
+                  />
+                ) : (
+                  <>
+                    <StatusBadge
+                      label={tOrders(`status.${entry.previousStatus}`)}
+                      tone={mapOrderStatusTone(entry.previousStatus)}
+                      showDot={false}
+                    />
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-3.5 text-muted-foreground"
+                    />
+                    <StatusBadge
+                      label={tOrders(`status.${entry.newStatus}`)}
+                      tone={mapOrderStatusTone(entry.newStatus)}
+                      showDot={false}
+                    />
+                  </>
+                )}
                 <span className="text-xs text-muted-foreground">
                   {tOrders("detail.changedBy", { actor: actorLabel })}
                 </span>

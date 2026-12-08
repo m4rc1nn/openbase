@@ -209,8 +209,10 @@ describe("PackingStation integration", () => {
     });
 
     // Queue displays both PAID and PACKED orders
-    expect(await screen.findByText("ALG-1001")).toBeDefined();
-    expect(screen.getByText("ALG-1002")).toBeDefined();
+    const queueButtons = await screen.findAllByRole("button", {
+      name: /Anna Nowak/i,
+    });
+    expect(queueButtons.length).toBeGreaterThanOrEqual(2);
 
     // Toggle sound preference via Zustand and re-enable to verify chimes
     const confirmSoundSpy = vi

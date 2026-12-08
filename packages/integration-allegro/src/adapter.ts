@@ -17,6 +17,8 @@ import {
   type AllegroCheckoutFormShipment,
   type AllegroCredentials,
   type AllegroDeliveryService,
+  type AllegroOrderEventsResponse,
+  type AllegroOrderEventStats,
 } from "./schemas/index";
 import {
   mapAllegroOfferToMarketplaceOffer,
@@ -79,6 +81,42 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
         : undefined;
 
     return { orders, nextCursor };
+  }
+
+  async fetchOrderById(
+    credentials: Record<string, unknown>,
+    externalOrderId: string,
+  ): Promise<CreateOrderRequest> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    const form = await client.orders.getCheckoutForm(externalOrderId);
+    return mapCheckoutFormToOrder(validated, form);
+  }
+
+  async fetchOrderEventStats(
+    credentials: Record<string, unknown>,
+  ): Promise<AllegroOrderEventStats> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    return client.orders.getOrderEventStats();
+  }
+
+  async fetchOrderEvents(
+    credentials: Record<string, unknown>,
+    params?: { from?: string; limit?: number; types?: readonly string[] },
+  ): Promise<AllegroOrderEventsResponse> {
+    const validated = allegroCredentialsValidator.parse(
+      credentials,
+      "Allegro credentials",
+    );
+    const client = this.pool.get(validated);
+    return client.orders.getOrderEvents(params);
   }
 
   async fetchOffers(
@@ -248,8 +286,8 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
         422,
         "Unprocessable Entity",
         firstErr?.message ??
-        firstErr?.details ??
-        "Allegro WzA rejected shipment creation.",
+          firstErr?.details ??
+          "Allegro WzA rejected shipment creation.",
       );
     }
 
@@ -268,7 +306,8 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
     const extractedWaybill =
       extractAllegroPackageWaybills(details).find((p) => p.carrierWaybill)
         ?.carrierWaybill ?? "";
-    const waybill = extractedWaybill || details.packages?.[0]?.waybill?.trim() || "";
+    const waybill =
+      extractedWaybill || details.packages?.[0]?.waybill?.trim() || "";
     if (!waybill) {
       throw new AllegroApiError(
         "createWzaShipmentAndLabel",

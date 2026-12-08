@@ -8,7 +8,9 @@ import {
   inArray,
   integrations,
   InventoryDomainError,
+  isNull,
   marketplaceOffers,
+  notExists,
   orderItems,
   orders,
   orderStatusHistory,
@@ -33,6 +35,7 @@ const ordersActivityLogger = pino({ name: "temporal-worker:orders" });
 const OMS_PROTECTED_STATUSES: ReadonlySet<OrderStatus> = new Set([
   OrderStatus.PACKED,
   OrderStatus.DISPATCHED,
+  OrderStatus.DELIVERED,
   OrderStatus.RETURNED,
 ]);
 
@@ -41,6 +44,7 @@ const ORDER_STATUS_BY_KEY: Readonly<Record<string, OrderStatus>> = {
   [OrderStatus.PAID]: OrderStatus.PAID,
   [OrderStatus.PACKED]: OrderStatus.PACKED,
   [OrderStatus.DISPATCHED]: OrderStatus.DISPATCHED,
+  [OrderStatus.DELIVERED]: OrderStatus.DELIVERED,
   [OrderStatus.CANCELLED]: OrderStatus.CANCELLED,
   [OrderStatus.RETURNED]: OrderStatus.RETURNED,
 };
@@ -97,6 +101,26 @@ export function resolveInboundOrderStatus(
         },
       };
     }
+    if (
+      existing === OrderStatus.PACKED &&
+      (incomingStatus === OrderStatus.DISPATCHED ||
+        incomingStatus === OrderStatus.DELIVERED)
+    ) {
+      return { status: incomingStatus, changed: true };
+    }
+    if (
+      existing === OrderStatus.DISPATCHED &&
+      (incomingStatus === OrderStatus.DELIVERED ||
+        incomingStatus === OrderStatus.RETURNED)
+    ) {
+      return { status: incomingStatus, changed: true };
+    }
+    if (
+      existing === OrderStatus.DELIVERED &&
+      incomingStatus === OrderStatus.RETURNED
+    ) {
+      return { status: incomingStatus, changed: true };
+    }
     return { status: existing, changed: false };
   }
 
@@ -109,6 +133,7 @@ export function resolveInboundOrderStatus(
     (incomingStatus === OrderStatus.PAID ||
       incomingStatus === OrderStatus.PACKED ||
       incomingStatus === OrderStatus.DISPATCHED ||
+      incomingStatus === OrderStatus.DELIVERED ||
       incomingStatus === OrderStatus.CANCELLED)
   ) {
     return { status: incomingStatus, changed: true };
@@ -118,6 +143,7 @@ export function resolveInboundOrderStatus(
     existing === OrderStatus.PAID &&
     (incomingStatus === OrderStatus.PACKED ||
       incomingStatus === OrderStatus.DISPATCHED ||
+      incomingStatus === OrderStatus.DELIVERED ||
       incomingStatus === OrderStatus.CANCELLED)
   ) {
     return { status: incomingStatus, changed: true };
@@ -396,6 +422,25 @@ export async function persistOrdersInTx(
   const offerImageByExternalId = new Map<string, string>();
   const variantImageBySku = new Map<string, string>();
 
+  let marketplaceLabel = "marketplace";
+  if (accountId && integrationId) {
+    const integrationRows = await tx
+      .select({ provider: integrations.provider })
+      .from(integrations)
+      .where(
+        and(
+          eq(integrations.id, integrationId),
+          eq(integrations.accountId, accountId),
+        ),
+      );
+    const rawProvider = integrationRows[0]?.provider;
+    if (typeof rawProvider === "string" && rawProvider.trim().length > 0) {
+      const normalized = rawProvider.trim().toLowerCase();
+      marketplaceLabel =
+        normalized.charAt(0).toUpperCase() + normalized.slice(1);
+    }
+  }
+
   if (accountId && integrationId) {
     const offerIds = new Set<string>();
     const skus = new Set<string>();
@@ -560,6 +605,40 @@ export async function persistOrdersInTx(
       }
     }
 
+    const newOrderHistoryEntries: Array<{
+      orderId: string;
+      accountId: string;
+      previousStatus: string;
+      newStatus: string;
+      actorId: string;
+      actorType: string;
+      reason: string;
+    }> = [];
+
+    for (const order of newOrders) {
+      const orderId = insertedIdByExternalId.get(order.externalOrderId);
+      if (!orderId) continue;
+      const meta = isRecord(order.metadata) ? order.metadata : {};
+      const rawFulfillment = meta["allegroFulfillmentStatus"];
+      const fulfillmentSuffix =
+        typeof rawFulfillment === "string" && rawFulfillment.trim().length > 0
+          ? ` (marketplace status: ${rawFulfillment.trim()})`
+          : "";
+      newOrderHistoryEntries.push({
+        orderId,
+        accountId: order.accountId,
+        previousStatus: order.status,
+        newStatus: order.status,
+        actorId: "sync-orders",
+        actorType: "WORKFLOW",
+        reason: `Order imported from ${marketplaceLabel} with status ${order.status}${fulfillmentSuffix}.`,
+      });
+    }
+
+    if (newOrderHistoryEntries.length > 0) {
+      await tx.insert(orderStatusHistory).values(newOrderHistoryEntries);
+    }
+
     const bulkItemValues: Array<{
       orderId: string;
       sku: string;
@@ -712,6 +791,25 @@ export async function persistOrdersInTx(
       }
     }
 
+    const existingOrderIds = resolvedPairs.map(({ existing }) => existing.id);
+    const existingHistoryRows =
+      accountId && existingOrderIds.length > 0
+        ? await tx
+            .select({ orderId: orderStatusHistory.orderId })
+            .from(orderStatusHistory)
+            .where(
+              and(
+                eq(orderStatusHistory.accountId, accountId),
+                inArray(orderStatusHistory.orderId, existingOrderIds),
+              ),
+            )
+        : [];
+    const orderIdsWithHistory = new Set(
+      existingHistoryRows
+        .map((row) => row.orderId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    );
+
     const statusHistoryBatch: Array<{
       orderId: string;
       accountId: string;
@@ -771,7 +869,44 @@ export async function persistOrdersInTx(
           newStatus: resolution.status,
           actorId: "sync-orders",
           actorType: "WORKFLOW",
-          reason: `Inbound marketplace sync updated status from ${existing.status} to ${resolution.status}.`,
+          reason: `${marketplaceLabel} sync updated status from ${existing.status} to ${resolution.status}.`,
+        });
+      } else if (resolution.conflict) {
+        const prevMeta = isRecord(existing.metadata) ? existing.metadata : {};
+        const prevConflict = prevMeta["marketplaceConflict"];
+        const isDuplicateConflict =
+          isRecord(prevConflict) &&
+          prevConflict["type"] === resolution.conflict.type &&
+          prevConflict["existingStatus"] ===
+            resolution.conflict.existingStatus &&
+          prevConflict["incomingStatus"] === resolution.conflict.incomingStatus;
+
+        if (!isDuplicateConflict) {
+          statusHistoryBatch.push({
+            orderId: existing.id,
+            accountId: order.accountId,
+            previousStatus: existing.status,
+            newStatus: existing.status,
+            actorId: "sync-orders",
+            actorType: "WORKFLOW",
+            reason: `${marketplaceLabel} reported ${resolution.conflict.incomingStatus} while order was already ${existing.status}.`,
+          });
+        }
+      } else if (!orderIdsWithHistory.has(existing.id)) {
+        const meta = isRecord(order.metadata) ? order.metadata : {};
+        const rawFulfillment = meta["allegroFulfillmentStatus"];
+        const fulfillmentSuffix =
+          typeof rawFulfillment === "string" && rawFulfillment.trim().length > 0
+            ? ` (marketplace status: ${rawFulfillment.trim()})`
+            : "";
+        statusHistoryBatch.push({
+          orderId: existing.id,
+          accountId: order.accountId,
+          previousStatus: resolution.status,
+          newStatus: resolution.status,
+          actorId: "sync-orders",
+          actorType: "WORKFLOW",
+          reason: `Order synced from ${marketplaceLabel} with status ${resolution.status}${fulfillmentSuffix}.`,
         });
       }
 
@@ -789,8 +924,10 @@ export async function persistOrdersInTx(
           actorType: "WORKFLOW",
         });
       } else if (
-        resolution.status === OrderStatus.DISPATCHED &&
-        existing.status !== OrderStatus.DISPATCHED
+        (resolution.status === OrderStatus.DISPATCHED ||
+          resolution.status === OrderStatus.DELIVERED) &&
+        existing.status !== OrderStatus.DISPATCHED &&
+        existing.status !== OrderStatus.DELIVERED
       ) {
         try {
           await fulfillOrderInventoryInTx(tx, {
@@ -1339,6 +1476,93 @@ export async function failOrderSyncRun(
         inArray(orderSyncRuns.status, ["PENDING", "RUNNING"]),
       ),
     );
+}
+
+/**
+ * Idempotently inserts a baseline `order_status_history` entry for any existing
+ * non-deleted order that currently has zero history rows.
+ */
+export async function backfillMissingOrderStatusHistory(
+  db: DbClient,
+): Promise<number> {
+  const BATCH_SIZE = 500;
+  let totalInserted = 0;
+
+  while (true) {
+    const missingOrders = await db
+      .select({
+        id: orders.id,
+        accountId: orders.accountId,
+        status: orders.status,
+        metadata: orders.metadata,
+        externalCreatedAt: orders.externalCreatedAt,
+        createdAt: orders.createdAt,
+        provider: integrations.provider,
+      })
+      .from(orders)
+      .leftJoin(
+        integrations,
+        and(
+          eq(integrations.id, orders.integrationId),
+          eq(integrations.accountId, orders.accountId),
+        ),
+      )
+      .where(
+        and(
+          isNull(orders.deletedAt),
+          notExists(
+            db
+              .select({ id: orderStatusHistory.id })
+              .from(orderStatusHistory)
+              .where(
+                and(
+                  eq(orderStatusHistory.orderId, orders.id),
+                  eq(orderStatusHistory.accountId, orders.accountId),
+                ),
+              ),
+          ),
+        ),
+      )
+      .limit(BATCH_SIZE);
+
+    if (missingOrders.length === 0) {
+      break;
+    }
+
+    const values = missingOrders.map((row) => {
+      const rawProvider = row.provider?.trim().toLowerCase();
+      const providerLabel =
+        rawProvider && rawProvider.length > 0
+          ? rawProvider.charAt(0).toUpperCase() + rawProvider.slice(1)
+          : "marketplace";
+      const meta = isRecord(row.metadata) ? row.metadata : {};
+      const rawFulfillment = meta["allegroFulfillmentStatus"];
+      const fulfillmentSuffix =
+        typeof rawFulfillment === "string" && rawFulfillment.trim().length > 0
+          ? ` (marketplace status: ${rawFulfillment.trim()})`
+          : "";
+
+      return {
+        orderId: row.id,
+        accountId: row.accountId,
+        previousStatus: row.status,
+        newStatus: row.status,
+        actorId: "sync-orders",
+        actorType: "WORKFLOW",
+        reason: `Order imported from ${providerLabel} with status ${row.status}${fulfillmentSuffix}.`,
+        createdAt: row.externalCreatedAt ?? row.createdAt,
+      };
+    });
+
+    await db.insert(orderStatusHistory).values(values);
+    totalInserted += values.length;
+
+    if (missingOrders.length < BATCH_SIZE) {
+      break;
+    }
+  }
+
+  return totalInserted;
 }
 
 export async function startOrderSyncRunActivity(

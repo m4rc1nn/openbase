@@ -190,6 +190,34 @@ export async function registerOfferSyncSchedule(
   });
 }
 
+export interface RegisterTrackingSyncScheduleOptions {
+  client: Client;
+  intervalMinutes?: number;
+  cronExpression?: string;
+  taskQueue?: string;
+}
+
+export async function registerTrackingSyncSchedule(
+  options: RegisterTrackingSyncScheduleOptions,
+): Promise<ScheduleHandle> {
+  const {
+    client,
+    intervalMinutes = 10,
+    cronExpression,
+    taskQueue = "openbase-main-queue",
+  } = options;
+
+  return upsertIntervalSchedule({
+    client,
+    scheduleId: "sync-shipment-tracking-schedule",
+    workflowType: "syncShipmentTrackingWorkflow",
+    workflowId: "sync-shipment-tracking",
+    args: [{}],
+    spec: buildScheduleSpec(intervalMinutes, cronExpression),
+    taskQueue,
+  });
+}
+
 async function deleteScheduleById(
   client: Client,
   scheduleId: string,

@@ -15,6 +15,7 @@ import {
   auditLogs,
   fulfillOrderInventoryInTx,
   inventoryReservations,
+  marketplaceOffers,
   orderItems,
   orders,
   orderStatusHistory,
@@ -74,6 +75,7 @@ const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
   PAID: OrderStatus.PAID,
   PACKED: OrderStatus.PACKED,
   DISPATCHED: OrderStatus.DISPATCHED,
+  DELIVERED: OrderStatus.DELIVERED,
   CANCELLED: OrderStatus.CANCELLED,
   RETURNED: OrderStatus.RETURNED,
 };
@@ -144,6 +146,174 @@ interface OrderItemPreviewSummary {
   readonly primaryItem: OrderPrimaryItemPreview | null;
 }
 
+interface OrderItemImageInput {
+  readonly integrationId: string | null;
+  readonly sku: string;
+  readonly imageUrl: string | null;
+  readonly metadata: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function nonEmptyTrimmed(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractOfferId(metadata: unknown): string | null {
+  if (!isRecord(metadata)) {
+    return null;
+  }
+  return (
+    nonEmptyTrimmed(metadata["externalOfferId"]) ??
+    nonEmptyTrimmed(metadata["allegroOfferId"])
+  );
+}
+
+function extractMetadataImageUrl(metadata: unknown): string | null {
+  if (!isRecord(metadata)) {
+    return null;
+  }
+  return nonEmptyTrimmed(metadata["imageUrl"]);
+}
+
+async function resolveMissingOrderItemImages(
+  db: DbClient,
+  accountId: string,
+  items: readonly OrderItemImageInput[],
+): Promise<(item: OrderItemImageInput) => string | null> {
+  const missingItems = items.filter(
+    (item) => nonEmptyTrimmed(item.imageUrl) === null,
+  );
+  if (missingItems.length === 0) {
+    return (item) => nonEmptyTrimmed(item.imageUrl);
+  }
+
+  const offerIds = new Set<string>();
+  const skus = new Set<string>();
+
+  for (const item of missingItems) {
+    if (extractMetadataImageUrl(item.metadata) !== null) {
+      continue;
+    }
+    const offerId = extractOfferId(item.metadata);
+    if (offerId !== null) {
+      offerIds.add(offerId);
+    }
+    const sku = nonEmptyTrimmed(item.sku);
+    if (sku !== null) {
+      skus.add(sku);
+    }
+  }
+
+  const [offerRows, variantRows] = await Promise.all([
+    offerIds.size > 0
+      ? db
+        .select({
+          integrationId: marketplaceOffers.integrationId,
+          externalOfferId: marketplaceOffers.externalOfferId,
+          imageUrl: marketplaceOffers.imageUrl,
+        })
+        .from(marketplaceOffers)
+        .where(
+          and(
+            eq(marketplaceOffers.accountId, accountId),
+            inArray(marketplaceOffers.externalOfferId, [...offerIds]),
+          ),
+        )
+      : Promise.resolve([]),
+    skus.size > 0
+      ? db
+        .select({
+          sku: productVariants.sku,
+          variantImageUrl: productVariants.imageUrl,
+          productImageUrl: products.imageUrl,
+        })
+        .from(productVariants)
+        .innerJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.accountId, productVariants.accountId),
+            isNull(products.deletedAt),
+          ),
+        )
+        .where(
+          and(
+            eq(productVariants.accountId, accountId),
+            isNull(productVariants.deletedAt),
+            inArray(productVariants.sku, [...skus]),
+          ),
+        )
+      : Promise.resolve([]),
+  ]);
+
+  const offerImageByScopedKey = new Map<string, string>();
+  const offerImageByExternalId = new Map<string, string>();
+  for (const row of offerRows) {
+    const img = nonEmptyTrimmed(row.imageUrl);
+    if (img === null) {
+      continue;
+    }
+    offerImageByScopedKey.set(
+      `${row.integrationId}:${row.externalOfferId}`,
+      img,
+    );
+    if (!offerImageByExternalId.has(row.externalOfferId)) {
+      offerImageByExternalId.set(row.externalOfferId, img);
+    }
+  }
+
+  const variantImageBySku = new Map<string, string>();
+  for (const row of variantRows) {
+    const img =
+      nonEmptyTrimmed(row.variantImageUrl) ??
+      nonEmptyTrimmed(row.productImageUrl);
+    if (img !== null && !variantImageBySku.has(row.sku)) {
+      variantImageBySku.set(row.sku, img);
+    }
+  }
+
+  return (item: OrderItemImageInput): string | null => {
+    const direct = nonEmptyTrimmed(item.imageUrl);
+    if (direct !== null) {
+      return direct;
+    }
+    const metaImg = extractMetadataImageUrl(item.metadata);
+    if (metaImg !== null) {
+      return metaImg;
+    }
+    const offerId = extractOfferId(item.metadata);
+    if (offerId !== null) {
+      if (item.integrationId !== null) {
+        const scoped = offerImageByScopedKey.get(
+          `${item.integrationId}:${offerId}`,
+        );
+        if (scoped !== undefined) {
+          return scoped;
+        }
+      }
+      const unscoped = offerImageByExternalId.get(offerId);
+      if (unscoped !== undefined) {
+        return unscoped;
+      }
+    }
+    const sku = nonEmptyTrimmed(item.sku);
+    if (sku !== null) {
+      const variantImg = variantImageBySku.get(sku);
+      if (variantImg !== undefined) {
+        return variantImg;
+      }
+    }
+    return null;
+  };
+}
+
 function toOrderSummary(
   row: typeof orders.$inferSelect,
   shipment: OrderShipmentSummary | null = null,
@@ -172,10 +342,10 @@ function toOrderSummary(
     currency: row.currency,
     ...(itemTotals
       ? {
-          itemsCount: itemTotals.itemsCount,
-          totalUnits: itemTotals.totalUnits,
-          primaryItem: itemTotals.primaryItem,
-        }
+        itemsCount: itemTotals.itemsCount,
+        totalUnits: itemTotals.totalUnits,
+        primaryItem: itemTotals.primaryItem,
+      }
       : {}),
     buyerLogin: signals.buyerLogin,
     deliveryMethod: signals.deliveryMethod,
@@ -201,6 +371,8 @@ function buildStatusGroupCondition(group: OrderStatusGroup): SQL {
       return eq(orders.status, OrderStatus.NEW);
     case OrderStatusGroup.DISPATCHED:
       return eq(orders.status, OrderStatus.DISPATCHED);
+    case OrderStatusGroup.DELIVERED:
+      return eq(orders.status, OrderStatus.DELIVERED);
     case OrderStatusGroup.CANCELLED_RETURNED:
       return inArray(orders.status, [
         OrderStatus.CANCELLED,
@@ -216,6 +388,7 @@ function computeOrderTabCounts(
   let toShip = 0;
   let unpaid = 0;
   let dispatched = 0;
+  let delivered = 0;
   let cancelledReturned = 0;
 
   for (const row of rows) {
@@ -227,6 +400,8 @@ function computeOrderTabCounts(
       unpaid += count;
     } else if (row.status === OrderStatus.DISPATCHED) {
       dispatched += count;
+    } else if (row.status === OrderStatus.DELIVERED) {
+      delivered += count;
     } else if (
       row.status === OrderStatus.CANCELLED ||
       row.status === OrderStatus.RETURNED
@@ -240,6 +415,7 @@ function computeOrderTabCounts(
     toShip,
     unpaid,
     dispatched,
+    delivered,
     cancelledReturned,
   };
 }
@@ -335,13 +511,13 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           .limit(limit + 1),
         !query.cursor
           ? db
-              .select({
-                status: orders.status,
-                count: sql<number>`COUNT(*)::integer`,
-              })
-              .from(orders)
-              .where(and(...baseConditions))
-              .groupBy(orders.status)
+            .select({
+              status: orders.status,
+              count: sql<number>`COUNT(*)::integer`,
+            })
+            .from(orders)
+            .where(and(...baseConditions))
+            .groupBy(orders.status)
           : Promise.resolve(null),
       ]);
 
@@ -351,38 +527,39 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       const nextCursor =
         hasMore && lastRow
           ? encodeOrdersCursor(
-              resolveOrderEffectiveCreatedAt(lastRow),
-              lastRow.id,
-            )
+            resolveOrderEffectiveCreatedAt(lastRow),
+            lastRow.id,
+          )
           : null;
 
       const orderIds = pageRows.map((row) => row.id);
       const [shipmentRows, itemRows] =
         orderIds.length > 0
           ? await Promise.all([
-              db
-                .select()
-                .from(shipments)
-                .where(
-                  and(
-                    eq(shipments.accountId, auth.accountId),
-                    inArray(shipments.orderId, orderIds),
-                    isNull(shipments.cancelledAt),
-                  ),
-                )
-                .orderBy(desc(shipments.createdAt)),
-              db
-                .select({
-                  orderId: orderItems.orderId,
-                  name: orderItems.name,
-                  sku: orderItems.sku,
-                  quantity: orderItems.quantity,
-                  imageUrl: orderItems.imageUrl,
-                })
-                .from(orderItems)
-                .where(inArray(orderItems.orderId, orderIds))
-                .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
-            ])
+            db
+              .select()
+              .from(shipments)
+              .where(
+                and(
+                  eq(shipments.accountId, auth.accountId),
+                  inArray(shipments.orderId, orderIds),
+                  isNull(shipments.cancelledAt),
+                ),
+              )
+              .orderBy(desc(shipments.createdAt)),
+            db
+              .select({
+                orderId: orderItems.orderId,
+                name: orderItems.name,
+                sku: orderItems.sku,
+                quantity: orderItems.quantity,
+                imageUrl: orderItems.imageUrl,
+                metadata: orderItems.metadata,
+              })
+              .from(orderItems)
+              .where(inArray(orderItems.orderId, orderIds))
+              .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
+          ])
           : [[], []];
 
       const shipmentByOrderId = new Map<string, OrderShipmentSummary>();
@@ -400,10 +577,29 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }
       }
 
+      const integrationIdByOrderId = new Map<string, string | null>(
+        pageRows.map((row) => [row.id, row.integrationId ?? null]),
+      );
+
+      const primaryItemByOrderId = new Map<
+        string,
+        {
+          orderId: string;
+          sku: string;
+          imageUrl: string | null;
+          metadata: unknown;
+        }
+      >();
       const itemTotalsByOrderId = new Map<string, OrderItemPreviewSummary>();
       for (const item of itemRows) {
         const current = itemTotalsByOrderId.get(item.orderId);
         if (!current) {
+          primaryItemByOrderId.set(item.orderId, {
+            orderId: item.orderId,
+            sku: item.sku,
+            imageUrl: item.imageUrl ?? null,
+            metadata: item.metadata,
+          });
           itemTotalsByOrderId.set(item.orderId, {
             itemsCount: 1,
             totalUnits: item.quantity,
@@ -420,6 +616,43 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             totalUnits: current.totalUnits + item.quantity,
             primaryItem: current.primaryItem,
           });
+        }
+      }
+
+      const primaryImageInputs: OrderItemImageInput[] = [];
+      for (const primary of primaryItemByOrderId.values()) {
+        primaryImageInputs.push({
+          integrationId: integrationIdByOrderId.get(primary.orderId) ?? null,
+          sku: primary.sku,
+          imageUrl: primary.imageUrl,
+          metadata: primary.metadata,
+        });
+      }
+
+      if (primaryImageInputs.length > 0) {
+        const resolvePrimaryImage = await resolveMissingOrderItemImages(
+          db,
+          auth.accountId,
+          primaryImageInputs,
+        );
+        for (const primary of primaryItemByOrderId.values()) {
+          const summary = itemTotalsByOrderId.get(primary.orderId);
+          if (summary?.primaryItem) {
+            const resolvedImageUrl = resolvePrimaryImage({
+              integrationId:
+                integrationIdByOrderId.get(primary.orderId) ?? null,
+              sku: primary.sku,
+              imageUrl: primary.imageUrl,
+              metadata: primary.metadata,
+            });
+            itemTotalsByOrderId.set(primary.orderId, {
+              ...summary,
+              primaryItem: {
+                ...summary.primaryItem,
+                imageUrl: resolvedImageUrl,
+              },
+            });
+          }
         }
       }
 
@@ -550,18 +783,29 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       const latestShipment = latestShipments[0];
       const shipmentSummary: OrderShipmentSummary | null = latestShipment
         ? {
-            id: latestShipment.id,
-            carrier: latestShipment.carrier,
-            trackingNumber: latestShipment.trackingNumber,
-            trackingUrl: latestShipment.trackingUrl,
-            status: latestShipment.status,
-            labelFormat: latestShipment.labelFormat,
-            hasLabel: Boolean(latestShipment.labelObjectKey),
-          }
+          id: latestShipment.id,
+          carrier: latestShipment.carrier,
+          trackingNumber: latestShipment.trackingNumber,
+          trackingUrl: latestShipment.trackingUrl,
+          status: latestShipment.status,
+          labelFormat: latestShipment.labelFormat,
+          hasLabel: Boolean(latestShipment.labelObjectKey),
+        }
         : null;
 
       const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
       const firstItem = items[0] ?? null;
+
+      const resolveDetailItemImage = await resolveMissingOrderItemImages(
+        db,
+        auth.accountId,
+        items.map((item) => ({
+          integrationId: order.integrationId,
+          sku: item.sku,
+          imageUrl: item.imageUrl,
+          metadata: item.metadata,
+        })),
+      );
 
       const userActorIds = Array.from(
         new Set(
@@ -603,11 +847,16 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           totalUnits,
           primaryItem: firstItem
             ? {
-                name: firstItem.name,
+              name: firstItem.name,
+              sku: firstItem.sku,
+              quantity: firstItem.quantity,
+              imageUrl: resolveDetailItemImage({
+                integrationId: order.integrationId,
                 sku: firstItem.sku,
-                quantity: firstItem.quantity,
-                imageUrl: firstItem.imageUrl ?? null,
-              }
+                imageUrl: firstItem.imageUrl,
+                metadata: firstItem.metadata,
+              }),
+            }
             : null,
         }),
         items: items.map((item) => {
@@ -620,7 +869,12 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             sku: item.sku,
             ean: item.ean,
             name: item.name,
-            imageUrl: item.imageUrl,
+            imageUrl: resolveDetailItemImage({
+              integrationId: order.integrationId,
+              sku: item.sku,
+              imageUrl: item.imageUrl,
+              metadata: item.metadata,
+            }),
             quantity: item.quantity,
             unitPriceGross: item.unitPriceGross,
             vatRate: item.vatRate,
@@ -679,7 +933,9 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
 
           if (
             currentStatus !== OrderStatus.DISPATCHED &&
-            input.status === OrderStatus.DISPATCHED
+            currentStatus !== OrderStatus.DELIVERED &&
+            (input.status === OrderStatus.DISPATCHED ||
+              input.status === OrderStatus.DELIVERED)
           ) {
             await fulfillOrderInventoryInTx(tx, {
               accountId: auth.accountId,
@@ -811,7 +1067,9 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               ORDER_STATUS_MAP[row.status] ?? OrderStatus.NEW;
             if (
               currentStatus !== OrderStatus.DISPATCHED &&
-              input.status === OrderStatus.DISPATCHED
+              currentStatus !== OrderStatus.DELIVERED &&
+              (input.status === OrderStatus.DISPATCHED ||
+                input.status === OrderStatus.DELIVERED)
             ) {
               await fulfillOrderInventoryInTx(tx, {
                 accountId: auth.accountId,

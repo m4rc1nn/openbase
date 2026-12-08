@@ -8,7 +8,8 @@ export const ORDER_STATUS_TRANSITIONS: Readonly<
   [OrderStatus.NEW]: [OrderStatus.PAID, OrderStatus.CANCELLED],
   [OrderStatus.PAID]: [OrderStatus.PACKED, OrderStatus.CANCELLED],
   [OrderStatus.PACKED]: [OrderStatus.DISPATCHED, OrderStatus.CANCELLED],
-  [OrderStatus.DISPATCHED]: [OrderStatus.RETURNED],
+  [OrderStatus.DISPATCHED]: [OrderStatus.DELIVERED, OrderStatus.RETURNED],
+  [OrderStatus.DELIVERED]: [OrderStatus.RETURNED],
   [OrderStatus.CANCELLED]: [],
   [OrderStatus.RETURNED]: [],
 };

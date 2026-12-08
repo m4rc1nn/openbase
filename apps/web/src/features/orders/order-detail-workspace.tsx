@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { CopyableId } from "@/components/openbase/copyable-id";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
   StatusBadge,
@@ -163,6 +164,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
   const signals = extractOrderOperationalSignals(order);
+  const buyerLogin = order.buyerLogin ?? signals.buyerLogin;
   const buyerMessage = order.buyerMessage ?? signals.buyerMessage;
   const dispatchDeadline = order.dispatchDeadline ?? signals.dispatchDeadline;
   const showDeadline =
@@ -189,12 +191,14 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h1
-                  translate="no"
-                  className="font-mono text-lg font-semibold text-foreground"
-                >
-                  {order.externalOrderId}
+                <h1 className="text-lg font-semibold text-foreground">
+                  {order.customerName || order.externalOrderId}
                 </h1>
+                {buyerLogin ? (
+                  <span className="text-xs text-muted-foreground">
+                    @{buyerLogin}
+                  </span>
+                ) : null}
                 {integrationName ? (
                   <Badge variant="secondary">{integrationName}</Badge>
                 ) : null}
@@ -210,6 +214,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
                 />
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                <CopyableId value={order.externalOrderId} />
                 <span>
                   {tOrders("detail.createdSubtitle", {
                     timestamp: formatTimestamp(
@@ -350,19 +355,18 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
           >
             {tOrders("detail.sections.items", { count: items.length })}
           </h2>
-          <div className="flex items-center gap-3 text-sm tabular-nums">
-            <span className="text-muted-foreground">
-              {tOrders("table.itemsUnitsBadge", {
-                items: items.length,
-                units: totalUnits,
-              })}
-            </span>
-            <span className="font-semibold text-foreground">
-              {formatMoney(order.totalGross, order.currency, locale)}
-            </span>
+          <div className="text-sm tabular-nums text-muted-foreground">
+            {tOrders("table.itemsUnitsBadge", {
+              items: items.length,
+              units: totalUnits,
+            })}
           </div>
         </div>
-        <OrderItemsTable currency={order.currency} items={items} />
+        <OrderItemsTable
+          currency={order.currency}
+          items={items}
+          order={order}
+        />
       </section>
 
       {/* Full Customer, Delivery Address, Invoice & Shipment Section */}

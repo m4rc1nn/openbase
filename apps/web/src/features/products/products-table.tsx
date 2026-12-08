@@ -254,11 +254,11 @@ export function ProductsTable({
                       href={`/products/${encodeURIComponent(product.id)}`}
                       aria-label={label}
                       className={cn(
-                        buttonVariants({ variant: "outline", size: "sm" }),
+                        buttonVariants({ variant: "outline", size: "icon-sm" }),
+                        "size-8",
                       )}
                     >
-                      <Pencil aria-hidden="true" className="size-3.5" />
-                      <span>{t("detail.editProduct")}</span>
+                      <Pencil aria-hidden="true" className="size-4" />
                     </Link>
                   }
                 />

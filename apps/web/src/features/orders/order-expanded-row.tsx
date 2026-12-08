@@ -1,31 +1,21 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
-import Link from "next/link";
 import {
   extractOrderOperationalSignals,
-  OrderStatus,
   type OrderSummary,
 } from "@openbase/contracts";
-import {
-  ArrowUpRight,
-  Download,
-  MessageSquare,
-  PackageCheck,
-  Printer,
-  RefreshCw,
-} from "lucide-react";
+import { MessageSquare, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiProblemError } from "@/lib/api/errors";
-import { getShipmentLabelUrl } from "@/lib/api/shipments";
+import { cn } from "@/lib/utils";
 import { OrderHistoryTimeline } from "./order-history-timeline";
 import { OrderItemsTable } from "./order-items-table";
 import { OrderSafetyBanners } from "./order-safety-banners";
 import { OrderShippingPanel } from "./order-shipping-panel";
-import { OrderStatusActions } from "./order-status-actions";
 import { useOrderDetailQuery } from "./use-orders-queries";
 
 type ExpandedOrderTab = "items" | "shipping" | "history";
@@ -38,18 +28,9 @@ const EXPANDED_TABS: readonly ExpandedOrderTab[] = [
 
 export interface OrderExpandedRowProps {
   readonly order: OrderSummary;
-  readonly detailHref?: string;
-  readonly onRequestStatusTransition: (
-    order: OrderSummary,
-    nextStatus: OrderStatus,
-  ) => void;
 }
 
-export function OrderExpandedRow({
-  order,
-  detailHref,
-  onRequestStatusTransition,
-}: OrderExpandedRowProps) {
+export function OrderExpandedRow({ order }: OrderExpandedRowProps) {
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const [activeTab, setActiveTab] = useState<ExpandedOrderTab>("items");
@@ -60,13 +41,8 @@ export function OrderExpandedRow({
   const resolvedShipment = detail?.shipment ?? order.shipment ?? null;
   const items = detail?.items ?? [];
   const statusHistory = detail?.statusHistory ?? [];
-  const isPackable =
-    resolvedOrder.status === OrderStatus.PAID ||
-    resolvedOrder.status === OrderStatus.PACKED;
   const signals = extractOrderOperationalSignals(resolvedOrder);
   const buyerMessage = resolvedOrder.buyerMessage ?? signals.buyerMessage;
-  const resolvedDetailHref =
-    detailHref ?? `/orders/${encodeURIComponent(resolvedOrder.id)}`;
 
   const itemsCount = detail ? items.length : (order.itemsCount ?? null);
   const tabIdPrefix = `expanded-order-${order.id}`;
@@ -121,88 +97,50 @@ export function OrderExpandedRow({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
-        <div
-          role="tablist"
-          aria-label={tOrders("expandedRow.tabsAria")}
-          className="flex flex-wrap items-center gap-1"
-        >
-          {EXPANDED_TABS.map((tab, index) => {
-            const isSelected = activeTab === tab;
-            const label =
-              tab === "items"
-                ? itemsCount !== null
-                  ? tOrders("expandedRow.tabs.itemsCount", {
-                      count: itemsCount,
+      <div
+        role="tablist"
+        aria-label={tOrders("expandedRow.tabsAria")}
+        className="flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-border/80"
+      >
+        {EXPANDED_TABS.map((tab, index) => {
+          const isSelected = activeTab === tab;
+          const label =
+            tab === "items"
+              ? itemsCount !== null
+                ? tOrders("expandedRow.tabs.itemsCount", {
+                    count: itemsCount,
+                  })
+                : tOrders("expandedRow.tabs.items")
+              : tab === "shipping"
+                ? tOrders("expandedRow.tabs.shipping")
+                : detail
+                  ? tOrders("expandedRow.tabs.historyCount", {
+                      count: statusHistory.length,
                     })
-                  : tOrders("expandedRow.tabs.items")
-                : tab === "shipping"
-                  ? tOrders("expandedRow.tabs.shipping")
-                  : detail
-                    ? tOrders("expandedRow.tabs.historyCount", {
-                        count: statusHistory.length,
-                      })
-                    : tOrders("expandedRow.tabs.history");
+                  : tOrders("expandedRow.tabs.history");
 
-            return (
-              <Button
-                key={tab}
-                id={`${tabIdPrefix}-tab-${tab}`}
-                type="button"
-                role="tab"
-                size="sm"
-                tabIndex={isSelected ? 0 : -1}
-                variant={isSelected ? "secondary" : "ghost"}
-                aria-selected={isSelected}
-                aria-controls={`${tabIdPrefix}-panel-${tab}`}
-                onClick={() => setActiveTab(tab)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-              >
-                {label}
-              </Button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {isPackable ? (
-            <Link
-              href={`/packing?orderId=${encodeURIComponent(resolvedOrder.id)}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+          return (
+            <button
+              key={tab}
+              id={`${tabIdPrefix}-tab-${tab}`}
+              type="button"
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              aria-selected={isSelected}
+              aria-controls={`${tabIdPrefix}-panel-${tab}`}
+              onClick={() => setActiveTab(tab)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              className={cn(
+                "relative inline-flex shrink-0 items-center rounded-t-md px-3 py-2 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+                isSelected
+                  ? "text-foreground font-medium after:bg-primary"
+                  : "text-muted-foreground hover:text-foreground after:bg-transparent hover:after:bg-border",
+              )}
             >
-              <PackageCheck aria-hidden="true" className="size-3.5" />
-              <span>{tOrders("table.goToPacking")}</span>
-            </Link>
-          ) : null}
-          {resolvedShipment?.hasLabel ? (
-            <>
-              <a
-                href={getShipmentLabelUrl(resolvedOrder.id, "inline")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <Printer aria-hidden="true" className="size-3.5" />
-                <span>{tOrders("detail.openToPrintLabel")}</span>
-              </a>
-              <a
-                href={getShipmentLabelUrl(resolvedOrder.id, "attachment")}
-                download
-                className={buttonVariants({ variant: "ghost", size: "sm" })}
-              >
-                <Download aria-hidden="true" className="size-3.5" />
-                <span>{tOrders("detail.downloadLabel")}</span>
-              </a>
-            </>
-          ) : null}
-          <Link
-            href={resolvedDetailHref}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            <span>{tOrders("expandedRow.openOrderDetails")}</span>
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </Link>
-        </div>
+              {label}
+            </button>
+          );
+        })}
       </div>
 
       {detailQuery.isPending ? (
@@ -243,20 +181,12 @@ export function OrderExpandedRow({
           id={`${tabIdPrefix}-panel-items`}
           role="tabpanel"
           aria-labelledby={`${tabIdPrefix}-tab-items`}
-          className="space-y-3"
         >
-          <OrderItemsTable currency={resolvedOrder.currency} items={items} />
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <OrderStatusActions
-              order={resolvedOrder}
-              onRequestStatusTransition={onRequestStatusTransition}
-              emptyContent={
-                <span className="text-xs text-muted-foreground">
-                  {tOrders("detail.terminalNotice")}
-                </span>
-              }
-            />
-          </div>
+          <OrderItemsTable
+            currency={resolvedOrder.currency}
+            items={items}
+            order={resolvedOrder}
+          />
         </div>
       ) : activeTab === "shipping" ? (
         <div
