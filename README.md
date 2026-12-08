@@ -18,6 +18,143 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 
 ---
 
+## Architecture Diagrams
+
+For deeper architectural views covering the multi-tenant database ER diagram, FEFO inventory & stock sync engine, auth/RBAC & OAuth2 token refresh, inbound order sync & webhooks, and deployment network isolation, see [docs/architecture.md](docs/architecture.md).
+
+### 1. System & Runtime Architecture
+
+```mermaid
+flowchart TB
+    Browser["Operator Browser (Next.js UI)"]
+    Web["apps/web - Next.js 16 + BFF Proxy (/api/proxy, /api/auth)"]
+    API["apps/api - Fastify REST API + RBAC + Webhook Ingestion"]
+    PG[("PostgreSQL 17 (Domain Tables + outbox_events)")]
+    Redis[("Redis 7 (Rate Limiting)")]
+    MinIO[("MinIO S3 (100x150 mm Labels)")]
+    Outbox["apps/outbox-dispatcher (FOR UPDATE SKIP LOCKED)"]
+    Temporal["Temporal Server (Workflows + Schedules)"]
+    Worker["apps/temporal-worker (Activities + Sync + Fulfillment)"]
+    Core["@openbase/integrations-core (Registry, BaseHttpClient, RateLimiter)"]
+    Ext["External APIs (Allegro, InPost, Future Marketplaces & Couriers)"]
+
+    Browser -->|"HTTPS + HttpOnly Session Cookie"| Web
+    Web -->|"x-openbase-session + CSRF Checked"| API
+    API --> PG
+    API --> Redis
+    API -->|"Stream Labels"| MinIO
+    PG -->|"Claim Pending / Expired Leases"| Outbox
+    Outbox -->|"Start / Signal Workflows"| Temporal
+    Temporal --> Worker
+    Worker --> PG
+    Worker -->|"Upload Labels"| MinIO
+    Worker --> Core
+    Core -->|"OAuth2 / REST / HMAC"| Ext
+    Ext -->|"Inbound Webhooks"| API
+```
+
+### 2. Order Lifecycle & Inventory State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> NEW: Inbound Order Sync (Reserve Stock)
+    NEW --> PAID: Payment Confirmed
+    NEW --> CANCELLED: Cancelled (Release Reservations)
+    PAID --> PACKED: Packing Station / Label Generated (Stays PACKED)
+    PAID --> CANCELLED: Cancelled (Release Reservations)
+    PACKED --> DISPATCHED: Carrier Handover (FEFO fulfillOrderInventoryInTx)
+    PACKED --> CANCELLED: Cancelled (Release Reservations)
+    DISPATCHED --> DELIVERED: All Shipments Delivered / Allegro PICKED_UP
+    DISPATCHED --> RETURNED: Operator Return (Manual Inspection, No Auto-Restock)
+    DELIVERED --> RETURNED: Operator Return (Manual Inspection, No Auto-Restock)
+    CANCELLED --> [*]
+    RETURNED --> [*]
+```
+
+### 3. Fulfillment, Transactional Outbox & Tracking Sync
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Web as "apps/web (BFF)"
+    participant API as "apps/api"
+    participant DB as "PostgreSQL"
+    participant Outbox as "outbox-dispatcher"
+    participant Worker as "temporal-worker"
+    participant Carrier as "Marketplace / Courier"
+    participant S3 as "MinIO S3"
+
+    Operator->>Web: Dispatch Shipment (Packing Station)
+    Web->>API: POST /v1/shipments (Idempotency-Key)
+    API->>DB: Insert shipment + outbox_events (Single Tx)
+    API-->>Operator: 202 Accepted (dispatchId)
+
+    Outbox->>DB: Claim outbox_events (FOR UPDATE SKIP LOCKED)
+    Outbox->>Worker: Start fulfillOrderWorkflow
+    Worker->>Carrier: 3-Tier Label Creation (Existing -> WzA -> Direct)
+    Worker->>S3: Upload 100x150 mm PDF Label
+    Worker->>Carrier: Update Marketplace Fulfillment (READY_FOR_SHIPMENT)
+    Note over Worker,Carrier: On failure, Saga cancels created shipment or records compensationFailure
+
+    loop Every TRACKING_SYNC_INTERVAL_MINUTES (Default 10m)
+        Worker->>Carrier: reconcileMarketplaceTrackingActivity (Events + Open Orders + Backfill)
+        Worker->>Carrier: syncCarrierTrackingBatchActivity (Paginated Carrier Tracking)
+        Worker->>DB: persistShipmentTrackingProgressInTx (FOR UPDATE + audit_logs)
+    end
+```
+
+### 4. Monorepo Package & Connector Dependencies
+
+```mermaid
+flowchart LR
+    subgraph Apps["Runtime Applications"]
+        Web["apps/web"]
+        API["apps/api"]
+        Worker["apps/temporal-worker"]
+        Dispatcher["apps/outbox-dispatcher"]
+    end
+
+    subgraph Shared["Provider-Agnostic Core Packages"]
+        Contracts["@openbase/contracts"]
+        Authz["@openbase/authorization"]
+        Security["@openbase/security"]
+        Storage["@openbase/storage"]
+        Database["@openbase/database"]
+        IntCore["@openbase/integrations-core"]
+    end
+
+    subgraph Connectors["Pluggable Connectors"]
+        Allegro["@openbase/integration-allegro"]
+        InPost["@openbase/integration-inpost"]
+        Future["Future Marketplace / Courier / Invoice Adapters"]
+    end
+
+    Web --> Contracts
+    Web --> Authz
+    API --> Contracts
+    API --> Authz
+    API --> Security
+    API --> Storage
+    API --> Database
+    API --> IntCore
+    Dispatcher --> Contracts
+    Dispatcher --> Database
+    Worker --> Contracts
+    Worker --> Security
+    Worker --> Storage
+    Worker --> Database
+    Worker --> IntCore
+
+    Allegro --> IntCore
+    Allegro --> Contracts
+    InPost --> IntCore
+    InPost --> Contracts
+    Future --> IntCore
+    Future --> Contracts
+```
+
+---
+
 ## Repository Structure
 
 ```
@@ -159,6 +296,7 @@ pnpm --filter @openbase/database db:studio     # Launch Drizzle Studio web GUI
 Unified connector SDK and security foundation:
 
 - `MarketplaceAdapter`, `CourierAdapter`, `InvoiceAdapter` - Standardized connector interface contracts
+- `BaseHttpClient` - Provider-agnostic HTTP client with trailing-slash normalization, `AbortSignal.timeout`, `RateLimiter`, and HTTP 429 `Retry-After` handling
 - `CredentialVault` - AES-256-GCM envelope encryption with unique 12-byte IVs and authentication tags
 - `RateLimiter` - Token-bucket rate limiter for external platform quota compliance
 - `InMemoryRefreshLock` - Concurrency lock preventing OAuth2 token refresh stampedes
@@ -192,7 +330,8 @@ InPost ShipX courier connector with domain-driven modular architecture:
 
 Temporal background orchestration engine and activity worker:
 
-- Deterministic workflow execution sandbox (`syncOrdersWorkflow`, `fulfillOrderWorkflow`, `syncInventoryWorkflow`)
+- Deterministic workflow execution sandbox (`syncOrdersWorkflow`, `fulfillOrderWorkflow`, `syncInventoryWorkflow`, `syncShipmentTrackingWorkflow`)
+- Scheduled tracking reconciliation (`syncShipmentTrackingWorkflow`, `TRACKING_SYNC_INTERVAL_MINUTES` default `10`) splitting marketplace event/backfill reconciliation from paginated provider-agnostic carrier tracking, transitioning `DISPATCHED -> DELIVERED` atomically with `audit_logs`
 - Zero credentials in workflow history: activity-level decryption via `CredentialVault`
 - Saga pattern courier compensation pipeline with explicit compensation failure escalation
 - Workflow-level page-by-page synchronization with single-activity idempotent order page processing (`syncOrdersPageActivity` with `FOR UPDATE` page-index guard and `continueAsNew`), keeping full order payloads and PII out of Temporal history
