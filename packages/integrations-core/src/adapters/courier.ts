@@ -17,6 +17,7 @@ export interface CourierAdapter {
   readonly id: string;
   readonly name: string;
   readonly supportedFormats: LabelFormat[];
+  readonly trackingBatchSize?: number;
 
   validateCredentials(credentials: Record<string, unknown>): Promise<boolean>;
 
@@ -39,4 +40,10 @@ export interface CourierAdapter {
     credentials: Record<string, unknown>,
     trackingNumber: string,
   ): Promise<TrackingStatus>;
+
+  getBatchTrackingStatus?(
+    credentials: Record<string, unknown>,
+    carrierId: string,
+    waybills: readonly string[],
+  ): Promise<ReadonlyMap<string, TrackingStatus>>;
 }

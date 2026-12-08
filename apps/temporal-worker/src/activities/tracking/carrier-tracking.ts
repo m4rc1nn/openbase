@@ -14,7 +14,6 @@ import {
   persistShipmentTrackingProgressInTx,
   shipments,
 } from "@openbase/database";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
 import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "../context";
 import { withFreshIntegrationCredentials } from "../credentials";
@@ -28,7 +27,7 @@ import {
 } from "./shared";
 
 const logger = pino({ name: "temporal-worker:carrier-tracking" });
-const ALLEGRO_TRACKING_BATCH_SIZE = 20;
+const DEFAULT_BATCH_TRACKING_SIZE = 20;
 const DEFAULT_MAX_SHIPMENTS = 200;
 
 interface ActiveShipmentRow {
@@ -246,14 +245,20 @@ export async function syncCarrierTrackingBatch(
   let errors = 0;
 
   if (marketplaceGroups.size > 0) {
-    const registeredWza = registry.getCourier("ALLEGRO_WZA");
-    const ownsWzaAdapter = !(registeredWza instanceof AllegroWzaCourierAdapter);
-    const wzaAdapter =
-      registeredWza instanceof AllegroWzaCourierAdapter
-        ? registeredWza
-        : new AllegroWzaCourierAdapter();
+    const batchAdapter = registry.getCourier("ALLEGRO_WZA");
+    if (!batchAdapter?.getBatchTrackingStatus) {
+      for (const group of marketplaceGroups.values()) {
+        errors += group.rows.length;
+      }
+      logger.warn(
+        "Batch-capable courier adapter 'ALLEGRO_WZA' is not registered; skipping marketplace carrier tracking.",
+      );
+    } else {
+      const getBatchTrackingStatus =
+        batchAdapter.getBatchTrackingStatus.bind(batchAdapter);
+      const batchSize =
+        batchAdapter.trackingBatchSize ?? DEFAULT_BATCH_TRACKING_SIZE;
 
-    try {
       for (const group of marketplaceGroups.values()) {
         tryHeartbeat({
           stage: "marketplace-tracking",
@@ -271,33 +276,23 @@ export async function syncCarrierTrackingBatch(
           continue;
         }
 
-        const rowChunks = chunkArray(group.rows, ALLEGRO_TRACKING_BATCH_SIZE);
+        const rowChunks = chunkArray(group.rows, batchSize);
         for (const chunk of rowChunks) {
           const waybills = [...new Set(chunk.map((r) => r.trackingNumber))];
           checkedShipments += chunk.length;
           try {
-            const trackingResponse = await withFreshIntegrationCredentials(
+            const trackingByWaybill = await withFreshIntegrationCredentials(
               db,
               vault,
               marketplaceIntegration,
               (decrypted) =>
-                wzaAdapter.getCarrierTracking(
-                  decrypted,
-                  group.carrierId,
-                  waybills,
-                ),
-            );
-
-            const entryByWaybill = new Map(
-              trackingResponse.waybills.map((entry) => [entry.waybill, entry]),
+                getBatchTrackingStatus(decrypted, group.carrierId, waybills),
             );
 
             for (const row of chunk) {
-              const entry = entryByWaybill.get(row.trackingNumber);
-              const statuses = entry?.trackingDetails?.statuses ?? [];
-              const latest = statuses[statuses.length - 1];
-              const code = latest?.code ?? "";
-              const isDelivered = code.trim().toUpperCase() === "DELIVERED";
+              const entry = trackingByWaybill.get(row.trackingNumber);
+              const code = entry?.status ?? "";
+              const isDelivered = entry?.isDelivered ?? false;
               const mapped = mapCarrierTrackingToShipmentStatus(
                 code,
                 isDelivered,
@@ -323,10 +318,6 @@ export async function syncCarrierTrackingBatch(
             );
           }
         }
-      }
-    } finally {
-      if (ownsWzaAdapter) {
-        wzaAdapter.destroy();
       }
     }
   }
