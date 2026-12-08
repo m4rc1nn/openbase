@@ -7,6 +7,7 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  readLinkedMarketplaceIntegrationId,
   resolveIntegrationBaseUrl,
   type Address,
 } from "@openbase/contracts";
@@ -103,10 +104,7 @@ export async function resolveWzaContextByIntegrationId(params: {
     if (isWza) {
       wzaIntegration = integrationRow;
       const linkedId =
-        typeof integrationRow.config["linkedMarketplaceIntegrationId"] ===
-        "string"
-          ? integrationRow.config["linkedMarketplaceIntegrationId"].trim()
-          : "";
+        readLinkedMarketplaceIntegrationId(integrationRow.config) ?? "";
 
       if (!linkedId) {
         throw new UnprocessableEntityError(

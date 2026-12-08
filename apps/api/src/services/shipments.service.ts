@@ -28,6 +28,7 @@ import {
   OrderStatus,
   normalizeDispatchPackages,
   parseOrderMarketplaceConflict,
+  parseShipmentMetadata,
   resolveCodAmountDue,
   resolveIntegrationBaseUrl,
   type Address,
@@ -793,9 +794,8 @@ export function createDrizzleShipmentsService(
         );
       }
 
-      const meta = isRecord(shipmentRow.metadata) ? shipmentRow.metadata : {};
-      const source =
-        typeof meta["source"] === "string" ? meta["source"] : "DIRECT_COURIER";
+      const parsedMeta = parseShipmentMetadata(shipmentRow.metadata);
+      const source = parsedMeta.source;
 
       if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
         const { decryptedCredentials: decrypted, wzaAdapter } =
@@ -811,24 +811,19 @@ export function createDrizzleShipmentsService(
         let resolvedCarrierId = shipmentRow.carrier;
         const waybillsSet = new Set<string>();
 
-        const rawPackages = Array.isArray(meta["packages"])
-          ? meta["packages"]
-          : [];
-        for (const pkg of rawPackages) {
-          if (isRecord(pkg)) {
-            const pkgWaybill =
-              typeof pkg["carrierWaybill"] === "string"
-                ? pkg["carrierWaybill"].trim()
-                : "";
-            if (pkgWaybill.length > 0) {
-              waybillsSet.add(pkgWaybill);
-            }
-            if (
-              typeof pkg["carrierId"] === "string" &&
-              pkg["carrierId"].trim().length > 0
-            ) {
-              resolvedCarrierId = pkg["carrierId"].trim();
-            }
+        for (const pkg of parsedMeta.packages) {
+          const pkgWaybill =
+            typeof pkg["carrierWaybill"] === "string"
+              ? pkg["carrierWaybill"].trim()
+              : "";
+          if (pkgWaybill.length > 0) {
+            waybillsSet.add(pkgWaybill);
+          }
+          if (
+            typeof pkg["carrierId"] === "string" &&
+            pkg["carrierId"].trim().length > 0
+          ) {
+            resolvedCarrierId = pkg["carrierId"].trim();
           }
         }
 
@@ -841,12 +836,9 @@ export function createDrizzleShipmentsService(
         }
 
         if (waybillsSet.size === 0) {
-          const rawCreatedIds = Array.isArray(meta["createdShipmentIds"])
-            ? meta["createdShipmentIds"].filter(
-                (id): id is string =>
-                  typeof id === "string" && isAllegroWzaShipmentUuid(id),
-              )
-            : [];
+          const rawCreatedIds = parsedMeta.createdShipmentIds.filter((id) =>
+            isAllegroWzaShipmentUuid(id),
+          );
           const wzaIdsToCheck =
             rawCreatedIds.length > 0
               ? rawCreatedIds
@@ -894,13 +886,16 @@ export function createDrizzleShipmentsService(
 
           if (waybillsSet.size > 0) {
             const firstFoundWaybill = Array.from(waybillsSet)[0] ?? "PENDING";
+            const existingMeta = isRecord(shipmentRow.metadata)
+              ? shipmentRow.metadata
+              : {};
             await db
               .update(shipments)
               .set({
                 carrier: resolvedCarrierId,
                 trackingNumber: firstFoundWaybill,
                 metadata: {
-                  ...meta,
+                  ...existingMeta,
                   packages: refreshedPackages,
                 },
                 updatedAt: new Date(),
@@ -1254,18 +1249,11 @@ export function createDrizzleShipmentsService(
         );
       }
 
-      const meta = isRecord(shipmentRow.metadata) ? shipmentRow.metadata : {};
-      const source =
-        typeof meta["source"] === "string" ? meta["source"] : "DIRECT_COURIER";
-      const createdIdsRaw = Array.isArray(meta["createdShipmentIds"])
-        ? meta["createdShipmentIds"].filter(
-            (id): id is string =>
-              typeof id === "string" && id.trim().length > 0,
-          )
-        : [];
+      const parsedMeta = parseShipmentMetadata(shipmentRow.metadata);
+      const source = parsedMeta.source;
       const targetShipmentIds =
-        createdIdsRaw.length > 0
-          ? createdIdsRaw
+        parsedMeta.createdShipmentIds.length > 0
+          ? parsedMeta.createdShipmentIds
           : [shipmentRow.externalShipmentId];
 
       if (source === "ALLEGRO_WZA") {
@@ -1392,7 +1380,7 @@ export function createDrizzleShipmentsService(
 
       return {
         orderId,
-        cancelledShipmentIds: targetShipmentIds,
+        cancelledShipmentIds: [...targetShipmentIds],
         status: "CANCELLED",
       };
     },
@@ -1592,9 +1580,9 @@ export function createDrizzleShipmentsService(
     }
 
     const wzaRows = Array.from(latestByOrder.values()).filter((row) => {
-      const meta = isRecord(row.metadata) ? row.metadata : {};
+      const parsedMeta = parseShipmentMetadata(row.metadata);
       return (
-        meta["source"] === "ALLEGRO_WZA" ||
+        parsedMeta.source === "ALLEGRO_WZA" ||
         isAllegroWzaShipmentUuid(row.externalShipmentId)
       );
     });
@@ -1635,13 +1623,9 @@ export function createDrizzleShipmentsService(
 
     const shipmentIdSet = new Set<string>();
     for (const row of wzaRows) {
-      const meta = isRecord(row.metadata) ? row.metadata : {};
-      const createdIds = Array.isArray(meta["createdShipmentIds"])
-        ? meta["createdShipmentIds"].filter(
-            (id): id is string =>
-              typeof id === "string" && isAllegroWzaShipmentUuid(id),
-          )
-        : [];
+      const createdIds = parseShipmentMetadata(
+        row.metadata,
+      ).createdShipmentIds.filter((id) => isAllegroWzaShipmentUuid(id));
       if (createdIds.length > 0) {
         for (const id of createdIds) {
           shipmentIdSet.add(id);

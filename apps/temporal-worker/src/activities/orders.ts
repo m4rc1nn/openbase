@@ -1,6 +1,12 @@
 import pino from "pino";
 import { ApplicationFailure, Context } from "@temporalio/activity";
-import { OrderStatus, type CreateOrderRequest } from "@openbase/contracts";
+import {
+  extractMarketplaceFulfillmentStatus,
+  extractOrderItemImageUrl,
+  extractOrderItemOfferId,
+  OrderStatus,
+  type CreateOrderRequest,
+} from "@openbase/contracts";
 import {
   and,
   eq,
@@ -447,9 +453,8 @@ export async function persistOrdersInTx(
     for (const order of pageOrders) {
       for (const item of order.items ?? []) {
         skus.add(item.sku);
-        const meta = isRecord(item.metadata) ? item.metadata : {};
-        const rawOfferId = meta["externalOfferId"] ?? meta["allegroOfferId"];
-        if (typeof rawOfferId === "string" && rawOfferId.length > 0) {
+        const rawOfferId = extractOrderItemOfferId(item.metadata);
+        if (rawOfferId) {
           offerIds.add(rawOfferId);
         }
       }
@@ -510,12 +515,12 @@ export async function persistOrdersInTx(
     sku: string;
     metadata?: Record<string, unknown>;
   }): string | null => {
-    const meta = isRecord(item.metadata) ? item.metadata : {};
-    if (typeof meta["imageUrl"] === "string" && meta["imageUrl"].trim()) {
-      return meta["imageUrl"].trim();
+    const directImage = extractOrderItemImageUrl(item.metadata);
+    if (directImage) {
+      return directImage;
     }
-    const rawOfferId = meta["externalOfferId"] ?? meta["allegroOfferId"];
-    if (typeof rawOfferId === "string") {
+    const rawOfferId = extractOrderItemOfferId(item.metadata);
+    if (rawOfferId) {
       const offerImg = offerImageByExternalId.get(rawOfferId);
       if (offerImg) return offerImg;
     }
@@ -618,12 +623,12 @@ export async function persistOrdersInTx(
     for (const order of newOrders) {
       const orderId = insertedIdByExternalId.get(order.externalOrderId);
       if (!orderId) continue;
-      const meta = isRecord(order.metadata) ? order.metadata : {};
-      const rawFulfillment = meta["allegroFulfillmentStatus"];
-      const fulfillmentSuffix =
-        typeof rawFulfillment === "string" && rawFulfillment.trim().length > 0
-          ? ` (marketplace status: ${rawFulfillment.trim()})`
-          : "";
+      const rawFulfillment = extractMarketplaceFulfillmentStatus(
+        order.metadata,
+      );
+      const fulfillmentSuffix = rawFulfillment
+        ? ` (marketplace status: ${rawFulfillment})`
+        : "";
       newOrderHistoryEntries.push({
         orderId,
         accountId: order.accountId,
@@ -725,17 +730,13 @@ export async function persistOrdersInTx(
         accountId: order.accountId,
         integrationId: order.integrationId,
         orderId,
-        items: orderItemRows.map((row) => {
-          const meta = isRecord(row.metadata) ? row.metadata : {};
-          const rawOfferId = meta["externalOfferId"] ?? meta["allegroOfferId"];
-          return {
-            orderItemId: row.id,
-            sku: row.sku,
-            ean: row.ean,
-            externalOfferId: typeof rawOfferId === "string" ? rawOfferId : null,
-            quantity: row.quantity,
-          };
-        }),
+        items: orderItemRows.map((row) => ({
+          orderItemId: row.id,
+          sku: row.sku,
+          ean: row.ean,
+          externalOfferId: extractOrderItemOfferId(row.metadata),
+          quantity: row.quantity,
+        })),
         actorId: "sync-orders",
         actorType: "WORKFLOW",
       });
@@ -893,12 +894,12 @@ export async function persistOrdersInTx(
           });
         }
       } else if (!orderIdsWithHistory.has(existing.id)) {
-        const meta = isRecord(order.metadata) ? order.metadata : {};
-        const rawFulfillment = meta["allegroFulfillmentStatus"];
-        const fulfillmentSuffix =
-          typeof rawFulfillment === "string" && rawFulfillment.trim().length > 0
-            ? ` (marketplace status: ${rawFulfillment.trim()})`
-            : "";
+        const rawFulfillment = extractMarketplaceFulfillmentStatus(
+          order.metadata,
+        );
+        const fulfillmentSuffix = rawFulfillment
+          ? ` (marketplace status: ${rawFulfillment})`
+          : "";
         statusHistoryBatch.push({
           orderId: existing.id,
           accountId: order.accountId,
@@ -1535,12 +1536,10 @@ export async function backfillMissingOrderStatusHistory(
         rawProvider && rawProvider.length > 0
           ? rawProvider.charAt(0).toUpperCase() + rawProvider.slice(1)
           : "marketplace";
-      const meta = isRecord(row.metadata) ? row.metadata : {};
-      const rawFulfillment = meta["allegroFulfillmentStatus"];
-      const fulfillmentSuffix =
-        typeof rawFulfillment === "string" && rawFulfillment.trim().length > 0
-          ? ` (marketplace status: ${rawFulfillment.trim()})`
-          : "";
+      const rawFulfillment = extractMarketplaceFulfillmentStatus(row.metadata);
+      const fulfillmentSuffix = rawFulfillment
+        ? ` (marketplace status: ${rawFulfillment})`
+        : "";
 
       return {
         orderId: row.id,

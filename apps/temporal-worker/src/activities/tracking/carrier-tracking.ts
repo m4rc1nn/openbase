@@ -1,6 +1,10 @@
 import pino from "pino";
 import { ApplicationFailure } from "@temporalio/activity";
-import { OrderStatus } from "@openbase/contracts";
+import {
+  OrderStatus,
+  parseShipmentMetadata,
+  readLinkedMarketplaceIntegrationId,
+} from "@openbase/contracts";
 import {
   and,
   asc,
@@ -14,7 +18,6 @@ import {
   persistShipmentTrackingProgressInTx,
   shipments,
 } from "@openbase/database";
-import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "../context";
 import { withFreshIntegrationCredentials } from "../credentials";
 import {
@@ -42,18 +45,6 @@ interface ActiveShipmentRow {
   readonly orderIntegrationId: string;
 }
 
-function readMetadataString(
-  metadata: Record<string, unknown>,
-  key: string,
-): string | null {
-  const value = metadata[key];
-  if (typeof value !== "string") {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 function isMarketplaceCarrierTrackedShipment(
   row: ActiveShipmentRow,
   integrationProvider: string | undefined,
@@ -62,14 +53,14 @@ function isMarketplaceCarrierTrackedShipment(
   if (provider === "ALLEGRO" || provider === "ALLEGRO_WZA") {
     return true;
   }
-  const source = readMetadataString(row.metadata, "source");
+  const { source } = parseShipmentMetadata(row.metadata);
   return source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING";
 }
 
 function resolveMarketplaceCarrierId(row: ActiveShipmentRow): string {
-  const metaCarrierId = readMetadataString(row.metadata, "allegroCarrierId");
-  if (metaCarrierId) {
-    return metaCarrierId;
+  const { carrierId } = parseShipmentMetadata(row.metadata);
+  if (carrierId) {
+    return carrierId;
   }
   return row.carrier.trim() || "ALLEGRO";
 }
@@ -78,13 +69,10 @@ function resolveLinkedMarketplaceIntegrationId(
   row: ActiveShipmentRow,
   integrationConfig: unknown,
 ): string {
-  if (isRecord(integrationConfig)) {
-    const linked = integrationConfig["linkedMarketplaceIntegrationId"];
-    if (typeof linked === "string" && linked.trim().length > 0) {
-      return linked.trim();
-    }
-  }
-  return row.orderIntegrationId;
+  return (
+    readLinkedMarketplaceIntegrationId(integrationConfig) ??
+    row.orderIntegrationId
+  );
 }
 
 export async function syncCarrierTrackingBatch(

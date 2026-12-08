@@ -23,21 +23,4 @@ export function mapInventoryDomainError(err: unknown): never {
   throw err;
 }
 
-export function isPgUniqueViolation(err: unknown): boolean {
-  if (typeof err !== "object" || err === null) {
-    return false;
-  }
-  if ("code" in err && err.code === "23505") {
-    return true;
-  }
-  if (
-    "cause" in err &&
-    typeof err.cause === "object" &&
-    err.cause !== null &&
-    "code" in err.cause &&
-    err.cause.code === "23505"
-  ) {
-    return true;
-  }
-  return false;
-}
+export { isPgUniqueViolation } from "@openbase/database";

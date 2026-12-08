@@ -10,11 +10,17 @@ export interface OrderOperationalSignals {
   readonly deliveryCostCurrency: string | null;
 }
 
+function isMetadataRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function readTrimmedMetadataString(
-  metadata: Readonly<Record<string, unknown>> | undefined,
+  metadata: unknown,
   keys: readonly string[],
 ): string | null {
-  if (!metadata) {
+  if (!isMetadataRecord(metadata)) {
     return null;
   }
   for (const key of keys) {
@@ -94,4 +100,24 @@ export function extractOrderOperationalSignals(input: {
     deliveryCostAmount,
     deliveryCostCurrency,
   };
+}
+
+export function extractOrderItemOfferId(metadata: unknown): string | null {
+  return readTrimmedMetadataString(metadata, [
+    "externalOfferId",
+    "allegroOfferId",
+  ]);
+}
+
+export function extractOrderItemImageUrl(metadata: unknown): string | null {
+  return readTrimmedMetadataString(metadata, ["imageUrl"]);
+}
+
+export function extractMarketplaceFulfillmentStatus(
+  metadata: unknown,
+): string | null {
+  return readTrimmedMetadataString(metadata, [
+    "fulfillmentStatus",
+    "allegroFulfillmentStatus",
+  ]);
 }

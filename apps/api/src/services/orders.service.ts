@@ -30,6 +30,8 @@ import {
 import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
+  extractOrderItemImageUrl,
+  extractOrderItemOfferId,
   extractOrderOperationalSignals,
   OrderStatus,
   OrderStatusGroup,
@@ -154,33 +156,12 @@ interface OrderItemImageInput {
   readonly metadata: unknown;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function nonEmptyTrimmed(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function extractOfferId(metadata: unknown): string | null {
-  if (!isRecord(metadata)) {
-    return null;
-  }
-  return (
-    nonEmptyTrimmed(metadata["externalOfferId"]) ??
-    nonEmptyTrimmed(metadata["allegroOfferId"])
-  );
-}
-
-function extractMetadataImageUrl(metadata: unknown): string | null {
-  if (!isRecord(metadata)) {
-    return null;
-  }
-  return nonEmptyTrimmed(metadata["imageUrl"]);
 }
 
 async function resolveMissingOrderItemImages(
@@ -200,10 +181,10 @@ async function resolveMissingOrderItemImages(
   const skus = new Set<string>();
 
   for (const item of missingItems) {
-    if (extractMetadataImageUrl(item.metadata) !== null) {
+    if (extractOrderItemImageUrl(item.metadata) !== null) {
       continue;
     }
-    const offerId = extractOfferId(item.metadata);
+    const offerId = extractOrderItemOfferId(item.metadata);
     if (offerId !== null) {
       offerIds.add(offerId);
       const integrationId = nonEmptyTrimmed(item.integrationId);
@@ -297,11 +278,11 @@ async function resolveMissingOrderItemImages(
     if (direct !== null) {
       return direct;
     }
-    const metaImg = extractMetadataImageUrl(item.metadata);
+    const metaImg = extractOrderItemImageUrl(item.metadata);
     if (metaImg !== null) {
       return metaImg;
     }
-    const offerId = extractOfferId(item.metadata);
+    const offerId = extractOrderItemOfferId(item.metadata);
     if (offerId !== null) {
       if (item.integrationId !== null) {
         const scoped = offerImageByScopedKey.get(
