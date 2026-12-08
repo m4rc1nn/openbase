@@ -27,6 +27,17 @@ export function isPgUniqueViolation(err: unknown): boolean {
   if (typeof err !== "object" || err === null) {
     return false;
   }
-  const code = "code" in err ? err.code : undefined;
-  return code === "23505";
+  if ("code" in err && err.code === "23505") {
+    return true;
+  }
+  if (
+    "cause" in err &&
+    typeof err.cause === "object" &&
+    err.cause !== null &&
+    "code" in err.cause &&
+    err.cause.code === "23505"
+  ) {
+    return true;
+  }
+  return false;
 }

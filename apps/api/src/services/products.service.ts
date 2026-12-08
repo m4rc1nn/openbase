@@ -29,6 +29,7 @@ import {
   type SQL,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { escapeLikePattern } from "../lib/sql";
 import {
   computeSellableStock,
   computeUnreservedStock,
@@ -482,7 +483,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       }
 
       if (query.search) {
-        const pattern = `%${query.search}%`;
+        const pattern = `%${escapeLikePattern(query.search)}%`;
         const matchingProductIds = db
           .select({ productId: productVariants.productId })
           .from(productVariants)
@@ -1031,7 +1032,10 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 .where(
                   and(
                     eq(productVariants.accountId, auth.accountId),
-                    ilike(productVariants.sku, `${copyBase}%`),
+                    ilike(
+                      productVariants.sku,
+                      `${escapeLikePattern(copyBase)}%`,
+                    ),
                   ),
                 );
 

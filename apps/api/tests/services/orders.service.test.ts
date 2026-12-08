@@ -946,7 +946,7 @@ describe("createDrizzleOrdersService newest-first sorting, keyset pagination, an
     expect(query.whereSql).toContain('"tracking_number"');
     expect(query.whereSql).toContain('"order_items"."sku"');
     expect(query.whereSql).toContain('"order_items"."name"');
-    expect(query.whereParams).toContain("%anna_allegro%");
+    expect(query.whereParams).toContain("%anna\\_allegro%");
   });
 
   it("paginates across identical effective timestamps and null fallbacks without duplicates or missing records", async () => {

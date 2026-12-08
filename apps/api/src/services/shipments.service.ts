@@ -6,8 +6,8 @@ import {
   auditLogs,
   integrations,
   orders,
-  orderStatusHistory,
   outboxEvents,
+  persistShipmentTrackingProgress,
   shipmentCommands,
   shipments,
   type DbClient,
@@ -20,9 +20,7 @@ import {
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
-import { Value } from "@sinclair/typebox/value";
 import {
-  AddressSchema,
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
@@ -47,10 +45,11 @@ import {
 import {
   AllegroAuthorizationError,
   AllegroMarketplaceAdapter,
-  AllegroWzaCourierAdapter,
+  type AllegroWzaCourierAdapter,
   extractAllegroPackageWaybills,
   isAllegroWzaShipmentUuid,
 } from "@openbase/integration-allegro";
+import { resolveWzaContextByIntegrationId } from "./shipments/wza-context";
 import {
   ConflictError,
   NotFoundError,
@@ -176,136 +175,6 @@ function resolveContentType(labelFormat: string | null): string {
   }
 }
 
-const IN_TRANSIT_TRACKING_CODES: ReadonlySet<string> = new Set([
-  "IN_TRANSIT",
-  "RELEASED_FOR_DELIVERY",
-  "AVAILABLE_FOR_PICKUP",
-  "NOTICE_LEFT",
-  "ISSUE",
-  "DISPATCHED_BY_SENDER",
-  "COLLECTED_FROM_SENDER",
-  "TAKEN_BY_COURIER",
-  "OUT_FOR_DELIVERY",
-  "READY_TO_PICKUP",
-]);
-
-function resolveShipmentTrackingProgress(
-  currentShipmentStatus: string,
-  trackingCode: string,
-  isDelivered: boolean,
-): "IN_TRANSIT" | "DELIVERED" | null {
-  if (
-    currentShipmentStatus === "DELIVERED" ||
-    currentShipmentStatus === "CANCELLED"
-  ) {
-    return null;
-  }
-  const normalized = trackingCode.trim().toUpperCase();
-  if (isDelivered || normalized === "DELIVERED") {
-    return "DELIVERED";
-  }
-  if (
-    currentShipmentStatus !== "IN_TRANSIT" &&
-    IN_TRANSIT_TRACKING_CODES.has(normalized)
-  ) {
-    return "IN_TRANSIT";
-  }
-  return null;
-}
-
-async function persistTrackingProgress(
-  db: DbClient,
-  auth: AuthContext,
-  shipmentRow: {
-    readonly id: string;
-    readonly orderId: string;
-    readonly status: string;
-  },
-  trackingCode: string,
-  isDelivered: boolean,
-): Promise<void> {
-  const nextStatus = resolveShipmentTrackingProgress(
-    shipmentRow.status,
-    trackingCode,
-    isDelivered,
-  );
-  if (!nextStatus || typeof db.transaction !== "function") {
-    return;
-  }
-
-  const now = new Date();
-  await db.transaction(async (tx) => {
-    await tx
-      .update(shipments)
-      .set({ status: nextStatus, updatedAt: now })
-      .where(
-        and(
-          eq(shipments.id, shipmentRow.id),
-          eq(shipments.accountId, auth.accountId),
-        ),
-      );
-
-    if (nextStatus !== "DELIVERED") {
-      return;
-    }
-
-    const activeOrderShipments = await tx
-      .select({ id: shipments.id, status: shipments.status })
-      .from(shipments)
-      .where(
-        and(
-          eq(shipments.orderId, shipmentRow.orderId),
-          eq(shipments.accountId, auth.accountId),
-          ne(shipments.status, "CANCELLED"),
-        ),
-      );
-
-    const allDelivered =
-      activeOrderShipments.length > 0 &&
-      activeOrderShipments.every((s) => s.status === "DELIVERED");
-
-    if (!allDelivered) {
-      return;
-    }
-
-    const [orderRow] = await tx
-      .select({ id: orders.id, status: orders.status })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.id, shipmentRow.orderId),
-          eq(orders.accountId, auth.accountId),
-        ),
-      )
-      .limit(1);
-
-    if (!orderRow || orderRow.status !== OrderStatus.DISPATCHED) {
-      return;
-    }
-
-    await tx
-      .update(orders)
-      .set({ status: OrderStatus.DELIVERED, updatedAt: now })
-      .where(
-        and(
-          eq(orders.id, shipmentRow.orderId),
-          eq(orders.accountId, auth.accountId),
-        ),
-      );
-
-    const actorType = auth.actorType === "user" ? "USER" : "SYSTEM";
-    await tx.insert(orderStatusHistory).values({
-      orderId: shipmentRow.orderId,
-      accountId: auth.accountId,
-      previousStatus: OrderStatus.DISPATCHED,
-      newStatus: OrderStatus.DELIVERED,
-      actorId: auth.actorId,
-      actorType,
-      reason: "All packages delivered according to carrier tracking.",
-    });
-  });
-}
-
 export function createDrizzleShipmentsService(
   db: DbClient,
   getVault: () => CredentialVault,
@@ -377,9 +246,10 @@ export function createDrizzleShipmentsService(
         }
 
         if (
-          order.status === "CANCELLED" ||
-          order.status === "RETURNED" ||
-          order.status === "DISPATCHED"
+          order.status === OrderStatus.CANCELLED ||
+          order.status === OrderStatus.RETURNED ||
+          order.status === OrderStatus.DISPATCHED ||
+          order.status === OrderStatus.DELIVERED
         ) {
           throw new UnprocessableEntityError(
             `Cannot create a shipment label for order in status '${order.status}'.`,
@@ -848,16 +718,34 @@ export function createDrizzleShipmentsService(
             decrypted.baseUrl = resolvedBaseUrl;
           }
           const registeredAllegro = registry.getMarketplace("ALLEGRO");
+          const ownsAllegroAdapter = !(
+            registeredAllegro instanceof AllegroMarketplaceAdapter
+          );
           const allegroAdapter =
             registeredAllegro instanceof AllegroMarketplaceAdapter
               ? registeredAllegro
               : new AllegroMarketplaceAdapter();
 
-          const existingAllegroShipments =
-            await allegroAdapter.getExistingOrderShipments(
-              decrypted,
-              orderWithIntegration.externalOrderId,
-            );
+          let existingAllegroShipments: Awaited<
+            ReturnType<AllegroMarketplaceAdapter["getExistingOrderShipments"]>
+          > = [];
+          try {
+            existingAllegroShipments =
+              await allegroAdapter.getExistingOrderShipments(
+                decrypted,
+                orderWithIntegration.externalOrderId,
+              );
+          } catch (err: unknown) {
+            if (err instanceof AllegroAuthorizationError) {
+              throw new UnprocessableEntityError(
+                "Linked Allegro integration lacks order/shipment permissions. Re-authorize Allegro.",
+              );
+            }
+          } finally {
+            if (ownsAllegroAdapter) {
+              allegroAdapter.destroy();
+            }
+          }
 
           for (const s of existingAllegroShipments) {
             const waybill = s.waybill.trim();
@@ -910,89 +798,15 @@ export function createDrizzleShipmentsService(
         typeof meta["source"] === "string" ? meta["source"] : "DIRECT_COURIER";
 
       if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
-        let linkedMarketplace: typeof integrations.$inferSelect | undefined;
-
-        if (source === "ALLEGRO_WZA") {
-          const [wzaIntegration] = await db
-            .select()
-            .from(integrations)
-            .where(
-              and(
-                eq(integrations.id, shipmentRow.integrationId),
-                eq(integrations.accountId, auth.accountId),
-              ),
-            )
-            .limit(1);
-
-          const linkedId =
-            wzaIntegration &&
-            typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
-              "string"
-              ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
-              : "";
-
-          if (!linkedId) {
-            throw new UnprocessableEntityError(
-              "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
-            );
-          }
-
-          const [foundMarketplace] = await db
-            .select()
-            .from(integrations)
-            .where(
-              and(
-                eq(integrations.id, linkedId),
-                eq(integrations.accountId, auth.accountId),
-                eq(integrations.type, IntegrationType.MARKETPLACE),
-                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-                eq(integrations.status, IntegrationStatus.ACTIVE),
-              ),
-            )
-            .limit(1);
-          linkedMarketplace = foundMarketplace;
-        } else {
-          const [foundMarketplace] = await db
-            .select()
-            .from(integrations)
-            .where(
-              and(
-                eq(integrations.id, shipmentRow.integrationId),
-                eq(integrations.accountId, auth.accountId),
-                eq(integrations.type, IntegrationType.MARKETPLACE),
-                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-                eq(integrations.status, IntegrationStatus.ACTIVE),
-              ),
-            )
-            .limit(1);
-          linkedMarketplace = foundMarketplace;
-        }
-
-        if (!linkedMarketplace) {
-          throw new NotFoundError(
-            "Linked active ALLEGRO marketplace integration was not found.",
-          );
-        }
-
-        const decrypted = getVault().decrypt(
-          linkedMarketplace.encryptedCredentials,
-        );
-        const resolvedBaseUrl = resolveIntegrationBaseUrl(
-          linkedMarketplace.provider,
-          decrypted,
-          linkedMarketplace.config,
-        );
-        if (resolvedBaseUrl) {
-          decrypted["baseUrl"] = resolvedBaseUrl;
-        }
-
-        const registered = registry.getCourier(
-          CoreIntegrationProvider.ALLEGRO_WZA,
-        );
-        const wzaAdapter =
-          registered instanceof AllegroWzaCourierAdapter
-            ? registered
-            : new AllegroWzaCourierAdapter();
+        const { decryptedCredentials: decrypted, wzaAdapter } =
+          await resolveWzaContextByIntegrationId({
+            db,
+            getVault,
+            registry,
+            accountId: auth.accountId,
+            integrationId: shipmentRow.integrationId,
+            mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
+          });
 
         let resolvedCarrierId = shipmentRow.carrier;
         const waybillsSet = new Set<string>();
@@ -1139,9 +953,28 @@ export function createDrizzleShipmentsService(
         const statuses = waybillEntry?.trackingDetails?.statuses ?? [];
         const latest = statuses[statuses.length - 1];
         const code = latest?.code?.trim() || "PENDING";
-        const isDelivered = code.toUpperCase() === "DELIVERED";
+        const allWaybillsDelivered =
+          waybills.length > 0 &&
+          waybills.every((wb) => {
+            const entry = trackingResponse.waybills.find(
+              (w) => w.waybill === wb,
+            );
+            const wbStatuses = entry?.trackingDetails?.statuses ?? [];
+            const wbLatest = wbStatuses[wbStatuses.length - 1];
+            return wbLatest?.code?.trim().toUpperCase() === "DELIVERED";
+          });
+        const isDelivered = allWaybillsDelivered;
 
-        await persistTrackingProgress(db, auth, shipmentRow, code, isDelivered);
+        await persistShipmentTrackingProgress(db, {
+          accountId: auth.accountId,
+          shipmentId: shipmentRow.id,
+          orderId: shipmentRow.orderId,
+          currentShipmentStatus: shipmentRow.status,
+          trackingCode: code,
+          isDelivered,
+          actorId: "carrier-tracking-sync",
+          actorType: "SYSTEM",
+        });
 
         return {
           orderId,
@@ -1199,13 +1032,16 @@ export function createDrizzleShipmentsService(
         shipmentRow.trackingNumber,
       );
 
-      await persistTrackingProgress(
-        db,
-        auth,
-        shipmentRow,
-        tracking.status,
-        tracking.isDelivered,
-      );
+      await persistShipmentTrackingProgress(db, {
+        accountId: auth.accountId,
+        shipmentId: shipmentRow.id,
+        orderId: shipmentRow.orderId,
+        currentShipmentStatus: shipmentRow.status,
+        trackingCode: tracking.status,
+        isDelivered: tracking.isDelivered,
+        actorId: "carrier-tracking-sync",
+        actorType: "SYSTEM",
+      });
 
       return {
         orderId,
@@ -1265,57 +1101,19 @@ export function createDrizzleShipmentsService(
         );
       }
 
-      const linkedId =
-        typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
-        "string"
-          ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
-          : "";
-
-      if (!linkedId) {
-        throw new UnprocessableEntityError(
-          "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
-        );
-      }
-
-      const [linkedMarketplace] = await db
-        .select()
-        .from(integrations)
-        .where(
-          and(
-            eq(integrations.id, linkedId),
-            eq(integrations.accountId, auth.accountId),
-            eq(integrations.type, IntegrationType.MARKETPLACE),
-            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-            eq(integrations.status, IntegrationStatus.ACTIVE),
-          ),
-        )
-        .limit(1);
-
-      if (!linkedMarketplace) {
-        throw new UnprocessableEntityError(
-          `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
-        );
-      }
-
-      const decrypted = getVault().decrypt(
-        linkedMarketplace.encryptedCredentials,
-      );
-      const resolvedBaseUrl = resolveIntegrationBaseUrl(
-        linkedMarketplace.provider,
-        decrypted,
-        linkedMarketplace.config,
-      );
-      if (resolvedBaseUrl) {
-        decrypted["baseUrl"] = resolvedBaseUrl;
-      }
-
-      const registered = registry.getCourier(
-        CoreIntegrationProvider.ALLEGRO_WZA,
-      );
-      const wzaAdapter =
-        registered instanceof AllegroWzaCourierAdapter
-          ? registered
-          : new AllegroWzaCourierAdapter();
+      const {
+        linkedMarketplace,
+        decryptedCredentials: decrypted,
+        wzaAdapter,
+      } = await resolveWzaContextByIntegrationId({
+        db,
+        getVault,
+        registry,
+        accountId: auth.accountId,
+        integrationId: wzaIntegration.id,
+        mode: "wza",
+        preloadedIntegration: wzaIntegration,
+      });
 
       let rawProposals;
       try {
@@ -1427,9 +1225,13 @@ export function createDrizzleShipmentsService(
         throw new NotFoundError(`Order '${orderId}' was not found.`);
       }
 
-      if (order.status === "DISPATCHED") {
+      if (
+        order.status === OrderStatus.DISPATCHED ||
+        order.status === OrderStatus.DELIVERED ||
+        order.status === OrderStatus.RETURNED
+      ) {
         throw new UnprocessableEntityError(
-          "Cannot cancel shipment for an order that has already been dispatched.",
+          `Cannot cancel shipment for an order in status '${order.status}'.`,
         );
       }
 
@@ -1467,69 +1269,15 @@ export function createDrizzleShipmentsService(
           : [shipmentRow.externalShipmentId];
 
       if (source === "ALLEGRO_WZA") {
-        const [wzaIntegration] = await db
-          .select()
-          .from(integrations)
-          .where(
-            and(
-              eq(integrations.id, shipmentRow.integrationId),
-              eq(integrations.accountId, auth.accountId),
-            ),
-          )
-          .limit(1);
-
-        const linkedId =
-          wzaIntegration &&
-          typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
-            "string"
-            ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
-            : "";
-
-        if (!linkedId) {
-          throw new UnprocessableEntityError(
-            "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
-          );
-        }
-
-        const [linkedMarketplace] = await db
-          .select()
-          .from(integrations)
-          .where(
-            and(
-              eq(integrations.id, linkedId),
-              eq(integrations.accountId, auth.accountId),
-              eq(integrations.type, IntegrationType.MARKETPLACE),
-              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-              eq(integrations.status, IntegrationStatus.ACTIVE),
-            ),
-          )
-          .limit(1);
-
-        if (!linkedMarketplace) {
-          throw new UnprocessableEntityError(
-            `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
-          );
-        }
-
-        const decrypted = getVault().decrypt(
-          linkedMarketplace.encryptedCredentials,
-        );
-        const resolvedBaseUrl = resolveIntegrationBaseUrl(
-          linkedMarketplace.provider,
-          decrypted,
-          linkedMarketplace.config,
-        );
-        if (resolvedBaseUrl) {
-          decrypted["baseUrl"] = resolvedBaseUrl;
-        }
-
-        const registered = registry.getCourier(
-          CoreIntegrationProvider.ALLEGRO_WZA,
-        );
-        const wzaAdapter =
-          registered instanceof AllegroWzaCourierAdapter
-            ? registered
-            : new AllegroWzaCourierAdapter();
+        const { decryptedCredentials: decrypted, wzaAdapter } =
+          await resolveWzaContextByIntegrationId({
+            db,
+            getVault,
+            registry,
+            accountId: auth.accountId,
+            integrationId: shipmentRow.integrationId,
+            mode: "wza",
+          });
 
         for (const targetId of targetShipmentIds) {
           try {
@@ -1871,85 +1619,19 @@ export function createDrizzleShipmentsService(
       );
     }
     const integrationId = firstRow.integrationId;
-    const [integrationRow] = await db
-      .select()
-      .from(integrations)
-      .where(
-        and(
-          eq(integrations.id, integrationId),
-          eq(integrations.accountId, auth.accountId),
-        ),
-      )
-      .limit(1);
-
-    if (!integrationRow) {
-      throw new NotFoundError(`Integration '${integrationId}' was not found.`);
-    }
-
-    let linkedMarketplace = integrationRow;
-    let defaultPickupAddress: Address | undefined;
-    let senderAddress: Address | undefined;
-
-    if (
-      integrationRow.provider.toUpperCase() ===
-      CoreIntegrationProvider.ALLEGRO_WZA
-    ) {
-      if (
-        Value.Check(
-          AddressSchema,
-          integrationRow.config["defaultPickupAddress"],
-        )
-      ) {
-        defaultPickupAddress = integrationRow.config["defaultPickupAddress"];
-      }
-      if (Value.Check(AddressSchema, integrationRow.config["senderAddress"])) {
-        senderAddress = integrationRow.config["senderAddress"];
-      }
-
-      const linkedId =
-        typeof integrationRow.config["linkedMarketplaceIntegrationId"] ===
-        "string"
-          ? integrationRow.config["linkedMarketplaceIntegrationId"].trim()
-          : "";
-      if (!linkedId) {
-        throw new UnprocessableEntityError(
-          "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
-        );
-      }
-
-      const [foundMarketplace] = await db
-        .select()
-        .from(integrations)
-        .where(
-          and(
-            eq(integrations.id, linkedId),
-            eq(integrations.accountId, auth.accountId),
-            eq(integrations.type, IntegrationType.MARKETPLACE),
-            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-            eq(integrations.status, IntegrationStatus.ACTIVE),
-          ),
-        )
-        .limit(1);
-
-      if (!foundMarketplace) {
-        throw new UnprocessableEntityError(
-          `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
-        );
-      }
-      linkedMarketplace = foundMarketplace;
-    }
-
-    const decryptedCredentials = getVault().decrypt(
-      linkedMarketplace.encryptedCredentials,
-    );
-    const resolvedBaseUrl = resolveIntegrationBaseUrl(
-      linkedMarketplace.provider,
+    const {
       decryptedCredentials,
-      linkedMarketplace.config,
-    );
-    if (resolvedBaseUrl) {
-      decryptedCredentials["baseUrl"] = resolvedBaseUrl;
-    }
+      wzaAdapter,
+      defaultPickupAddress,
+      senderAddress,
+    } = await resolveWzaContextByIntegrationId({
+      db,
+      getVault,
+      registry,
+      accountId: auth.accountId,
+      integrationId,
+      mode: "auto",
+    });
 
     const shipmentIdSet = new Set<string>();
     for (const row of wzaRows) {
@@ -1975,12 +1657,6 @@ export function createDrizzleShipmentsService(
         "No valid Wysylam z Allegro shipment UUIDs were found for the selected orders.",
       );
     }
-
-    const registered = registry.getCourier(CoreIntegrationProvider.ALLEGRO_WZA);
-    const wzaAdapter =
-      registered instanceof AllegroWzaCourierAdapter
-        ? registered
-        : new AllegroWzaCourierAdapter();
 
     return {
       wzaIntegrationId: integrationId,

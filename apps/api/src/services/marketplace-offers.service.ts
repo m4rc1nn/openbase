@@ -26,6 +26,7 @@ import {
   type SQL,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { escapeLikePattern } from "../lib/sql";
 import {
   computeOfferSyncStatus,
   MarketplaceOfferSyncRunStatus,
@@ -335,7 +336,7 @@ export function createDrizzleMarketplaceOffersService(
       }
 
       if (query.search) {
-        const pattern = `%${query.search}%`;
+        const pattern = `%${escapeLikePattern(query.search)}%`;
         const searchCond = or(
           ilike(marketplaceOffers.name, pattern),
           ilike(marketplaceOffers.externalOfferId, pattern),

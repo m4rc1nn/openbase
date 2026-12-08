@@ -30,6 +30,7 @@ import {
   type SQL,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { escapeLikePattern } from "../lib/sql";
 import {
   computeSellableStock,
   computeUnreservedStock,
@@ -149,10 +150,12 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         conditions.push(eq(inventoryLevels.variantId, query.variantId));
       }
       if (query.sku) {
-        conditions.push(ilike(productVariants.sku, `%${query.sku}%`));
+        conditions.push(
+          ilike(productVariants.sku, `%${escapeLikePattern(query.sku)}%`),
+        );
       }
       if (query.search) {
-        const pattern = `%${query.search}%`;
+        const pattern = `%${escapeLikePattern(query.search)}%`;
         const searchCond = or(
           ilike(productVariants.sku, pattern),
           ilike(productVariants.ean, pattern),

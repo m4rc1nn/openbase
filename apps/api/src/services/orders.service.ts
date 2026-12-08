@@ -28,6 +28,7 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { escapeLikePattern } from "../lib/sql";
 import {
   extractOrderOperationalSignals,
   OrderStatus,
@@ -195,6 +196,7 @@ async function resolveMissingOrderItemImages(
   }
 
   const offerIds = new Set<string>();
+  const integrationIds = new Set<string>();
   const skus = new Set<string>();
 
   for (const item of missingItems) {
@@ -204,6 +206,10 @@ async function resolveMissingOrderItemImages(
     const offerId = extractOfferId(item.metadata);
     if (offerId !== null) {
       offerIds.add(offerId);
+      const integrationId = nonEmptyTrimmed(item.integrationId);
+      if (integrationId !== null) {
+        integrationIds.add(integrationId);
+      }
     }
     const sku = nonEmptyTrimmed(item.sku);
     if (sku !== null) {
@@ -214,42 +220,49 @@ async function resolveMissingOrderItemImages(
   const [offerRows, variantRows] = await Promise.all([
     offerIds.size > 0
       ? db
-        .select({
-          integrationId: marketplaceOffers.integrationId,
-          externalOfferId: marketplaceOffers.externalOfferId,
-          imageUrl: marketplaceOffers.imageUrl,
-        })
-        .from(marketplaceOffers)
-        .where(
-          and(
-            eq(marketplaceOffers.accountId, accountId),
-            inArray(marketplaceOffers.externalOfferId, [...offerIds]),
-          ),
-        )
+          .select({
+            integrationId: marketplaceOffers.integrationId,
+            externalOfferId: marketplaceOffers.externalOfferId,
+            imageUrl: marketplaceOffers.imageUrl,
+          })
+          .from(marketplaceOffers)
+          .where(
+            and(
+              eq(marketplaceOffers.accountId, accountId),
+              ...(integrationIds.size > 0
+                ? [
+                    inArray(marketplaceOffers.integrationId, [
+                      ...integrationIds,
+                    ]),
+                  ]
+                : []),
+              inArray(marketplaceOffers.externalOfferId, [...offerIds]),
+            ),
+          )
       : Promise.resolve([]),
     skus.size > 0
       ? db
-        .select({
-          sku: productVariants.sku,
-          variantImageUrl: productVariants.imageUrl,
-          productImageUrl: products.imageUrl,
-        })
-        .from(productVariants)
-        .innerJoin(
-          products,
-          and(
-            eq(products.id, productVariants.productId),
-            eq(products.accountId, productVariants.accountId),
-            isNull(products.deletedAt),
-          ),
-        )
-        .where(
-          and(
-            eq(productVariants.accountId, accountId),
-            isNull(productVariants.deletedAt),
-            inArray(productVariants.sku, [...skus]),
-          ),
-        )
+          .select({
+            sku: productVariants.sku,
+            variantImageUrl: productVariants.imageUrl,
+            productImageUrl: products.imageUrl,
+          })
+          .from(productVariants)
+          .innerJoin(
+            products,
+            and(
+              eq(products.id, productVariants.productId),
+              eq(products.accountId, productVariants.accountId),
+              isNull(products.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(productVariants.accountId, accountId),
+              isNull(productVariants.deletedAt),
+              inArray(productVariants.sku, [...skus]),
+            ),
+          )
       : Promise.resolve([]),
   ]);
 
@@ -342,10 +355,10 @@ function toOrderSummary(
     currency: row.currency,
     ...(itemTotals
       ? {
-        itemsCount: itemTotals.itemsCount,
-        totalUnits: itemTotals.totalUnits,
-        primaryItem: itemTotals.primaryItem,
-      }
+          itemsCount: itemTotals.itemsCount,
+          totalUnits: itemTotals.totalUnits,
+          primaryItem: itemTotals.primaryItem,
+        }
       : {}),
     buyerLogin: signals.buyerLogin,
     deliveryMethod: signals.deliveryMethod,
@@ -453,7 +466,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         baseConditions.push(eq(orders.integrationId, query.integrationId));
       }
       if (query.search) {
-        const pattern = `%${query.search}%`;
+        const pattern = `%${escapeLikePattern(query.search)}%`;
         const searchCondition = or(
           ilike(orders.externalOrderId, pattern),
           ilike(orders.customerName, pattern),
@@ -511,13 +524,13 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           .limit(limit + 1),
         !query.cursor
           ? db
-            .select({
-              status: orders.status,
-              count: sql<number>`COUNT(*)::integer`,
-            })
-            .from(orders)
-            .where(and(...baseConditions))
-            .groupBy(orders.status)
+              .select({
+                status: orders.status,
+                count: sql<number>`COUNT(*)::integer`,
+              })
+              .from(orders)
+              .where(and(...baseConditions))
+              .groupBy(orders.status)
           : Promise.resolve(null),
       ]);
 
@@ -527,39 +540,39 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       const nextCursor =
         hasMore && lastRow
           ? encodeOrdersCursor(
-            resolveOrderEffectiveCreatedAt(lastRow),
-            lastRow.id,
-          )
+              resolveOrderEffectiveCreatedAt(lastRow),
+              lastRow.id,
+            )
           : null;
 
       const orderIds = pageRows.map((row) => row.id);
       const [shipmentRows, itemRows] =
         orderIds.length > 0
           ? await Promise.all([
-            db
-              .select()
-              .from(shipments)
-              .where(
-                and(
-                  eq(shipments.accountId, auth.accountId),
-                  inArray(shipments.orderId, orderIds),
-                  isNull(shipments.cancelledAt),
-                ),
-              )
-              .orderBy(desc(shipments.createdAt)),
-            db
-              .select({
-                orderId: orderItems.orderId,
-                name: orderItems.name,
-                sku: orderItems.sku,
-                quantity: orderItems.quantity,
-                imageUrl: orderItems.imageUrl,
-                metadata: orderItems.metadata,
-              })
-              .from(orderItems)
-              .where(inArray(orderItems.orderId, orderIds))
-              .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
-          ])
+              db
+                .select()
+                .from(shipments)
+                .where(
+                  and(
+                    eq(shipments.accountId, auth.accountId),
+                    inArray(shipments.orderId, orderIds),
+                    isNull(shipments.cancelledAt),
+                  ),
+                )
+                .orderBy(desc(shipments.createdAt)),
+              db
+                .select({
+                  orderId: orderItems.orderId,
+                  name: orderItems.name,
+                  sku: orderItems.sku,
+                  quantity: orderItems.quantity,
+                  imageUrl: orderItems.imageUrl,
+                  metadata: orderItems.metadata,
+                })
+                .from(orderItems)
+                .where(inArray(orderItems.orderId, orderIds))
+                .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
+            ])
           : [[], []];
 
       const shipmentByOrderId = new Map<string, OrderShipmentSummary>();
@@ -783,29 +796,18 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       const latestShipment = latestShipments[0];
       const shipmentSummary: OrderShipmentSummary | null = latestShipment
         ? {
-          id: latestShipment.id,
-          carrier: latestShipment.carrier,
-          trackingNumber: latestShipment.trackingNumber,
-          trackingUrl: latestShipment.trackingUrl,
-          status: latestShipment.status,
-          labelFormat: latestShipment.labelFormat,
-          hasLabel: Boolean(latestShipment.labelObjectKey),
-        }
+            id: latestShipment.id,
+            carrier: latestShipment.carrier,
+            trackingNumber: latestShipment.trackingNumber,
+            trackingUrl: latestShipment.trackingUrl,
+            status: latestShipment.status,
+            labelFormat: latestShipment.labelFormat,
+            hasLabel: Boolean(latestShipment.labelObjectKey),
+          }
         : null;
 
       const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
       const firstItem = items[0] ?? null;
-
-      const resolveDetailItemImage = await resolveMissingOrderItemImages(
-        db,
-        auth.accountId,
-        items.map((item) => ({
-          integrationId: order.integrationId,
-          sku: item.sku,
-          imageUrl: item.imageUrl,
-          metadata: item.metadata,
-        })),
-      );
 
       const userActorIds = Array.from(
         new Set(
@@ -818,26 +820,39 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         ),
       );
 
+      const [resolveDetailItemImage, userRows] = await Promise.all([
+        resolveMissingOrderItemImages(
+          db,
+          auth.accountId,
+          items.map((item) => ({
+            integrationId: order.integrationId,
+            sku: item.sku,
+            imageUrl: item.imageUrl,
+            metadata: item.metadata,
+          })),
+        ),
+        userActorIds.length > 0
+          ? db
+              .select({
+                id: users.id,
+                name: users.name,
+                email: users.email,
+              })
+              .from(users)
+              .where(
+                and(
+                  eq(users.accountId, auth.accountId),
+                  inArray(users.id, userActorIds),
+                ),
+              )
+          : Promise.resolve([]),
+      ]);
+
       const actorNameById = new Map<string, string>();
-      if (userActorIds.length > 0) {
-        const userRows = await db
-          .select({
-            id: users.id,
-            name: users.name,
-            email: users.email,
-          })
-          .from(users)
-          .where(
-            and(
-              eq(users.accountId, auth.accountId),
-              inArray(users.id, userActorIds),
-            ),
-          );
-        for (const user of userRows) {
-          const displayName = user.name?.trim() || user.email;
-          if (displayName) {
-            actorNameById.set(user.id, displayName);
-          }
+      for (const user of userRows) {
+        const displayName = user.name?.trim() || user.email;
+        if (displayName) {
+          actorNameById.set(user.id, displayName);
         }
       }
 
@@ -847,16 +862,16 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           totalUnits,
           primaryItem: firstItem
             ? {
-              name: firstItem.name,
-              sku: firstItem.sku,
-              quantity: firstItem.quantity,
-              imageUrl: resolveDetailItemImage({
-                integrationId: order.integrationId,
+                name: firstItem.name,
                 sku: firstItem.sku,
-                imageUrl: firstItem.imageUrl,
-                metadata: firstItem.metadata,
-              }),
-            }
+                quantity: firstItem.quantity,
+                imageUrl: resolveDetailItemImage({
+                  integrationId: order.integrationId,
+                  sku: firstItem.sku,
+                  imageUrl: firstItem.imageUrl,
+                  metadata: firstItem.metadata,
+                }),
+              }
             : null,
         }),
         items: items.map((item) => {
@@ -1025,7 +1040,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       input: BatchUpdateOrderStatus,
       correlationId?: string,
     ): Promise<BatchUpdateOrderStatusResponse> {
-      const sortedIds = [...input.orderIds].sort();
+      const sortedIds = [...new Set(input.orderIds)].sort();
 
       try {
         const updatedRows = await db.transaction(async (tx) => {

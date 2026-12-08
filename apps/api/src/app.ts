@@ -105,7 +105,7 @@ export async function buildApp(
   await app.register(fastifyRateLimit, {
     max: env.RATE_LIMIT_MAX,
     timeWindow: env.RATE_LIMIT_WINDOW_MS,
-    ...(redisClient ? { redis: redisClient, skipOnError: false } : {}),
+    ...(redisClient ? { redis: redisClient, skipOnError: true } : {}),
   });
   await app.register(swaggerPlugin, { env });
   await app.register(rawBodyPlugin);

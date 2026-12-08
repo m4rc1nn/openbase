@@ -133,6 +133,8 @@ function isPrivateOrReservedHost(hostname: string): boolean {
     normalized === "localhost" ||
     normalized.endsWith(".localhost") ||
     normalized.endsWith(".local") ||
+    normalized.endsWith(".internal") ||
+    !normalized.includes(".") ||
     normalized === "0.0.0.0" ||
     normalized === "::" ||
     normalized === "::1" ||
@@ -1460,13 +1462,21 @@ export function createDrizzleIntegrationsService(
         "Basic " +
         Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
       const fetcher = oauthOptions.fetcher ?? fetch;
-      const tokenUrl = `${authBaseUrl}/auth/oauth/token?grant_type=authorization_code&code=${encodeURIComponent(input.code)}&redirect_uri=${encodeURIComponent(state.redirectUri)}`;
+      const tokenUrl = `${authBaseUrl}/auth/oauth/token`;
+      const tokenBodyParams = new URLSearchParams({
+        grant_type: "authorization_code",
+        code: input.code,
+        redirect_uri: state.redirectUri,
+      });
 
       const tokenRes = await fetcher(tokenUrl, {
         method: "POST",
         headers: {
           Authorization: basicAuth,
+          "Content-Type": "application/x-www-form-urlencoded",
         },
+        body: tokenBodyParams.toString(),
+        signal: AbortSignal.timeout(15_000),
       });
 
       const tokenBody: unknown = await tokenRes.json().catch(() => null);
