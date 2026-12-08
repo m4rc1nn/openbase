@@ -27,6 +27,8 @@ describe("fulfillOrderWorkflow", () => {
     carrier: "INPOST",
     labelFormat: LabelFormat.PDF,
     labelBufferBase64: "base64pdf",
+    source: "DIRECT_COURIER" as const,
+    createdByOperation: true,
   };
 
   it("orchestrates full fulfillment pipeline successfully on happy path", async () => {
