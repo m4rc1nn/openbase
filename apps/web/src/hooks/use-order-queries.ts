@@ -7,11 +7,12 @@ import {
   type InfiniteData,
   type QueryKey,
 } from "@tanstack/react-query";
-import type {
-  ListOrdersResponse,
-  OrderDetailResponse,
-  OrderSummary,
-  UpdateOrderStatusRequest,
+import {
+  OrderStatus,
+  type ListOrdersResponse,
+  type OrderDetailResponse,
+  type OrderSummary,
+  type UpdateOrderStatusRequest,
 } from "@openbase/contracts";
 import {
   getOrderDetail,
@@ -31,8 +32,17 @@ export function useOrderDetailQuery(orderId: string | null) {
       return getOrderDetail(orderId, signal);
     },
     enabled: Boolean(orderId),
-    refetchOnMount: "always",
-    refetchInterval: 30_000,
+    refetchInterval: (query) => {
+      const status = query.state.data?.order.status;
+      if (
+        status === OrderStatus.DELIVERED ||
+        status === OrderStatus.CANCELLED ||
+        status === OrderStatus.RETURNED
+      ) {
+        return false;
+      }
+      return 30_000;
+    },
   });
 }
 

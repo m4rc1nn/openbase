@@ -32,6 +32,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiProblemError } from "@/lib/api/errors";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
+import { toSafeExternalUrl } from "@/lib/safe-url";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { resolveSafeOrdersReturnHref } from "./filters";
 import { OrderHistoryTimeline } from "./order-history-timeline";
@@ -308,17 +309,22 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
                   </a>
                 </>
               ) : null}
-              {shipment?.trackingUrl ? (
-                <a
-                  href={shipment.trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "ghost", size: "sm" })}
-                >
-                  <span>{tOrders("detail.trackAction")}</span>
-                  <ExternalLink aria-hidden="true" className="size-3.5" />
-                </a>
-              ) : null}
+              {(() => {
+                const safeTrackingUrl = toSafeExternalUrl(
+                  shipment?.trackingUrl,
+                );
+                return safeTrackingUrl ? (
+                  <a
+                    href={safeTrackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
+                  >
+                    <span>{tOrders("detail.trackAction")}</span>
+                    <ExternalLink aria-hidden="true" className="size-3.5" />
+                  </a>
+                ) : null;
+              })()}
             </div>
           </div>
         </CardContent>

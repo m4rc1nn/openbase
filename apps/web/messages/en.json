@@ -495,6 +495,7 @@
       "subtitle": "Create and print the courier label, then confirm carrier handover once the parcel leaves.",
       "requiresPacked": "Mark the order as Packed before creating a shipping label.",
       "alreadyDispatched": "Parcel handed over to carrier — order is Dispatched.",
+      "alreadyDelivered": "Parcel delivered to customer — order is Delivered.",
       "labelReadyHeading": "Shipping label ready to print (order Packed)",
       "labelReadyDescription": "Print and attach the label to the parcel. Once the parcel is handed over to the carrier, confirm handover below to mark as Dispatched and deduct stock.",
       "confirmHandoverButton": "Confirm Carrier Handover (Dispatched)",

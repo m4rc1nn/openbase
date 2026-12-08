@@ -495,6 +495,7 @@
       "subtitle": "Utwórz etykietę kurierską, wydrukuj ją, a po przekazaniu paczki kurierowi potwierdź wysyłkę.",
       "requiresPacked": "Oznacz zamówienie jako Spakowane przed utworzeniem etykiety.",
       "alreadyDispatched": "Przesyłka została przekazana kurierowi — zamówienie ma status Wysłane.",
+      "alreadyDelivered": "Przesyłka została doręczona — zamówienie ma status Doręczone.",
       "labelReadyHeading": "Etykieta gotowa do wydruku (zamówienie spakowane)",
       "labelReadyDescription": "Wydrukuj i naklej etykietę na paczkę. Gdy przekażesz paczkę kurierowi lub nadasz ją w punkcie, potwierdź wysyłkę poniżej — wtedy stan magazynowy zostanie zdjęty.",
       "confirmHandoverButton": "Potwierdź przekazanie kurierowi (Wysłane)",
