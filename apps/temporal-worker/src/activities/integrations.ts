@@ -38,8 +38,6 @@ export async function deleteIntegrationSchedule(
       return { scheduleDeleted: false };
     }
     throw err;
-  } finally {
-    await client.connection.close().catch(() => undefined);
   }
 }
 

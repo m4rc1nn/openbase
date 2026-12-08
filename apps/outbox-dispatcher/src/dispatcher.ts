@@ -124,18 +124,36 @@ export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
     ): Promise<ClaimedOutboxEvent[]> {
       return db.transaction(async (tx) => {
         const leaseSeconds = Math.ceil(leaseDurationMs / 1000);
+        // Dead-letter poison-pill events whose lease expired at or above max_attempts
+        await tx.execute(sql`
+          UPDATE outbox_events
+          SET status = 'DEAD_LETTER',
+              retry_count = retry_count + 1,
+              locked_by = NULL,
+              locked_until = NULL,
+              last_error = COALESCE(last_error, 'Lease expired after max attempts'),
+              updated_at = NOW()
+          WHERE status = 'PROCESSING'
+            AND locked_until < NOW()
+            AND retry_count + 1 >= max_attempts
+        `);
+
         const result = await tx.execute(sql`
           WITH candidates AS (
             SELECT id
             FROM outbox_events
             WHERE (status = 'PENDING' AND next_attempt_at <= NOW())
-               OR (status = 'PROCESSING' AND locked_until < NOW())
+               OR (status = 'PROCESSING' AND locked_until < NOW() AND retry_count + 1 < max_attempts)
             ORDER BY next_attempt_at ASC, created_at ASC
             LIMIT ${batchSize}
             FOR UPDATE SKIP LOCKED
           )
           UPDATE outbox_events AS o
           SET status = 'PROCESSING',
+              retry_count = CASE
+                WHEN o.status = 'PROCESSING' THEN o.retry_count + 1
+                ELSE o.retry_count
+              END,
               locked_by = ${workerId},
               locked_until = NOW() + (${leaseSeconds} * INTERVAL '1 second'),
               updated_at = NOW()
@@ -299,7 +317,7 @@ export function createTemporalDispatchHandler(
 
     const workflowId =
       event.deduplicationKey ??
-      `outbox:${event.eventType}:${event.aggregateType}:${event.aggregateId}`;
+      `outbox:${event.eventType}:${event.aggregateType}:${event.aggregateId}:${event.id}`;
 
     const workflowType =
       resolveWorkflowForOutboxEvent(event.eventType) ??

@@ -1,4 +1,8 @@
-import { continueAsNew, proxyActivities } from "@temporalio/workflow";
+import {
+  ContinueAsNew,
+  continueAsNew,
+  proxyActivities,
+} from "@temporalio/workflow";
 import type * as activities from "../activities/index";
 
 export interface ImportOffersInput {
@@ -61,6 +65,9 @@ export async function importOffersWorkflow(
       importRunId: input.importRunId,
     });
   } catch (err) {
+    if (err instanceof ContinueAsNew) {
+      throw err;
+    }
     await failImportRunActivity({
       importRunId: input.importRunId,
       errorSummary: err instanceof Error ? err.message : String(err),

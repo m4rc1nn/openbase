@@ -5,6 +5,7 @@ import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
 import type { ActivityContext } from "../../src/activities/context";
 import {
   mapCarrierTrackingToShipmentStatus,
+  syncCarrierTrackingBatch,
   syncShipmentTracking,
 } from "../../src/activities/tracking";
 
@@ -56,7 +57,9 @@ describe("tracking activities", () => {
             }
           }
           return {
-            where: vi.fn().mockResolvedValue([]),
+            where: vi.fn().mockReturnValue({
+              returning: vi.fn().mockResolvedValue([{ id: "updated-1" }]),
+            }),
           };
         }),
       })),
@@ -64,20 +67,22 @@ describe("tracking activities", () => {
         .fn()
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
-            where: vi
-              .fn()
-              .mockResolvedValue([{ id: "ship-1", status: "DELIVERED" }]),
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockReturnValue({
+                limit: vi
+                  .fn()
+                  .mockResolvedValue([
+                    { id: "order-1", status: OrderStatus.DISPATCHED },
+                  ]),
+              }),
+            }),
           }),
         })
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              limit: vi
-                .fn()
-                .mockResolvedValue([
-                  { id: "order-1", status: OrderStatus.DISPATCHED },
-                ]),
-            }),
+            where: vi
+              .fn()
+              .mockResolvedValue([{ id: "ship-1", status: "DELIVERED" }]),
           }),
         }),
       insert: vi.fn().mockReturnValue({
@@ -233,17 +238,34 @@ describe("tracking activities", () => {
     const mockTx = {
       update: vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([]),
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([{ id: "ship-1" }]),
+          }),
         }),
       }),
-      select: vi.fn().mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([
-            { id: "ship-1", status: "DELIVERED" },
-            { id: "ship-2", status: "IN_TRANSIT" },
-          ]),
+      select: vi
+        .fn()
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockReturnValue({
+                limit: vi
+                  .fn()
+                  .mockResolvedValue([
+                    { id: "order-1", status: OrderStatus.DISPATCHED },
+                  ]),
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([
+              { id: "ship-1", status: "DELIVERED" },
+              { id: "ship-2", status: "IN_TRANSIT" },
+            ]),
+          }),
         }),
-      }),
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockImplementation((payload: unknown) => {
           txHistoryInserts.push(payload);
@@ -481,5 +503,72 @@ describe("tracking activities", () => {
     expect(getTrackingSpy).toHaveBeenCalledTimes(2);
     expect(getTrackingSpy.mock.calls[0]?.[2]).toHaveLength(20);
     expect(getTrackingSpy.mock.calls[1]?.[2]).toHaveLength(5);
+  });
+
+  it("skips shipments whose integration belongs to a different tenant accountId", async () => {
+    const encrypted = vault.encrypt({
+      accessToken: "token-other",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    const mockDb = {
+      select: vi
+        .fn()
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([
+                    {
+                      id: "ship-cross",
+                      accountId: "acc-1",
+                      orderId: "order-1",
+                      integrationId: "wza-other-tenant",
+                      carrier: "INPOST",
+                      trackingNumber: "WB-CROSS",
+                      status: "IN_TRANSIT",
+                      metadata: { source: "ALLEGRO_WZA" },
+                      orderIntegrationId: "allegro-other-tenant",
+                    },
+                  ]),
+                }),
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([
+              {
+                id: "wza-other-tenant",
+                accountId: "acc-OTHER",
+                provider: "ALLEGRO_WZA",
+                status: "ACTIVE",
+                encryptedCredentials: encrypted,
+                config: {
+                  linkedMarketplaceIntegrationId: "allegro-other-tenant",
+                },
+              },
+            ]),
+          }),
+        }),
+    } as unknown as ActivityContext["db"];
+
+    const wzaAdapter = new AllegroWzaCourierAdapter();
+    const getTrackingSpy = vi.spyOn(wzaAdapter, "getCarrierTracking");
+    const mockRegistry = {
+      getCourier: vi.fn().mockReturnValue(wzaAdapter),
+      getMarketplace: vi.fn(),
+    } as unknown as ActivityContext["registry"];
+
+    const result = await syncCarrierTrackingBatch({
+      db: mockDb,
+      vault,
+      registry: mockRegistry,
+    });
+
+    expect(result.checkedShipments).toBe(0);
+    expect(getTrackingSpy).not.toHaveBeenCalled();
   });
 });

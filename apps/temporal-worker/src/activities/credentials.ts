@@ -178,9 +178,20 @@ export async function resolveFreshIntegrationRuntimeCredentials(
         latestResolved["tokenExpiresAt"],
       );
 
+      const initialAccessToken = readOptionalNonEmptyString(
+        initialResolved["accessToken"],
+      );
+      const latestAccessToken = readOptionalNonEmptyString(
+        latestResolved["accessToken"],
+      );
+      const refreshedByConcurrentWorker =
+        Boolean(options.forceRefresh) &&
+        Boolean(latestAccessToken) &&
+        latestAccessToken !== initialAccessToken;
+
       if (
-        !options.forceRefresh &&
-        !isAllegroTokenExpiringSoon(latestExpiresAt)
+        refreshedByConcurrentWorker ||
+        (!options.forceRefresh && !isAllegroTokenExpiringSoon(latestExpiresAt))
       ) {
         return latestResolved;
       }
@@ -232,7 +243,7 @@ export async function resolveFreshIntegrationRuntimeCredentials(
         .update(integrations)
         .set({
           encryptedCredentials: encrypted,
-          status: "ACTIVE",
+          status: locked.status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
           config: nextConfig,
           updatedAt: now,
         })

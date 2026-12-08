@@ -60,7 +60,7 @@ export async function loadWebhookEvent(
 export async function processWebhookEvent(
   context: ActivityContext,
   input: WebhookEventActivityInput,
-): Promise<void> {
+): Promise<{ ignored: boolean }> {
   const { db } = context;
   if (!db) {
     throw ApplicationFailure.nonRetryable(
@@ -83,7 +83,7 @@ export async function processWebhookEvent(
   }
 
   if (event.status === "PROCESSED") {
-    return;
+    return { ignored: false };
   }
 
   const [integration] = await db
@@ -104,7 +104,7 @@ export async function processWebhookEvent(
         processedAt: new Date(),
       })
       .where(eq(webhookEvents.id, event.id));
-    return;
+    return { ignored: true };
   }
 
   await db
@@ -113,6 +113,7 @@ export async function processWebhookEvent(
       attempts: event.attempts + 1,
     })
     .where(eq(webhookEvents.id, event.id));
+  return { ignored: false };
 }
 
 export async function markWebhookProcessed(
@@ -163,7 +164,7 @@ export async function loadWebhookEventActivity(
 
 export async function processWebhookEventActivity(
   input: WebhookEventActivityInput,
-): Promise<void> {
+): Promise<{ ignored: boolean }> {
   return processWebhookEvent(getActivityContext(), input);
 }
 

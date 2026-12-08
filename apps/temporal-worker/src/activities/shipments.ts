@@ -1540,7 +1540,11 @@ export async function confirmOrderDispatched(
       );
     }
 
-    if (order.status === "CANCELLED" || order.status === "RETURNED") {
+    if (
+      order.status === "CANCELLED" ||
+      order.status === "RETURNED" ||
+      order.status === "DELIVERED"
+    ) {
       throw ApplicationFailure.nonRetryable(
         `Cannot dispatch order '${order.id}' in terminal status '${order.status}'.`,
         "InvalidOrderStatusError",
