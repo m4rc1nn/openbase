@@ -180,6 +180,7 @@ export function WzaPickupDialog({
                 <Input
                   value={effectiveAddress.name}
                   placeholder={t("addressName")}
+                  aria-label={t("addressName")}
                   onChange={(e) =>
                     setAddressDraft({
                       ...effectiveAddress,
@@ -191,6 +192,7 @@ export function WzaPickupDialog({
                 <Input
                   value={effectiveAddress.street}
                   placeholder={t("addressStreet")}
+                  aria-label={t("addressStreet")}
                   onChange={(e) =>
                     setAddressDraft({
                       ...effectiveAddress,
@@ -201,6 +203,7 @@ export function WzaPickupDialog({
                 <Input
                   value={effectiveAddress.buildingNumber}
                   placeholder={t("addressBuilding")}
+                  aria-label={t("addressBuilding")}
                   onChange={(e) =>
                     setAddressDraft({
                       ...effectiveAddress,
@@ -211,6 +214,7 @@ export function WzaPickupDialog({
                 <Input
                   value={effectiveAddress.postalCode}
                   placeholder={t("addressPostal")}
+                  aria-label={t("addressPostal")}
                   onChange={(e) =>
                     setAddressDraft({
                       ...effectiveAddress,
@@ -221,6 +225,7 @@ export function WzaPickupDialog({
                 <Input
                   value={effectiveAddress.city}
                   placeholder={t("addressCity")}
+                  aria-label={t("addressCity")}
                   onChange={(e) =>
                     setAddressDraft({
                       ...effectiveAddress,

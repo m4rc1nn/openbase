@@ -27,6 +27,7 @@
     "cancel": "Cancel",
     "close": "Close",
     "openWorkspace": "Open workspace",
+    "technicalDetails": "Technical details",
     "correlationId": "Correlation ID: {id}"
   },
   "nav": {
@@ -259,7 +260,7 @@
       "descStandardSingle": "This will update the order status to {status} and record a history entry.",
       "descStandardBatch": "This will update {count, plural, one {# selected order} other {# selected orders}} to {status} and record history entries.",
       "warningUnpaidTitle": "Warning: payment status is still Unpaid",
-      "warningUnpaidDescription": "Marking this order as Paid moves it into the packing queue and cannot be reverted to New. Continue only if you confirmed payment outside the system.",
+      "warningUnpaidDescription": "Marking this order as Ready to pack moves it into the packing queue and cannot be reverted to New. Continue only if you confirmed payment outside the system.",
       "warningNoShipmentTitle": "Warning: no shipping label created in OpenBase",
       "warningNoShipmentDescription": "This order has no shipment or tracking number yet. Marking it as Dispatched deducts inventory stock and prevents generating a label in OpenBase.",
       "warningNoShipmentAck": "I confirm the parcel was handed over to the carrier outside OpenBase",

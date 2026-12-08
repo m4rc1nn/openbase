@@ -8,6 +8,7 @@ import {
 import { MessageSquare, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { getUnderlineTabClassName } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiProblemError } from "@/lib/api/errors";
@@ -130,12 +131,7 @@ export function OrderExpandedRow({ order }: OrderExpandedRowProps) {
               aria-controls={`${tabIdPrefix}-panel-${tab}`}
               onClick={() => setActiveTab(tab)}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={cn(
-                "relative inline-flex shrink-0 items-center rounded-t-md px-3 py-2 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-                isSelected
-                  ? "text-foreground font-medium after:bg-primary"
-                  : "text-muted-foreground hover:text-foreground after:bg-transparent hover:after:bg-border",
-              )}
+              className={cn(getUnderlineTabClassName(isSelected), "py-2")}
             >
               {label}
             </button>

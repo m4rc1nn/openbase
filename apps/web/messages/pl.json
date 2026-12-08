@@ -27,6 +27,7 @@
     "cancel": "Anuluj",
     "close": "Zamknij",
     "openWorkspace": "Otwórz moduł",
+    "technicalDetails": "Szczegóły techniczne",
     "correlationId": "ID korelacji: {id}"
   },
   "nav": {
@@ -259,7 +260,7 @@
       "descStandardSingle": "Status zamówienia zostanie zmieniony na {status}, a zmiana zostanie zapisana w historii.",
       "descStandardBatch": "Status {count, plural, one {# zaznaczonego zamówienia} few {# zaznaczonych zamówień} many {# zaznaczonych zamówień} other {# zaznaczonego zamówienia}} zostanie zmieniony na {status} wraz z zapisem w historii.",
       "warningUnpaidTitle": "Uwaga: płatność nadal ma status Nieopłacone",
-      "warningUnpaidDescription": "Ręczne oznaczenie jako Opłacone przeniesie zamówienie do kolejki pakowania i nie będzie można cofnąć go do statusu Nowe. Kontynuuj tylko, jeśli potwierdziłeś wpłatę poza systemem.",
+      "warningUnpaidDescription": "Ręczne oznaczenie jako Do realizacji przeniesie zamówienie do kolejki pakowania i nie będzie można cofnąć go do statusu Nowe. Kontynuuj tylko, jeśli potwierdziłeś wpłatę poza systemem.",
       "warningNoShipmentTitle": "Uwaga: brak utworzonej etykiety w systemie",
       "warningNoShipmentDescription": "To zamówienie nie ma utworzonej przesyłki ani numeru śledzenia. Po oznaczeniu jako Wysłane stan magazynowy zostanie zdjęty i nie będzie można utworzyć etykiety w OpenBase.",
       "warningNoShipmentAck": "Potwierdzam, że paczka została przekazana kurierowi poza systemem",

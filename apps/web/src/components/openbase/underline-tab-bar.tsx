@@ -69,6 +69,17 @@ function getCountClasses(
   return "bg-muted/70 text-muted-foreground";
 }
 
+export function getUnderlineTabClassName(
+  active: boolean,
+  tone: UnderlineTabTone = "default",
+  hasCountHighlight = false,
+): string {
+  return cn(
+    "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3 py-2.5 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+    getTabToneClasses(active, tone, hasCountHighlight),
+  );
+}
+
 export function UnderlineTabBar<TId extends string = string>({
   items,
   ariaLabel,
@@ -94,9 +105,10 @@ export function UnderlineTabBar<TId extends string = string>({
             type="button"
             aria-pressed={item.active}
             onClick={item.onSelect}
-            className={cn(
-              "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3 py-2.5 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-              getTabToneClasses(item.active, tone, hasCountHighlight),
+            className={getUnderlineTabClassName(
+              item.active,
+              tone,
+              hasCountHighlight,
             )}
           >
             {item.icon}
