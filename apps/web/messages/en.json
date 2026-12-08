@@ -60,6 +60,7 @@
     }
   },
   "theme": {
+    "label": "Theme",
     "toggleLabel": "Toggle color theme",
     "switchToLight": "Switch to light theme",
     "switchToDark": "Switch to dark theme"
@@ -116,9 +117,10 @@
     "pageSubtitle": "Review incoming orders, check payments and buyer notes, and move parcels to packing.",
     "status": {
       "NEW": "New",
-      "PAID": "Paid",
+      "PAID": "Ready to pack",
       "PACKED": "Packed",
       "DISPATCHED": "Dispatched",
+      "DELIVERED": "Delivered",
       "CANCELLED": "Cancelled",
       "RETURNED": "Returned"
     },
@@ -138,6 +140,7 @@
         "toShip": "To Ship",
         "unpaid": "Unpaid",
         "dispatched": "Dispatched",
+        "delivered": "Delivered",
         "cancelledReturned": "Cancelled & Returns",
         "all": "All"
       },
@@ -317,6 +320,15 @@
         "items": "Order Items ({count})",
         "deliveryAndInvoice": "Customer, Delivery Address, Invoice & Shipment",
         "history": "Status History ({count})"
+      },
+      "pricing": {
+        "products": "Products ({units} pcs)",
+        "shipping": "Shipping",
+        "shippingWithMethod": "Shipping ({method})",
+        "shippingAndFees": "Shipping & fees",
+        "freeShipping": "Free",
+        "adjustment": "Discount / adjustment",
+        "total": "Total"
       },
       "changedBy": "({actor})",
       "technicalDetails": "Technical details",

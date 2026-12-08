@@ -521,7 +521,7 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       OrderStatus.DISPATCHED,
     );
     expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "PICKED_UP")).toBe(
-      OrderStatus.DISPATCHED,
+      OrderStatus.DELIVERED,
     );
     expect(mapAllegroToOrderStatus("READY_FOR_PROCESSING", "RETURNED")).toBe(
       OrderStatus.RETURNED,
@@ -534,6 +534,7 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     ).toBe(OrderStatus.PAID);
 
     expect(mapOrderStatusToAllegro(OrderStatus.NEW).type).toBe("SKIP");
+    expect(mapOrderStatusToAllegro(OrderStatus.DELIVERED).type).toBe("SKIP");
     expect(mapOrderStatusToAllegro(OrderStatus.RETURNED).type).toBe("SKIP");
     expect(mapOrderStatusToAllegro(OrderStatus.CANCELLED).type).toBe("SKIP");
     expect(mapOrderStatusToAllegro(OrderStatus.PACKED)).toEqual({
@@ -544,6 +545,97 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       type: "UPDATE",
       status: "SENT",
     });
+  });
+
+  it("fetches single checkout form by ID and order events", async () => {
+    const seenUrls: string[] = [];
+    const adapter = new AllegroMarketplaceAdapter({
+      fetcher: async (url) => {
+        const urlStr = url.toString();
+        seenUrls.push(urlStr);
+        if (urlStr.includes("/order/events")) {
+          return new Response(
+            JSON.stringify({
+              events: [
+                {
+                  id: "evt-1",
+                  type: "FULFILLMENT_STATUS_CHANGED",
+                  occurredAt: "2026-12-08T10:00:00Z",
+                  order: {
+                    checkoutForm: { id: "cf-123" },
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            id: "cf-123",
+            status: "READY_FOR_PROCESSING",
+            updatedAt: "2026-12-08T10:00:00Z",
+            fulfillment: { status: "SENT" },
+            buyer: {
+              id: "buyer-1",
+              email: "buyer@example.com",
+              login: "buyer_login",
+              firstName: "Jan",
+              lastName: "Nowak",
+            },
+            payment: {
+              id: "pay-1",
+              type: "ONLINE",
+              finishedAt: "2026-12-08T09:00:00Z",
+              paidAmount: { amount: "50.00", currency: "PLN" },
+            },
+            delivery: {
+              address: {
+                firstName: "Jan",
+                lastName: "Nowak",
+                street: "Prosta 1",
+                zipCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+              },
+              method: { id: "m-1", name: "InPost" },
+            },
+            lineItems: [
+              {
+                id: "li-1",
+                offer: { id: "off-1", name: "Item 1" },
+                quantity: 1,
+                price: { amount: "50.00", currency: "PLN" },
+                boughtAt: "2026-12-08T08:59:00Z",
+              },
+            ],
+            summary: {
+              totalToPay: { amount: "50.00", currency: "PLN" },
+            },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+
+    const creds = {
+      accessToken: "token",
+      accountId: "018d4d7a-1234-7000-8000-000000000001",
+      integrationId: "018d4d7a-1234-7000-8000-000000000002",
+    };
+
+    const eventsRes = await adapter.fetchOrderEvents(creds, {
+      from: "evt-0",
+      types: ["FULFILLMENT_STATUS_CHANGED"],
+    });
+    expect(eventsRes.events).toHaveLength(1);
+    expect(eventsRes.events[0]?.order.checkoutForm.id).toBe("cf-123");
+
+    const order = await adapter.fetchOrderById(creds, "cf-123");
+    expect(order.externalOrderId).toBe("cf-123");
+    expect(order.status).toBe(OrderStatus.DISPATCHED);
+    expect(seenUrls[0]).toContain("/order/events?from=evt-0");
+    expect(seenUrls[1]).toContain("/order/checkout-forms/cf-123");
   });
 
   it("maps Allegro CASH_ON_DELIVERY payments to CASH_ON_DELIVERY until settled via codBookedPayments", () => {

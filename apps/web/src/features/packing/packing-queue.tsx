@@ -347,11 +347,8 @@ export function PackingQueue({
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span
-                        translate="no"
-                        className="truncate font-mono text-sm font-medium text-foreground"
-                      >
-                        {order.externalOrderId}
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {order.customerName || order.externalOrderId}
                       </span>
                       <StatusBadge
                         label={stageLabel}
@@ -363,8 +360,8 @@ export function PackingQueue({
                       />
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="truncate font-medium text-foreground">
-                        {order.customerName}
+                      <span className="truncate">
+                        {order.primaryItem?.name ?? order.customerEmail}
                       </span>
                       <span className="shrink-0 font-medium tabular-nums text-foreground">
                         {formatMoney(order.totalGross, order.currency, locale)}

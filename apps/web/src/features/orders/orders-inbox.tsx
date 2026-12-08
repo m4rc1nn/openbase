@@ -641,13 +641,7 @@ export function OrdersInbox({
           expandedOrderId={expandedOrderId}
           onToggleExpand={handleToggleExpand}
           getDetailHref={getDetailHref}
-          renderExpandedRow={(order) => (
-            <OrderExpandedRow
-              order={order}
-              detailHref={getDetailHref(order)}
-              onRequestStatusTransition={handleRequestSingleTransition}
-            />
-          )}
+          renderExpandedRow={(order) => <OrderExpandedRow order={order} />}
           onRequestStatusTransition={handleRequestSingleTransition}
         />
       )}

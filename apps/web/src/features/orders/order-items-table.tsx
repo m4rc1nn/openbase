@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { OrderLineItemResponse } from "@openbase/contracts";
+import {
+  extractOrderOperationalSignals,
+  type OrderLineItemResponse,
+  type OrderSummary,
+} from "@openbase/contracts";
 import { useLocale, useTranslations } from "next-intl";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -26,16 +30,118 @@ export function getOrderItemCatalogHref(
   return null;
 }
 
+export interface OrderItemsTableSummary {
+  readonly totalGross: string;
+  readonly totalUnits: number;
+  readonly deliveryCostAmount?: string | number | null;
+  readonly deliveryMethod?: string | null;
+}
+
+export interface OrderPricingBreakdown {
+  readonly itemsSubtotal: number;
+  readonly deliveryCost: number | null;
+  readonly adjustment: number | null;
+  readonly inferredShipping: number | null;
+  readonly totalGross: number;
+}
+
+function toCents(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === "string" && value.trim().length === 0) {
+    return null;
+  }
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return Math.round(numeric * 100);
+}
+
+export function computeOrderPricingBreakdown(input: {
+  readonly items: readonly Pick<
+    OrderLineItemResponse,
+    "unitPriceGross" | "quantity"
+  >[];
+  readonly totalGross: string;
+  readonly deliveryCostAmount?: string | number | null;
+}): OrderPricingBreakdown | null {
+  const totalGrossCents = toCents(input.totalGross);
+  if (totalGrossCents === null) {
+    return null;
+  }
+
+  let itemsSubtotalCents = 0;
+  for (const item of input.items) {
+    const unitCents = toCents(item.unitPriceGross);
+    if (unitCents !== null) {
+      itemsSubtotalCents += unitCents * item.quantity;
+    }
+  }
+
+  const parsedDeliveryCents = toCents(input.deliveryCostAmount);
+  const deliveryCostCents =
+    parsedDeliveryCents !== null && parsedDeliveryCents >= 0
+      ? parsedDeliveryCents
+      : null;
+
+  if (deliveryCostCents !== null) {
+    const adjustmentCents =
+      totalGrossCents - (itemsSubtotalCents + deliveryCostCents);
+    return {
+      itemsSubtotal: itemsSubtotalCents / 100,
+      deliveryCost: deliveryCostCents / 100,
+      adjustment: adjustmentCents !== 0 ? adjustmentCents / 100 : null,
+      inferredShipping: null,
+      totalGross: totalGrossCents / 100,
+    };
+  }
+
+  const diffCents = totalGrossCents - itemsSubtotalCents;
+  return {
+    itemsSubtotal: itemsSubtotalCents / 100,
+    deliveryCost: null,
+    adjustment: diffCents < 0 ? diffCents / 100 : null,
+    inferredShipping: diffCents > 0 ? diffCents / 100 : null,
+    totalGross: totalGrossCents / 100,
+  };
+}
+
 export interface OrderItemsTableProps {
   readonly currency: string;
   readonly items: readonly OrderLineItemResponse[];
   readonly maxRows?: number;
+  readonly order?: OrderSummary;
+  readonly summary?: OrderItemsTableSummary;
+}
+
+function buildOrderItemsSummary(
+  order: OrderSummary,
+  items: readonly OrderLineItemResponse[],
+): OrderItemsTableSummary {
+  const totalUnits =
+    order.totalUnits ?? items.reduce((sum, item) => sum + item.quantity, 0);
+  const rawDeliveryCost = order.metadata["allegroDeliveryCostAmount"];
+  const deliveryCostAmount =
+    typeof rawDeliveryCost === "string" || typeof rawDeliveryCost === "number"
+      ? rawDeliveryCost
+      : null;
+
+  return {
+    totalGross: order.totalGross,
+    totalUnits,
+    deliveryCostAmount,
+    deliveryMethod: extractOrderOperationalSignals(order).deliveryMethod,
+  };
 }
 
 export function OrderItemsTable({
   currency,
   items,
   maxRows,
+  order,
+  summary,
 }: OrderItemsTableProps) {
   const tOrders = useTranslations("orders");
   const locale = useLocale();
@@ -50,6 +156,18 @@ export function OrderItemsTable({
 
   const visibleItems =
     typeof maxRows === "number" ? items.slice(0, maxRows) : items;
+
+  const effectiveSummary =
+    summary ?? (order ? buildOrderItemsSummary(order, items) : undefined);
+
+  const breakdown =
+    effectiveSummary && typeof maxRows !== "number"
+      ? computeOrderPricingBreakdown({
+          items,
+          totalGross: effectiveSummary.totalGross,
+          deliveryCostAmount: effectiveSummary.deliveryCostAmount,
+        })
+      : null;
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
@@ -164,6 +282,69 @@ export function OrderItemsTable({
           })}
         </TableBody>
       </Table>
+      {breakdown && effectiveSummary ? (
+        <div className="border-t bg-[color-mix(in_oklab,var(--card),var(--muted)_25%)] px-3 py-3">
+          <dl className="ml-auto max-w-sm space-y-1.5 text-sm tabular-nums">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-muted-foreground">
+                {tOrders("detail.pricing.products", {
+                  units: effectiveSummary.totalUnits,
+                })}
+              </dt>
+              <dd className="text-foreground">
+                {formatMoney(breakdown.itemsSubtotal, currency, locale)}
+              </dd>
+            </div>
+            {breakdown.deliveryCost !== null ? (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="truncate text-muted-foreground">
+                  {effectiveSummary.deliveryMethod
+                    ? tOrders("detail.pricing.shippingWithMethod", {
+                        method: effectiveSummary.deliveryMethod,
+                      })
+                    : tOrders("detail.pricing.shipping")}
+                </dt>
+                <dd
+                  className={
+                    breakdown.deliveryCost === 0
+                      ? "font-medium text-emerald-700 dark:text-emerald-400"
+                      : "text-foreground"
+                  }
+                >
+                  {breakdown.deliveryCost === 0
+                    ? tOrders("detail.pricing.freeShipping")
+                    : formatMoney(breakdown.deliveryCost, currency, locale)}
+                </dd>
+              </div>
+            ) : breakdown.inferredShipping !== null ? (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  {tOrders("detail.pricing.shippingAndFees")}
+                </dt>
+                <dd className="text-foreground">
+                  {formatMoney(breakdown.inferredShipping, currency, locale)}
+                </dd>
+              </div>
+            ) : null}
+            {breakdown.adjustment !== null ? (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  {tOrders("detail.pricing.adjustment")}
+                </dt>
+                <dd className="text-muted-foreground">
+                  {formatMoney(breakdown.adjustment, currency, locale)}
+                </dd>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between gap-4 border-t pt-1.5 font-semibold text-foreground">
+              <dt>{tOrders("detail.pricing.total")}</dt>
+              <dd>
+                {formatMoney(effectiveSummary.totalGross, currency, locale)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ) : null}
     </div>
   );
 }

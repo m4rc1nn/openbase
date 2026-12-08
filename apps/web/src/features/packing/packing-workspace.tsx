@@ -15,6 +15,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { CopyableId } from "@/components/openbase/copyable-id";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
@@ -68,8 +69,8 @@ export function PackingWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle translate="no" className="font-mono text-lg">
-                {order.externalOrderId}
+              <CardTitle className="text-lg">
+                {order.customerName || order.externalOrderId}
               </CardTitle>
               <StatusBadge
                 label={tOrders(`status.${order.status}`)}
@@ -86,9 +87,8 @@ export function PackingWorkspace({
               ) : null}
             </div>
             <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>
-                {order.customerName} ({order.customerEmail})
-              </span>
+              <CopyableId value={order.externalOrderId} />
+              <span>{order.customerEmail}</span>
               {deliveryMethod ? (
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                   <Truck aria-hidden="true" className="size-3.5" />

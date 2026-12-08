@@ -8,7 +8,7 @@ import {
 import { Loader2, RefreshCw, Wand2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableToolbar } from "@/components/data-table";
-import { Badge } from "@/components/ui/badge";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -105,93 +105,56 @@ export function MarketplaceOffersToolbar({
       activeFilterCount={activeFilterCount}
       onClearFilters={onClearFilters}
       pills={
-        <>
-          <Button
-            type="button"
-            size="sm"
-            variant={isAllActive ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange({ linkStatus: null, syncStatus: null }, "push")
-            }
-          >
-            <span>{t("filterAll")}</span>
-            <Badge
-              variant={isAllActive ? "secondary" : "outline"}
-              className="ml-1.5 px-1.5 py-0 text-[11px] tabular-nums"
-            >
-              {summary.total}
-            </Badge>
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            variant={isLinkedActive ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                { linkStatus: OfferLinkFilter.LINKED, syncStatus: null },
-                "push",
-              )
-            }
-          >
-            <span>{t("filterLinked")}</span>
-            <Badge
-              variant={isLinkedActive ? "secondary" : "outline"}
-              className="ml-1.5 px-1.5 py-0 text-[11px] tabular-nums"
-            >
-              {summary.linked}
-            </Badge>
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            variant={isUnlinkedActive ? "default" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                { linkStatus: OfferLinkFilter.UNLINKED, syncStatus: null },
-                "push",
-              )
-            }
-          >
-            <span>{t("filterUnlinked")}</span>
-            <Badge
-              variant={isUnlinkedActive ? "secondary" : "outline"}
-              className="ml-1.5 px-1.5 py-0 text-[11px] tabular-nums"
-            >
-              {summary.unlinked}
-            </Badge>
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            variant={isSyncFailedActive ? "destructive" : "outline"}
-            onClick={() =>
-              onFilterChange(
-                {
-                  linkStatus: OfferLinkFilter.LINKED,
-                  syncStatus: OfferSyncStatus.FAILED,
-                },
-                "push",
-              )
-            }
-          >
-            <span>{t("toolbar.syncFailedPill")}</span>
-            <Badge
-              variant={
-                isSyncFailedActive
-                  ? "secondary"
-                  : summary.syncFailed > 0
-                    ? "destructive"
-                    : "outline"
-              }
-              className="ml-1.5 px-1.5 py-0 text-[11px] tabular-nums"
-            >
-              {summary.syncFailed}
-            </Badge>
-          </Button>
-        </>
+        <UnderlineTabBar
+          ariaLabel={t("pageTitle")}
+          items={[
+            {
+              id: "all",
+              label: t("filterAll"),
+              count: summary.total,
+              active: isAllActive,
+              onSelect: () =>
+                onFilterChange({ linkStatus: null, syncStatus: null }, "push"),
+            },
+            {
+              id: "linked",
+              label: t("filterLinked"),
+              count: summary.linked,
+              active: isLinkedActive,
+              onSelect: () =>
+                onFilterChange(
+                  { linkStatus: OfferLinkFilter.LINKED, syncStatus: null },
+                  "push",
+                ),
+            },
+            {
+              id: "unlinked",
+              label: t("filterUnlinked"),
+              count: summary.unlinked,
+              active: isUnlinkedActive,
+              onSelect: () =>
+                onFilterChange(
+                  { linkStatus: OfferLinkFilter.UNLINKED, syncStatus: null },
+                  "push",
+                ),
+            },
+            {
+              id: "sync-failed",
+              label: t("toolbar.syncFailedPill"),
+              count: summary.syncFailed,
+              active: isSyncFailedActive,
+              tone: "danger",
+              onSelect: () =>
+                onFilterChange(
+                  {
+                    linkStatus: OfferLinkFilter.LINKED,
+                    syncStatus: OfferSyncStatus.FAILED,
+                  },
+                  "push",
+                ),
+            },
+          ]}
+        />
       }
       actions={
         <>

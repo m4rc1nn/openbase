@@ -6,6 +6,7 @@ import {
   auditLogs,
   integrations,
   orders,
+  orderStatusHistory,
   outboxEvents,
   shipmentCommands,
   shipments,
@@ -26,6 +27,7 @@ import {
   IntegrationStatus,
   IntegrationType,
   LabelFormat,
+  OrderStatus,
   normalizeDispatchPackages,
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
@@ -44,6 +46,7 @@ import {
 } from "@openbase/contracts";
 import {
   AllegroAuthorizationError,
+  AllegroMarketplaceAdapter,
   AllegroWzaCourierAdapter,
   extractAllegroPackageWaybills,
   isAllegroWzaShipmentUuid,
@@ -171,6 +174,136 @@ function resolveContentType(labelFormat: string | null): string {
     default:
       return "application/octet-stream";
   }
+}
+
+const IN_TRANSIT_TRACKING_CODES: ReadonlySet<string> = new Set([
+  "IN_TRANSIT",
+  "RELEASED_FOR_DELIVERY",
+  "AVAILABLE_FOR_PICKUP",
+  "NOTICE_LEFT",
+  "ISSUE",
+  "DISPATCHED_BY_SENDER",
+  "COLLECTED_FROM_SENDER",
+  "TAKEN_BY_COURIER",
+  "OUT_FOR_DELIVERY",
+  "READY_TO_PICKUP",
+]);
+
+function resolveShipmentTrackingProgress(
+  currentShipmentStatus: string,
+  trackingCode: string,
+  isDelivered: boolean,
+): "IN_TRANSIT" | "DELIVERED" | null {
+  if (
+    currentShipmentStatus === "DELIVERED" ||
+    currentShipmentStatus === "CANCELLED"
+  ) {
+    return null;
+  }
+  const normalized = trackingCode.trim().toUpperCase();
+  if (isDelivered || normalized === "DELIVERED") {
+    return "DELIVERED";
+  }
+  if (
+    currentShipmentStatus !== "IN_TRANSIT" &&
+    IN_TRANSIT_TRACKING_CODES.has(normalized)
+  ) {
+    return "IN_TRANSIT";
+  }
+  return null;
+}
+
+async function persistTrackingProgress(
+  db: DbClient,
+  auth: AuthContext,
+  shipmentRow: {
+    readonly id: string;
+    readonly orderId: string;
+    readonly status: string;
+  },
+  trackingCode: string,
+  isDelivered: boolean,
+): Promise<void> {
+  const nextStatus = resolveShipmentTrackingProgress(
+    shipmentRow.status,
+    trackingCode,
+    isDelivered,
+  );
+  if (!nextStatus || typeof db.transaction !== "function") {
+    return;
+  }
+
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(shipments)
+      .set({ status: nextStatus, updatedAt: now })
+      .where(
+        and(
+          eq(shipments.id, shipmentRow.id),
+          eq(shipments.accountId, auth.accountId),
+        ),
+      );
+
+    if (nextStatus !== "DELIVERED") {
+      return;
+    }
+
+    const activeOrderShipments = await tx
+      .select({ id: shipments.id, status: shipments.status })
+      .from(shipments)
+      .where(
+        and(
+          eq(shipments.orderId, shipmentRow.orderId),
+          eq(shipments.accountId, auth.accountId),
+          ne(shipments.status, "CANCELLED"),
+        ),
+      );
+
+    const allDelivered =
+      activeOrderShipments.length > 0 &&
+      activeOrderShipments.every((s) => s.status === "DELIVERED");
+
+    if (!allDelivered) {
+      return;
+    }
+
+    const [orderRow] = await tx
+      .select({ id: orders.id, status: orders.status })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.id, shipmentRow.orderId),
+          eq(orders.accountId, auth.accountId),
+        ),
+      )
+      .limit(1);
+
+    if (!orderRow || orderRow.status !== OrderStatus.DISPATCHED) {
+      return;
+    }
+
+    await tx
+      .update(orders)
+      .set({ status: OrderStatus.DELIVERED, updatedAt: now })
+      .where(
+        and(
+          eq(orders.id, shipmentRow.orderId),
+          eq(orders.accountId, auth.accountId),
+        ),
+      );
+
+    const actorType = auth.actorType === "user" ? "USER" : "SYSTEM";
+    await tx.insert(orderStatusHistory).values({
+      orderId: shipmentRow.orderId,
+      accountId: auth.accountId,
+      previousStatus: OrderStatus.DISPATCHED,
+      newStatus: OrderStatus.DELIVERED,
+      actorId: auth.actorId,
+      actorType,
+      reason: "All packages delivered according to carrier tracking.",
+    });
+  });
 }
 
 export function createDrizzleShipmentsService(
@@ -654,7 +787,7 @@ export function createDrizzleShipmentsService(
       auth: AuthContext,
       orderId: string,
     ): Promise<ShipmentTrackingResponse> {
-      const [shipmentRow] = await db
+      let [shipmentRow] = await db
         .select()
         .from(shipments)
         .where(
@@ -665,6 +798,106 @@ export function createDrizzleShipmentsService(
         )
         .orderBy(desc(shipments.createdAt))
         .limit(1);
+
+      if (!shipmentRow) {
+        const [orderWithIntegration] = await db
+          .select({
+            orderId: orders.id,
+            externalOrderId: orders.externalOrderId,
+            orderStatus: orders.status,
+            integrationId: integrations.id,
+            integrationProvider: integrations.provider,
+            integrationStatus: integrations.status,
+            encryptedCredentials: integrations.encryptedCredentials,
+            config: integrations.config,
+          })
+          .from(orders)
+          .innerJoin(
+            integrations,
+            and(
+              eq(integrations.id, orders.integrationId),
+              eq(integrations.accountId, orders.accountId),
+            ),
+          )
+          .where(
+            and(
+              eq(orders.id, orderId),
+              eq(orders.accountId, auth.accountId),
+              isNull(orders.deletedAt),
+            ),
+          )
+          .limit(1);
+
+        if (
+          orderWithIntegration &&
+          (orderWithIntegration.orderStatus === OrderStatus.DISPATCHED ||
+            orderWithIntegration.orderStatus === OrderStatus.DELIVERED) &&
+          orderWithIntegration.integrationProvider.trim().toUpperCase() ===
+            "ALLEGRO" &&
+          orderWithIntegration.integrationStatus === "ACTIVE"
+        ) {
+          const decrypted = getVault().decrypt(
+            orderWithIntegration.encryptedCredentials,
+          );
+          const resolvedBaseUrl = resolveIntegrationBaseUrl(
+            orderWithIntegration.integrationProvider,
+            decrypted,
+            orderWithIntegration.config,
+          );
+          if (resolvedBaseUrl) {
+            decrypted.baseUrl = resolvedBaseUrl;
+          }
+          const registeredAllegro = registry.getMarketplace("ALLEGRO");
+          const allegroAdapter =
+            registeredAllegro instanceof AllegroMarketplaceAdapter
+              ? registeredAllegro
+              : new AllegroMarketplaceAdapter();
+
+          const existingAllegroShipments =
+            await allegroAdapter.getExistingOrderShipments(
+              decrypted,
+              orderWithIntegration.externalOrderId,
+            );
+
+          for (const s of existingAllegroShipments) {
+            const waybill = s.waybill.trim();
+            if (!waybill) {
+              continue;
+            }
+            const carrierId = s.carrierId.trim() || "ALLEGRO";
+            await db
+              .insert(shipments)
+              .values({
+                accountId: auth.accountId,
+                orderId,
+                integrationId: orderWithIntegration.integrationId,
+                idempotencyKey: `allegro-existing:${orderWithIntegration.externalOrderId}:${waybill}`,
+                carrier: carrierId,
+                externalShipmentId: s.id?.trim() || waybill,
+                trackingNumber: waybill,
+                status: "IN_TRANSIT",
+                metadata: {
+                  source: "ALLEGRO_EXISTING",
+                  allegroCarrierId: carrierId,
+                },
+              })
+              .onConflictDoNothing();
+          }
+
+          const [reloaded] = await db
+            .select()
+            .from(shipments)
+            .where(
+              and(
+                eq(shipments.orderId, orderId),
+                eq(shipments.accountId, auth.accountId),
+              ),
+            )
+            .orderBy(desc(shipments.createdAt))
+            .limit(1);
+          shipmentRow = reloaded;
+        }
+      }
 
       if (!shipmentRow) {
         throw new NotFoundError(
@@ -906,6 +1139,9 @@ export function createDrizzleShipmentsService(
         const statuses = waybillEntry?.trackingDetails?.statuses ?? [];
         const latest = statuses[statuses.length - 1];
         const code = latest?.code?.trim() || "PENDING";
+        const isDelivered = code.toUpperCase() === "DELIVERED";
+
+        await persistTrackingProgress(db, auth, shipmentRow, code, isDelivered);
 
         return {
           orderId,
@@ -919,7 +1155,7 @@ export function createDrizzleShipmentsService(
               latest?.occurredAt ??
               waybillEntry?.trackingDetails?.updatedAt ??
               shipmentRow.updatedAt.toISOString(),
-            isDelivered: code.toUpperCase() === "DELIVERED",
+            isDelivered,
           },
         };
       }
@@ -961,6 +1197,14 @@ export function createDrizzleShipmentsService(
       const tracking = await adapter.getTrackingStatus(
         decrypted,
         shipmentRow.trackingNumber,
+      );
+
+      await persistTrackingProgress(
+        db,
+        auth,
+        shipmentRow,
+        tracking.status,
+        tracking.isDelivered,
       );
 
       return {

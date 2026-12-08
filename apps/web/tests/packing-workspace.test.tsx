@@ -77,7 +77,10 @@ describe("PackingWorkspace", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(screen.getByText("ALG-PACK-1")).toBeDefined();
+    expect(screen.getByText("Anna Nowak")).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "ID: ALG-PACK-1" }),
+    ).toBeDefined();
     expect(screen.getByText("WAW22M")).toBeDefined();
     expect(screen.getByText("Mechanical Keyboard")).toBeDefined();
     expect(screen.getByText("SKU: KB-01")).toBeDefined();

@@ -1,23 +1,31 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Boxes,
+  ChevronsUpDown,
   KeyRound,
   LayoutDashboard,
   Link2,
   LogOut,
+  Moon,
   Package,
   PackageCheck,
   Plug,
   ShoppingCart,
+  Sun,
   User as UserIcon,
   Users,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { useLocale, useTranslations } from "next-intl";
+import { useTheme } from "next-themes";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,9 +53,14 @@ import {
 } from "@/components/ui/sidebar";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { HealthIndicator } from "@/components/openbase/health-indicator";
-import { LocaleSwitcher } from "@/components/openbase/locale-switcher";
-import { ThemeToggle } from "@/components/openbase/theme-toggle";
+import { setLocale } from "@/i18n/actions";
+import {
+  SUPPORTED_LOCALES,
+  isSupportedLocale,
+  type AppLocale,
+} from "@/i18n/config";
 import { logoutAllSessions, logoutSession } from "@/lib/api/auth";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { useAuth } from "./auth-context";
 import {
@@ -75,6 +88,16 @@ function renderNavIcon(icon: NavIconName): ReactNode {
   }
 }
 
+const emptySubscribe = (): (() => void) => () => {};
+
+function useIsMounted(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
+
 export interface AppShellProps {
   readonly children: ReactNode;
 }
@@ -83,6 +106,10 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const { user } = useAuth();
+  const { resolvedTheme, systemTheme, setTheme } = useTheme();
+  const mounted = useIsMounted();
+  const locale = useLocale();
+  const [isPendingLocale, startLocaleTransition] = useTransition();
   const [signingOut, setSigningOut] = useState(false);
   const [confirmSignOutAllOpen, setConfirmSignOutAllOpen] = useState(false);
   const [signOutAllError, setSignOutAllError] = useState<Error | null>(null);
@@ -91,6 +118,29 @@ export function AppShell({ children }: AppShellProps) {
   const tCommon = useTranslations("common");
   const tNav = useTranslations("nav");
   const tAuth = useTranslations("auth");
+  const tTheme = useTranslations("theme");
+  const tLocale = useTranslations("locale");
+
+  const currentLocale: AppLocale = isSupportedLocale(locale) ? locale : "en";
+  const currentScheme = mounted && resolvedTheme === "dark" ? "dark" : "light";
+
+  const handleThemeSelect = (target: "light" | "dark") => {
+    if (systemTheme && target === systemTheme) {
+      setTheme("system");
+      return;
+    }
+    setTheme(target);
+  };
+
+  const handleLocaleSelect = (nextLocale: AppLocale) => {
+    if (nextLocale === currentLocale) {
+      return;
+    }
+    startLocaleTransition(async () => {
+      await setLocale(nextLocale);
+      router.refresh();
+    });
+  };
 
   const visibleGroups = filterNavGroupsByScopes(user?.scopes);
   const activeItem = resolveActiveNavItem(pathname);
@@ -199,10 +249,162 @@ export function AppShell({ children }: AppShellProps) {
           </nav>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-sidebar-border px-3 py-2.5 group-data-[collapsible=icon]:hidden">
-          <p className="text-xs text-muted-foreground">
-            {tCommon("footerTagline")}
-          </p>
+        <SidebarFooter className="border-t border-sidebar-border p-2">
+          {user ? (
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <SidebarMenuButton
+                        size="lg"
+                        tooltip={user.name ?? user.email}
+                        aria-label={tAuth("userMenu.triggerAria")}
+                      />
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground"
+                    >
+                      <UserIcon className="size-4" />
+                    </span>
+                    <div className="grid flex-1 text-left text-xs leading-tight group-data-[collapsible=icon]:hidden">
+                      <span className="truncate font-medium text-sidebar-foreground">
+                        {user.name ?? user.email}
+                      </span>
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        {tAuth(`roles.${user.role}`)}
+                      </span>
+                    </div>
+                    <ChevronsUpDown
+                      aria-hidden="true"
+                      className="ml-auto size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side="top"
+                    align="start"
+                    className="w-64"
+                  >
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="font-normal">
+                        <div className="flex flex-col space-y-0.5">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {user.name ?? user.email}
+                          </span>
+                          {user.name ? (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {user.email}
+                            </span>
+                          ) : null}
+                          <span className="text-xs text-muted-foreground">
+                            {tAuth(`roles.${user.role}`)}
+                          </span>
+                        </div>
+                      </DropdownMenuLabel>
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                    <div className="space-y-2 px-2 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {tTheme("label")}
+                        </span>
+                        <div
+                          role="group"
+                          aria-label={tTheme("toggleLabel")}
+                          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={currentScheme === "light"}
+                            aria-label={tTheme("switchToLight")}
+                            onClick={() => handleThemeSelect("light")}
+                            className={cn(
+                              "inline-flex size-6 items-center justify-center rounded-sm transition-colors",
+                              currentScheme === "light"
+                                ? "bg-background text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            <Sun aria-hidden="true" className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={currentScheme === "dark"}
+                            aria-label={tTheme("switchToDark")}
+                            onClick={() => handleThemeSelect("dark")}
+                            className={cn(
+                              "inline-flex size-6 items-center justify-center rounded-sm transition-colors",
+                              currentScheme === "dark"
+                                ? "bg-background text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            <Moon aria-hidden="true" className="size-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {tLocale("label")}
+                        </span>
+                        <div
+                          role="group"
+                          aria-label={tLocale("switchLanguage")}
+                          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
+                        >
+                          {SUPPORTED_LOCALES.map((loc) => (
+                            <button
+                              key={loc}
+                              type="button"
+                              disabled={isPendingLocale}
+                              aria-pressed={currentLocale === loc}
+                              onClick={() => handleLocaleSelect(loc)}
+                              className={cn(
+                                "rounded-sm px-2 py-0.5 text-[11px] font-medium uppercase transition-colors",
+                                currentLocale === loc
+                                  ? "bg-background text-foreground shadow-xs"
+                                  : "text-muted-foreground hover:text-foreground",
+                              )}
+                            >
+                              {loc}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem render={<Link href="/change-password" />}>
+                      <KeyRound aria-hidden="true" className="size-4" />
+                      <span>{tAuth("userMenu.changePassword")}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={signingOut}
+                      onClick={() => {
+                        void handleSignOut(false);
+                      }}
+                    >
+                      <LogOut aria-hidden="true" className="size-4" />
+                      <span>{tAuth("userMenu.signOut")}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={signingOut}
+                      variant="destructive"
+                      onClick={() => {
+                        setSignOutAllError(null);
+                        setConfirmSignOutAllOpen(true);
+                      }}
+                    >
+                      <LogOut aria-hidden="true" className="size-4" />
+                      <span>{tAuth("userMenu.signOutAll")}</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          ) : null}
         </SidebarFooter>
 
         <SidebarRail />
@@ -217,76 +419,7 @@ export function AppShell({ children }: AppShellProps) {
               {tNav(`${activeItem.key}.label`)}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <HealthIndicator />
-            <LocaleSwitcher />
-            <ThemeToggle />
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="max-w-[200px] gap-1.5"
-                      aria-label={tAuth("userMenu.triggerAria")}
-                    />
-                  }
-                >
-                  <UserIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span className="hidden truncate text-xs sm:inline">
-                    {user.name ?? user.email}
-                  </span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel className="font-normal">
-                      <div className="flex flex-col space-y-0.5">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {user.name ?? user.email}
-                        </span>
-                        {user.name ? (
-                          <span className="truncate text-xs text-muted-foreground">
-                            {user.email}
-                          </span>
-                        ) : null}
-                        <span className="text-xs text-muted-foreground">
-                          {tAuth(`roles.${user.role}`)}
-                        </span>
-                      </div>
-                    </DropdownMenuLabel>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem render={<Link href="/change-password" />}>
-                    <KeyRound aria-hidden="true" className="size-4" />
-                    <span>{tAuth("userMenu.changePassword")}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={signingOut}
-                    onClick={() => {
-                      void handleSignOut(false);
-                    }}
-                  >
-                    <LogOut aria-hidden="true" className="size-4" />
-                    <span>{tAuth("userMenu.signOut")}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={signingOut}
-                    variant="destructive"
-                    onClick={() => {
-                      setSignOutAllError(null);
-                      setConfirmSignOutAllOpen(true);
-                    }}
-                  >
-                    <LogOut aria-hidden="true" className="size-4" />
-                    <span>{tAuth("userMenu.signOutAll")}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
+          <HealthIndicator />
         </header>
 
         <main

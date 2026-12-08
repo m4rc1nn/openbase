@@ -170,3 +170,45 @@ export type AllegroCheckoutFormsResponse = Static<
 export const allegroCheckoutFormsValidator: SchemaValidator<
   typeof AllegroCheckoutFormsResponseSchema
 > = createSchemaValidator(AllegroCheckoutFormsResponseSchema);
+
+export const AllegroOrderEventStatsSchema = Type.Object({
+  latestEvent: Type.Optional(
+    Type.Union([
+      Type.Object({
+        id: Type.String(),
+        occurredAt: Type.String(),
+      }),
+      Type.Null(),
+    ]),
+  ),
+});
+export type AllegroOrderEventStats = Static<
+  typeof AllegroOrderEventStatsSchema
+>;
+
+export const allegroOrderEventStatsValidator: SchemaValidator<
+  typeof AllegroOrderEventStatsSchema
+> = createSchemaValidator(AllegroOrderEventStatsSchema);
+
+export const AllegroOrderEventSchema = Type.Object({
+  id: Type.String(),
+  type: Type.String(),
+  occurredAt: Type.String(),
+  order: Type.Object({
+    checkoutForm: Type.Object({
+      id: Type.String(),
+    }),
+  }),
+});
+export type AllegroOrderEvent = Static<typeof AllegroOrderEventSchema>;
+
+export const AllegroOrderEventsResponseSchema = Type.Object({
+  events: Type.Array(AllegroOrderEventSchema),
+});
+export type AllegroOrderEventsResponse = Static<
+  typeof AllegroOrderEventsResponseSchema
+>;
+
+export const allegroOrderEventsValidator: SchemaValidator<
+  typeof AllegroOrderEventsResponseSchema
+> = createSchemaValidator(AllegroOrderEventsResponseSchema);

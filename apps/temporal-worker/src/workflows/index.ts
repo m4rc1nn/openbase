@@ -7,3 +7,4 @@ export * from "./deactivate-integration";
 export * from "./order-status-changed";
 export * from "./import-offers";
 export * from "./sync-marketplace-offers";
+export * from "./sync-shipment-tracking";

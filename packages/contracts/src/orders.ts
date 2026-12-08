@@ -23,6 +23,7 @@ export enum OrderStatus {
   PAID = "PAID",
   PACKED = "PACKED",
   DISPATCHED = "DISPATCHED",
+  DELIVERED = "DELIVERED",
   CANCELLED = "CANCELLED",
   RETURNED = "RETURNED",
 }
@@ -118,6 +119,7 @@ export enum OrderStatusGroup {
   TO_SHIP = "TO_SHIP",
   UNPAID = "UNPAID",
   DISPATCHED = "DISPATCHED",
+  DELIVERED = "DELIVERED",
   CANCELLED_RETURNED = "CANCELLED_RETURNED",
 }
 export const OrderStatusGroupSchema = Type.Enum(OrderStatusGroup);
@@ -288,6 +290,7 @@ export const OrderTabCountsSchema = Type.Object(
     toShip: Type.Integer({ minimum: 0 }),
     unpaid: Type.Integer({ minimum: 0 }),
     dispatched: Type.Integer({ minimum: 0 }),
+    delivered: Type.Integer({ minimum: 0 }),
     cancelledReturned: Type.Integer({ minimum: 0 }),
   },
   { additionalProperties: false },

@@ -163,6 +163,7 @@ describe("createDrizzleOrdersService enrichment", () => {
       toShip: 5,
       unpaid: 1,
       dispatched: 4,
+      delivered: 0,
       cancelledReturned: 1,
     });
   });
@@ -388,29 +389,38 @@ describe("createDrizzleOrdersService enrichment", () => {
             }),
           };
         }
+        if (selectCall === 5) {
+          return {
+            from: vi.fn().mockReturnValue({
+              innerJoin: vi.fn().mockReturnValue({
+                innerJoin: vi.fn().mockReturnValue({
+                  where: vi.fn().mockReturnValue({
+                    orderBy: vi.fn().mockResolvedValue([
+                      {
+                        orderItemId: ORDER_ITEM_1,
+                        variantId: VARIANT_ID_RELEASED,
+                        productId: PRODUCT_ID,
+                        status: "RELEASED",
+                        updatedAt: new Date("2026-12-01T12:05:00.000Z"),
+                      },
+                      {
+                        orderItemId: ORDER_ITEM_1,
+                        variantId: VARIANT_ID_ACTIVE,
+                        productId: PRODUCT_ID,
+                        status: "ACTIVE",
+                        updatedAt: new Date("2026-12-01T12:00:00.000Z"),
+                      },
+                    ]),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
         return {
           from: vi.fn().mockReturnValue({
             innerJoin: vi.fn().mockReturnValue({
-              innerJoin: vi.fn().mockReturnValue({
-                where: vi.fn().mockReturnValue({
-                  orderBy: vi.fn().mockResolvedValue([
-                    {
-                      orderItemId: ORDER_ITEM_1,
-                      variantId: VARIANT_ID_RELEASED,
-                      productId: PRODUCT_ID,
-                      status: "RELEASED",
-                      updatedAt: new Date("2026-12-01T12:05:00.000Z"),
-                    },
-                    {
-                      orderItemId: ORDER_ITEM_1,
-                      variantId: VARIANT_ID_ACTIVE,
-                      productId: PRODUCT_ID,
-                      status: "ACTIVE",
-                      updatedAt: new Date("2026-12-01T12:00:00.000Z"),
-                    },
-                  ]),
-                }),
-              }),
+              where: vi.fn().mockResolvedValue([]),
             }),
           }),
         };
@@ -426,6 +436,223 @@ describe("createDrizzleOrdersService enrichment", () => {
     expect(detail.items[0]?.variantId).toBe(VARIANT_ID_ACTIVE);
     expect(detail.items[1]?.productId).toBeNull();
     expect(detail.items[1]?.variantId).toBeNull();
+  });
+
+  it("resolves missing item imageUrl in getOrderDetail from marketplace_offers and product_variants/products", async () => {
+    const orderRow = makeDbOrderRow();
+    const createdAt = new Date("2026-12-01T12:00:00.000Z");
+    let selectCall = 0;
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([orderRow]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 2) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([
+                {
+                  id: ORDER_ITEM_1,
+                  orderId: ORDER_ID,
+                  sku: "SKU-OFFER",
+                  ean: null,
+                  name: "Skittles Fruits",
+                  imageUrl: null,
+                  quantity: 1,
+                  unitPriceGross: "7.90",
+                  vatRate: "23.00",
+                  metadata: { externalOfferId: "19199627970" },
+                  createdAt,
+                },
+                {
+                  id: ORDER_ITEM_2,
+                  orderId: ORDER_ID,
+                  sku: "SKU-CATALOG",
+                  ean: null,
+                  name: "Skittles Crazy Sours",
+                  imageUrl: null,
+                  quantity: 1,
+                  unitPriceGross: "7.90",
+                  vatRate: "23.00",
+                  metadata: {},
+                  createdAt,
+                },
+              ]),
+            }),
+          };
+        }
+        if (selectCall === 3) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 4) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 5) {
+          return {
+            from: vi.fn().mockReturnValue({
+              innerJoin: vi.fn().mockReturnValue({
+                innerJoin: vi.fn().mockReturnValue({
+                  where: vi.fn().mockReturnValue({
+                    orderBy: vi.fn().mockResolvedValue([]),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 6) {
+          // marketplaceOffers fallback
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([
+                {
+                  integrationId: orderRow.integrationId,
+                  externalOfferId: "19199627970",
+                  imageUrl: "https://cdn.example.test/skittles-fruits.jpg",
+                },
+              ]),
+            }),
+          };
+        }
+        // productVariants + products fallback
+        return {
+          from: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([
+                {
+                  sku: "SKU-CATALOG",
+                  variantImageUrl: null,
+                  productImageUrl:
+                    "https://cdn.example.test/skittles-sours.jpg",
+                },
+              ]),
+            }),
+          }),
+        };
+      }),
+    };
+
+    const service = createDrizzleOrdersService(mockDb as unknown as DbClient);
+    const detail = await service.getOrderDetail(AUTH, ORDER_ID);
+
+    expect(detail.items[0]?.imageUrl).toBe(
+      "https://cdn.example.test/skittles-fruits.jpg",
+    );
+    expect(detail.items[1]?.imageUrl).toBe(
+      "https://cdn.example.test/skittles-sours.jpg",
+    );
+    expect(detail.order.primaryItem?.imageUrl).toBe(
+      "https://cdn.example.test/skittles-fruits.jpg",
+    );
+  });
+
+  it("resolves missing primaryItem imageUrl in listOrders from marketplace_offers", async () => {
+    const orderRow = makeDbOrderRow();
+    let selectCall = 0;
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([orderRow]),
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 2) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                groupBy: vi
+                  .fn()
+                  .mockResolvedValue([{ status: OrderStatus.PAID, count: 1 }]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 3) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 4) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([
+                  {
+                    orderId: ORDER_ID,
+                    name: "Skittles Fruits",
+                    sku: "19199627970",
+                    quantity: 2,
+                    imageUrl: null,
+                    metadata: { allegroOfferId: "19199627970" },
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
+        if (selectCall === 5) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([
+                {
+                  integrationId: orderRow.integrationId,
+                  externalOfferId: "19199627970",
+                  imageUrl: "https://cdn.example.test/skittles-list.jpg",
+                },
+              ]),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        };
+      }),
+    };
+
+    const service = createDrizzleOrdersService(mockDb as unknown as DbClient);
+    const result = await service.listOrders(AUTH, { limit: 25 });
+
+    expect(result.data[0]?.primaryItem?.imageUrl).toBe(
+      "https://cdn.example.test/skittles-list.jpg",
+    );
   });
 });
 

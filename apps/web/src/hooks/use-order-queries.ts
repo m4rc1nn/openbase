@@ -31,6 +31,8 @@ export function useOrderDetailQuery(orderId: string | null) {
       return getOrderDetail(orderId, signal);
     },
     enabled: Boolean(orderId),
+    refetchOnMount: "always",
+    refetchInterval: 30_000,
   });
 }
 

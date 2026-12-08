@@ -60,6 +60,7 @@
     }
   },
   "theme": {
+    "label": "Motyw",
     "toggleLabel": "Przełącz motyw kolorystyczny",
     "switchToLight": "Przełącz na jasny motyw",
     "switchToDark": "Przełącz na ciemny motyw"
@@ -116,9 +117,10 @@
     "pageSubtitle": "Przeglądaj zamówienia, sprawdzaj płatności i wiadomości klientów oraz przechodź do pakowania.",
     "status": {
       "NEW": "Nowe",
-      "PAID": "Opłacone",
+      "PAID": "Do realizacji",
       "PACKED": "Spakowane",
       "DISPATCHED": "Wysłane",
+      "DELIVERED": "Doręczone",
       "CANCELLED": "Anulowane",
       "RETURNED": "Zwrócone"
     },
@@ -138,6 +140,7 @@
         "toShip": "Do wysłania",
         "unpaid": "Nieopłacone",
         "dispatched": "Wysłane",
+        "delivered": "Doręczone",
         "cancelledReturned": "Anulowane i zwroty",
         "all": "Wszystkie"
       },
@@ -317,6 +320,15 @@
         "items": "Produkty w zamówieniu ({count})",
         "deliveryAndInvoice": "Klient, adres dostawy, faktura i przesyłka",
         "history": "Historia zmian ({count})"
+      },
+      "pricing": {
+        "products": "Produkty ({units} szt.)",
+        "shipping": "Dostawa",
+        "shippingWithMethod": "Dostawa ({method})",
+        "shippingAndFees": "Dostawa i opłaty",
+        "freeShipping": "Bezpłatna",
+        "adjustment": "Rabat / korekta",
+        "total": "Razem"
       },
       "changedBy": "({actor})",
       "technicalDetails": "Szczegóły techniczne",

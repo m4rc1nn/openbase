@@ -9,7 +9,16 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { StatusBadge, type StatusTone } from "./status-badge";
+import { cn } from "@/lib/utils";
+import type { StatusTone } from "./status-badge";
+
+const DOT_CLASS_BY_TONE: Readonly<Record<StatusTone, string>> = {
+  success: "bg-emerald-500 dark:bg-emerald-400",
+  warning: "bg-amber-500 dark:bg-amber-400",
+  danger: "bg-red-500 dark:bg-red-400",
+  info: "bg-blue-500 dark:bg-blue-400",
+  neutral: "bg-muted-foreground/70",
+};
 
 export function HealthIndicator() {
   const t = useTranslations("health");
@@ -80,15 +89,29 @@ export function HealthIndicator() {
     <Tooltip>
       <TooltipTrigger
         render={
-          <span
-            className="inline-flex items-center"
+          <button
+            type="button"
+            aria-label={summary.label}
             aria-live={summary.announce ? "polite" : "off"}
+            className="inline-flex size-8 items-center justify-center gap-2 rounded-md text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-auto sm:px-2.5"
           />
         }
       >
-        <StatusBadge label={summary.label} tone={summary.tone} />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            DOT_CLASS_BY_TONE[summary.tone],
+          )}
+        />
+        <span className="hidden whitespace-nowrap sm:inline">
+          {summary.label}
+        </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{summary.tooltip}</TooltipContent>
+      <TooltipContent side="bottom" align="end">
+        <p className="font-medium sm:hidden">{summary.label}</p>
+        <p>{summary.tooltip}</p>
+      </TooltipContent>
     </Tooltip>
   );
 }

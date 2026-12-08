@@ -63,6 +63,12 @@ export function mapOrderStatusToAllegro(
       return { type: "UPDATE", status: "READY_FOR_SHIPMENT" };
     case OrderStatus.DISPATCHED:
       return { type: "UPDATE", status: "SENT" };
+    case OrderStatus.DELIVERED:
+      return {
+        type: "SKIP",
+        reason:
+          "DELIVERED is tracked via carrier tracking and cannot be pushed as an Allegro fulfillment status.",
+      };
     case OrderStatus.RETURNED:
       return {
         type: "SKIP",
@@ -98,6 +104,7 @@ export function mapAllegroToOrderStatus(
     case "RETURNED":
       return OrderStatus.RETURNED;
     case "PICKED_UP":
+      return OrderStatus.DELIVERED;
     case "SENT":
       return OrderStatus.DISPATCHED;
     case "READY_FOR_SHIPMENT":

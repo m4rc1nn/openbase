@@ -771,7 +771,7 @@ export function IntegrationCredentialsFieldset({
           ) : null}
 
           {values.providerMode === "ALLEGRO" ||
-            values.providerMode === "INPOST" ? (
+          values.providerMode === "INPOST" ? (
             <>
               <IntegrationFormField
                 htmlFor="integration-base-url"

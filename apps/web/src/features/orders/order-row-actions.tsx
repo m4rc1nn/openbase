@@ -26,6 +26,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { cn } from "@/lib/utils";
 import { isDestructiveOrderStatus } from "./order-status-actions";
@@ -60,38 +65,67 @@ export function OrderRowActions({
   return (
     <div
       data-row-interactive="true"
-      className="flex shrink-0 items-center justify-end gap-1.5"
+      className="flex shrink-0 items-center justify-end gap-1"
     >
       {isPackable ? (
-        <Link
-          href={`/packing?orderId=${encodeURIComponent(order.id)}`}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-        >
-          <PackageCheck aria-hidden="true" className="size-3.5" />
-          <span>{t("table.packShort")}</span>
-        </Link>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                href={`/packing?orderId=${encodeURIComponent(order.id)}`}
+                aria-label={t("table.packShort")}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "icon-sm" }),
+                  "size-8",
+                )}
+              >
+                <PackageCheck aria-hidden="true" className="size-4" />
+              </Link>
+            }
+          />
+          <TooltipContent>{t("table.packShort")}</TooltipContent>
+        </Tooltip>
       ) : shipment?.hasLabel ? (
-        <a
-          href={getShipmentLabelUrl(order.id, "inline")}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-        >
-          <Printer aria-hidden="true" className="size-3.5" />
-          <span>{t("table.labelShort")}</span>
-        </a>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <a
+                href={getShipmentLabelUrl(order.id, "inline")}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t("table.labelShort")}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "icon-sm" }),
+                  "size-8",
+                )}
+              >
+                <Printer aria-hidden="true" className="size-4" />
+              </a>
+            }
+          />
+          <TooltipContent>{t("table.labelShort")}</TooltipContent>
+        </Tooltip>
       ) : null}
 
-      <Link
-        href={resolvedDetailHref}
-        aria-label={t("table.openDetailsAria", {
-          externalOrderId: order.externalOrderId,
-        })}
-        className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-      >
-        <span>{t("table.detailsShort")}</span>
-        <ArrowUpRight aria-hidden="true" className="size-3.5" />
-      </Link>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Link
+              href={resolvedDetailHref}
+              aria-label={t("table.openDetailsAria", {
+                externalOrderId: order.externalOrderId,
+              })}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "icon-sm" }),
+                "size-8",
+              )}
+            >
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </Link>
+          }
+        />
+        <TooltipContent>{t("table.detailsShort")}</TooltipContent>
+      </Tooltip>
 
       {hasOverflowItems ? (
         <DropdownMenu>

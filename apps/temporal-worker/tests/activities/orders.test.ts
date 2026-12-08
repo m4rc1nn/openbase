@@ -589,4 +589,151 @@ describe("orders activities", () => {
     expect(txInsertMock).not.toHaveBeenCalled();
     expect(txUpdateMock).not.toHaveBeenCalled();
   });
+
+  it("allows forward marketplace transitions on protected orders while blocking backward regressions", () => {
+    const nowIso = "2026-12-08T18:00:00.000Z";
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.PACKED,
+        OrderStatus.DISPATCHED,
+        nowIso,
+      ),
+    ).toEqual({ status: OrderStatus.DISPATCHED, changed: true });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.DISPATCHED,
+        OrderStatus.DELIVERED,
+        nowIso,
+      ),
+    ).toEqual({ status: OrderStatus.DELIVERED, changed: true });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.DISPATCHED,
+        OrderStatus.RETURNED,
+        nowIso,
+      ),
+    ).toEqual({ status: OrderStatus.RETURNED, changed: true });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.DELIVERED,
+        OrderStatus.RETURNED,
+        nowIso,
+      ),
+    ).toEqual({ status: OrderStatus.RETURNED, changed: true });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.DISPATCHED,
+        OrderStatus.PACKED,
+        nowIso,
+      ),
+    ).toEqual({ status: OrderStatus.DISPATCHED, changed: false });
+
+    expect(
+      resolveInboundOrderStatus(
+        OrderStatus.DELIVERED,
+        OrderStatus.DISPATCHED,
+        nowIso,
+      ),
+    ).toEqual({ status: OrderStatus.DELIVERED, changed: false });
+  });
+
+  it("writes initial status history for newly imported orders and skips duplicates when unchanged", async () => {
+    const insertedPayloads: unknown[] = [];
+    const emptyWhereResult = Object.assign(Promise.resolve([]), {
+      limit: vi.fn().mockResolvedValue([]),
+    });
+
+    const mockTx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue(emptyWhereResult),
+          innerJoin: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue(emptyWhereResult),
+          }),
+        }),
+      }),
+      insert: vi
+        .fn()
+        .mockReturnValueOnce({
+          values: vi.fn().mockImplementation((payload: unknown) => {
+            insertedPayloads.push(payload);
+            return {
+              returning: vi
+                .fn()
+                .mockResolvedValue([
+                  { id: "order-new-1", externalOrderId: "ext-new-1" },
+                ]),
+            };
+          }),
+        })
+        .mockReturnValue({
+          values: vi.fn().mockImplementation((payload: unknown) => {
+            insertedPayloads.push(payload);
+            return {
+              returning: vi.fn().mockResolvedValue([]),
+            };
+          }),
+        }),
+      delete: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    };
+
+    const mockDb = {
+      transaction: vi.fn().mockImplementation(async (callback) => {
+        return callback(mockTx);
+      }),
+    } as unknown as ActivityContext["db"];
+
+    await persistOrders(
+      { db: mockDb },
+      {
+        integrationId: "int-1",
+        orders: [
+          {
+            accountId: "acc-1",
+            integrationId: "int-1",
+            externalOrderId: "ext-new-1",
+            status: OrderStatus.PAID,
+            paymentStatus: PaymentStatus.PAID,
+            customerName: "Jan Kowalski",
+            customerEmail: "jan@example.com",
+            deliveryAddress: {
+              name: "Jan Kowalski",
+              street: "Prosta",
+              buildingNumber: "1",
+              postalCode: "00-001",
+              city: "Warszawa",
+              countryCode: "PL",
+            },
+            totalGross: 50,
+            currency: "PLN",
+            items: [],
+            metadata: { allegroFulfillmentStatus: "PROCESSING" },
+          },
+        ],
+      },
+    );
+
+    expect(insertedPayloads.length).toBeGreaterThanOrEqual(2);
+    expect(insertedPayloads[1]).toEqual([
+      expect.objectContaining({
+        orderId: "order-new-1",
+        previousStatus: OrderStatus.PAID,
+        newStatus: OrderStatus.PAID,
+        actorId: "sync-orders",
+        actorType: "WORKFLOW",
+      }),
+    ]);
+  });
 });

@@ -12,6 +12,7 @@ import {
 import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableToolbar } from "@/components/data-table";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,7 +49,13 @@ const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
 ];
 
 interface TaskTabDefinition {
-  readonly id: "toShip" | "unpaid" | "dispatched" | "cancelledReturned" | "all";
+  readonly id:
+    | "toShip"
+    | "unpaid"
+    | "dispatched"
+    | "delivered"
+    | "cancelledReturned"
+    | "all";
   readonly group: OrderStatusGroup | null;
   readonly countKey: keyof OrderTabCounts;
 }
@@ -60,6 +67,11 @@ const TASK_TABS: readonly TaskTabDefinition[] = [
     id: "dispatched",
     group: OrderStatusGroup.DISPATCHED,
     countKey: "dispatched",
+  },
+  {
+    id: "delivered",
+    group: OrderStatusGroup.DELIVERED,
+    countKey: "delivered",
   },
   {
     id: "cancelledReturned",
@@ -75,6 +87,7 @@ function resolveActiveTabId(
   if (filters.status) {
     if (filters.status === OrderStatus.NEW) return "unpaid";
     if (filters.status === OrderStatus.DISPATCHED) return "dispatched";
+    if (filters.status === OrderStatus.DELIVERED) return "delivered";
     return null;
   }
   switch (filters.statusGroup) {
@@ -84,6 +97,8 @@ function resolveActiveTabId(
       return "unpaid";
     case OrderStatusGroup.DISPATCHED:
       return "dispatched";
+    case OrderStatusGroup.DELIVERED:
+      return "delivered";
     case OrderStatusGroup.CANCELLED_RETURNED:
       return "cancelledReturned";
     default:
@@ -179,47 +194,27 @@ export function OrdersToolbar({
         onClearFilters={onClearFilters}
         actions={actions}
         pills={
-          <div
-            role="group"
-            aria-label={t("toolbar.taskTabsAria")}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {TASK_TABS.map((tab) => {
-              const isActive = activeTabId === tab.id;
-              const tabCount = counts?.[tab.countKey];
-              return (
-                <Button
-                  key={tab.id}
-                  type="button"
-                  size="sm"
-                  variant={isActive ? "default" : "outline"}
-                  aria-pressed={isActive}
-                  onClick={() =>
-                    onFilterChange(
-                      { status: null, statusGroup: tab.group },
-                      "push",
-                    )
-                  }
-                  className="gap-1.5"
-                >
-                  <span>{t(`toolbar.tabs.${tab.id}`)}</span>
-                  {typeof tabCount === "number" ? (
-                    <Badge
-                      variant={isActive ? "secondary" : "outline"}
-                      className="h-5 min-w-5 justify-center px-1.5 text-xs tabular-nums"
-                    >
-                      {tabCount}
-                    </Badge>
-                  ) : null}
-                </Button>
-              );
-            })}
-            {filters.status && activeTabId === null ? (
-              <Badge variant="secondary" className="h-8 px-2.5 text-xs">
-                {t(`status.${filters.status}`)}
-              </Badge>
-            ) : null}
-          </div>
+          <UnderlineTabBar
+            ariaLabel={t("toolbar.taskTabsAria")}
+            items={TASK_TABS.map((tab) => ({
+              id: tab.id,
+              label: t(`toolbar.tabs.${tab.id}`),
+              count: counts?.[tab.countKey],
+              active: activeTabId === tab.id,
+              onSelect: () =>
+                onFilterChange(
+                  { status: null, statusGroup: tab.group },
+                  "push",
+                ),
+            }))}
+            trailing={
+              filters.status && activeTabId === null ? (
+                <Badge variant="secondary" className="h-7 px-2.5 text-xs">
+                  {t(`status.${filters.status}`)}
+                </Badge>
+              ) : undefined
+            }
+          />
         }
         filters={
           <>

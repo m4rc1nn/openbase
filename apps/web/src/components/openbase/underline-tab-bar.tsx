@@ -1,0 +1,124 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+export type UnderlineTabTone = "default" | "danger" | "warning";
+
+export interface UnderlineTabItem<TId extends string = string> {
+  readonly id: TId;
+  readonly label: string;
+  readonly count?: number;
+  readonly active: boolean;
+  readonly tone?: UnderlineTabTone;
+  readonly icon?: ReactNode;
+  readonly onSelect: () => void;
+}
+
+export interface UnderlineTabBarProps<TId extends string = string> {
+  readonly items: readonly UnderlineTabItem<TId>[];
+  readonly ariaLabel: string;
+  readonly trailing?: ReactNode;
+  readonly className?: string;
+}
+
+function getTabToneClasses(
+  active: boolean,
+  tone: UnderlineTabTone,
+  hasCountHighlight: boolean,
+): string {
+  if (active) {
+    switch (tone) {
+      case "danger":
+        return "after:bg-destructive text-destructive font-medium";
+      case "warning":
+        return "after:bg-amber-500 text-amber-700 font-medium dark:after:bg-amber-400 dark:text-amber-300";
+      case "default":
+        return "after:bg-primary text-foreground font-medium";
+    }
+  }
+
+  if (hasCountHighlight) {
+    switch (tone) {
+      case "danger":
+        return "after:bg-transparent text-destructive/90 hover:after:bg-destructive/40 hover:text-destructive";
+      case "warning":
+        return "after:bg-transparent text-amber-700 hover:after:bg-amber-500/40 dark:text-amber-300";
+      case "default":
+        return "after:bg-transparent text-muted-foreground hover:after:bg-border hover:text-foreground";
+    }
+  }
+
+  return "after:bg-transparent text-muted-foreground hover:after:bg-border hover:text-foreground";
+}
+
+function getCountClasses(
+  active: boolean,
+  tone: UnderlineTabTone,
+  count: number,
+): string {
+  if (tone === "danger" && count > 0) {
+    return "bg-destructive/10 text-destructive";
+  }
+  if (tone === "warning" && count > 0) {
+    return "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+  }
+  if (active) {
+    return "bg-primary/10 text-primary";
+  }
+  return "bg-muted/70 text-muted-foreground";
+}
+
+export function UnderlineTabBar<TId extends string = string>({
+  items,
+  ariaLabel,
+  trailing,
+  className,
+}: UnderlineTabBarProps<TId>) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={cn(
+        "flex w-full max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-border/80",
+        className,
+      )}
+    >
+      {items.map((item) => {
+        const tone = item.tone ?? "default";
+        const hasCountHighlight =
+          typeof item.count === "number" && item.count > 0;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={item.active}
+            onClick={item.onSelect}
+            className={cn(
+              "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3 py-2.5 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+              getTabToneClasses(item.active, tone, hasCountHighlight),
+            )}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            {typeof item.count === "number" ? (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[11px] leading-none font-medium tabular-nums",
+                  getCountClasses(item.active, tone, item.count),
+                )}
+              >
+                {item.count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+      {trailing ? (
+        <div className="ml-auto flex shrink-0 items-center pl-2">
+          {trailing}
+        </div>
+      ) : null}
+    </div>
+  );
+}
