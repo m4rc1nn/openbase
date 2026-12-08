@@ -7,6 +7,7 @@ import {
   type OrderSummary,
 } from "@openbase/contracts";
 import { useLocale, useTranslations } from "next-intl";
+import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   Table,
@@ -17,6 +18,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+import { computeOrderEstimatedMargin } from "./order-margin";
 
 export function getOrderItemCatalogHref(
   item: OrderLineItemResponse,
@@ -141,6 +144,7 @@ export function OrderItemsTable({
 }: OrderItemsTableProps) {
   const tOrders = useTranslations("orders");
   const locale = useLocale();
+  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
   if (items.length === 0) {
     return (
@@ -163,6 +167,11 @@ export function OrderItemsTable({
           totalGross: effectiveSummary.totalGross,
           deliveryCostAmount: effectiveSummary.deliveryCostAmount,
         })
+      : null;
+
+  const estimatedMargin =
+    purchaseCostEnabled && breakdown
+      ? computeOrderEstimatedMargin(items, currency)
       : null;
 
   return (
@@ -265,7 +274,34 @@ export function OrderItemsTable({
                   )}
                 </TableCell>
                 <TableCell className="px-2.5 py-2 text-right text-sm whitespace-nowrap tabular-nums">
-                  {formatMoney(item.unitPriceGross, currency, locale)}
+                  <div>
+                    {formatMoney(item.unitPriceGross, currency, locale)}
+                  </div>
+                  {purchaseCostEnabled &&
+                  item.unitPurchasePriceGross !== null &&
+                  item.unitPurchasePriceGross !== undefined ? (
+                    <div className="text-[11px] text-muted-foreground">
+                      <span>
+                        {tOrders("detail.margin.itemCost", {
+                          cost: formatMoney(
+                            item.unitPurchasePriceGross,
+                            item.unitPurchasePriceCurrency ?? currency,
+                            locale,
+                          ),
+                        })}
+                      </span>
+                      {item.purchasePriceSource === "VARIANT_FALLBACK" ? (
+                        <span> · {tOrders("detail.margin.fallbackLabel")}</span>
+                      ) : null}
+                      {item.unitPurchasePriceCurrency &&
+                      item.unitPurchasePriceCurrency !== currency ? (
+                        <span className="text-amber-700 dark:text-amber-400">
+                          {" "}
+                          · {tOrders("detail.margin.currencyMismatch")}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </TableCell>
                 <TableCell className="px-2.5 py-2 text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
                   {item.vatRate}%
@@ -339,6 +375,72 @@ export function OrderItemsTable({
               </dd>
             </div>
           </dl>
+          {estimatedMargin && estimatedMargin.status !== "UNAVAILABLE" ? (
+            <div
+              data-testid="order-estimated-margin"
+              className="mt-3 ml-auto max-w-sm border-t pt-2.5 text-xs tabular-nums"
+            >
+              <div className="mb-1.5 font-medium text-foreground">
+                {estimatedMargin.status === "PARTIAL"
+                  ? tOrders("detail.margin.titlePartial", {
+                      covered: estimatedMargin.coveredItemCount,
+                      total: estimatedMargin.totalItemCount,
+                    })
+                  : estimatedMargin.status === "ESTIMATED"
+                    ? tOrders("detail.margin.titleEstimated")
+                    : tOrders("detail.margin.titleComplete")}
+              </div>
+              <dl className="space-y-1">
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    {estimatedMargin.status === "PARTIAL"
+                      ? tOrders("detail.margin.coveredRevenue")
+                      : tOrders("detail.margin.productsRevenue")}
+                  </dt>
+                  <dd className="text-foreground">
+                    {formatMoney(
+                      estimatedMargin.coveredRevenue,
+                      currency,
+                      locale,
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    {tOrders("detail.margin.purchaseCost")}
+                  </dt>
+                  <dd className="text-foreground">
+                    {formatMoney(estimatedMargin.coveredCost, currency, locale)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 font-semibold">
+                  <dt className="text-muted-foreground">
+                    {tOrders("detail.margin.estimatedMargin")}
+                  </dt>
+                  <dd
+                    className={cn(
+                      estimatedMargin.isLossOrZero
+                        ? "text-amber-700 dark:text-amber-400"
+                        : "text-emerald-700 dark:text-emerald-400",
+                    )}
+                  >
+                    {`${estimatedMargin.estimatedProfit > 0 ? "+" : ""}${formatMoney(
+                      estimatedMargin.estimatedProfit,
+                      currency,
+                      locale,
+                    )}${
+                      estimatedMargin.marginPercent !== null
+                        ? ` (${estimatedMargin.marginPercent.toFixed(1)}%)`
+                        : ""
+                    }`}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                {tOrders("detail.margin.disclaimer")}
+              </p>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import type { MarketplaceOfferSummary } from "@openbase/contracts";
-import { ExternalLink, Link2, RefreshCw, Unlink } from "lucide-react";
+import {
+  ExternalLink,
+  Link2,
+  RefreshCw,
+  SlidersHorizontal,
+  Unlink,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useFeatureFlags } from "@/components/layout/auth-context";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/formatters";
 import { toSafeExternalUrl } from "@/lib/safe-url";
@@ -13,6 +21,7 @@ export interface OfferExpandedRowProps {
   readonly onPair: (offer: MarketplaceOfferSummary) => void;
   readonly onSyncStock: (offer: MarketplaceOfferSummary) => void;
   readonly onUnpair: (offer: MarketplaceOfferSummary) => void;
+  readonly onSetStockCap?: (offer: MarketplaceOfferSummary) => void;
 }
 
 export function OfferExpandedRow({
@@ -20,9 +29,11 @@ export function OfferExpandedRow({
   onPair,
   onSyncStock,
   onUnpair,
+  onSetStockCap,
 }: OfferExpandedRowProps) {
   const t = useTranslations("marketplaceOffers");
   const locale = useLocale();
+  const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
   const linked = offer.linkedVariant;
 
   return (
@@ -48,13 +59,18 @@ export function OfferExpandedRow({
                 >
                   {linked.productName}
                   {linked.variantName &&
-                  linked.variantName !== linked.productName
+                    linked.variantName !== linked.productName
                     ? ` · ${linked.variantName}`
                     : ""}
                 </Link>
               </span>
               {linked.lastSyncedAt ? (
                 <span>{formatTimestamp(linked.lastSyncedAt, locale)}</span>
+              ) : null}
+              {linked.maxPublishedStock !== null ? (
+                <Badge variant="outline" className="px-1.5 py-0 text-[11px] tabular-nums">
+                  {t("stockCap.badge", { max: linked.maxPublishedStock })}
+                </Badge>
               ) : null}
             </>
           ) : null}
@@ -73,6 +89,23 @@ export function OfferExpandedRow({
             </Button>
           ) : (
             <>
+              {offerMaxStockEnabled && onSetStockCap ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => onSetStockCap(offer)}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+                  <span>
+                    {linked.maxPublishedStock !== null
+                      ? t("stockCap.editAction", {
+                        max: linked.maxPublishedStock,
+                      })
+                      : t("stockCap.setAction")}
+                  </span>
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 size="xs"

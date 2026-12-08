@@ -233,6 +233,7 @@ function mapLinkedVariant(
     sku: variant.sku,
     ean: variant.ean,
     syncStockEnabled: listing.syncStockEnabled,
+    maxPublishedStock: listing.maxPublishedStock,
     requestedVersion: listing.requestedVersion,
     lastSyncedStock: listing.lastSyncedStock,
     lastSyncedVersion: listing.lastSyncedVersion,

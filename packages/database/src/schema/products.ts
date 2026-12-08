@@ -70,6 +70,10 @@ export const productVariants = pgTable(
     priceGross: numeric("price_gross", { precision: 12, scale: 2 })
       .default("0.00")
       .notNull(),
+    purchasePriceGross: numeric("purchase_price_gross", {
+      precision: 12,
+      scale: 2,
+    }),
     currency: text("currency").default("PLN").notNull(),
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
     weightGrams: integer("weight_grams"),

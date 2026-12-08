@@ -274,6 +274,14 @@ export async function syncListingStock(
     0,
   );
 
+  // Always enforce an existing persisted maxPublishedStock cap even if the
+  // UI/API configuration flag is disabled; never silently increase offer stock.
+  const effectiveStock =
+    listing.maxPublishedStock !== null &&
+    listing.maxPublishedStock !== undefined
+      ? Math.min(totalSellable, listing.maxPublishedStock)
+      : totalSellable;
+
   const adapter = registry.getMarketplace(integration.provider);
   if (!adapter) {
     throw ApplicationFailure.nonRetryable(
@@ -294,7 +302,7 @@ export async function syncListingStock(
         {
           sku: variant?.sku ?? listing.externalOfferId,
           externalOfferId: listing.externalOfferId,
-          stock: totalSellable,
+          stock: effectiveStock,
         },
       ]),
     );
@@ -303,7 +311,7 @@ export async function syncListingStock(
     await db
       .update(productListings)
       .set({
-        lastSyncedStock: totalSellable,
+        lastSyncedStock: effectiveStock,
         lastSyncedVersion: currentRevision,
         lastSyncedAt: now,
         lastSyncError: null,
@@ -319,7 +327,7 @@ export async function syncListingStock(
     await db
       .update(marketplaceOffers)
       .set({
-        availableStock: totalSellable,
+        availableStock: effectiveStock,
         updatedAt: now,
       })
       .where(
@@ -335,7 +343,7 @@ export async function syncListingStock(
       currentRevision,
       requestedVersion: listing.requestedVersion,
       lastSyncedVersion: currentRevision,
-      pushedStock: totalSellable,
+      pushedStock: effectiveStock,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

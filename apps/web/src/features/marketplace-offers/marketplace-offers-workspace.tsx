@@ -26,6 +26,7 @@ import {
   useEntitySelection,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { ListingStockCapDialog } from "@/features/products/listing-stock-cap-dialog";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -285,6 +286,8 @@ export function MarketplaceOffersWorkspace() {
   const [expandedOfferId, setExpandedOfferId] = useState<string | null>(
     () => offerId ?? null,
   );
+  const [stockCapOffer, setStockCapOffer] =
+    useState<MarketplaceOfferSummary | null>(null);
 
   const handleOpenDetail = useCallback((targetOfferId: string) => {
     setExpandedOfferId((prev) =>
@@ -603,6 +606,7 @@ export function MarketplaceOffersWorkspace() {
             setPendingUnpair({ kind: "single", offer });
           }}
           onSyncListingStock={handleSyncSingleListing}
+          onSetStockCap={setStockCapOffer}
           isSyncingStock={syncListingsMutation.isPending}
           expandedOfferId={expandedOfferId}
           renderExpandedRow={(offer) => (
@@ -610,6 +614,7 @@ export function MarketplaceOffersWorkspace() {
               offer={offer}
               onPair={setPairingOffer}
               onSyncStock={handleSyncSingleListing}
+              onSetStockCap={setStockCapOffer}
               onUnpair={(target) => {
                 unpairMutation.reset();
                 setPendingUnpair({ kind: "single", offer: target });
@@ -751,6 +756,23 @@ export function MarketplaceOffersWorkspace() {
           }
         }}
       />
+
+      {stockCapOffer?.linkedVariant ? (
+        <ListingStockCapDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setStockCapOffer(null);
+          }}
+          productId={stockCapOffer.linkedVariant.productId}
+          variantId={stockCapOffer.linkedVariant.variantId}
+          listingId={stockCapOffer.linkedVariant.listingId}
+          offerTitle={stockCapOffer.name}
+          externalOfferId={stockCapOffer.externalOfferId}
+          currentMaxPublishedStock={
+            stockCapOffer.linkedVariant.maxPublishedStock
+          }
+        />
+      ) : null}
 
       {autoPairMode.open ? (
         <AutoPairDialog

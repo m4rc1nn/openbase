@@ -44,6 +44,7 @@ function makeOffer(
       sku: "SKU-IP17",
       ean: "5901234567890",
       syncStockEnabled: true,
+      maxPublishedStock: null,
       requestedVersion: 2,
       lastSyncedStock: 10,
       lastSyncedVersion: 2,

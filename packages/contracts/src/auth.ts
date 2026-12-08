@@ -1,4 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { FeatureFlagsSchema } from "./features";
 
 export const UserRoleSchema = Type.Union([
   Type.Literal("admin"),
@@ -80,6 +81,7 @@ export type AuthSessionApiResponse = Static<
 export const AuthUserResponseSchema = Type.Object(
   {
     user: AuthenticatedUserSchema,
+    features: Type.Optional(FeatureFlagsSchema),
   },
   { additionalProperties: false },
 );

@@ -63,6 +63,7 @@ const sampleDetail: ProductDetailResponse = {
         name: "Black / M",
         imageUrl: null,
         priceGross: "29.99",
+        purchasePriceGross: null,
         currency: "EUR",
         vatRate: "23.00",
         weightGrams: 180,
@@ -88,6 +89,7 @@ const sampleDetail: ProductDetailResponse = {
         name: "Black / L",
         imageUrl: null,
         priceGross: "29.99",
+        purchasePriceGross: null,
         currency: "EUR",
         vatRate: "23.00",
         weightGrams: 190,
@@ -128,6 +130,7 @@ const sampleDetail: ProductDetailResponse = {
       offerExternalUrl: "https://allegro.pl/oferta/OFF-M-123",
       offerEan: null,
       syncStockEnabled: true,
+      maxPublishedStock: null,
       requestedVersion: 2,
       lastSyncedVersion: 2,
       lastSyncedStock: 20,
@@ -154,6 +157,7 @@ const sampleDetail: ProductDetailResponse = {
       offerExternalUrl: "https://allegro.pl/oferta/OFF-L-789",
       offerEan: null,
       syncStockEnabled: true,
+      maxPublishedStock: null,
       requestedVersion: 1,
       lastSyncedVersion: 1,
       lastSyncedStock: 12,
@@ -219,6 +223,12 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
       name: "Details & Parameters",
     });
     expect(detailsTab.getAttribute("aria-selected")).toBe("true");
+    const paramsToggle = screen.getByRole("button", {
+      name: /Optional Parameters/i,
+    });
+    expect(paramsToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(paramsToggle);
+    expect(paramsToggle.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByDisplayValue("color")).toBeTruthy();
     expect(screen.getByDisplayValue("Black")).toBeTruthy();
 

@@ -8,8 +8,15 @@ import {
   type ProductListing,
   type ProductVariant,
 } from "@openbase/contracts";
-import { ArrowDownToLine, ExternalLink, RefreshCw, Unlink } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ExternalLink,
+  RefreshCw,
+  SlidersHorizontal,
+  Unlink,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useFeatureFlags } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
@@ -27,6 +34,7 @@ import {
   useDeleteListingMutation,
   useTriggerInventorySyncMutation,
 } from "./use-products-queries";
+import { ListingStockCapDialog } from "./listing-stock-cap-dialog";
 
 export interface VariantOffersListProps {
   readonly productId: string;
@@ -45,6 +53,7 @@ export function VariantOffersList({
   const tProducts = useTranslations("products");
   const locale = useLocale();
   const toast = useToast();
+  const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
 
   const deleteListingMutation = useDeleteListingMutation(productId);
   const syncMutation = useTriggerInventorySyncMutation();
@@ -53,9 +62,12 @@ export function VariantOffersList({
   const [pendingUnlink, setPendingUnlink] = useState<ProductListing | null>(
     null,
   );
+  const [editingStockCapListing, setEditingStockCapListing] =
+    useState<ProductListing | null>(null);
   const [pendingPullListing, setPendingPullListing] = useState<{
     readonly externalOfferId: string;
     readonly offerStock: number;
+    readonly maxPublishedStock: number | null;
     readonly idempotencyKey: string;
   } | null>(null);
 
@@ -166,6 +178,16 @@ export function VariantOffersList({
                           ? `${tProducts("columns.sellable")}: ${listing.lastSyncedStock}`
                           : t("syncPending")}
                       </span>
+                      {listing.maxPublishedStock !== null ? (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] tabular-nums"
+                        >
+                          {tProducts("stockCap.badge", {
+                            max: listing.maxPublishedStock,
+                          })}
+                        </Badge>
+                      ) : null}
                       {listing.offerAvailableStock !== null &&
                       listing.offerAvailableStock !== undefined ? (
                         <span>
@@ -193,6 +215,26 @@ export function VariantOffersList({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {offerMaxStockEnabled ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditingStockCapListing(listing)}
+                    >
+                      <SlidersHorizontal
+                        aria-hidden="true"
+                        className="size-3.5"
+                      />
+                      <span className="hidden sm:inline">
+                        {listing.maxPublishedStock !== null
+                          ? tProducts("stockCap.editAction", {
+                              max: listing.maxPublishedStock,
+                            })
+                          : tProducts("stockCap.setAction")}
+                      </span>
+                    </Button>
+                  ) : null}
                   {canPullOfferStock ? (
                     <Button
                       type="button"
@@ -204,6 +246,7 @@ export function VariantOffersList({
                         setPendingPullListing({
                           externalOfferId: listing.externalOfferId,
                           offerStock: listing.offerAvailableStock ?? 0,
+                          maxPublishedStock: listing.maxPublishedStock,
                           idempotencyKey: crypto.randomUUID(),
                         });
                       }}
@@ -345,13 +388,19 @@ export function VariantOffersList({
         title={t("pullStockTitle")}
         description={
           pendingPullListing
-            ? t("pullStockDescription", {
+            ? `${t("pullStockDescription", {
                 sku: variant.sku,
                 currentOnHand: variant.totalOnHand,
                 reserved: variant.totalReserved,
                 offerStock: pendingPullListing.offerStock,
                 offerId: pendingPullListing.externalOfferId,
-              })
+              })}${
+                pendingPullListing.maxPublishedStock !== null
+                  ? ` ${tProducts("stockCap.pullWarning", {
+                      max: pendingPullListing.maxPublishedStock,
+                    })}`
+                  : ""
+              }`
             : ""
         }
         confirmLabel={
@@ -396,6 +445,24 @@ export function VariantOffersList({
             },
           );
         }}
+      />
+      <ListingStockCapDialog
+        open={Boolean(editingStockCapListing)}
+        onOpenChange={(open) => {
+          if (!open) setEditingStockCapListing(null);
+        }}
+        productId={productId}
+        variantId={variant.id}
+        listingId={editingStockCapListing?.id ?? ""}
+        offerTitle={
+          editingStockCapListing?.offerTitle ??
+          `#${editingStockCapListing?.externalOfferId ?? ""}`
+        }
+        externalOfferId={editingStockCapListing?.externalOfferId ?? ""}
+        currentMaxPublishedStock={
+          editingStockCapListing?.maxPublishedStock ?? null
+        }
+        realSellableStock={variant.totalSellable}
       />
     </>
   );

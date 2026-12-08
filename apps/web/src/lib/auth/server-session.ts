@@ -1,14 +1,17 @@
 import { cookies } from "next/headers";
-import type {
-  AuthenticatedUser,
-  AuthUserResponse,
-  SetupStatusResponse,
+import {
+  DEFAULT_FEATURE_FLAGS,
+  type AuthenticatedUser,
+  type AuthUserResponse,
+  type FeatureFlags,
+  type SetupStatusResponse,
 } from "@openbase/contracts";
 import { getBffConfig } from "@/lib/bff/config";
 
 export interface ServerAuthState {
   readonly initialized: boolean;
   readonly user: AuthenticatedUser | null;
+  readonly features: FeatureFlags;
   readonly apiReachable: boolean;
 }
 
@@ -44,26 +47,51 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
     });
 
     if (!setupRes.ok) {
-      return { initialized: false, user: null, apiReachable: false };
+      return {
+        initialized: false,
+        user: null,
+        features: DEFAULT_FEATURE_FLAGS,
+        apiReachable: false,
+      };
     }
 
     const setupJson: unknown = await setupRes.json();
     if (!isSetupStatus(setupJson)) {
-      return { initialized: false, user: null, apiReachable: false };
+      return {
+        initialized: false,
+        user: null,
+        features: DEFAULT_FEATURE_FLAGS,
+        apiReachable: false,
+      };
     }
     initialized = setupJson.initialized;
   } catch {
-    return { initialized: false, user: null, apiReachable: false };
+    return {
+      initialized: false,
+      user: null,
+      features: DEFAULT_FEATURE_FLAGS,
+      apiReachable: false,
+    };
   }
 
   if (!initialized) {
-    return { initialized: false, user: null, apiReachable: true };
+    return {
+      initialized: false,
+      user: null,
+      features: DEFAULT_FEATURE_FLAGS,
+      apiReachable: true,
+    };
   }
 
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(config.sessionCookieName)?.value;
   if (!sessionToken) {
-    return { initialized: true, user: null, apiReachable: true };
+    return {
+      initialized: true,
+      user: null,
+      features: DEFAULT_FEATURE_FLAGS,
+      apiReachable: true,
+    };
   }
 
   try {
@@ -78,16 +106,36 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
     });
 
     if (!meRes.ok) {
-      return { initialized: true, user: null, apiReachable: true };
+      return {
+        initialized: true,
+        user: null,
+        features: DEFAULT_FEATURE_FLAGS,
+        apiReachable: true,
+      };
     }
 
     const meJson: unknown = await meRes.json();
     if (!isAuthUserResponse(meJson)) {
-      return { initialized: true, user: null, apiReachable: true };
+      return {
+        initialized: true,
+        user: null,
+        features: DEFAULT_FEATURE_FLAGS,
+        apiReachable: true,
+      };
     }
 
-    return { initialized: true, user: meJson.user, apiReachable: true };
+    return {
+      initialized: true,
+      user: meJson.user,
+      features: meJson.features ?? DEFAULT_FEATURE_FLAGS,
+      apiReachable: true,
+    };
   } catch {
-    return { initialized: true, user: null, apiReachable: false };
+    return {
+      initialized: true,
+      user: null,
+      features: DEFAULT_FEATURE_FLAGS,
+      apiReachable: false,
+    };
   }
 }

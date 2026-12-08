@@ -233,6 +233,13 @@ export const OrderSummarySchema = Type.Object(
 );
 export type OrderSummary = Static<typeof OrderSummarySchema>;
 
+export const PurchasePriceSourceSchema = Type.Union([
+  Type.Literal("SNAPSHOT"),
+  Type.Literal("VARIANT_FALLBACK"),
+  Type.Null(),
+]);
+export type PurchasePriceSource = Static<typeof PurchasePriceSourceSchema>;
+
 export const OrderLineItemResponseSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
@@ -249,6 +256,13 @@ export const OrderLineItemResponseSchema = Type.Object(
     imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     quantity: Type.Integer(),
     unitPriceGross: Type.String(),
+    unitPurchasePriceGross: Type.Optional(
+      Type.Union([Type.String(), Type.Null()]),
+    ),
+    unitPurchasePriceCurrency: Type.Optional(
+      Type.Union([Type.String(), Type.Null()]),
+    ),
+    purchasePriceSource: Type.Optional(PurchasePriceSourceSchema),
     vatRate: Type.String(),
     metadata: Type.Record(Type.String(), Type.Unknown()),
     createdAt: Type.String({ format: "date-time" }),

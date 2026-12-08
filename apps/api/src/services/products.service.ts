@@ -35,6 +35,7 @@ import {
   computeUnreservedStock,
   InventoryMovementType,
   isValidIsoCalendarDate,
+  parseFeatureFlagsFromEnv,
   ProductStatus,
   ProductStockStatus,
   validateAndNormalizeVariantAttributes,
@@ -50,6 +51,7 @@ import {
   type CreateProductListingRequest,
   type CreateProductRequest,
   type CreateProductVariantInput,
+  type FeatureFlags,
   type ListProductsResponse,
   type ProductDetailResponse,
   type ProductLinkedIntegrationSummary,
@@ -195,13 +197,14 @@ function toProductListingDto(
     offerAvailableStock: offer?.availableStock ?? null,
     offerExternalUrl: integration
       ? resolveMarketplaceOfferUrl(
-          integration.provider,
-          integration.config ?? {},
-          row.externalOfferId,
-        )
+        integration.provider,
+        integration.config ?? {},
+        row.externalOfferId,
+      )
       : null,
     offerEan: offer?.ean ?? null,
     syncStockEnabled: row.syncStockEnabled,
+    maxPublishedStock: row.maxPublishedStock,
     requestedVersion: row.requestedVersion,
     lastSyncedVersion: row.lastSyncedVersion,
     lastSyncedStock: row.lastSyncedStock,
@@ -261,79 +264,79 @@ async function hydrateProductSummaries(
   const revisions =
     variantIds.length > 0
       ? await dbOrTx
-          .select()
-          .from(variantInventoryRevisions)
-          .where(
-            and(
-              eq(variantInventoryRevisions.accountId, accountId),
-              inArray(variantInventoryRevisions.variantId, variantIds),
-            ),
-          )
+        .select()
+        .from(variantInventoryRevisions)
+        .where(
+          and(
+            eq(variantInventoryRevisions.accountId, accountId),
+            inArray(variantInventoryRevisions.variantId, variantIds),
+          ),
+        )
       : [];
 
   const levels =
     variantIds.length > 0
       ? await dbOrTx
-          .select({
-            variantId: inventoryLevels.variantId,
-            onHand: inventoryLevels.onHand,
-            reserved: inventoryLevels.reserved,
-            safetyStock: inventoryLevels.safetyStock,
-          })
-          .from(inventoryLevels)
-          .where(
-            and(
-              eq(inventoryLevels.accountId, accountId),
-              inArray(inventoryLevels.variantId, variantIds),
-            ),
-          )
+        .select({
+          variantId: inventoryLevels.variantId,
+          onHand: inventoryLevels.onHand,
+          reserved: inventoryLevels.reserved,
+          safetyStock: inventoryLevels.safetyStock,
+        })
+        .from(inventoryLevels)
+        .where(
+          and(
+            eq(inventoryLevels.accountId, accountId),
+            inArray(inventoryLevels.variantId, variantIds),
+          ),
+        )
       : [];
 
   const expirySummaries =
     variantIds.length > 0
       ? await dbOrTx
-          .select({
-            variantId: inventoryLots.variantId,
-            nearestExpiresAt: sql<
-              string | null
-            >`MIN(${inventoryLots.expiresAt})::text`,
-            nearExpiryQuantity: sql<number>`COALESCE(SUM(CASE WHEN ${inventoryLots.expiresAt} <= ${NEAR_EXPIRY_CUTOFF_SQL} THEN ${inventoryLots.remainingQuantity} ELSE 0 END), 0)::integer`,
-          })
-          .from(inventoryLots)
-          .where(
-            and(
-              eq(inventoryLots.accountId, accountId),
-              inArray(inventoryLots.variantId, variantIds),
-              gt(inventoryLots.remainingQuantity, 0),
-              isNotNull(inventoryLots.expiresAt),
-            ),
-          )
-          .groupBy(inventoryLots.variantId)
+        .select({
+          variantId: inventoryLots.variantId,
+          nearestExpiresAt: sql<
+            string | null
+          >`MIN(${inventoryLots.expiresAt})::text`,
+          nearExpiryQuantity: sql<number>`COALESCE(SUM(CASE WHEN ${inventoryLots.expiresAt} <= ${NEAR_EXPIRY_CUTOFF_SQL} THEN ${inventoryLots.remainingQuantity} ELSE 0 END), 0)::integer`,
+        })
+        .from(inventoryLots)
+        .where(
+          and(
+            eq(inventoryLots.accountId, accountId),
+            inArray(inventoryLots.variantId, variantIds),
+            gt(inventoryLots.remainingQuantity, 0),
+            isNotNull(inventoryLots.expiresAt),
+          ),
+        )
+        .groupBy(inventoryLots.variantId)
       : [];
 
   const listingIntegrations =
     variantIds.length > 0
       ? await dbOrTx
-          .select({
-            variantId: productListings.variantId,
-            integrationId: integrations.id,
-            integrationName: integrations.name,
-            integrationProvider: integrations.provider,
-          })
-          .from(productListings)
-          .innerJoin(
-            integrations,
-            and(
-              eq(integrations.id, productListings.integrationId),
-              eq(integrations.accountId, productListings.accountId),
-            ),
-          )
-          .where(
-            and(
-              eq(productListings.accountId, accountId),
-              inArray(productListings.variantId, variantIds),
-            ),
-          )
+        .select({
+          variantId: productListings.variantId,
+          integrationId: integrations.id,
+          integrationName: integrations.name,
+          integrationProvider: integrations.provider,
+        })
+        .from(productListings)
+        .innerJoin(
+          integrations,
+          and(
+            eq(integrations.id, productListings.integrationId),
+            eq(integrations.accountId, productListings.accountId),
+          ),
+        )
+        .where(
+          and(
+            eq(productListings.accountId, accountId),
+            inArray(productListings.variantId, variantIds),
+          ),
+        )
       : [];
 
   const revMap = new Map(revisions.map((r) => [r.variantId, r.revision]));
@@ -424,6 +427,7 @@ async function hydrateProductSummaries(
       name: v.name,
       imageUrl: v.imageUrl,
       priceGross: v.priceGross,
+      purchasePriceGross: v.purchasePriceGross,
       currency: v.currency,
       vatRate: v.vatRate,
       weightGrams: v.weightGrams,
@@ -466,7 +470,14 @@ async function hydrateProductSummaries(
   });
 }
 
-export function createDrizzleProductsService(db: DbClient): ProductsService {
+export function createDrizzleProductsService(
+  db: DbClient,
+  options?: {
+    readonly getFeatureFlags?: () => FeatureFlags;
+  },
+): ProductsService {
+  const getFeatureFlags =
+    options?.getFeatureFlags ?? (() => parseFeatureFlagsFromEnv(process.env));
   return {
     async listProducts(
       auth: AuthContext,
@@ -702,48 +713,48 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       const listingRows =
         variantIds.length > 0
           ? await db
-              .select({
-                listing: productListings,
-                integrationName: integrations.name,
-                integrationProvider: integrations.provider,
-                integrationConfig: integrations.config,
-                offerName: marketplaceOffers.name,
-                offerImageUrl: marketplaceOffers.imageUrl,
-                offerPriceGross: marketplaceOffers.priceGross,
-                offerCurrency: marketplaceOffers.currency,
-                offerPublicationStatus: marketplaceOffers.publicationStatus,
-                offerAvailableStock: marketplaceOffers.availableStock,
-                offerEan: marketplaceOffers.ean,
-              })
-              .from(productListings)
-              .innerJoin(
-                integrations,
-                and(
-                  eq(integrations.id, productListings.integrationId),
-                  eq(integrations.accountId, productListings.accountId),
+            .select({
+              listing: productListings,
+              integrationName: integrations.name,
+              integrationProvider: integrations.provider,
+              integrationConfig: integrations.config,
+              offerName: marketplaceOffers.name,
+              offerImageUrl: marketplaceOffers.imageUrl,
+              offerPriceGross: marketplaceOffers.priceGross,
+              offerCurrency: marketplaceOffers.currency,
+              offerPublicationStatus: marketplaceOffers.publicationStatus,
+              offerAvailableStock: marketplaceOffers.availableStock,
+              offerEan: marketplaceOffers.ean,
+            })
+            .from(productListings)
+            .innerJoin(
+              integrations,
+              and(
+                eq(integrations.id, productListings.integrationId),
+                eq(integrations.accountId, productListings.accountId),
+              ),
+            )
+            .leftJoin(
+              marketplaceOffers,
+              and(
+                eq(marketplaceOffers.accountId, productListings.accountId),
+                eq(
+                  marketplaceOffers.integrationId,
+                  productListings.integrationId,
                 ),
-              )
-              .leftJoin(
-                marketplaceOffers,
-                and(
-                  eq(marketplaceOffers.accountId, productListings.accountId),
-                  eq(
-                    marketplaceOffers.integrationId,
-                    productListings.integrationId,
-                  ),
-                  eq(
-                    marketplaceOffers.externalOfferId,
-                    productListings.externalOfferId,
-                  ),
+                eq(
+                  marketplaceOffers.externalOfferId,
+                  productListings.externalOfferId,
                 ),
-              )
-              .where(
-                and(
-                  eq(productListings.accountId, auth.accountId),
-                  inArray(productListings.variantId, variantIds),
-                ),
-              )
-              .orderBy(asc(productListings.createdAt))
+              ),
+            )
+            .where(
+              and(
+                eq(productListings.accountId, auth.accountId),
+                inArray(productListings.variantId, variantIds),
+              ),
+            )
+            .orderBy(asc(productListings.createdAt))
           : [];
 
       return {
@@ -758,14 +769,14 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
             },
             row.offerName !== null
               ? {
-                  name: row.offerName,
-                  imageUrl: row.offerImageUrl,
-                  priceGross: row.offerPriceGross ?? "0.00",
-                  currency: row.offerCurrency ?? "PLN",
-                  publicationStatus: row.offerPublicationStatus ?? "ACTIVE",
-                  availableStock: row.offerAvailableStock ?? 0,
-                  ean: row.offerEan,
-                }
+                name: row.offerName,
+                imageUrl: row.offerImageUrl,
+                priceGross: row.offerPriceGross ?? "0.00",
+                currency: row.offerCurrency ?? "PLN",
+                publicationStatus: row.offerPublicationStatus ?? "ACTIVE",
+                availableStock: row.offerAvailableStock ?? 0,
+                ean: row.offerEan,
+              }
               : null,
           ),
         ),
@@ -776,6 +787,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       auth: AuthContext,
       input: CreateProductRequest,
     ): Promise<ProductSummary> {
+      if (
+        input.variants.some((v) => v.purchasePriceGross !== undefined) &&
+        !getFeatureFlags().purchaseCost
+      ) {
+        throw new ForbiddenError("Purchase cost feature is disabled.");
+      }
+
       try {
         const productId = await db.transaction(async (tx) => {
           const now = new Date();
@@ -816,10 +834,15 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 name: variantInput.name,
                 imageUrl: variantInput.imageUrl ?? null,
                 priceGross: variantInput.priceGross.toFixed(2),
+                purchasePriceGross:
+                  variantInput.purchasePriceGross !== undefined &&
+                    variantInput.purchasePriceGross !== null
+                    ? variantInput.purchasePriceGross.toFixed(2)
+                    : null,
                 currency: variantInput.currency ?? "PLN",
                 vatRate:
                   variantInput.vatRate !== undefined &&
-                  variantInput.vatRate !== null
+                    variantInput.vatRate !== null
                     ? variantInput.vatRate.toFixed(2)
                     : null,
                 weightGrams: variantInput.weightGrams ?? null,
@@ -1057,6 +1080,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                   ean: null,
                   name: srcVariant.name,
                   priceGross: srcVariant.priceGross,
+                  purchasePriceGross: srcVariant.purchasePriceGross,
                   currency: srcVariant.currency,
                   vatRate: srcVariant.vatRate,
                   weightGrams: srcVariant.weightGrams,
@@ -1202,6 +1226,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       productId: string,
       input: CreateProductVariantInput,
     ): Promise<ProductVariant> {
+      if (
+        input.purchasePriceGross !== undefined &&
+        !getFeatureFlags().purchaseCost
+      ) {
+        throw new ForbiddenError("Purchase cost feature is disabled.");
+      }
+
       try {
         const variantId = await db.transaction(async (tx) => {
           const [productRow] = await tx
@@ -1239,6 +1270,11 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               name: input.name,
               imageUrl: input.imageUrl ?? null,
               priceGross: input.priceGross.toFixed(2),
+              purchasePriceGross:
+                input.purchasePriceGross !== undefined &&
+                  input.purchasePriceGross !== null
+                  ? input.purchasePriceGross.toFixed(2)
+                  : null,
               currency: input.currency ?? "PLN",
               vatRate:
                 input.vatRate !== undefined && input.vatRate !== null
@@ -1314,6 +1350,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       variantId: string,
       input: UpdateProductVariantRequest,
     ): Promise<ProductVariant> {
+      if (
+        input.purchasePriceGross !== undefined &&
+        !getFeatureFlags().purchaseCost
+      ) {
+        throw new ForbiddenError("Purchase cost feature is disabled.");
+      }
+
       try {
         const [existing] = await db
           .select()
@@ -1349,6 +1392,12 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
               input.priceGross !== undefined
                 ? input.priceGross.toFixed(2)
                 : existing.priceGross,
+            purchasePriceGross:
+              input.purchasePriceGross === undefined
+                ? existing.purchasePriceGross
+                : input.purchasePriceGross === null
+                  ? null
+                  : input.purchasePriceGross.toFixed(2),
             currency: input.currency ?? existing.currency,
             vatRate:
               input.vatRate === undefined
@@ -1587,6 +1636,13 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
       listingId: string,
       input: UpdateProductListingRequest,
     ): Promise<ProductListing> {
+      if (
+        input.maxPublishedStock !== undefined &&
+        !getFeatureFlags().offerMaxStock
+      ) {
+        throw new ForbiddenError("Offer stock cap feature is disabled.");
+      }
+
       return db.transaction(async (tx) => {
         const [existing] = await tx
           .select()
@@ -1606,6 +1662,12 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
 
         const nextSyncEnabled =
           input.syncStockEnabled ?? existing.syncStockEnabled;
+        const nextMaxPublishedStock =
+          input.maxPublishedStock === undefined
+            ? existing.maxPublishedStock
+            : input.maxPublishedStock;
+        const maxPublishedStockChanged =
+          nextMaxPublishedStock !== existing.maxPublishedStock;
 
         const [updated] = await tx
           .update(productListings)
@@ -1615,6 +1677,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
                 ? existing.externalSku
                 : input.externalSku,
             syncStockEnabled: nextSyncEnabled,
+            maxPublishedStock: nextMaxPublishedStock,
             updatedAt: new Date(),
           })
           .where(eq(productListings.id, listingId))
@@ -1626,22 +1689,50 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
           .where(eq(integrations.id, existing.integrationId))
           .limit(1);
 
-        if (nextSyncEnabled && !existing.syncStockEnabled) {
-          const [revRow] = await tx
-            .select({ revision: variantInventoryRevisions.revision })
-            .from(variantInventoryRevisions)
-            .where(
-              and(
-                eq(variantInventoryRevisions.accountId, auth.accountId),
-                eq(variantInventoryRevisions.variantId, variantId),
-              ),
-            )
-            .limit(1);
+        if (
+          nextSyncEnabled &&
+          (!existing.syncStockEnabled || maxPublishedStockChanged)
+        ) {
+          let targetRevision: number;
+          if (maxPublishedStockChanged) {
+            const [bumpedRev] = await tx
+              .insert(variantInventoryRevisions)
+              .values({
+                accountId: auth.accountId,
+                variantId,
+                revision: 1,
+                updatedAt: new Date(),
+              })
+              .onConflictDoUpdate({
+                target: [
+                  variantInventoryRevisions.accountId,
+                  variantInventoryRevisions.variantId,
+                ],
+                set: {
+                  revision: sql`${variantInventoryRevisions.revision} + 1`,
+                  updatedAt: new Date(),
+                },
+              })
+              .returning({ revision: variantInventoryRevisions.revision });
+            targetRevision = bumpedRev?.revision ?? 1;
+          } else {
+            const [revRow] = await tx
+              .select({ revision: variantInventoryRevisions.revision })
+              .from(variantInventoryRevisions)
+              .where(
+                and(
+                  eq(variantInventoryRevisions.accountId, auth.accountId),
+                  eq(variantInventoryRevisions.variantId, variantId),
+                ),
+              )
+              .limit(1);
+            targetRevision = revRow?.revision ?? 0;
+          }
           await enqueueListingInventorySyncsForVariantInTx(
             tx,
             auth.accountId,
             variantId,
-            revRow?.revision ?? 0,
+            targetRevision,
           );
         }
 
@@ -1857,7 +1948,7 @@ export function createDrizzleProductsService(db: DbClient): ProductsService {
         }
       }
 
-      class RowValidationError extends Error {}
+      class RowValidationError extends Error { }
 
       const loadLatestValues = async (
         productId: string,

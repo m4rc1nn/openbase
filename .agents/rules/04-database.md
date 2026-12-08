@@ -53,6 +53,10 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
     - `users`: Tenant-scoped operator accounts (`account_id`, normalized lowercase `email`, nullable `name`, nullable `scrypt` `password_hash` while invite is pending, `role`, `status` `ACTIVE | DISABLED`, `must_change_password`, `failed_login_attempts`, `locked_until`, `last_login_at`, `deleted_at`) with `INDEX users_account_idx (account_id)` and partial `UNIQUE INDEX users_email_active_uidx (email) WHERE deleted_at IS NULL`.
     - `user_sessions`: Opaque revocable sessions storing only SHA-256 `token_hash` (`UNIQUE INDEX user_sessions_token_hash_uidx`), sliding `expires_at`, hard `absolute_expires_at`, `revoked_at`, `last_seen_at`, and indexes on `user_id`, `account_id`, and `expires_at`.
     - `password_reset_tokens`: Single-use SHA-256 hashed tokens (`UNIQUE INDEX password_reset_tokens_token_hash_uidx`) supporting `purpose` `INVITE | RESET`, `expires_at`, `used_at`, and indexes on `(user_id, used_at)` and `(expires_at)`.
+- **Offer Stock Cap & Purchase Cost Snapshots (`0018_productive_dexter_bennett.sql`):**
+  - `product_listings.max_published_stock`: nullable `integer` (`>= 1` enforced at contract/API layer; `null` = no cap).
+  - `product_variants.purchase_price_gross`: nullable `numeric(12, 2)` stored strictly on `product_variants` (never on parent `products`).
+  - `order_items.unit_purchase_price_gross` (`numeric(12, 2)`) and `order_items.unit_purchase_price_currency` (`text`): nullable order-time snapshot columns preserving historical unit cost and currency.
 
 ---
 

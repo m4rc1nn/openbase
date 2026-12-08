@@ -723,6 +723,8 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               orderItemId: inventoryReservations.orderItemId,
               variantId: productVariants.id,
               productId: productVariants.productId,
+              purchasePriceGross: productVariants.purchasePriceGross,
+              currency: productVariants.currency,
               status: inventoryReservations.status,
               updatedAt: inventoryReservations.updatedAt,
             })
@@ -760,7 +762,13 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
 
       const itemRelationMap = new Map<
         string,
-        { productId: string; variantId: string; priority: number }
+        {
+          productId: string;
+          variantId: string;
+          purchasePriceGross: string | null;
+          currency: string;
+          priority: number;
+        }
       >();
       for (const link of reservationLinks) {
         const priority = reservationPriority(link.status);
@@ -769,6 +777,8 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           itemRelationMap.set(link.orderItemId, {
             productId: link.productId,
             variantId: link.variantId,
+            purchasePriceGross: link.purchasePriceGross,
+            currency: link.currency,
             priority,
           });
         }
@@ -857,6 +867,27 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }),
         items: items.map((item) => {
           const relation = itemRelationMap.get(item.id);
+          const hasSnapshot = item.unitPurchasePriceGross !== null;
+          const hasFallback =
+            !hasSnapshot &&
+            relation !== undefined &&
+            relation.purchasePriceGross !== null;
+          const unitPurchasePriceGross = hasSnapshot
+            ? item.unitPurchasePriceGross
+            : hasFallback
+              ? relation.purchasePriceGross
+              : null;
+          const unitPurchasePriceCurrency = hasSnapshot
+            ? (item.unitPurchasePriceCurrency ?? order.currency)
+            : hasFallback
+              ? relation.currency
+              : null;
+          const purchasePriceSource = hasSnapshot
+            ? ("SNAPSHOT" as const)
+            : hasFallback
+              ? ("VARIANT_FALLBACK" as const)
+              : null;
+
           return {
             id: item.id,
             orderId: item.orderId,
@@ -873,6 +904,9 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             }),
             quantity: item.quantity,
             unitPriceGross: item.unitPriceGross,
+            unitPurchasePriceGross,
+            unitPurchasePriceCurrency,
+            purchasePriceSource,
             vatRate: item.vatRate,
             metadata: item.metadata,
             createdAt: item.createdAt.toISOString(),

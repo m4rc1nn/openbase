@@ -108,7 +108,9 @@ do {
 To prevent race conditions where an older inventory snapshot overwrites a newer one:
 
 1. **Monotonic Checks:** Stock updates must verify `version` or `updatedAt` before applying updates to marketplace listings.
-2. **Activity Heartbeats:** Long-running inventory batch updates must configure `heartbeatTimeout` and call `Context.current().heartbeat()` periodically so Temporal detects hung workers.
+2. **Offer Stock Cap Persistence Safety:** `syncListingStock` always respects an existing persisted `product_listings.max_published_stock` (`Math.min(totalSellable, maxPublishedStock)` when non-null), even if `FEATURE_OFFER_MAX_STOCK` is later disabled, and only updates `lastSyncedStock` and `marketplace_offers.available_stock` after a successful marketplace API push.
+3. **Order Item Purchase Cost Snapshots:** Inbound order ingestion snapshots `product_variants.purchase_price_gross` and `currency` onto newly inserted `order_items` (`unit_purchase_price_gross`, `unit_purchase_price_currency`) without overwriting existing historical snapshots.
+4. **Activity Heartbeats:** Long-running inventory batch updates must configure `heartbeatTimeout` and call `Context.current().heartbeat()` periodically so Temporal detects hung workers.
 
 ---
 

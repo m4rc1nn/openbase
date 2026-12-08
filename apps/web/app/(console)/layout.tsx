@@ -11,7 +11,8 @@ export default async function ConsoleLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const { initialized, user, apiReachable } = await getServerAuthState();
+  const { initialized, user, features, apiReachable } =
+    await getServerAuthState();
 
   if (apiReachable && !initialized) {
     redirect("/setup");
@@ -26,7 +27,7 @@ export default async function ConsoleLayout({
   }
 
   return (
-    <AuthProvider user={user}>
+    <AuthProvider user={user} features={features}>
       <AppShell>{children}</AppShell>
     </AuthProvider>
   );

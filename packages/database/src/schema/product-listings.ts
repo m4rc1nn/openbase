@@ -26,6 +26,7 @@ export const productListings = pgTable(
     externalOfferId: text("external_offer_id").notNull(),
     externalSku: text("external_sku"),
     syncStockEnabled: boolean("sync_stock_enabled").default(true).notNull(),
+    maxPublishedStock: integer("max_published_stock"),
     requestedVersion: integer("requested_version").default(0).notNull(),
     lastSyncedVersion: integer("last_synced_version").default(-1).notNull(),
     lastSyncedStock: integer("last_synced_stock"),

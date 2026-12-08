@@ -331,6 +331,19 @@
         "adjustment": "Rabat / korekta",
         "total": "Razem"
       },
+      "margin": {
+        "itemCost": "Koszt: {cost}",
+        "fallbackLabel": "aktualny koszt wariantu",
+        "currencyMismatch": "inna waluta",
+        "titleComplete": "Szacowana marża produktowa",
+        "titleEstimated": "Szacowana marża produktowa (wg aktualnego kosztu wariantu)",
+        "titlePartial": "Częściowa marża produktowa ({covered} z {total} pozycji)",
+        "productsRevenue": "Przychód z produktów",
+        "coveredRevenue": "Przychód z objętych pozycji",
+        "purchaseCost": "Koszt zakupu",
+        "estimatedMargin": "Szacowana marża",
+        "disclaimer": "Bez kosztów wysyłki i prowizji marketplace. Nie stanowi zysku księgowego."
+      },
       "changedBy": "({actor})",
       "technicalDetails": "Szczegóły techniczne",
       "actorTypes": {
@@ -948,6 +961,8 @@
       "namePlaceholder": "np. Czarny / M",
       "skuPlaceholder": "np. NIKE-BLK-M",
       "priceGrossLabel": "Cena brutto",
+      "purchasePriceGrossLabel": "Cena zakupu (brutto)",
+      "estimatedMarginSummary": "Szacowany zysk: {profit} / szt. · Marża: {margin}",
       "currencyLabel": "Waluta",
       "vatRateLabel": "VAT (%)",
       "initialStockHint": "Zapisywany jako ruch OPENING_BALANCE bezpośrednio dla wariantu.",
@@ -1016,7 +1031,8 @@
         "stock": "Stan (Fiz. / Rez. / Dost.)",
         "offers": "Oferty",
         "actions": "Akcje"
-      }
+      },
+      "costMarginSubline": "Koszt: {cost} · {margin}"
     },
     "detail": {
       "productCoreSubtitle": "Kontener główny produktu",
@@ -1148,6 +1164,26 @@
       "inheritedLotHint": "Przybliżona data ze stanu magazynowego ({date}); nie jest potwierdzoną datą dostawy.",
       "noExpiry": "Bez daty ważności",
       "lotRemaining": "{remaining} / {initial} szt."
+    },
+    "stockCap": {
+      "title": "Limit ilości na ofercie",
+      "description": "Ogranicz maksymalną liczbę sztuk widoczną na ofercie „{offerTitle}” (#{offerId}).",
+      "inputLabel": "Maksymalna ilość widoczna na ofercie",
+      "inputPlaceholder": "Bez limitu (pełny stan)",
+      "helper": "Oferta pokaże najwyżej tę ilość (lub realny stan dostępny, jeśli jest niższy). Pozostaw puste lub kliknij Usuń limit, aby wysyłać pełny stan.",
+      "helperWithRealStock": "Realny stan dostępny w magazynie: {stock}. Oferta pokaże najwyżej ten limit (lub realny stan, jeśli jest niższy).",
+      "validationMinOne": "Limit musi być liczbą całkowitą co najmniej 1 lub pozostać pusty.",
+      "removeLimit": "Usuń limit",
+      "save": "Zapisz limit",
+      "saving": "Zapisywanie…",
+      "savedToastTitle": "Zapisano limit ilości na ofercie",
+      "removedToastTitle": "Usunięto limit ilości na ofercie",
+      "syncEnqueuedHint": "Synchronizacja stanu z marketplace została zakolejkowana.",
+      "saveFailedTitle": "Nie udało się zapisać limitu ilości",
+      "badge": "Limit: maks. {max}",
+      "setAction": "Ustaw limit",
+      "editAction": "Limit: {max}",
+      "pullWarning": "Uwaga: ta oferta ma aktywny limit ilości (maks. {max}). Pobranie stanu z oferty nadpisze rzeczywisty stan magazynowy tą ograniczoną wartością."
     }
   },
   "marketplaceOffers": {
@@ -1168,6 +1204,11 @@
     "loadMore": "Załaduj więcej",
     "pairButton": "Powiąż",
     "unpairButton": "Odepnij",
+    "stockCap": {
+      "badge": "Limit: maks. {max}",
+      "setAction": "Ustaw limit ilości",
+      "editAction": "Limit ilości: {max}"
+    },
     "columns": {
       "offer": "Oferta",
       "status": "Status",
