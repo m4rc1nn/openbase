@@ -1,10 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
+import type { Integration } from "@openbase/contracts";
 import { LockKeyhole, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type {
   CredentialFieldKey,
@@ -55,6 +63,219 @@ export function IntegrationFormField({
   );
 }
 
+export interface AddressFieldsetProps {
+  readonly prefix: "sender" | "pickup";
+  readonly title: string;
+  readonly description: string;
+  readonly values: IntegrationFormValues;
+  readonly fieldErrors: IntegrationFieldErrors;
+  readonly onChangeField: <K extends keyof IntegrationFormValues>(
+    field: K,
+    value: IntegrationFormValues[K],
+  ) => void;
+  readonly onBlurField: (field: CredentialFieldKey) => void;
+  readonly resolveErrorText: ResolveIntegrationErrorText;
+}
+
+/**
+ * Reusable address fieldset supporting both senderAddress and defaultPickupAddress.
+ */
+export function AddressFieldset({
+  prefix,
+  title,
+  description,
+  values,
+  fieldErrors,
+  onChangeField,
+  onBlurField,
+  resolveErrorText,
+}: AddressFieldsetProps) {
+  const t = useTranslations("integrations");
+  const isSender = prefix === "sender";
+
+  const nameKey = isSender ? "senderName" : "pickupName";
+  const streetKey = isSender ? "senderStreet" : "pickupStreet";
+  const buildingKey = isSender
+    ? "senderBuildingNumber"
+    : "pickupBuildingNumber";
+  const postalKey = isSender ? "senderPostalCode" : "pickupPostalCode";
+  const cityKey = isSender ? "senderCity" : "pickupCity";
+  const countryKey = isSender ? "senderCountryCode" : "pickupCountryCode";
+  const phoneKey = isSender ? "senderPhoneNumber" : "pickupPhoneNumber";
+  const emailKey = isSender ? "senderEmail" : "pickupEmail";
+
+  const idPrefix = `integration-${prefix}`;
+
+  return (
+    <fieldset className="space-y-2.5 rounded-lg border p-3">
+      <legend className="px-1 text-xs font-semibold text-foreground">
+        {title}
+      </legend>
+      <p className="text-xs text-muted-foreground">{description}</p>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-name`}
+          label={t("form.senderAddress.name")}
+          errorId={`${idPrefix}-name-error`}
+          errorText={resolveErrorText(fieldErrors[nameKey])}
+          className="sm:col-span-2"
+        >
+          <Input
+            id={`${idPrefix}-name`}
+            name={nameKey}
+            autoComplete="organization"
+            value={values[nameKey]}
+            onChange={(event) => onChangeField(nameKey, event.target.value)}
+            onBlur={() => onBlurField(nameKey)}
+            aria-invalid={Boolean(fieldErrors[nameKey])}
+            aria-describedby={
+              fieldErrors[nameKey] ? `${idPrefix}-name-error` : undefined
+            }
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-street`}
+          label={t("form.senderAddress.street")}
+          errorId={`${idPrefix}-street-error`}
+          errorText={resolveErrorText(fieldErrors[streetKey])}
+        >
+          <Input
+            id={`${idPrefix}-street`}
+            name={streetKey}
+            autoComplete="address-line1"
+            value={values[streetKey]}
+            onChange={(event) => onChangeField(streetKey, event.target.value)}
+            onBlur={() => onBlurField(streetKey)}
+            aria-invalid={Boolean(fieldErrors[streetKey])}
+            aria-describedby={
+              fieldErrors[streetKey] ? `${idPrefix}-street-error` : undefined
+            }
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-building`}
+          label={t("form.senderAddress.buildingNumber")}
+          errorId={`${idPrefix}-building-error`}
+          errorText={resolveErrorText(fieldErrors[buildingKey])}
+        >
+          <Input
+            id={`${idPrefix}-building`}
+            name={buildingKey}
+            autoComplete="address-line2"
+            value={values[buildingKey]}
+            onChange={(event) => onChangeField(buildingKey, event.target.value)}
+            onBlur={() => onBlurField(buildingKey)}
+            aria-invalid={Boolean(fieldErrors[buildingKey])}
+            aria-describedby={
+              fieldErrors[buildingKey]
+                ? `${idPrefix}-building-error`
+                : undefined
+            }
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-postal`}
+          label={t("form.senderAddress.postalCode")}
+          errorId={`${idPrefix}-postal-error`}
+          errorText={resolveErrorText(fieldErrors[postalKey])}
+        >
+          <Input
+            id={`${idPrefix}-postal`}
+            name={postalKey}
+            autoComplete="postal-code"
+            spellCheck={false}
+            value={values[postalKey]}
+            onChange={(event) => onChangeField(postalKey, event.target.value)}
+            onBlur={() => onBlurField(postalKey)}
+            aria-invalid={Boolean(fieldErrors[postalKey])}
+            aria-describedby={
+              fieldErrors[postalKey] ? `${idPrefix}-postal-error` : undefined
+            }
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-city`}
+          label={t("form.senderAddress.city")}
+          errorId={`${idPrefix}-city-error`}
+          errorText={resolveErrorText(fieldErrors[cityKey])}
+        >
+          <Input
+            id={`${idPrefix}-city`}
+            name={cityKey}
+            autoComplete="address-level2"
+            value={values[cityKey]}
+            onChange={(event) => onChangeField(cityKey, event.target.value)}
+            onBlur={() => onBlurField(cityKey)}
+            aria-invalid={Boolean(fieldErrors[cityKey])}
+            aria-describedby={
+              fieldErrors[cityKey] ? `${idPrefix}-city-error` : undefined
+            }
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-country`}
+          label={t("form.senderAddress.countryCode")}
+          errorId={`${idPrefix}-country-error`}
+          errorText={resolveErrorText(fieldErrors[countryKey])}
+        >
+          <Input
+            id={`${idPrefix}-country`}
+            name={countryKey}
+            autoComplete="country"
+            spellCheck={false}
+            value={values[countryKey]}
+            maxLength={2}
+            onChange={(event) =>
+              onChangeField(countryKey, event.target.value.toUpperCase())
+            }
+            onBlur={() => onBlurField(countryKey)}
+            aria-invalid={Boolean(fieldErrors[countryKey])}
+            aria-describedby={
+              fieldErrors[countryKey] ? `${idPrefix}-country-error` : undefined
+            }
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-phone`}
+          label={t("form.senderAddress.phoneNumber")}
+        >
+          <Input
+            id={`${idPrefix}-phone`}
+            name={phoneKey}
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={values[phoneKey]}
+            onChange={(event) => onChangeField(phoneKey, event.target.value)}
+          />
+        </IntegrationFormField>
+
+        <IntegrationFormField
+          htmlFor={`${idPrefix}-email`}
+          label={t("form.senderAddress.email")}
+          className="sm:col-span-2"
+        >
+          <Input
+            id={`${idPrefix}-email`}
+            name={emailKey}
+            type="email"
+            autoComplete="email"
+            spellCheck={false}
+            value={values[emailKey]}
+            onChange={(event) => onChangeField(emailKey, event.target.value)}
+          />
+        </IntegrationFormField>
+      </div>
+    </fieldset>
+  );
+}
+
 export interface InPostSenderFieldsetProps {
   readonly values: IntegrationFormValues;
   readonly fieldErrors: IntegrationFieldErrors;
@@ -69,211 +290,312 @@ export interface InPostSenderFieldsetProps {
 /**
  * Renders the InPost shipper/return sender address fieldset.
  */
-export function InPostSenderFieldset({
+export function InPostSenderFieldset(props: InPostSenderFieldsetProps) {
+  const t = useTranslations("integrations");
+  return (
+    <AddressFieldset
+      prefix="sender"
+      title={t("form.senderAddress.title")}
+      description={t("form.senderAddress.description")}
+      {...props}
+    />
+  );
+}
+
+export interface AllegroWzaConfigFieldsetProps {
+  readonly values: IntegrationFormValues;
+  readonly fieldErrors: IntegrationFieldErrors;
+  readonly activeAllegroMarketplaces: readonly Integration[];
+  readonly onChangeField: <K extends keyof IntegrationFormValues>(
+    field: K,
+    value: IntegrationFormValues[K],
+  ) => void;
+  readonly onBlurField: (field: CredentialFieldKey) => void;
+  readonly resolveErrorText: ResolveIntegrationErrorText;
+}
+
+/**
+ * Renders the configuration fieldset for Wysylam z Allegro (ALLEGRO_WZA),
+ * linking to an existing active Allegro Marketplace integration instead of creating a second OAuth2 flow.
+ */
+export function AllegroWzaConfigFieldset({
   values,
   fieldErrors,
+  activeAllegroMarketplaces,
   onChangeField,
   onBlurField,
   resolveErrorText,
-}: InPostSenderFieldsetProps) {
+}: AllegroWzaConfigFieldsetProps) {
   const t = useTranslations("integrations");
+  const selectedMarketplace = activeAllegroMarketplaces.find(
+    (item) => item.id === values.linkedMarketplaceIntegrationId,
+  );
+  const hasOverrideErrors = Boolean(
+    fieldErrors.senderName ||
+    fieldErrors.senderStreet ||
+    fieldErrors.senderBuildingNumber ||
+    fieldErrors.senderPostalCode ||
+    fieldErrors.senderCity ||
+    fieldErrors.senderCountryCode ||
+    fieldErrors.pickupName ||
+    fieldErrors.pickupStreet ||
+    fieldErrors.pickupBuildingNumber ||
+    fieldErrors.pickupPostalCode ||
+    fieldErrors.pickupCity ||
+    fieldErrors.pickupCountryCode ||
+    fieldErrors.codIban ||
+    fieldErrors.defaultAdditionalPropertiesJson,
+  );
 
   return (
-    <fieldset className="space-y-2.5 rounded-lg border p-3">
-      <legend className="px-1 text-xs font-semibold text-foreground">
-        {t("form.senderAddress.title")}
-      </legend>
-      <p className="text-xs text-muted-foreground">
-        {t("form.senderAddress.description")}
-      </p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <IntegrationFormField
-          htmlFor="integration-sender-name"
-          label={t("form.senderAddress.name")}
-          errorId="integration-sender-name-error"
-          errorText={resolveErrorText(fieldErrors.senderName)}
-          className="sm:col-span-2"
+    <div className="space-y-3">
+      <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+        <label
+          htmlFor="wza-linked-marketplace"
+          className="block text-xs font-semibold text-foreground"
         >
-          <Input
-            id="integration-sender-name"
-            name="senderName"
-            autoComplete="organization"
-            value={values.senderName}
-            onChange={(event) =>
-              onChangeField("senderName", event.target.value)
-            }
-            onBlur={() => onBlurField("senderName")}
-            aria-invalid={Boolean(fieldErrors.senderName)}
-            aria-describedby={
-              fieldErrors.senderName
-                ? "integration-sender-name-error"
-                : undefined
-            }
-          />
-        </IntegrationFormField>
+          {t("form.wza.linkedMarketplaceLabel")}
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {t("form.wza.linkedMarketplaceDescription")}
+        </p>
 
-        <IntegrationFormField
-          htmlFor="integration-sender-street"
-          label={t("form.senderAddress.street")}
-          errorId="integration-sender-street-error"
-          errorText={resolveErrorText(fieldErrors.senderStreet)}
-        >
-          <Input
-            id="integration-sender-street"
-            name="senderStreet"
-            autoComplete="address-line1"
-            value={values.senderStreet}
-            onChange={(event) =>
-              onChangeField("senderStreet", event.target.value)
-            }
-            onBlur={() => onBlurField("senderStreet")}
-            aria-invalid={Boolean(fieldErrors.senderStreet)}
-            aria-describedby={
-              fieldErrors.senderStreet
-                ? "integration-sender-street-error"
-                : undefined
-            }
-          />
-        </IntegrationFormField>
+        {activeAllegroMarketplaces.length === 0 ? (
+          <p
+            role="alert"
+            className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200"
+          >
+            {t("form.wza.noActiveMarketplace")}
+          </p>
+        ) : (
+          <Select
+            value={values.linkedMarketplaceIntegrationId}
+            onValueChange={(val) => {
+              if (val) {
+                onChangeField("linkedMarketplaceIntegrationId", val);
+              }
+            }}
+          >
+            <SelectTrigger
+              id="wza-linked-marketplace"
+              className="w-full"
+              aria-invalid={Boolean(fieldErrors.linkedMarketplaceIntegrationId)}
+            >
+              <SelectValue>
+                {selectedMarketplace
+                  ? selectedMarketplace.name
+                  : t("form.wza.linkedMarketplacePlaceholder")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {activeAllegroMarketplaces.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
-        <IntegrationFormField
-          htmlFor="integration-sender-building"
-          label={t("form.senderAddress.buildingNumber")}
-          errorId="integration-sender-building-error"
-          errorText={resolveErrorText(fieldErrors.senderBuildingNumber)}
-        >
-          <Input
-            id="integration-sender-building"
-            name="senderBuildingNumber"
-            autoComplete="address-line2"
-            value={values.senderBuildingNumber}
-            onChange={(event) =>
-              onChangeField("senderBuildingNumber", event.target.value)
-            }
-            onBlur={() => onBlurField("senderBuildingNumber")}
-            aria-invalid={Boolean(fieldErrors.senderBuildingNumber)}
-            aria-describedby={
-              fieldErrors.senderBuildingNumber
-                ? "integration-sender-building-error"
-                : undefined
-            }
-          />
-        </IntegrationFormField>
-
-        <IntegrationFormField
-          htmlFor="integration-sender-postal"
-          label={t("form.senderAddress.postalCode")}
-          errorId="integration-sender-postal-error"
-          errorText={resolveErrorText(fieldErrors.senderPostalCode)}
-        >
-          <Input
-            id="integration-sender-postal"
-            name="senderPostalCode"
-            autoComplete="postal-code"
-            spellCheck={false}
-            value={values.senderPostalCode}
-            onChange={(event) =>
-              onChangeField("senderPostalCode", event.target.value)
-            }
-            onBlur={() => onBlurField("senderPostalCode")}
-            aria-invalid={Boolean(fieldErrors.senderPostalCode)}
-            aria-describedby={
-              fieldErrors.senderPostalCode
-                ? "integration-sender-postal-error"
-                : undefined
-            }
-          />
-        </IntegrationFormField>
-
-        <IntegrationFormField
-          htmlFor="integration-sender-city"
-          label={t("form.senderAddress.city")}
-          errorId="integration-sender-city-error"
-          errorText={resolveErrorText(fieldErrors.senderCity)}
-        >
-          <Input
-            id="integration-sender-city"
-            name="senderCity"
-            autoComplete="address-level2"
-            value={values.senderCity}
-            onChange={(event) =>
-              onChangeField("senderCity", event.target.value)
-            }
-            onBlur={() => onBlurField("senderCity")}
-            aria-invalid={Boolean(fieldErrors.senderCity)}
-            aria-describedby={
-              fieldErrors.senderCity
-                ? "integration-sender-city-error"
-                : undefined
-            }
-          />
-        </IntegrationFormField>
-
-        <IntegrationFormField
-          htmlFor="integration-sender-country"
-          label={t("form.senderAddress.countryCode")}
-          errorId="integration-sender-country-error"
-          errorText={resolveErrorText(fieldErrors.senderCountryCode)}
-        >
-          <Input
-            id="integration-sender-country"
-            name="senderCountryCode"
-            autoComplete="country"
-            spellCheck={false}
-            value={values.senderCountryCode}
-            maxLength={2}
-            onChange={(event) =>
-              onChangeField(
-                "senderCountryCode",
-                event.target.value.toUpperCase(),
-              )
-            }
-            onBlur={() => onBlurField("senderCountryCode")}
-            aria-invalid={Boolean(fieldErrors.senderCountryCode)}
-            aria-describedby={
-              fieldErrors.senderCountryCode
-                ? "integration-sender-country-error"
-                : undefined
-            }
-          />
-        </IntegrationFormField>
-
-        <IntegrationFormField
-          htmlFor="integration-sender-phone"
-          label={t("form.senderAddress.phoneNumber")}
-        >
-          <Input
-            id="integration-sender-phone"
-            name="senderPhoneNumber"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={values.senderPhoneNumber}
-            onChange={(event) =>
-              onChangeField("senderPhoneNumber", event.target.value)
-            }
-          />
-        </IntegrationFormField>
-
-        <IntegrationFormField
-          htmlFor="integration-sender-email"
-          label={t("form.senderAddress.email")}
-          className="sm:col-span-2"
-        >
-          <Input
-            id="integration-sender-email"
-            name="senderEmail"
-            type="email"
-            autoComplete="email"
-            spellCheck={false}
-            value={values.senderEmail}
-            onChange={(event) =>
-              onChangeField("senderEmail", event.target.value)
-            }
-          />
-        </IntegrationFormField>
+        {fieldErrors.linkedMarketplaceIntegrationId ? (
+          <p className="text-xs text-destructive">
+            {resolveErrorText(fieldErrors.linkedMarketplaceIntegrationId)}
+          </p>
+        ) : null}
       </div>
-    </fieldset>
+
+      <details
+        open={hasOverrideErrors ? true : undefined}
+        className="rounded-lg border p-3"
+      >
+        <summary className="cursor-pointer text-xs font-medium text-foreground">
+          {t("form.wza.overridesToggle")}
+        </summary>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {t("form.wza.overridesNotice")}
+        </p>
+
+        <div className="mt-3 space-y-3">
+          <AddressFieldset
+            prefix="sender"
+            title={t("form.wza.senderOverrideTitle")}
+            description={t("form.wza.senderOverrideDescription")}
+            values={values}
+            fieldErrors={fieldErrors}
+            onChangeField={onChangeField}
+            onBlurField={onBlurField}
+            resolveErrorText={resolveErrorText}
+          />
+
+          <div className="space-y-2.5 rounded-lg border p-3">
+            <label
+              htmlFor="wza-same-pickup-address"
+              className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground select-none"
+            >
+              <Checkbox
+                id="wza-same-pickup-address"
+                checked={values.useSamePickupAddress}
+                onCheckedChange={(checked) =>
+                  onChangeField("useSamePickupAddress", Boolean(checked))
+                }
+              />
+              <span>{t("form.wza.useSamePickupAddressLabel")}</span>
+            </label>
+
+            {!values.useSamePickupAddress ? (
+              <AddressFieldset
+                prefix="pickup"
+                title={t("form.wza.pickupAddressTitle")}
+                description={t("form.wza.pickupAddressDescription")}
+                values={values}
+                fieldErrors={fieldErrors}
+                onChangeField={onChangeField}
+                onBlurField={onBlurField}
+                resolveErrorText={resolveErrorText}
+              />
+            ) : null}
+          </div>
+
+          <fieldset className="space-y-2.5 rounded-lg border p-3">
+            <legend className="px-1 text-xs font-semibold text-foreground">
+              {t("form.wza.codTitle")}
+            </legend>
+            <p className="text-xs text-muted-foreground">
+              {t("form.wza.codDescription")}
+            </p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <IntegrationFormField
+                htmlFor="wza-cod-iban"
+                label={t("form.wza.codIbanLabel")}
+                errorId="wza-cod-iban-error"
+                errorText={resolveErrorText(fieldErrors.codIban)}
+              >
+                <Input
+                  id="wza-cod-iban"
+                  name="codIban"
+                  value={values.codIban}
+                  onChange={(event) =>
+                    onChangeField("codIban", event.target.value)
+                  }
+                  onBlur={() => onBlurField("codIban")}
+                  spellCheck={false}
+                  placeholder="PL61109010140000071219812874"
+                  aria-invalid={Boolean(fieldErrors.codIban)}
+                  aria-describedby={
+                    fieldErrors.codIban ? "wza-cod-iban-error" : undefined
+                  }
+                />
+              </IntegrationFormField>
+
+              <IntegrationFormField
+                htmlFor="wza-cod-owner"
+                label={t("form.wza.codOwnerNameLabel")}
+              >
+                <Input
+                  id="wza-cod-owner"
+                  name="codOwnerName"
+                  value={values.codOwnerName}
+                  onChange={(event) =>
+                    onChangeField("codOwnerName", event.target.value)
+                  }
+                  maxLength={100}
+                />
+              </IntegrationFormField>
+            </div>
+          </fieldset>
+
+          <IntegrationFormField
+            htmlFor="wza-credentials-id"
+            label={t("form.wza.wzaCredentialsIdLabel")}
+          >
+            <Input
+              id="wza-credentials-id"
+              name="wzaCredentialsId"
+              value={values.wzaCredentialsId}
+              onChange={(event) =>
+                onChangeField("wzaCredentialsId", event.target.value)
+              }
+              spellCheck={false}
+              placeholder={t("form.wza.wzaCredentialsIdPlaceholder")}
+            />
+          </IntegrationFormField>
+
+          <IntegrationFormField
+            htmlFor="wza-text-on-label"
+            label={t("form.wza.textOnLabelTemplateLabel")}
+          >
+            <Input
+              id="wza-text-on-label"
+              name="textOnLabelTemplate"
+              value={values.textOnLabelTemplate}
+              onChange={(event) =>
+                onChangeField("textOnLabelTemplate", event.target.value)
+              }
+              maxLength={100}
+              placeholder={t("form.wza.textOnLabelTemplatePlaceholder")}
+            />
+          </IntegrationFormField>
+
+          <IntegrationFormField
+            htmlFor="wza-additional-services"
+            label={t("form.wza.additionalServicesLabel")}
+          >
+            <Input
+              id="wza-additional-services"
+              name="defaultAdditionalServicesText"
+              value={values.defaultAdditionalServicesText}
+              onChange={(event) =>
+                onChangeField(
+                  "defaultAdditionalServicesText",
+                  event.target.value,
+                )
+              }
+              spellCheck={false}
+              placeholder="sendingAtPoint"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("form.wza.additionalServicesHint")}
+            </p>
+          </IntegrationFormField>
+
+          <IntegrationFormField
+            htmlFor="wza-additional-properties"
+            label={t("form.wza.additionalPropertiesLabel")}
+            errorId="wza-additional-properties-error"
+            errorText={resolveErrorText(
+              fieldErrors.defaultAdditionalPropertiesJson,
+            )}
+          >
+            <Textarea
+              id="wza-additional-properties"
+              name="defaultAdditionalPropertiesJson"
+              value={values.defaultAdditionalPropertiesJson}
+              onChange={(event) =>
+                onChangeField(
+                  "defaultAdditionalPropertiesJson",
+                  event.target.value,
+                )
+              }
+              onBlur={() => onBlurField("defaultAdditionalPropertiesJson")}
+              spellCheck={false}
+              className="min-h-16 font-mono text-xs"
+              placeholder='{"inpost#sendingMethod": "parcel_locker"}'
+              aria-invalid={Boolean(
+                fieldErrors.defaultAdditionalPropertiesJson,
+              )}
+              aria-describedby={
+                fieldErrors.defaultAdditionalPropertiesJson
+                  ? "wza-additional-properties-error"
+                  : undefined
+              }
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("form.wza.additionalPropertiesHint")}
+            </p>
+          </IntegrationFormField>
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -449,7 +771,7 @@ export function IntegrationCredentialsFieldset({
           ) : null}
 
           {values.providerMode === "ALLEGRO" ||
-          values.providerMode === "INPOST" ? (
+            values.providerMode === "INPOST" ? (
             <>
               <IntegrationFormField
                 htmlFor="integration-base-url"

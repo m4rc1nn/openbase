@@ -86,6 +86,15 @@ export const queryKeys = {
       "tracking",
       orderId,
     ],
+    wzaProposals: (
+      orderId: string,
+      courierIntegrationId?: string,
+    ): readonly ["shipments", "wzaProposals", string, string] => [
+      "shipments",
+      "wzaProposals",
+      orderId,
+      courierIntegrationId ?? "default",
+    ],
   },
   products: {
     all: (): readonly ["products"] => ["products"],

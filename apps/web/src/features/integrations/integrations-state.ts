@@ -2,6 +2,7 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  isValidIbanSyntax,
   validateAllegroCredentials,
   validateInPostCredentials,
   type CreateIntegrationRequest,
@@ -10,11 +11,13 @@ import {
 } from "@openbase/contracts";
 import { isApiProblemError, isRecord } from "@/lib/api/errors";
 
-export type ProviderPresetMode = "ALLEGRO" | "INPOST" | "CUSTOM";
+export type ProviderPresetMode =
+  "ALLEGRO" | "ALLEGRO_WZA" | "INPOST" | "CUSTOM";
 
 export type CredentialFieldKey =
   | "name"
   | "customProvider"
+  | "linkedMarketplaceIntegrationId"
   | "clientId"
   | "clientSecret"
   | "accessToken"
@@ -29,15 +32,25 @@ export type CredentialFieldKey =
   | "senderBuildingNumber"
   | "senderPostalCode"
   | "senderCity"
-  | "senderCountryCode";
+  | "senderCountryCode"
+  | "pickupName"
+  | "pickupStreet"
+  | "pickupBuildingNumber"
+  | "pickupPostalCode"
+  | "pickupCity"
+  | "pickupCountryCode"
+  | "codIban"
+  | "defaultAdditionalPropertiesJson";
 
 export type IntegrationValidationCode =
   | "required"
   | "providerRequired"
   | "invalidUrl"
+  | "invalidIban"
   | "invalidJson"
   | "jsonNotObject"
-  | "jsonEmptyObject";
+  | "jsonEmptyObject"
+  | "jsonValuesMustBeStrings";
 
 export type IntegrationFieldErrors = Partial<
   Record<CredentialFieldKey, IntegrationValidationCode>
@@ -50,6 +63,7 @@ export interface IntegrationFormValues {
   readonly customProvider: string;
   readonly status: IntegrationStatus;
   readonly rotateCredentials: boolean;
+  readonly linkedMarketplaceIntegrationId: string;
   readonly clientId: string;
   readonly clientSecret: string;
   readonly accessToken: string;
@@ -69,12 +83,30 @@ export interface IntegrationFormValues {
   readonly senderCountryCode: string;
   readonly senderPhoneNumber: string;
   readonly senderEmail: string;
+  readonly useSamePickupAddress: boolean;
+  readonly pickupName: string;
+  readonly pickupStreet: string;
+  readonly pickupBuildingNumber: string;
+  readonly pickupPostalCode: string;
+  readonly pickupCity: string;
+  readonly pickupCountryCode: string;
+  readonly pickupPhoneNumber: string;
+  readonly pickupEmail: string;
+  readonly codIban: string;
+  readonly codOwnerName: string;
+  readonly wzaCredentialsId: string;
+  readonly textOnLabelTemplate: string;
+  readonly defaultAdditionalServicesText: string;
+  readonly defaultAdditionalPropertiesJson: string;
 }
 
 export function resolveProviderMode(provider: string): ProviderPresetMode {
   const normalized = provider.trim().toUpperCase();
   if (normalized === CoreIntegrationProvider.ALLEGRO) {
     return "ALLEGRO";
+  }
+  if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
+    return "ALLEGRO_WZA";
   }
   if (normalized === CoreIntegrationProvider.INPOST) {
     return "INPOST";
@@ -88,6 +120,7 @@ export function defaultTypeForProviderMode(
   switch (mode) {
     case "ALLEGRO":
       return IntegrationType.MARKETPLACE;
+    case "ALLEGRO_WZA":
     case "INPOST":
       return IntegrationType.COURIER;
     case "CUSTOM":
@@ -106,6 +139,7 @@ export function createInitialIntegrationFormValues(
       customProvider: "",
       status: IntegrationStatus.ACTIVE,
       rotateCredentials: true,
+      linkedMarketplaceIntegrationId: "",
       clientId: "",
       clientSecret: "",
       accessToken: "",
@@ -125,19 +159,48 @@ export function createInitialIntegrationFormValues(
       senderCountryCode: "PL",
       senderPhoneNumber: "",
       senderEmail: "",
+      useSamePickupAddress: true,
+      pickupName: "",
+      pickupStreet: "",
+      pickupBuildingNumber: "",
+      pickupPostalCode: "",
+      pickupCity: "",
+      pickupCountryCode: "PL",
+      pickupPhoneNumber: "",
+      pickupEmail: "",
+      codIban: "",
+      codOwnerName: "",
+      wzaCredentialsId: "",
+      textOnLabelTemplate: "",
+      defaultAdditionalServicesText: "",
+      defaultAdditionalPropertiesJson: "",
     };
   }
 
   const providerMode = resolveProviderMode(integration.provider);
-  const sandboxValue =
-    isRecord(integration.config) && integration.config["sandbox"] === true;
-  const rawSender =
-    isRecord(integration.config) &&
-    isRecord(integration.config["senderAddress"])
-      ? integration.config["senderAddress"]
-      : undefined;
-  const readSenderString = (key: string, fallback = ""): string =>
-    rawSender && typeof rawSender[key] === "string" ? rawSender[key] : fallback;
+  const cfg = isRecord(integration.config) ? integration.config : {};
+  const sandboxValue = cfg["sandbox"] === true;
+  const rawSender = isRecord(cfg["senderAddress"])
+    ? cfg["senderAddress"]
+    : undefined;
+  const rawPickup = isRecord(cfg["defaultPickupAddress"])
+    ? cfg["defaultPickupAddress"]
+    : undefined;
+  const readAddrString = (
+    source: Record<string, unknown> | undefined,
+    key: string,
+    fallback = "",
+  ): string =>
+    source && typeof source[key] === "string" ? source[key] : fallback;
+
+  const rawServices = Array.isArray(cfg["defaultAdditionalServices"])
+    ? cfg["defaultAdditionalServices"].filter(
+        (item): item is string => typeof item === "string",
+      )
+    : [];
+  const rawProps = isRecord(cfg["defaultAdditionalProperties"])
+    ? cfg["defaultAdditionalProperties"]
+    : undefined;
 
   let customConfigJson: string;
   try {
@@ -153,6 +216,10 @@ export function createInitialIntegrationFormValues(
     customProvider: providerMode === "CUSTOM" ? integration.provider : "",
     status: integration.status,
     rotateCredentials: false,
+    linkedMarketplaceIntegrationId:
+      typeof cfg["linkedMarketplaceIntegrationId"] === "string"
+        ? cfg["linkedMarketplaceIntegrationId"]
+        : "",
     clientId: "",
     clientSecret: "",
     accessToken: "",
@@ -164,14 +231,38 @@ export function createInitialIntegrationFormValues(
     customCredentialsJson: "",
     sandbox: sandboxValue,
     customConfigJson,
-    senderName: readSenderString("name"),
-    senderStreet: readSenderString("street"),
-    senderBuildingNumber: readSenderString("buildingNumber"),
-    senderPostalCode: readSenderString("postalCode"),
-    senderCity: readSenderString("city"),
-    senderCountryCode: readSenderString("countryCode", "PL"),
-    senderPhoneNumber: readSenderString("phoneNumber"),
-    senderEmail: readSenderString("email"),
+    senderName: readAddrString(rawSender, "name"),
+    senderStreet: readAddrString(rawSender, "street"),
+    senderBuildingNumber: readAddrString(rawSender, "buildingNumber"),
+    senderPostalCode: readAddrString(rawSender, "postalCode"),
+    senderCity: readAddrString(rawSender, "city"),
+    senderCountryCode: readAddrString(rawSender, "countryCode", "PL"),
+    senderPhoneNumber: readAddrString(rawSender, "phoneNumber"),
+    senderEmail: readAddrString(rawSender, "email"),
+    useSamePickupAddress: !rawPickup,
+    pickupName: readAddrString(rawPickup, "name"),
+    pickupStreet: readAddrString(rawPickup, "street"),
+    pickupBuildingNumber: readAddrString(rawPickup, "buildingNumber"),
+    pickupPostalCode: readAddrString(rawPickup, "postalCode"),
+    pickupCity: readAddrString(rawPickup, "city"),
+    pickupCountryCode: readAddrString(rawPickup, "countryCode", "PL"),
+    pickupPhoneNumber: readAddrString(rawPickup, "phoneNumber"),
+    pickupEmail: readAddrString(rawPickup, "email"),
+    codIban: typeof cfg["codIban"] === "string" ? cfg["codIban"] : "",
+    codOwnerName:
+      typeof cfg["codOwnerName"] === "string" ? cfg["codOwnerName"] : "",
+    wzaCredentialsId:
+      typeof cfg["wzaCredentialsId"] === "string"
+        ? cfg["wzaCredentialsId"]
+        : "",
+    textOnLabelTemplate:
+      typeof cfg["textOnLabelTemplate"] === "string"
+        ? cfg["textOnLabelTemplate"]
+        : "",
+    defaultAdditionalServicesText: rawServices.join(", "),
+    defaultAdditionalPropertiesJson: rawProps
+      ? JSON.stringify(rawProps, null, 2)
+      : "",
   };
 }
 
@@ -232,6 +323,23 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
       readonly valid: false;
       readonly errors: IntegrationFieldErrors;
     } {
+  if (values.providerMode === "ALLEGRO_WZA") {
+    const linkedId = values.linkedMarketplaceIntegrationId.trim();
+    if (linkedId.length === 0) {
+      return {
+        valid: false,
+        errors: { linkedMarketplaceIntegrationId: "required" },
+      };
+    }
+    return {
+      valid: true,
+      credentials: {
+        mode: "LINKED_MARKETPLACE",
+        linkedMarketplaceIntegrationId: linkedId,
+      },
+    };
+  }
+
   if (values.providerMode === "ALLEGRO") {
     const clientId = values.clientId.trim();
     const clientSecret = values.clientSecret.trim();
@@ -333,6 +441,97 @@ export function buildCredentialsPayload(values: IntegrationFormValues):
   return { valid: true, credentials: parsed.value };
 }
 
+function buildOptionalAddressFromFields(fields: {
+  readonly prefix: "sender" | "pickup";
+  readonly name: string;
+  readonly street: string;
+  readonly buildingNumber: string;
+  readonly postalCode: string;
+  readonly city: string;
+  readonly countryCode: string;
+  readonly phoneNumber: string;
+  readonly email: string;
+}):
+  | {
+      readonly valid: true;
+      readonly address?: Record<string, unknown>;
+    }
+  | {
+      readonly valid: false;
+      readonly errors: IntegrationFieldErrors;
+    } {
+  const name = fields.name.trim();
+  const street = fields.street.trim();
+  const buildingNumber = fields.buildingNumber.trim();
+  const postalCode = fields.postalCode.trim();
+  const city = fields.city.trim();
+  const countryCode = fields.countryCode.trim().toUpperCase();
+  const phoneNumber = fields.phoneNumber.trim();
+  const email = fields.email.trim();
+
+  const hasAny =
+    name.length > 0 ||
+    street.length > 0 ||
+    buildingNumber.length > 0 ||
+    postalCode.length > 0 ||
+    city.length > 0 ||
+    phoneNumber.length > 0 ||
+    email.length > 0;
+
+  if (!hasAny) {
+    return { valid: true };
+  }
+
+  const errors: IntegrationFieldErrors = {};
+  if (name.length === 0) {
+    errors[fields.prefix === "sender" ? "senderName" : "pickupName"] =
+      "required";
+  }
+  if (street.length === 0) {
+    errors[fields.prefix === "sender" ? "senderStreet" : "pickupStreet"] =
+      "required";
+  }
+  if (buildingNumber.length === 0) {
+    errors[
+      fields.prefix === "sender"
+        ? "senderBuildingNumber"
+        : "pickupBuildingNumber"
+    ] = "required";
+  }
+  if (postalCode.length === 0) {
+    errors[
+      fields.prefix === "sender" ? "senderPostalCode" : "pickupPostalCode"
+    ] = "required";
+  }
+  if (city.length === 0) {
+    errors[fields.prefix === "sender" ? "senderCity" : "pickupCity"] =
+      "required";
+  }
+  if (countryCode.length !== 2) {
+    errors[
+      fields.prefix === "sender" ? "senderCountryCode" : "pickupCountryCode"
+    ] = "required";
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+
+  return {
+    valid: true,
+    address: {
+      name,
+      street,
+      buildingNumber,
+      postalCode,
+      city,
+      countryCode,
+      ...(phoneNumber.length > 0 ? { phoneNumber } : {}),
+      ...(email.length > 0 ? { email } : {}),
+    },
+  };
+}
+
 export function buildIntegrationConfig(
   values: IntegrationFormValues,
   existingConfig?: Record<string, unknown>,
@@ -356,60 +555,175 @@ export function buildIntegrationConfig(
 
   const baseConfig = isRecord(existingConfig) ? existingConfig : {};
   if (values.providerMode === "INPOST") {
-    const senderName = values.senderName.trim();
-    const senderStreet = values.senderStreet.trim();
-    const senderBuildingNumber = values.senderBuildingNumber.trim();
-    const senderPostalCode = values.senderPostalCode.trim();
-    const senderCity = values.senderCity.trim();
-    const senderCountryCode = values.senderCountryCode.trim().toUpperCase();
-    const senderPhoneNumber = values.senderPhoneNumber.trim();
-    const senderEmail = values.senderEmail.trim();
-
-    const hasAnySenderInput =
-      senderName.length > 0 ||
-      senderStreet.length > 0 ||
-      senderBuildingNumber.length > 0 ||
-      senderPostalCode.length > 0 ||
-      senderCity.length > 0 ||
-      senderPhoneNumber.length > 0 ||
-      senderEmail.length > 0;
-
-    if (hasAnySenderInput) {
-      const senderErrors: IntegrationFieldErrors = {};
-      if (senderName.length === 0) senderErrors.senderName = "required";
-      if (senderStreet.length === 0) senderErrors.senderStreet = "required";
-      if (senderBuildingNumber.length === 0)
-        senderErrors.senderBuildingNumber = "required";
-      if (senderPostalCode.length === 0)
-        senderErrors.senderPostalCode = "required";
-      if (senderCity.length === 0) senderErrors.senderCity = "required";
-      if (senderCountryCode.length !== 2)
-        senderErrors.senderCountryCode = "required";
-
-      if (Object.keys(senderErrors).length > 0) {
-        return { valid: false, errors: senderErrors };
-      }
-
+    const senderResult = buildOptionalAddressFromFields({
+      prefix: "sender",
+      name: values.senderName,
+      street: values.senderStreet,
+      buildingNumber: values.senderBuildingNumber,
+      postalCode: values.senderPostalCode,
+      city: values.senderCity,
+      countryCode: values.senderCountryCode,
+      phoneNumber: values.senderPhoneNumber,
+      email: values.senderEmail,
+    });
+    if (!senderResult.valid) {
+      return { valid: false, errors: senderResult.errors };
+    }
+    if (senderResult.address) {
       return {
         valid: true,
         config: {
           ...baseConfig,
           sandbox: values.sandbox,
-          senderAddress: {
-            name: senderName,
-            street: senderStreet,
-            buildingNumber: senderBuildingNumber,
-            postalCode: senderPostalCode,
-            city: senderCity,
-            countryCode: senderCountryCode,
-            ...(senderPhoneNumber.length > 0
-              ? { phoneNumber: senderPhoneNumber }
-              : {}),
-            ...(senderEmail.length > 0 ? { email: senderEmail } : {}),
-          },
+          senderAddress: senderResult.address,
         },
       };
     }
+  }
+
+  if (values.providerMode === "ALLEGRO_WZA") {
+    let errors: IntegrationFieldErrors = {};
+    const linkedId = values.linkedMarketplaceIntegrationId.trim();
+    if (linkedId.length === 0) {
+      errors = { ...errors, linkedMarketplaceIntegrationId: "required" };
+    }
+
+    const senderResult = buildOptionalAddressFromFields({
+      prefix: "sender",
+      name: values.senderName,
+      street: values.senderStreet,
+      buildingNumber: values.senderBuildingNumber,
+      postalCode: values.senderPostalCode,
+      city: values.senderCity,
+      countryCode: values.senderCountryCode,
+      phoneNumber: values.senderPhoneNumber,
+      email: values.senderEmail,
+    });
+    if (!senderResult.valid) {
+      errors = { ...errors, ...senderResult.errors };
+    }
+
+    const pickupResult = values.useSamePickupAddress
+      ? { valid: true as const, address: undefined }
+      : buildOptionalAddressFromFields({
+          prefix: "pickup",
+          name: values.pickupName,
+          street: values.pickupStreet,
+          buildingNumber: values.pickupBuildingNumber,
+          postalCode: values.pickupPostalCode,
+          city: values.pickupCity,
+          countryCode: values.pickupCountryCode,
+          phoneNumber: values.pickupPhoneNumber,
+          email: values.pickupEmail,
+        });
+    if (!pickupResult.valid) {
+      errors = { ...errors, ...pickupResult.errors };
+    }
+
+    const codIban = values.codIban.replace(/\s+/g, "").toUpperCase();
+    if (codIban.length > 0 && !isValidIbanSyntax(codIban)) {
+      errors = { ...errors, codIban: "invalidIban" };
+    }
+
+    let parsedAdditionalProperties: Record<string, string> | undefined;
+    const rawPropsText = values.defaultAdditionalPropertiesJson.trim();
+    if (rawPropsText.length > 0) {
+      const parsedProps = parseJsonObject(rawPropsText, false);
+      if (!parsedProps.ok) {
+        errors = {
+          ...errors,
+          defaultAdditionalPropertiesJson: parsedProps.code,
+        };
+      } else {
+        const stringMap: Record<string, string> = {};
+        let hasNonString = false;
+        for (const [k, v] of Object.entries(parsedProps.value)) {
+          if (typeof v !== "string") {
+            hasNonString = true;
+            break;
+          }
+          stringMap[k] = v;
+        }
+        if (hasNonString) {
+          errors = {
+            ...errors,
+            defaultAdditionalPropertiesJson: "jsonValuesMustBeStrings",
+          };
+        } else if (Object.keys(stringMap).length > 0) {
+          parsedAdditionalProperties = stringMap;
+        }
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return { valid: false, errors };
+    }
+
+    const parsedServices = values.defaultAdditionalServicesText
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    const codOwnerName = values.codOwnerName.trim();
+    const wzaCredentialsId = values.wzaCredentialsId.trim();
+    const textOnLabelTemplate = values.textOnLabelTemplate.trim();
+
+    const nextConfig: Record<string, unknown> = {
+      ...baseConfig,
+      sandbox: values.sandbox,
+      linkedMarketplaceIntegrationId: linkedId,
+    };
+
+    if (senderResult.valid && senderResult.address) {
+      nextConfig["senderAddress"] = senderResult.address;
+    } else {
+      delete nextConfig["senderAddress"];
+    }
+
+    if (pickupResult.valid && pickupResult.address) {
+      nextConfig["defaultPickupAddress"] = pickupResult.address;
+    } else {
+      delete nextConfig["defaultPickupAddress"];
+    }
+
+    if (codIban.length > 0) {
+      nextConfig["codIban"] = codIban;
+    } else {
+      delete nextConfig["codIban"];
+    }
+
+    if (codOwnerName.length > 0) {
+      nextConfig["codOwnerName"] = codOwnerName;
+    } else {
+      delete nextConfig["codOwnerName"];
+    }
+
+    if (wzaCredentialsId.length > 0) {
+      nextConfig["wzaCredentialsId"] = wzaCredentialsId;
+    } else {
+      delete nextConfig["wzaCredentialsId"];
+    }
+
+    if (textOnLabelTemplate.length > 0) {
+      nextConfig["textOnLabelTemplate"] = textOnLabelTemplate;
+    } else {
+      delete nextConfig["textOnLabelTemplate"];
+    }
+
+    if (parsedServices.length > 0) {
+      nextConfig["defaultAdditionalServices"] = Array.from(
+        new Set(parsedServices),
+      );
+    } else {
+      delete nextConfig["defaultAdditionalServices"];
+    }
+
+    if (parsedAdditionalProperties) {
+      nextConfig["defaultAdditionalProperties"] = parsedAdditionalProperties;
+    } else {
+      delete nextConfig["defaultAdditionalProperties"];
+    }
+
+    return { valid: true, config: nextConfig };
   }
 
   return {

@@ -380,6 +380,7 @@ export function IntegrationsManager() {
       <IntegrationFormDialog
         open={formDialogOpen}
         integration={editingIntegration}
+        availableIntegrations={listQuery.data?.data ?? []}
         isPending={createMutation.isPending || updateMutation.isPending}
         error={editingIntegration ? updateMutation.error : createMutation.error}
         onOpenChange={handleFormOpenChange}

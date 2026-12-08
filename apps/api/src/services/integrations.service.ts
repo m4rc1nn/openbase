@@ -19,6 +19,8 @@ import {
   PROVIDER_BASE_URLS,
   getExpectedIntegrationTypeForProvider,
   validateAllegroCredentials,
+  validateAllegroWzaConfig,
+  validateAllegroWzaCredentials,
   validateInPostCredentials,
   type AllegroOAuthConfigResponse,
   type AllegroOAuthExchangeRequest,
@@ -238,6 +240,17 @@ function assertValidProviderCredentials(
     return;
   }
 
+  if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
+    const result = validateAllegroWzaCredentials(credentials);
+    if (!result.valid) {
+      const fields = result.errors.map((issue) => issue.field).join(", ");
+      throw new UnprocessableEntityError(
+        `Invalid ALLEGRO_WZA credentials (${fields}).`,
+      );
+    }
+    return;
+  }
+
   if (normalized === CoreIntegrationProvider.INPOST) {
     const result = validateInPostCredentials(credentials);
     if (!result.valid) {
@@ -246,6 +259,60 @@ function assertValidProviderCredentials(
         `Invalid INPOST credentials (${fields}).`,
       );
     }
+  }
+}
+
+async function assertValidAllegroWzaConfigAndLink(
+  tx: DbTransaction,
+  accountId: string,
+  config: Record<string, unknown>,
+  credentials?: Record<string, unknown>,
+): Promise<void> {
+  const result = validateAllegroWzaConfig(config);
+  if (!result.valid) {
+    const detail = result.errors
+      .map((issue) => `${issue.field}: ${issue.message}`)
+      .join("; ");
+    throw new UnprocessableEntityError(
+      `Invalid ALLEGRO_WZA configuration (${detail}).`,
+    );
+  }
+
+  if (
+    credentials &&
+    credentials["linkedMarketplaceIntegrationId"] !==
+      result.value.linkedMarketplaceIntegrationId
+  ) {
+    throw new UnprocessableEntityError(
+      "ALLEGRO_WZA credentials.linkedMarketplaceIntegrationId must match config.linkedMarketplaceIntegrationId.",
+    );
+  }
+
+  const [linked] = await tx
+    .select({
+      id: integrations.id,
+      type: integrations.type,
+      provider: integrations.provider,
+      status: integrations.status,
+    })
+    .from(integrations)
+    .where(
+      and(
+        eq(integrations.id, result.value.linkedMarketplaceIntegrationId),
+        eq(integrations.accountId, accountId),
+      ),
+    )
+    .limit(1);
+
+  if (
+    !linked ||
+    linked.type !== IntegrationType.MARKETPLACE ||
+    linked.provider.toUpperCase() !== CoreIntegrationProvider.ALLEGRO ||
+    linked.status !== IntegrationStatus.ACTIVE
+  ) {
+    throw new UnprocessableEntityError(
+      "linkedMarketplaceIntegrationId must reference an ACTIVE ALLEGRO marketplace integration belonging to the same account.",
+    );
   }
 }
 
@@ -835,6 +902,15 @@ export function createDrizzleIntegrationsService(
           : (input.config ?? {});
 
       const created = await db.transaction(async (tx) => {
+        if (normalizedProvider === CoreIntegrationProvider.ALLEGRO_WZA) {
+          await assertValidAllegroWzaConfigAndLink(
+            tx,
+            auth.accountId,
+            initialConfig,
+            input.credentials,
+          );
+        }
+
         const [inserted] = await tx
           .insert(integrations)
           .values({
@@ -939,6 +1015,15 @@ export function createDrizzleIntegrationsService(
             : input.config !== undefined
               ? baseMergedConfig
               : undefined;
+
+        if (existing.provider === CoreIntegrationProvider.ALLEGRO_WZA) {
+          await assertValidAllegroWzaConfigAndLink(
+            tx,
+            auth.accountId,
+            mergedConfig ?? baseMergedConfig,
+            input.credentials,
+          );
+        }
 
         const [row] = await tx
           .update(integrations)

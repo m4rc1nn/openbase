@@ -6,7 +6,14 @@ import {
   type OrderStatus,
   type OrderSummary,
 } from "@openbase/contracts";
-import { AlertCircle, Download, Printer, Tag } from "lucide-react";
+import {
+  AlertCircle,
+  Download,
+  FileText,
+  Printer,
+  Tag,
+  Truck,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   DataTableBulkBar,
@@ -26,6 +33,8 @@ export interface BatchStatusBarProps {
   readonly onExportSelectedCsv?: () => void;
   readonly onPrintBatchLabels?: () => void;
   readonly onPrintPickingList?: () => void;
+  readonly onDownloadWzaProtocol?: () => void;
+  readonly onScheduleWzaPickup?: () => void;
 }
 
 export function BatchStatusBar({
@@ -38,6 +47,8 @@ export function BatchStatusBar({
   onExportSelectedCsv,
   onPrintBatchLabels,
   onPrintPickingList,
+  onDownloadWzaProtocol,
+  onScheduleWzaPickup,
 }: BatchStatusBarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
@@ -50,6 +61,9 @@ export function BatchStatusBar({
     selectedOrders.length > MAX_BATCH_ORDER_STATUS_UPDATE;
   const printableLabelCount = selectedOrders.filter(
     (order) => order.shipment?.hasLabel,
+  ).length;
+  const withShipmentCount = selectedOrders.filter((order) =>
+    Boolean(order.shipment),
   ).length;
   const allowedTransitions = getAllowedBatchOrderTransitions(
     selectedOrders.map((order) => order.status),
@@ -69,6 +83,22 @@ export function BatchStatusBar({
       label: t("batch.printPickingList"),
       icon: <Printer aria-hidden="true" className="size-4" />,
       onSelect: onPrintPickingList,
+    });
+  }
+  if (onDownloadWzaProtocol && withShipmentCount > 0) {
+    printItems.push({
+      id: "download-wza-protocol",
+      label: t("batch.downloadWzaProtocol"),
+      icon: <FileText aria-hidden="true" className="size-4" />,
+      onSelect: onDownloadWzaProtocol,
+    });
+  }
+  if (onScheduleWzaPickup && withShipmentCount > 0) {
+    printItems.push({
+      id: "schedule-wza-pickup",
+      label: t("batch.scheduleWzaPickup"),
+      icon: <Truck aria-hidden="true" className="size-4" />,
+      onSelect: onScheduleWzaPickup,
     });
   }
   if (printItems.length > 0) {

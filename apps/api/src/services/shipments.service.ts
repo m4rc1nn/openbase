@@ -3,9 +3,11 @@ import { Readable } from "node:stream";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import {
+  auditLogs,
   integrations,
   orders,
   outboxEvents,
+  shipmentCommands,
   shipments,
   type DbClient,
 } from "@openbase/database";
@@ -13,19 +15,39 @@ import type { CredentialVault } from "@openbase/security";
 import { sanitizeExtension, type ObjectStorage } from "@openbase/storage";
 import {
   defaultRegistry,
+  isRecord,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
+import { Value } from "@sinclair/typebox/value";
 import {
+  AddressSchema,
+  CoreIntegrationProvider,
+  IntegrationStatus,
+  IntegrationType,
   LabelFormat,
+  normalizeDispatchPackages,
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
   resolveIntegrationBaseUrl,
+  type Address,
+  type CancelShipmentResponse,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
   type ShipmentDispatchStatusResponse,
   type ShipmentTrackingResponse,
+  type WzaCreatePickupRequest,
+  type WzaCreatePickupResponse,
+  type WzaDeliveryProposalsResponse,
+  type WzaPickupProposalsRequest,
+  type WzaPickupProposalsResponse,
 } from "@openbase/contracts";
+import {
+  AllegroAuthorizationError,
+  AllegroWzaCourierAdapter,
+  extractAllegroPackageWaybills,
+  isAllegroWzaShipmentUuid,
+} from "@openbase/integration-allegro";
 import {
   ConflictError,
   NotFoundError,
@@ -66,6 +88,27 @@ export interface ShipmentsService {
     auth: AuthContext,
     orderId: string,
   ): Promise<ShipmentTrackingResponse>;
+  getWzaDeliveryProposals(
+    auth: AuthContext,
+    orderId: string,
+    courierIntegrationId?: string,
+  ): Promise<WzaDeliveryProposalsResponse>;
+  cancelShipment(
+    auth: AuthContext,
+    orderId: string,
+  ): Promise<CancelShipmentResponse>;
+  downloadWzaProtocolPdf(
+    auth: AuthContext,
+    orderIds: readonly string[],
+  ): Promise<ShipmentLabelStream>;
+  getWzaPickupProposals(
+    auth: AuthContext,
+    input: WzaPickupProposalsRequest,
+  ): Promise<WzaPickupProposalsResponse>;
+  createWzaPickup(
+    auth: AuthContext,
+    input: WzaCreatePickupRequest,
+  ): Promise<WzaCreatePickupResponse>;
 }
 
 const LABEL_FORMATS: ReadonlySet<unknown> = new Set(Object.values(LabelFormat));
@@ -326,6 +369,14 @@ export function createDrizzleShipmentsService(
           }
         }
 
+        const normalizedPackages = normalizeDispatchPackages(input);
+        const primaryPkg = normalizedPackages[0];
+        if (!primaryPkg) {
+          throw new UnprocessableEntityError(
+            "At least one package specification is required.",
+          );
+        }
+
         const codResolution = resolveCodAmountDue(order, {
           supportedCurrencies:
             courier?.provider.toUpperCase() === "INPOST" ? ["PLN"] : undefined,
@@ -356,11 +407,21 @@ export function createDrizzleShipmentsService(
                       }
                     : {}),
                   dimensions: {
-                    weightKg: input.package.weight,
-                    widthMm: input.package.width ?? 200,
-                    heightMm: input.package.height ?? 100,
-                    lengthMm: input.package.length ?? 300,
+                    weightKg: primaryPkg.weight,
+                    widthMm: primaryPkg.width ?? 200,
+                    heightMm: primaryPkg.height ?? 100,
+                    lengthMm: primaryPkg.length ?? 300,
                   },
+                  packages: normalizedPackages.map((pkg) => ({
+                    type: pkg.type ?? "PACKAGE",
+                    weightKg: pkg.weight,
+                    widthMm: pkg.width ?? 200,
+                    heightMm: pkg.height ?? 100,
+                    lengthMm: pkg.length ?? 300,
+                    ...(pkg.textOnLabel
+                      ? { textOnLabel: pkg.textOnLabel }
+                      : {}),
+                  })),
                   ...(codResolution.status === "RESOLVED"
                     ? {
                         codAmount: codResolution.amount,
@@ -611,6 +672,258 @@ export function createDrizzleShipmentsService(
         );
       }
 
+      const meta = isRecord(shipmentRow.metadata) ? shipmentRow.metadata : {};
+      const source =
+        typeof meta["source"] === "string" ? meta["source"] : "DIRECT_COURIER";
+
+      if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
+        let linkedMarketplace: typeof integrations.$inferSelect | undefined;
+
+        if (source === "ALLEGRO_WZA") {
+          const [wzaIntegration] = await db
+            .select()
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.id, shipmentRow.integrationId),
+                eq(integrations.accountId, auth.accountId),
+              ),
+            )
+            .limit(1);
+
+          const linkedId =
+            wzaIntegration &&
+            typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
+              "string"
+              ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
+              : "";
+
+          if (!linkedId) {
+            throw new UnprocessableEntityError(
+              "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
+            );
+          }
+
+          const [foundMarketplace] = await db
+            .select()
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.id, linkedId),
+                eq(integrations.accountId, auth.accountId),
+                eq(integrations.type, IntegrationType.MARKETPLACE),
+                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+                eq(integrations.status, IntegrationStatus.ACTIVE),
+              ),
+            )
+            .limit(1);
+          linkedMarketplace = foundMarketplace;
+        } else {
+          const [foundMarketplace] = await db
+            .select()
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.id, shipmentRow.integrationId),
+                eq(integrations.accountId, auth.accountId),
+                eq(integrations.type, IntegrationType.MARKETPLACE),
+                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+                eq(integrations.status, IntegrationStatus.ACTIVE),
+              ),
+            )
+            .limit(1);
+          linkedMarketplace = foundMarketplace;
+        }
+
+        if (!linkedMarketplace) {
+          throw new NotFoundError(
+            "Linked active ALLEGRO marketplace integration was not found.",
+          );
+        }
+
+        const decrypted = getVault().decrypt(
+          linkedMarketplace.encryptedCredentials,
+        );
+        const resolvedBaseUrl = resolveIntegrationBaseUrl(
+          linkedMarketplace.provider,
+          decrypted,
+          linkedMarketplace.config,
+        );
+        if (resolvedBaseUrl) {
+          decrypted["baseUrl"] = resolvedBaseUrl;
+        }
+
+        const registered = registry.getCourier(
+          CoreIntegrationProvider.ALLEGRO_WZA,
+        );
+        const wzaAdapter =
+          registered instanceof AllegroWzaCourierAdapter
+            ? registered
+            : new AllegroWzaCourierAdapter();
+
+        let resolvedCarrierId = shipmentRow.carrier;
+        const waybillsSet = new Set<string>();
+
+        const rawPackages = Array.isArray(meta["packages"])
+          ? meta["packages"]
+          : [];
+        for (const pkg of rawPackages) {
+          if (isRecord(pkg)) {
+            const pkgWaybill =
+              typeof pkg["carrierWaybill"] === "string"
+                ? pkg["carrierWaybill"].trim()
+                : "";
+            if (pkgWaybill.length > 0) {
+              waybillsSet.add(pkgWaybill);
+            }
+            if (
+              typeof pkg["carrierId"] === "string" &&
+              pkg["carrierId"].trim().length > 0
+            ) {
+              resolvedCarrierId = pkg["carrierId"].trim();
+            }
+          }
+        }
+
+        if (
+          waybillsSet.size === 0 &&
+          shipmentRow.trackingNumber.trim().length > 0 &&
+          shipmentRow.trackingNumber.trim() !== "PENDING"
+        ) {
+          waybillsSet.add(shipmentRow.trackingNumber.trim());
+        }
+
+        if (waybillsSet.size === 0) {
+          const rawCreatedIds = Array.isArray(meta["createdShipmentIds"])
+            ? meta["createdShipmentIds"].filter(
+                (id): id is string =>
+                  typeof id === "string" && isAllegroWzaShipmentUuid(id),
+              )
+            : [];
+          const wzaIdsToCheck =
+            rawCreatedIds.length > 0
+              ? rawCreatedIds
+              : isAllegroWzaShipmentUuid(shipmentRow.externalShipmentId)
+                ? [shipmentRow.externalShipmentId]
+                : [];
+
+          const refreshedPackages: Array<{
+            readonly packageIndex: number;
+            readonly carrierId: string | null;
+            readonly carrierWaybill: string | null;
+            readonly shipmentId: string;
+          }> = [];
+
+          try {
+            for (const wzaId of wzaIdsToCheck) {
+              const details = await wzaAdapter.getShipmentDetails(
+                decrypted,
+                wzaId,
+              );
+              const extracted = extractAllegroPackageWaybills(details);
+              for (const entry of extracted) {
+                if (entry.carrierId) {
+                  resolvedCarrierId = entry.carrierId;
+                }
+                if (entry.carrierWaybill) {
+                  waybillsSet.add(entry.carrierWaybill);
+                }
+                refreshedPackages.push({
+                  packageIndex: refreshedPackages.length,
+                  carrierId: entry.carrierId,
+                  carrierWaybill: entry.carrierWaybill,
+                  shipmentId: wzaId,
+                });
+              }
+            }
+          } catch (err: unknown) {
+            if (err instanceof AllegroAuthorizationError) {
+              throw new UnprocessableEntityError(
+                "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read). Re-authorize Allegro.",
+              );
+            }
+            throw err;
+          }
+
+          if (waybillsSet.size > 0) {
+            const firstFoundWaybill = Array.from(waybillsSet)[0] ?? "PENDING";
+            await db
+              .update(shipments)
+              .set({
+                carrier: resolvedCarrierId,
+                trackingNumber: firstFoundWaybill,
+                metadata: {
+                  ...meta,
+                  packages: refreshedPackages,
+                },
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(shipments.id, shipmentRow.id),
+                  eq(shipments.accountId, auth.accountId),
+                ),
+              );
+          }
+        }
+
+        const waybills = Array.from(waybillsSet);
+        if (waybills.length === 0) {
+          return {
+            orderId,
+            shipmentId: shipmentRow.externalShipmentId,
+            carrier: resolvedCarrierId,
+            tracking: {
+              trackingNumber: "PENDING",
+              status: "PENDING",
+              statusDescription: "Waybill is not yet available from carrier.",
+              timestamp: shipmentRow.updatedAt.toISOString(),
+              isDelivered: false,
+            },
+          };
+        }
+
+        let trackingResponse;
+        try {
+          trackingResponse = await wzaAdapter.getCarrierTracking(
+            decrypted,
+            resolvedCarrierId,
+            waybills,
+          );
+        } catch (err: unknown) {
+          if (err instanceof AllegroAuthorizationError) {
+            throw new UnprocessableEntityError(
+              "Linked Allegro integration lacks order/shipment permissions. Re-authorize Allegro.",
+            );
+          }
+          throw err;
+        }
+
+        const primaryWaybill = waybills[0] ?? shipmentRow.trackingNumber;
+        const waybillEntry =
+          trackingResponse.waybills.find((w) => w.waybill === primaryWaybill) ??
+          trackingResponse.waybills[0];
+        const statuses = waybillEntry?.trackingDetails?.statuses ?? [];
+        const latest = statuses[statuses.length - 1];
+        const code = latest?.code?.trim() || "PENDING";
+
+        return {
+          orderId,
+          shipmentId: shipmentRow.externalShipmentId,
+          carrier: resolvedCarrierId,
+          tracking: {
+            trackingNumber: primaryWaybill,
+            status: code,
+            statusDescription: latest?.description ?? undefined,
+            timestamp:
+              latest?.occurredAt ??
+              waybillEntry?.trackingDetails?.updatedAt ??
+              shipmentRow.updatedAt.toISOString(),
+            isDelivered: code.toUpperCase() === "DELIVERED",
+          },
+        };
+      }
+
       const [courier] = await db
         .select()
         .from(integrations)
@@ -657,5 +970,783 @@ export function createDrizzleShipmentsService(
         tracking,
       };
     },
+
+    async getWzaDeliveryProposals(
+      auth: AuthContext,
+      orderId: string,
+      courierIntegrationId?: string,
+    ): Promise<WzaDeliveryProposalsResponse> {
+      const [order] = await db
+        .select({
+          id: orders.id,
+          externalOrderId: orders.externalOrderId,
+          integrationId: orders.integrationId,
+        })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.accountId, auth.accountId),
+            isNull(orders.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!order) {
+        throw new NotFoundError(`Order '${orderId}' was not found.`);
+      }
+
+      const [wzaIntegration] = await db
+        .select()
+        .from(integrations)
+        .where(
+          courierIntegrationId
+            ? and(
+                eq(integrations.id, courierIntegrationId),
+                eq(integrations.accountId, auth.accountId),
+                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
+                eq(integrations.status, IntegrationStatus.ACTIVE),
+              )
+            : and(
+                eq(integrations.accountId, auth.accountId),
+                eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
+                eq(integrations.status, IntegrationStatus.ACTIVE),
+              ),
+        )
+        .limit(1);
+
+      if (!wzaIntegration) {
+        throw new NotFoundError(
+          "No active ALLEGRO_WZA courier integration was found for this account.",
+        );
+      }
+
+      const linkedId =
+        typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
+        "string"
+          ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
+          : "";
+
+      if (!linkedId) {
+        throw new UnprocessableEntityError(
+          "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
+        );
+      }
+
+      const [linkedMarketplace] = await db
+        .select()
+        .from(integrations)
+        .where(
+          and(
+            eq(integrations.id, linkedId),
+            eq(integrations.accountId, auth.accountId),
+            eq(integrations.type, IntegrationType.MARKETPLACE),
+            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+            eq(integrations.status, IntegrationStatus.ACTIVE),
+          ),
+        )
+        .limit(1);
+
+      if (!linkedMarketplace) {
+        throw new UnprocessableEntityError(
+          `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
+        );
+      }
+
+      const decrypted = getVault().decrypt(
+        linkedMarketplace.encryptedCredentials,
+      );
+      const resolvedBaseUrl = resolveIntegrationBaseUrl(
+        linkedMarketplace.provider,
+        decrypted,
+        linkedMarketplace.config,
+      );
+      if (resolvedBaseUrl) {
+        decrypted["baseUrl"] = resolvedBaseUrl;
+      }
+
+      const registered = registry.getCourier(
+        CoreIntegrationProvider.ALLEGRO_WZA,
+      );
+      const wzaAdapter =
+        registered instanceof AllegroWzaCourierAdapter
+          ? registered
+          : new AllegroWzaCourierAdapter();
+
+      let rawProposals;
+      try {
+        rawProposals = await wzaAdapter.getDeliveryProposals(
+          decrypted,
+          order.externalOrderId,
+        );
+      } catch (err: unknown) {
+        if (err instanceof AllegroAuthorizationError) {
+          throw new UnprocessableEntityError(
+            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+          );
+        }
+        throw err;
+      }
+
+      const deliveryOptions = (rawProposals.deliveryOptions ?? []).map(
+        (opt) => ({
+          deliveryMethodId:
+            opt.deliveryMethodId ?? opt.id?.deliveryMethodId ?? null,
+          credentialsId: opt.credentialsId ?? opt.id?.credentialsId ?? null,
+          name: opt.name ?? null,
+          carrierId: opt.carrierId ?? null,
+          owner: opt.owner ?? null,
+          packageTypes: opt.packageTypes ?? [],
+          additionalServices: (opt.additionalServices ?? []).map((svc) => ({
+            id: svc.id,
+            name: svc.name ?? null,
+            description: svc.description ?? null,
+          })),
+          additionalProperties: (opt.additionalProperties ?? []).map(
+            (prop) => ({
+              id: prop.id,
+              name: prop.name ?? null,
+              description: prop.description ?? null,
+              required: prop.required ?? false,
+              options: prop.options ?? [],
+            }),
+          ),
+          cashOnDeliveryLimit: opt.cashOnDelivery?.limit
+            ? {
+                amount: String(opt.cashOnDelivery.limit.amount ?? ""),
+                currency: String(opt.cashOnDelivery.limit.currency ?? "PLN"),
+              }
+            : null,
+          forceRequireIban: opt.cashOnDelivery?.forceRequireIban ?? false,
+          insuranceLimit: opt.insurance?.limit
+            ? {
+                amount: String(opt.insurance.limit.amount ?? ""),
+                currency: String(opt.insurance.limit.currency ?? "PLN"),
+              }
+            : null,
+        }),
+      );
+
+      const suggested = rawProposals.suggestedInput;
+      const suggestedMethodId = suggested?.deliveryMethodId ?? null;
+      const matchedOption = suggestedMethodId
+        ? deliveryOptions.find((o) => o.deliveryMethodId === suggestedMethodId)
+        : deliveryOptions[0];
+
+      return {
+        orderId: order.id,
+        wzaIntegrationId: wzaIntegration.id,
+        linkedMarketplaceIntegrationId: linkedMarketplace.id,
+        supportsMultiPackage: matchedOption?.carrierId?.toUpperCase() === "DPD",
+        suggestedInput: {
+          deliveryMethodId: suggestedMethodId,
+          credentialsId: suggested?.credentialsId ?? null,
+          cashOnDelivery: suggested?.cashOnDelivery
+            ? {
+                amount: String(suggested.cashOnDelivery.amount ?? ""),
+                currency: String(suggested.cashOnDelivery.currency ?? "PLN"),
+              }
+            : null,
+          insurance: suggested?.insurance
+            ? {
+                amount: String(suggested.insurance.amount ?? ""),
+                currency: String(suggested.insurance.currency ?? "PLN"),
+              }
+            : null,
+          additionalServices: suggested?.additionalServices ?? [],
+          additionalProperties: suggested?.additionalProperties ?? {},
+        },
+        deliveryOptions,
+      };
+    },
+
+    async cancelShipment(
+      auth: AuthContext,
+      orderId: string,
+    ): Promise<CancelShipmentResponse> {
+      const [order] = await db
+        .select({
+          id: orders.id,
+          status: orders.status,
+        })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.accountId, auth.accountId),
+            isNull(orders.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!order) {
+        throw new NotFoundError(`Order '${orderId}' was not found.`);
+      }
+
+      if (order.status === "DISPATCHED") {
+        throw new UnprocessableEntityError(
+          "Cannot cancel shipment for an order that has already been dispatched.",
+        );
+      }
+
+      const [shipmentRow] = await db
+        .select()
+        .from(shipments)
+        .where(
+          and(
+            eq(shipments.orderId, orderId),
+            eq(shipments.accountId, auth.accountId),
+            isNull(shipments.cancelledAt),
+          ),
+        )
+        .orderBy(desc(shipments.createdAt))
+        .limit(1);
+
+      if (!shipmentRow) {
+        throw new NotFoundError(
+          `No active shipment found for order '${orderId}'.`,
+        );
+      }
+
+      const meta = isRecord(shipmentRow.metadata) ? shipmentRow.metadata : {};
+      const source =
+        typeof meta["source"] === "string" ? meta["source"] : "DIRECT_COURIER";
+      const createdIdsRaw = Array.isArray(meta["createdShipmentIds"])
+        ? meta["createdShipmentIds"].filter(
+            (id): id is string =>
+              typeof id === "string" && id.trim().length > 0,
+          )
+        : [];
+      const targetShipmentIds =
+        createdIdsRaw.length > 0
+          ? createdIdsRaw
+          : [shipmentRow.externalShipmentId];
+
+      if (source === "ALLEGRO_WZA") {
+        const [wzaIntegration] = await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, shipmentRow.integrationId),
+              eq(integrations.accountId, auth.accountId),
+            ),
+          )
+          .limit(1);
+
+        const linkedId =
+          wzaIntegration &&
+          typeof wzaIntegration.config["linkedMarketplaceIntegrationId"] ===
+            "string"
+            ? wzaIntegration.config["linkedMarketplaceIntegrationId"].trim()
+            : "";
+
+        if (!linkedId) {
+          throw new UnprocessableEntityError(
+            "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
+          );
+        }
+
+        const [linkedMarketplace] = await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, linkedId),
+              eq(integrations.accountId, auth.accountId),
+              eq(integrations.type, IntegrationType.MARKETPLACE),
+              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+              eq(integrations.status, IntegrationStatus.ACTIVE),
+            ),
+          )
+          .limit(1);
+
+        if (!linkedMarketplace) {
+          throw new UnprocessableEntityError(
+            `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
+          );
+        }
+
+        const decrypted = getVault().decrypt(
+          linkedMarketplace.encryptedCredentials,
+        );
+        const resolvedBaseUrl = resolveIntegrationBaseUrl(
+          linkedMarketplace.provider,
+          decrypted,
+          linkedMarketplace.config,
+        );
+        if (resolvedBaseUrl) {
+          decrypted["baseUrl"] = resolvedBaseUrl;
+        }
+
+        const registered = registry.getCourier(
+          CoreIntegrationProvider.ALLEGRO_WZA,
+        );
+        const wzaAdapter =
+          registered instanceof AllegroWzaCourierAdapter
+            ? registered
+            : new AllegroWzaCourierAdapter();
+
+        for (const targetId of targetShipmentIds) {
+          try {
+            await wzaAdapter.cancelWzaShipment(decrypted, targetId);
+          } catch (err: unknown) {
+            if (err instanceof AllegroAuthorizationError) {
+              throw new UnprocessableEntityError(
+                "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
+              );
+            }
+            const msg = err instanceof Error ? err.message : String(err);
+            const alreadyCancelled =
+              msg.includes("404") ||
+              msg.toLowerCase().includes("not found") ||
+              msg.toLowerCase().includes("already cancelled");
+            if (!alreadyCancelled) {
+              throw err;
+            }
+          }
+        }
+      } else if (source !== "ALLEGRO_EXISTING") {
+        const [courier] = await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, shipmentRow.integrationId),
+              eq(integrations.accountId, auth.accountId),
+            ),
+          )
+          .limit(1);
+
+        if (courier && courier.type === IntegrationType.COURIER) {
+          const adapter = registry.getCourier(courier.provider);
+          if (adapter) {
+            const decrypted = getVault().decrypt(courier.encryptedCredentials);
+            const resolvedBaseUrl = resolveIntegrationBaseUrl(
+              courier.provider,
+              decrypted,
+              courier.config,
+            );
+            if (resolvedBaseUrl) {
+              decrypted["baseUrl"] = resolvedBaseUrl;
+            }
+            try {
+              await adapter.cancelShipment(
+                decrypted,
+                shipmentRow.externalShipmentId,
+              );
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : String(err);
+              const alreadyCancelled =
+                msg.includes("404") ||
+                msg.toLowerCase().includes("not found") ||
+                msg.toLowerCase().includes("already cancelled");
+              if (!alreadyCancelled) {
+                throw err;
+              }
+            }
+          }
+        }
+      }
+
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(shipments)
+          .set({
+            status: "CANCELLED",
+            cancelledAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(shipments.id, shipmentRow.id),
+              eq(shipments.accountId, auth.accountId),
+            ),
+          );
+
+        if (source === "ALLEGRO_WZA") {
+          await tx
+            .update(shipmentCommands)
+            .set({
+              status: "CANCELLED",
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(shipmentCommands.accountId, auth.accountId),
+                eq(
+                  shipmentCommands.dispatchIdempotencyKey,
+                  shipmentRow.idempotencyKey,
+                ),
+              ),
+            );
+        }
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "SHIPMENT_CANCELLED",
+          resource: "order",
+          resourceId: orderId,
+          changes: {
+            shipmentId: shipmentRow.id,
+            externalShipmentIds: targetShipmentIds,
+            source,
+          },
+        });
+      });
+
+      return {
+        orderId,
+        cancelledShipmentIds: targetShipmentIds,
+        status: "CANCELLED",
+      };
+    },
+
+    async downloadWzaProtocolPdf(
+      auth: AuthContext,
+      orderIds: readonly string[],
+    ): Promise<ShipmentLabelStream> {
+      const ctx = await resolveWzaBatchContext(auth, orderIds);
+      let pdfBuffer: Buffer;
+      try {
+        pdfBuffer = await ctx.wzaAdapter.downloadProtocolPdf(
+          ctx.decryptedCredentials,
+          ctx.shipmentIds,
+        );
+      } catch (err: unknown) {
+        if (err instanceof AllegroAuthorizationError) {
+          throw new UnprocessableEntityError(
+            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+          );
+        }
+        throw err;
+      }
+
+      return {
+        stream: Readable.from(pdfBuffer),
+        contentType: "application/pdf",
+        contentLength: pdfBuffer.byteLength,
+        filename: "protokol-nadania-wza.pdf",
+      };
+    },
+
+    async getWzaPickupProposals(
+      auth: AuthContext,
+      input: WzaPickupProposalsRequest,
+    ): Promise<WzaPickupProposalsResponse> {
+      const ctx = await resolveWzaBatchContext(auth, input.orderIds);
+      const address =
+        input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
+      if (!address) {
+        throw new UnprocessableEntityError(
+          "Pickup address is required. Configure defaultPickupAddress or senderAddress on ALLEGRO_WZA or provide address in request.",
+        );
+      }
+
+      let proposals;
+      try {
+        proposals = await ctx.wzaAdapter.getPickupProposals(
+          ctx.decryptedCredentials,
+          {
+            shipmentIds: ctx.shipmentIds,
+            address,
+            readyDate: input.readyDate,
+          },
+        );
+      } catch (err: unknown) {
+        if (err instanceof AllegroAuthorizationError) {
+          throw new UnprocessableEntityError(
+            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+          );
+        }
+        throw err;
+      }
+
+      return {
+        pickupTimes: (proposals.pickupTimes ?? []).map((pt) => ({
+          date: pt.date,
+          ...(pt.minTime ? { minTime: pt.minTime } : {}),
+          ...(pt.maxTime ? { maxTime: pt.maxTime } : {}),
+        })),
+        address,
+        ...(ctx.primaryCarrierId ? { carrierId: ctx.primaryCarrierId } : {}),
+      };
+    },
+
+    async createWzaPickup(
+      auth: AuthContext,
+      input: WzaCreatePickupRequest,
+    ): Promise<WzaCreatePickupResponse> {
+      const ctx = await resolveWzaBatchContext(auth, input.orderIds);
+      const address =
+        input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
+      if (!address) {
+        throw new UnprocessableEntityError(
+          "Pickup address is required. Configure defaultPickupAddress or senderAddress on ALLEGRO_WZA or provide address in request.",
+        );
+      }
+
+      let cmdResult;
+      try {
+        cmdResult = await ctx.wzaAdapter.createPickup(
+          ctx.decryptedCredentials,
+          {
+            shipmentIds: ctx.shipmentIds,
+            address,
+            pickupTime: input.pickupTime,
+          },
+        );
+      } catch (err: unknown) {
+        if (err instanceof AllegroAuthorizationError) {
+          throw new UnprocessableEntityError(
+            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
+          );
+        }
+        throw err;
+      }
+
+      const pickupId = cmdResult.pickupId ?? null;
+      const status = cmdResult.status ?? "IN_PROGRESS";
+      const now = new Date();
+
+      await db.transaction(async (tx) => {
+        for (const row of ctx.shipmentRows) {
+          const prevMeta = isRecord(row.metadata) ? row.metadata : {};
+          await tx
+            .update(shipments)
+            .set({
+              metadata: {
+                ...prevMeta,
+                pickup: {
+                  commandId: cmdResult.commandId,
+                  pickupId,
+                  status,
+                  pickupTime: input.pickupTime,
+                  address,
+                  requestedAt: now.toISOString(),
+                },
+              },
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(shipments.id, row.id),
+                eq(shipments.accountId, auth.accountId),
+              ),
+            );
+        }
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "WZA_PICKUP_REQUESTED",
+          resource: "shipment",
+          resourceId: ctx.shipmentRows[0]?.id ?? ctx.wzaIntegrationId,
+          changes: {
+            orderIds: [...input.orderIds],
+            shipmentIds: ctx.shipmentIds,
+            commandId: cmdResult.commandId,
+            pickupId,
+            status,
+            pickupTime: input.pickupTime,
+          },
+        });
+      });
+
+      return {
+        commandId: cmdResult.commandId,
+        pickupId,
+        status,
+        pickupTime: input.pickupTime,
+        address,
+      };
+    },
   };
+
+  async function resolveWzaBatchContext(
+    auth: AuthContext,
+    orderIds: readonly string[],
+  ): Promise<{
+    readonly wzaIntegrationId: string;
+    readonly shipmentRows: readonly (typeof shipments.$inferSelect)[];
+    readonly shipmentIds: readonly string[];
+    readonly decryptedCredentials: Record<string, unknown>;
+    readonly wzaAdapter: AllegroWzaCourierAdapter;
+    readonly defaultPickupAddress?: Address;
+    readonly senderAddress?: Address;
+    readonly primaryCarrierId?: string;
+  }> {
+    const rows = await db
+      .select()
+      .from(shipments)
+      .where(
+        and(
+          eq(shipments.accountId, auth.accountId),
+          inArray(shipments.orderId, [...orderIds]),
+          isNull(shipments.cancelledAt),
+        ),
+      )
+      .orderBy(desc(shipments.createdAt));
+
+    const latestByOrder = new Map<string, typeof shipments.$inferSelect>();
+    for (const row of rows) {
+      if (!latestByOrder.has(row.orderId)) {
+        latestByOrder.set(row.orderId, row);
+      }
+    }
+
+    const wzaRows = Array.from(latestByOrder.values()).filter((row) => {
+      const meta = isRecord(row.metadata) ? row.metadata : {};
+      return (
+        meta["source"] === "ALLEGRO_WZA" ||
+        isAllegroWzaShipmentUuid(row.externalShipmentId)
+      );
+    });
+
+    if (wzaRows.length === 0) {
+      throw new NotFoundError(
+        "No active Wysylam z Allegro shipments were found for the selected orders.",
+      );
+    }
+
+    const integrationIds = new Set(wzaRows.map((r) => r.integrationId));
+    if (integrationIds.size > 1) {
+      throw new UnprocessableEntityError(
+        "Selected shipments belong to different Allegro integrations. Select orders from the same integration.",
+      );
+    }
+
+    const firstRow = wzaRows[0];
+    if (!firstRow) {
+      throw new NotFoundError(
+        "No active Wysylam z Allegro shipments were found for the selected orders.",
+      );
+    }
+    const integrationId = firstRow.integrationId;
+    const [integrationRow] = await db
+      .select()
+      .from(integrations)
+      .where(
+        and(
+          eq(integrations.id, integrationId),
+          eq(integrations.accountId, auth.accountId),
+        ),
+      )
+      .limit(1);
+
+    if (!integrationRow) {
+      throw new NotFoundError(`Integration '${integrationId}' was not found.`);
+    }
+
+    let linkedMarketplace = integrationRow;
+    let defaultPickupAddress: Address | undefined;
+    let senderAddress: Address | undefined;
+
+    if (
+      integrationRow.provider.toUpperCase() ===
+      CoreIntegrationProvider.ALLEGRO_WZA
+    ) {
+      if (
+        Value.Check(
+          AddressSchema,
+          integrationRow.config["defaultPickupAddress"],
+        )
+      ) {
+        defaultPickupAddress = integrationRow.config["defaultPickupAddress"];
+      }
+      if (Value.Check(AddressSchema, integrationRow.config["senderAddress"])) {
+        senderAddress = integrationRow.config["senderAddress"];
+      }
+
+      const linkedId =
+        typeof integrationRow.config["linkedMarketplaceIntegrationId"] ===
+        "string"
+          ? integrationRow.config["linkedMarketplaceIntegrationId"].trim()
+          : "";
+      if (!linkedId) {
+        throw new UnprocessableEntityError(
+          "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
+        );
+      }
+
+      const [foundMarketplace] = await db
+        .select()
+        .from(integrations)
+        .where(
+          and(
+            eq(integrations.id, linkedId),
+            eq(integrations.accountId, auth.accountId),
+            eq(integrations.type, IntegrationType.MARKETPLACE),
+            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+            eq(integrations.status, IntegrationStatus.ACTIVE),
+          ),
+        )
+        .limit(1);
+
+      if (!foundMarketplace) {
+        throw new UnprocessableEntityError(
+          `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
+        );
+      }
+      linkedMarketplace = foundMarketplace;
+    }
+
+    const decryptedCredentials = getVault().decrypt(
+      linkedMarketplace.encryptedCredentials,
+    );
+    const resolvedBaseUrl = resolveIntegrationBaseUrl(
+      linkedMarketplace.provider,
+      decryptedCredentials,
+      linkedMarketplace.config,
+    );
+    if (resolvedBaseUrl) {
+      decryptedCredentials["baseUrl"] = resolvedBaseUrl;
+    }
+
+    const shipmentIdSet = new Set<string>();
+    for (const row of wzaRows) {
+      const meta = isRecord(row.metadata) ? row.metadata : {};
+      const createdIds = Array.isArray(meta["createdShipmentIds"])
+        ? meta["createdShipmentIds"].filter(
+            (id): id is string =>
+              typeof id === "string" && isAllegroWzaShipmentUuid(id),
+          )
+        : [];
+      if (createdIds.length > 0) {
+        for (const id of createdIds) {
+          shipmentIdSet.add(id);
+        }
+      } else if (isAllegroWzaShipmentUuid(row.externalShipmentId)) {
+        shipmentIdSet.add(row.externalShipmentId);
+      }
+    }
+
+    const shipmentIds = Array.from(shipmentIdSet);
+    if (shipmentIds.length === 0) {
+      throw new NotFoundError(
+        "No valid Wysylam z Allegro shipment UUIDs were found for the selected orders.",
+      );
+    }
+
+    const registered = registry.getCourier(CoreIntegrationProvider.ALLEGRO_WZA);
+    const wzaAdapter =
+      registered instanceof AllegroWzaCourierAdapter
+        ? registered
+        : new AllegroWzaCourierAdapter();
+
+    return {
+      wzaIntegrationId: integrationId,
+      shipmentRows: wzaRows,
+      shipmentIds,
+      decryptedCredentials,
+      wzaAdapter,
+      defaultPickupAddress,
+      senderAddress,
+      primaryCarrierId: wzaRows[0]?.carrier,
+    };
+  }
 }

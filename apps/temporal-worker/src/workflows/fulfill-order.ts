@@ -2,6 +2,7 @@ import { proxyActivities } from "@temporalio/workflow";
 import type * as activities from "../activities/index";
 import type {
   CourierDimensions,
+  CourierPackageInput,
   CourierShipmentResult,
 } from "../activities/shipments";
 
@@ -9,6 +10,7 @@ export interface FulfillOrderInput {
   orderId: string;
   packageIndex?: number;
   dimensions: CourierDimensions;
+  packages?: readonly CourierPackageInput[];
   courierIntegrationId?: string;
   courierProvider?: string;
 }
@@ -48,6 +50,8 @@ const {
       "AllegroShipmentScopeError",
       "UnsupportedDeliveryMethodError",
       "MissingSenderAddressError",
+      "InvalidWzaLinkError",
+      "TooManyPackagesError",
     ],
   },
 });
@@ -66,6 +70,7 @@ export async function fulfillOrderWorkflow(
       packageIndex,
       idempotencyKey,
       dimensions: input.dimensions,
+      ...(input.packages ? { packages: input.packages } : {}),
       courierIntegrationId: input.courierIntegrationId,
       courierProvider: input.courierProvider,
     });
@@ -79,6 +84,7 @@ export async function fulfillOrderWorkflow(
       orderId: input.orderId,
       trackingNumber: createdShipment.trackingNumber,
       carrier: createdShipment.carrier,
+      shipmentSource: createdShipment.source,
     });
 
     return {
@@ -90,7 +96,7 @@ export async function fulfillOrderWorkflow(
       completedAt: new Date().toISOString(),
     };
   } catch (error) {
-    if (createdShipment) {
+    if (createdShipment && createdShipment.createdByOperation) {
       try {
         await cancelCourierShipmentActivity({
           orderId: input.orderId,
@@ -99,6 +105,10 @@ export async function fulfillOrderWorkflow(
             "Downstream fulfillment failure: order persistence or marketplace status update failed.",
           courierIntegrationId: input.courierIntegrationId,
           courierProvider: input.courierProvider,
+          source: createdShipment.source,
+          createdByOperation: createdShipment.createdByOperation,
+          createdShipmentIds: createdShipment.createdShipmentIds,
+          dispatchIdempotencyKey: idempotencyKey,
         });
       } catch (compensationError) {
         await recordCompensationFailureActivity({

@@ -1,0 +1,746 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApplicationFailure } from "@temporalio/activity";
+import type { DbClient } from "@openbase/database";
+import {
+  AllegroMarketplaceAdapter,
+  AllegroWzaCourierAdapter,
+} from "@openbase/integration-allegro";
+import { IntegrationRegistry } from "@openbase/integrations-core";
+import { CredentialVault } from "@openbase/security";
+import { InMemoryObjectStorage } from "@openbase/storage";
+import {
+  cancelCourierShipment,
+  createCourierShipment,
+  persistShipmentDetails,
+} from "../../src/activities/shipments";
+
+const ACCOUNT_ID = "01900000-0000-7000-8000-000000000001";
+const ORDER_ID = "01900000-0000-7000-8000-000000000010";
+const MARKETPLACE_ID = "01900000-0000-7000-8000-000000000020";
+const WZA_ID = "01900000-0000-7000-8000-000000000030";
+
+const VAULT = new CredentialVault(
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+);
+
+const ENCRYPTED_ALLEGRO = VAULT.encrypt({
+  accessToken: "allegro-token",
+  baseUrl: "https://api.allegro.mock",
+});
+
+function makeOrder(overrides: Record<string, unknown> = {}) {
+  return {
+    id: ORDER_ID,
+    accountId: ACCOUNT_ID,
+    integrationId: MARKETPLACE_ID,
+    externalOrderId: "cf-order-1",
+    status: "PACKED",
+    paymentStatus: "PAID",
+    customerName: "Jan Kowalski",
+    customerEmail: "jan@example.test",
+    customerPhone: "+48600100200",
+    deliveryAddress: {
+      name: "Jan Kowalski",
+      street: "Prosta",
+      buildingNumber: "10",
+      postalCode: "00-001",
+      city: "Warszawa",
+      countryCode: "PL",
+    },
+    pickupPointId: null,
+    totalGross: "999.00",
+    currency: "PLN",
+    metadata: {},
+    ...overrides,
+  };
+}
+
+function makeMarketplaceIntegration() {
+  return {
+    id: MARKETPLACE_ID,
+    accountId: ACCOUNT_ID,
+    type: "MARKETPLACE",
+    provider: "ALLEGRO",
+    status: "ACTIVE",
+    encryptedCredentials: ENCRYPTED_ALLEGRO,
+    config: {},
+  };
+}
+
+function makeWzaIntegration(configOverrides: Record<string, unknown> = {}) {
+  return {
+    id: WZA_ID,
+    accountId: ACCOUNT_ID,
+    type: "COURIER",
+    provider: "ALLEGRO_WZA",
+    status: "ACTIVE",
+    encryptedCredentials: VAULT.encrypt({
+      mode: "LINKED_MARKETPLACE",
+      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+    }),
+    config: {
+      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+      codIban: "PL61109010140000071219812874",
+      codOwnerName: "Sklep Sp. z o.o.",
+      defaultAdditionalServices: ["sendingAtPoint", "invalidService"],
+      defaultAdditionalProperties: {
+        "inpost#sendingMethod": "parcel_locker",
+        "invalid#prop": "bad",
+      },
+      ...configOverrides,
+    },
+  };
+}
+
+interface CommandRecord {
+  id: string;
+  accountId: string;
+  orderId: string;
+  integrationId: string;
+  dispatchIdempotencyKey: string;
+  packageIndex: number;
+  commandId: string;
+  status: string;
+  externalShipmentId: string | null;
+  carrierId: string | null;
+  trackingNumbers: string[];
+  errorMessage: string | null;
+}
+
+describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
+  it("sends single DPD multi-package command, uses suggestedInput COD (not totalGross), and filters services/properties", async () => {
+    const createBodies: Array<Record<string, unknown>> = [];
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "dpd-method",
+              credentialsId: null,
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+                email: "magazyn@example.test",
+                phone: "+48600111222",
+              },
+              cashOnDelivery: { amount: "120.00", currency: "PLN" },
+              insurance: { amount: "120.00", currency: "PLN" },
+              additionalServices: [],
+              additionalProperties: {},
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "dpd-method",
+                name: "Allegro Kurier DPD",
+                carrierId: "DPD",
+                additionalServices: [
+                  { id: "sendingAtPoint", name: "Punkt", description: null },
+                ],
+                additionalProperties: [
+                  {
+                    id: "inpost#sendingMethod",
+                    options: ["parcel_locker", "pop"],
+                  },
+                ],
+                cashOnDelivery: {
+                  limit: { amount: "5000.00", currency: "PLN" },
+                  forceRequireIban: true,
+                },
+                insurance: { limit: { amount: "50000.00", currency: "PLN" } },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/create-commands")) {
+        const parsed = JSON.parse(String(init?.body)) as Record<
+          string,
+          unknown
+        >;
+        createBodies.push(parsed);
+        return new Response(
+          JSON.stringify({
+            commandId: parsed["commandId"],
+            status: "SUCCESS",
+            shipmentId: "wza-dpd-1",
+          }),
+          { status: 201 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/wza-dpd-1")) {
+        return new Response(
+          JSON.stringify({
+            id: "wza-dpd-1",
+            carrier: "DPD",
+            packages: [
+              {
+                transportingInfo: [
+                  { carrierId: "DPD", carrierWaybill: "DPD-001" },
+                ],
+              },
+              {
+                transportingInfo: [
+                  { carrierId: "DPD", carrierWaybill: "DPD-002" },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/label")) {
+        return new Response(Buffer.from("%PDF-1.4\n%dpd\n"), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const commandRows: CommandRecord[] = [];
+    const insertedShipments: Array<Record<string, unknown>> = [];
+
+    let step = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockImplementation(() => ({
+          where: vi.fn().mockImplementation(() => {
+            step += 1;
+            const rows =
+              step === 1
+                ? [makeOrder()]
+                : step === 2
+                  ? [] // existingByIdempotency
+                  : step === 3
+                    ? [] // existingActiveForOrder
+                    : step === 4
+                      ? [makeMarketplaceIntegration()] // orderIntegration
+                      : step === 5
+                        ? [makeWzaIntegration()] // explicitCourierIntegration
+                        : step === 6
+                          ? [makeMarketplaceIntegration()] // linkedMarketplace
+                          : []; // shipmentCommands lookup
+            return {
+              limit: vi.fn().mockResolvedValue(rows),
+              then: (resolve: (val: unknown) => void) =>
+                Promise.resolve(rows).then(resolve),
+            };
+          }),
+        })),
+      })),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockImplementation((vals: Record<string, unknown>) => ({
+          where: vi.fn().mockImplementation(async () => {
+            if (commandRows[0]) {
+              Object.assign(commandRows[0], vals);
+            }
+            return [];
+          }),
+        })),
+      })),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          if ("commandId" in vals) {
+            const rec: CommandRecord = {
+              id: "cmd-row-1",
+              accountId: String(vals["accountId"]),
+              orderId: String(vals["orderId"]),
+              integrationId: String(vals["integrationId"]),
+              dispatchIdempotencyKey: String(vals["dispatchIdempotencyKey"]),
+              packageIndex: Number(vals["packageIndex"]),
+              commandId: String(vals["commandId"]),
+              status: String(vals["status"] ?? "PENDING"),
+              externalShipmentId: null,
+              carrierId: null,
+              trackingNumbers: [],
+              errorMessage: null,
+            };
+            commandRows.push(rec);
+            return {
+              onConflictDoNothing: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([rec]),
+              }),
+            };
+          }
+          insertedShipments.push(vals);
+          return {
+            returning: vi.fn().mockResolvedValue([{ id: "ship-rec-1" }]),
+          };
+        }),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const result = await createCourierShipment(
+      {
+        db,
+        vault: VAULT,
+        registry,
+        storage: new InMemoryObjectStorage(),
+      },
+      {
+        orderId: ORDER_ID,
+        idempotencyKey: "shipment:order-1:0",
+        courierIntegrationId: WZA_ID,
+        dimensions: { lengthMm: 300, widthMm: 200, heightMm: 100, weightKg: 1 },
+        packages: [
+          {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1.5,
+            textOnLabel: "P1",
+          },
+          {
+            lengthMm: 400,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 2.5,
+            textOnLabel: "P2",
+          },
+        ],
+      },
+    );
+
+    expect(createBodies).toHaveLength(1);
+    const inputSent = createBodies[0]?.["input"] as Record<string, unknown>;
+    expect(Array.isArray(inputSent["packages"])).toBe(true);
+    expect((inputSent["packages"] as unknown[]).length).toBe(2);
+    // COD is 120.00 from suggestedInput, NOT 999.00 from order.totalGross
+    expect(inputSent["cashOnDelivery"]).toEqual({
+      amount: "120.00",
+      currency: "PLN",
+      iban: "PL61109010140000071219812874",
+      ownerName: "Sklep Sp. z o.o.",
+    });
+    expect(inputSent["additionalServices"]).toEqual(["sendingAtPoint"]);
+    expect(inputSent["additionalProperties"]).toEqual({
+      "inpost#sendingMethod": "parcel_locker",
+    });
+
+    expect(result.source).toBe("ALLEGRO_WZA");
+    expect(result.createdByOperation).toBe(true);
+    expect(result.createdShipmentIds).toEqual(["wza-dpd-1"]);
+    expect(result.trackingNumber).toBe("DPD-001");
+    expect(commandRows[0]?.status).toBe("SUCCESS");
+    expect(commandRows[0]?.trackingNumbers).toEqual(["DPD-001", "DPD-002"]);
+  });
+
+  it("resumes partial multi-package non-DPD dispatch without duplicating already-succeeded command", async () => {
+    const createdCalls: string[] = [];
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "inpost-method",
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+              },
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "inpost-method",
+                name: "Allegro Paczkomat InPost",
+                carrierId: "INPOST",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/create-commands")) {
+        const parsed = JSON.parse(String(init?.body)) as Record<
+          string,
+          unknown
+        >;
+        createdCalls.push(String(parsed["commandId"]));
+        return new Response(
+          JSON.stringify({
+            commandId: parsed["commandId"],
+            status: "SUCCESS",
+            shipmentId: "wza-inpost-pkg2",
+          }),
+          { status: 201 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/wza-inpost-pkg2")) {
+        return new Response(
+          JSON.stringify({
+            id: "wza-inpost-pkg2",
+            carrier: "INPOST",
+            packages: [
+              {
+                transportingInfo: [
+                  { carrierId: "INPOST", carrierWaybill: "INP-002" },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/label")) {
+        const body = JSON.parse(String(init?.body)) as {
+          shipmentIds: string[];
+        };
+        expect(body.shipmentIds).toEqual([
+          "wza-inpost-pkg1",
+          "wza-inpost-pkg2",
+        ]);
+        return new Response(Buffer.from("%PDF-1.4\n%inpost\n"), {
+          status: 200,
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const preExistingCmd0: CommandRecord = {
+      id: "cmd-0",
+      accountId: ACCOUNT_ID,
+      orderId: ORDER_ID,
+      integrationId: WZA_ID,
+      dispatchIdempotencyKey: "shipment:order-1:0",
+      packageIndex: 0,
+      commandId: "existing-cmd-0",
+      status: "SUCCESS",
+      externalShipmentId: "wza-inpost-pkg1",
+      carrierId: "INPOST",
+      trackingNumbers: ["INP-001"],
+      errorMessage: null,
+    };
+
+    let step = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockImplementation(() => ({
+          where: vi.fn().mockImplementation(() => {
+            step += 1;
+            const rows =
+              step === 1
+                ? [makeOrder()]
+                : step === 2
+                  ? []
+                  : step === 3
+                    ? []
+                    : step === 4
+                      ? [makeMarketplaceIntegration()]
+                      : step === 5
+                        ? [makeWzaIntegration()]
+                        : step === 6
+                          ? [makeMarketplaceIntegration()]
+                          : step === 7
+                            ? [preExistingCmd0] // pkg 0 already succeeded!
+                            : []; // pkg 1 not yet created
+            return {
+              limit: vi.fn().mockResolvedValue(rows),
+              then: (resolve: (val: unknown) => void) =>
+                Promise.resolve(rows).then(resolve),
+            };
+          }),
+        })),
+      })),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockImplementation(() => ({
+          where: vi.fn().mockResolvedValue([]),
+        })),
+      })),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          if ("commandId" in vals) {
+            return {
+              onConflictDoNothing: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([
+                  {
+                    ...preExistingCmd0,
+                    id: "cmd-1",
+                    packageIndex: 1,
+                    commandId: vals["commandId"],
+                    status: "PENDING",
+                    externalShipmentId: null,
+                    trackingNumbers: [],
+                  },
+                ]),
+              }),
+            };
+          }
+          return {
+            returning: vi.fn().mockResolvedValue([{ id: "ship-rec-2" }]),
+          };
+        }),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const result = await createCourierShipment(
+      {
+        db,
+        vault: VAULT,
+        registry,
+        storage: new InMemoryObjectStorage(),
+      },
+      {
+        orderId: ORDER_ID,
+        idempotencyKey: "shipment:order-1:0",
+        courierIntegrationId: WZA_ID,
+        dimensions: { lengthMm: 300, widthMm: 200, heightMm: 100, weightKg: 1 },
+        packages: [
+          { lengthMm: 300, widthMm: 200, heightMm: 100, weightKg: 1 },
+          { lengthMm: 300, widthMm: 200, heightMm: 100, weightKg: 2 },
+        ],
+      },
+    );
+
+    // Only 1 create-command sent (for package 1); package 0 was reused!
+    expect(createdCalls).toHaveLength(1);
+    expect(result.createdShipmentIds).toEqual([
+      "wza-inpost-pkg1",
+      "wza-inpost-pkg2",
+    ]);
+  });
+
+  it("never cancels Priority 1 ALLEGRO_EXISTING shipments during saga compensation", async () => {
+    const cancelSpy = vi.fn();
+    const registry = new IntegrationRegistry();
+    registry.registerCourier({
+      id: "ALLEGRO_WZA",
+      name: "WzA",
+      supportedFormats: [],
+      validateCredentials: vi.fn(),
+      searchPickupPoints: vi.fn(),
+      createShipment: vi.fn(),
+      cancelShipment: cancelSpy,
+      getTrackingStatus: vi.fn(),
+    });
+
+    await cancelCourierShipment(
+      {
+        db: {} as DbClient,
+        vault: VAULT,
+        registry,
+        storage: new InMemoryObjectStorage(),
+      },
+      {
+        orderId: ORDER_ID,
+        shipmentId: "existing-wza-uuid",
+        source: "ALLEGRO_EXISTING",
+        createdByOperation: false,
+      },
+    );
+
+    expect(cancelSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps order status in PACKED (never DISPATCHED) after persistShipmentDetails", async () => {
+    const updatedStatuses: string[] = [];
+    const db = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([makeOrder({ status: "PAID" })]),
+        }),
+      }),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockImplementation((vals: { status: string }) => {
+              updatedStatuses.push(vals.status);
+              return { where: vi.fn().mockResolvedValue([]) };
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            values: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    await persistShipmentDetails(
+      {
+        db,
+        vault: VAULT,
+        registry: new IntegrationRegistry(),
+        storage: new InMemoryObjectStorage(),
+      },
+      {
+        orderId: ORDER_ID,
+        shipment: {
+          shipmentRecordId: "rec-1",
+          shipmentId: "wza-1",
+          trackingNumber: "DPD-001",
+          trackingUrl: "",
+          carrier: "DPD",
+          labelObjectKey: "labels/1.pdf",
+          labelFormat: "PDF" as never,
+          labelSizeBytes: 100,
+          source: "ALLEGRO_WZA",
+          createdByOperation: true,
+          createdShipmentIds: ["wza-1"],
+        },
+      },
+    );
+
+    expect(updatedStatuses).toEqual(["PACKED"]);
+    expect(updatedStatuses).not.toContain("DISPATCHED");
+  });
+
+  it("throws non-retryable InvalidCodAmountError when forceRequireIban is true and codIban is missing", async () => {
+    const mockFetcher: typeof fetch = async (url) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "dpd-method",
+              cashOnDelivery: { amount: "50.00", currency: "PLN" },
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "dpd-method",
+                carrierId: "DPD",
+                cashOnDelivery: {
+                  limit: { amount: "5000.00", currency: "PLN" },
+                  forceRequireIban: true,
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    let step = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockImplementation(() => ({
+          where: vi.fn().mockImplementation(() => {
+            step += 1;
+            const rows =
+              step === 1
+                ? [makeOrder()]
+                : step === 2
+                  ? []
+                  : step === 3
+                    ? []
+                    : step === 4
+                      ? [makeMarketplaceIntegration()]
+                      : step === 5
+                        ? [makeWzaIntegration({ codIban: undefined })]
+                        : [makeMarketplaceIntegration()];
+            return {
+              limit: vi.fn().mockResolvedValue(rows),
+              then: (resolve: (val: unknown) => void) =>
+                Promise.resolve(rows).then(resolve),
+            };
+          }),
+        })),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    await expect(
+      createCourierShipment(
+        {
+          db,
+          vault: VAULT,
+          registry,
+          storage: new InMemoryObjectStorage(),
+        },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:order-1:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      ),
+    ).rejects.toBeInstanceOf(ApplicationFailure);
+  });
+});

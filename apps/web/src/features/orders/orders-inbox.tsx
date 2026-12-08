@@ -21,7 +21,10 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
-import { fetchBatchShipmentLabelsPdf } from "@/lib/api/shipments";
+import {
+  fetchBatchShipmentLabelsPdf,
+  fetchWzaProtocolPdf,
+} from "@/lib/api/shipments";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -38,6 +41,7 @@ import { OrderExpandedRow } from "./order-expanded-row";
 import { OrdersTable } from "./orders-table";
 import { OrdersToolbar } from "./orders-toolbar";
 import { StatusTransitionDialog } from "./status-transition-dialog";
+import { WzaPickupDialog } from "./wza-pickup-dialog";
 import {
   useBatchUpdateOrderStatusMutation,
   useIntegrationsFilterQuery,
@@ -99,6 +103,9 @@ export function OrdersInbox({
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
   const [isPrintingLabels, setIsPrintingLabels] = useState(false);
+  const [wzaPickupOrderIds, setWzaPickupOrderIds] = useState<readonly string[]>(
+    [],
+  );
 
   const ordersQuery = useOrdersInfiniteQuery(filters);
   const integrationsQuery = useIntegrationsFilterQuery();
@@ -277,6 +284,46 @@ export function OrdersInbox({
       setIsPrintingLabels(false);
     }
   }, [selectedOrders, tOrders, toast]);
+
+  const handleDownloadWzaProtocol = useCallback(async () => {
+    const orderIds = selectedOrders
+      .filter((order) => Boolean(order.shipment))
+      .map((order) => order.id);
+    if (orderIds.length === 0) {
+      return;
+    }
+
+    try {
+      const blob = await fetchWzaProtocolPdf(orderIds, "inline");
+      const objectUrl = URL.createObjectURL(blob);
+      const opened = window.open(objectUrl, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = "protokol-nadania-wza.pdf";
+        link.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (err: unknown) {
+      toast.error(
+        tOrders("batch.wzaProtocolFailedTitle"),
+        isApiProblemError(err)
+          ? (err.detail ?? err.title)
+          : err instanceof Error
+            ? err.message
+            : tOrders("batch.wzaProtocolFailedFallback"),
+      );
+    }
+  }, [selectedOrders, tOrders, toast]);
+
+  const handleScheduleWzaPickup = useCallback(() => {
+    const orderIds = selectedOrders
+      .filter((order) => Boolean(order.shipment))
+      .map((order) => order.id);
+    if (orderIds.length > 0) {
+      setWzaPickupOrderIds(orderIds);
+    }
+  }, [selectedOrders]);
 
   const handlePrintPickingList = useCallback(() => {
     if (selectedOrders.length === 0 || typeof window === "undefined") {
@@ -617,6 +664,20 @@ export function OrdersInbox({
           void handlePrintBatchLabels();
         }}
         onPrintPickingList={handlePrintPickingList}
+        onDownloadWzaProtocol={() => {
+          void handleDownloadWzaProtocol();
+        }}
+        onScheduleWzaPickup={handleScheduleWzaPickup}
+      />
+
+      <WzaPickupDialog
+        open={wzaPickupOrderIds.length > 0}
+        orderIds={wzaPickupOrderIds}
+        onOpenChange={(open) => {
+          if (!open) {
+            setWzaPickupOrderIds([]);
+          }
+        }}
       />
 
       <StatusTransitionDialog
