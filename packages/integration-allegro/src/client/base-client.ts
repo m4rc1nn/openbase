@@ -2,7 +2,7 @@ import {
   CoreIntegrationProvider,
   PROVIDER_BASE_URLS,
 } from "@openbase/contracts";
-import { RateLimiter } from "@openbase/integrations-core";
+import { BaseHttpClient, type RateLimiter } from "@openbase/integrations-core";
 
 export interface AllegroClientConfig {
   accessToken: string;
@@ -11,30 +11,25 @@ export interface AllegroClientConfig {
   rateLimiter?: RateLimiter;
 }
 
-export class AllegroBaseClient {
-  readonly baseUrl: string;
+export class AllegroBaseClient extends BaseHttpClient {
   readonly accessToken: string;
-  readonly fetcher: typeof fetch;
-  readonly rateLimiter: RateLimiter;
-  private readonly ownsRateLimiter: boolean;
 
   constructor(config: AllegroClientConfig) {
-    this.baseUrl =
-      config.baseUrl ||
-      PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].production;
+    super({
+      baseUrl:
+        config.baseUrl ||
+        PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].production,
+      fetcher: config.fetcher,
+      rateLimiter: config.rateLimiter,
+      defaultRateLimit: { maxRequestsPerInterval: 150, intervalMs: 1000 },
+    });
     this.accessToken = config.accessToken;
-    this.fetcher = config.fetcher || fetch;
-    if (config.rateLimiter) {
-      this.rateLimiter = config.rateLimiter;
-      this.ownsRateLimiter = false;
-    } else {
-      this.rateLimiter = new RateLimiter(150, 1000);
-      this.ownsRateLimiter = true;
-    }
   }
 
-  async fetch(url: string | URL, init?: RequestInit): Promise<Response> {
-    await this.rateLimiter.acquire();
+  override async fetch(
+    url: string | URL,
+    init?: RequestInit,
+  ): Promise<Response> {
     const headers = new Headers(init?.headers);
     if (!headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${this.accessToken}`);
@@ -42,15 +37,9 @@ export class AllegroBaseClient {
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/vnd.allegro.public.v1+json");
     }
-    return this.fetcher(url.toString(), {
+    return super.fetch(url, {
       ...init,
       headers,
     });
-  }
-
-  destroy(): void {
-    if (this.ownsRateLimiter) {
-      this.rateLimiter.destroy();
-    }
   }
 }

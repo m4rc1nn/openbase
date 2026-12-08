@@ -68,11 +68,19 @@ const DEFAULT_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 const defaultLock = new InMemoryRefreshLock();
 
 export function resolveAllegroAuthBaseUrl(apiBaseUrl?: string): string {
-  const normalized = (
-    apiBaseUrl || PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].production
-  ).toLowerCase();
-  if (normalized.includes("allegrosandbox.pl")) {
-    return "https://allegro.pl.allegrosandbox.pl";
+  const raw =
+    apiBaseUrl ||
+    PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO].production;
+  try {
+    const hostname = new URL(raw).hostname.toLowerCase();
+    if (
+      hostname === "allegrosandbox.pl" ||
+      hostname.endsWith(".allegrosandbox.pl")
+    ) {
+      return "https://allegro.pl.allegrosandbox.pl";
+    }
+  } catch {
+    // Invalid URL falls back to production auth host
   }
   return "https://allegro.pl";
 }
@@ -156,6 +164,8 @@ async function parseTokenResponse(
   };
 }
 
+const OAUTH_TIMEOUT_MS = 15_000;
+
 export async function exchangeAllegroOAuthCode(
   options: ExchangeAllegroCodeOptions,
 ): Promise<RefreshedAllegroTokens> {
@@ -164,7 +174,12 @@ export async function exchangeAllegroOAuthCode(
     /\/+$/,
     "",
   );
-  const url = `${authBaseUrl}/auth/oauth/token?grant_type=authorization_code&code=${encodeURIComponent(options.code)}&redirect_uri=${encodeURIComponent(options.redirectUri)}`;
+  const url = `${authBaseUrl}/auth/oauth/token`;
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    code: options.code,
+    redirect_uri: options.redirectUri,
+  });
   const response = await fetcher(url, {
     method: "POST",
     headers: {
@@ -172,7 +187,10 @@ export async function exchangeAllegroOAuthCode(
         options.clientId,
         options.clientSecret,
       ),
+      "Content-Type": "application/x-www-form-urlencoded",
     },
+    body: body.toString(),
+    signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
   });
 
   return parseTokenResponse(response, "", "authorization code exchange");
@@ -186,7 +204,11 @@ export async function refreshAllegroOAuthToken(
     /\/+$/,
     "",
   );
-  const url = `${authBaseUrl}/auth/oauth/token?grant_type=refresh_token&refresh_token=${encodeURIComponent(options.refreshToken)}`;
+  const url = `${authBaseUrl}/auth/oauth/token`;
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: options.refreshToken,
+  });
   const response = await fetcher(url, {
     method: "POST",
     headers: {
@@ -194,7 +216,10 @@ export async function refreshAllegroOAuthToken(
         options.clientId,
         options.clientSecret,
       ),
+      "Content-Type": "application/x-www-form-urlencoded",
     },
+    body: body.toString(),
+    signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
   });
 
   return parseTokenResponse(response, options.refreshToken, "token refresh");

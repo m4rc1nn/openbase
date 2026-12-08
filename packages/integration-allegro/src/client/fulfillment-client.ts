@@ -87,7 +87,7 @@ export class AllegroFulfillmentClient {
   async getOrderShipments(
     checkoutFormId: string,
   ): Promise<readonly AllegroCheckoutFormShipment[]> {
-    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${checkoutFormId}/shipments`;
+    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}/shipments`;
     const response = await this.baseClient.fetch(url, { method: "GET" });
 
     await throwIfAllegroErrorResponse(response, "getOrderShipments");
@@ -106,7 +106,7 @@ export class AllegroFulfillmentClient {
   ): Promise<void> {
     allegroAddShipmentValidator.assert(payload, "Allegro add shipment request");
 
-    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${checkoutFormId}/shipments`;
+    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}/shipments`;
     const response = await this.baseClient.fetch(url, {
       method: "POST",
       headers: {
@@ -145,7 +145,7 @@ export class AllegroFulfillmentClient {
   async getCheckoutFormFulfillmentStatus(
     checkoutFormId: string,
   ): Promise<string | null> {
-    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${checkoutFormId}`;
+    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}`;
     const response = await this.baseClient.fetch(url, { method: "GET" });
     if (!response.ok) {
       return null;
@@ -172,7 +172,7 @@ export class AllegroFulfillmentClient {
       return false;
     }
 
-    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${checkoutFormId}/fulfillment`;
+    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}/fulfillment`;
     const response = await this.baseClient.fetch(url, {
       method: "PUT",
       headers: {
