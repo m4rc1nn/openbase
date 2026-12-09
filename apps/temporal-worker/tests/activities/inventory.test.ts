@@ -100,6 +100,7 @@ describe("inventory activities", () => {
           integrationId: "integration-1",
           externalOfferId: "7782606481",
           syncStockEnabled: true,
+          maxPublishedStock: null,
           requestedVersion: 2,
           lastSyncedVersion: 1,
         },
@@ -145,5 +146,258 @@ describe("inventory activities", () => {
     expect(updateCalls[0]?.values).toMatchObject({ lastSyncedStock: 10 });
     expect(updateCalls[1]?.table).toBe(marketplaceOffers);
     expect(updateCalls[1]?.values).toMatchObject({ availableStock: 10 });
+  });
+
+  it("caps pushed stock to maxPublishedStock when real sellable stock is higher (even when FEATURE_OFFER_MAX_STOCK is false)", async () => {
+    const prevFlag = process.env.FEATURE_OFFER_MAX_STOCK;
+    process.env.FEATURE_OFFER_MAX_STOCK = "false";
+
+    try {
+      const updateCalls: Array<{
+        table: unknown;
+        values: Record<string, unknown>;
+      }> = [];
+      const mockDbUpdate = vi.fn().mockImplementation((table: unknown) => ({
+        set: vi.fn().mockImplementation((values: Record<string, unknown>) => {
+          updateCalls.push({ table, values });
+          return {
+            where: vi.fn().mockResolvedValue(undefined),
+          };
+        }),
+      }));
+
+      const selectQueue: Array<unknown[]> = [
+        [
+          {
+            id: "integration-1",
+            accountId: "acc-1",
+            status: "ACTIVE",
+            provider: "ALLEGRO",
+            encryptedCredentials: vault.encrypt({ token: "tok" }),
+            config: {},
+          },
+        ],
+        [
+          {
+            id: "listing-1",
+            accountId: "acc-1",
+            variantId: "var-1",
+            integrationId: "integration-1",
+            externalOfferId: "7782606481",
+            syncStockEnabled: true,
+            maxPublishedStock: 5,
+            requestedVersion: 3,
+            lastSyncedVersion: 1,
+          },
+        ],
+        [{ revision: 3 }],
+        [{ sku: "SKU-1" }],
+        [{ onHand: 100, reserved: 0, safetyStock: 0 }],
+      ];
+
+      const mockDb = {
+        select: vi.fn().mockImplementation(() => ({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => ({
+              limit: vi
+                .fn()
+                .mockImplementation(() =>
+                  Promise.resolve(selectQueue.shift() ?? []),
+                ),
+              then: (onFulfilled: (val: unknown[]) => unknown) =>
+                Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled),
+            })),
+          }),
+        })),
+        update: mockDbUpdate,
+      } as unknown as ActivityContext["db"];
+
+      const mockSyncInventory = vi.fn().mockResolvedValue(undefined);
+      const mockRegistry = {
+        getMarketplace: vi.fn().mockReturnValue({
+          syncInventory: mockSyncInventory,
+        }),
+      } as unknown as ActivityContext["registry"];
+
+      const result = await syncListingStock(
+        { db: mockDb, vault, registry: mockRegistry },
+        { integrationId: "integration-1", listingId: "listing-1" },
+      );
+
+      expect(result.pushed).toBe(true);
+      expect(result.pushedStock).toBe(5);
+      expect(mockSyncInventory).toHaveBeenCalledWith(expect.anything(), [
+        expect.objectContaining({ stock: 5 }),
+      ]);
+      expect(updateCalls[0]?.values).toMatchObject({ lastSyncedStock: 5 });
+      expect(updateCalls[1]?.values).toMatchObject({ availableStock: 5 });
+    } finally {
+      if (prevFlag === undefined) {
+        delete process.env.FEATURE_OFFER_MAX_STOCK;
+      } else {
+        process.env.FEATURE_OFFER_MAX_STOCK = prevFlag;
+      }
+    }
+  });
+
+  it("pushes real lower stock when sellable stock is below maxPublishedStock", async () => {
+    const updateCalls: Array<{
+      table: unknown;
+      values: Record<string, unknown>;
+    }> = [];
+    const mockDbUpdate = vi.fn().mockImplementation((table: unknown) => ({
+      set: vi.fn().mockImplementation((values: Record<string, unknown>) => {
+        updateCalls.push({ table, values });
+        return {
+          where: vi.fn().mockResolvedValue(undefined),
+        };
+      }),
+    }));
+
+    const selectQueue: Array<unknown[]> = [
+      [
+        {
+          id: "integration-1",
+          accountId: "acc-1",
+          status: "ACTIVE",
+          provider: "ALLEGRO",
+          encryptedCredentials: vault.encrypt({ token: "tok" }),
+          config: {},
+        },
+      ],
+      [
+        {
+          id: "listing-1",
+          accountId: "acc-1",
+          variantId: "var-1",
+          integrationId: "integration-1",
+          externalOfferId: "7782606481",
+          syncStockEnabled: true,
+          maxPublishedStock: 5,
+          requestedVersion: 3,
+          lastSyncedVersion: 1,
+        },
+      ],
+      [{ revision: 3 }],
+      [{ sku: "SKU-1" }],
+      [{ onHand: 3, reserved: 0, safetyStock: 0 }],
+    ];
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockImplementation(() => ({
+            limit: vi
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(selectQueue.shift() ?? []),
+              ),
+            then: (onFulfilled: (val: unknown[]) => unknown) =>
+              Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled),
+          })),
+        }),
+      })),
+      update: mockDbUpdate,
+    } as unknown as ActivityContext["db"];
+
+    const mockSyncInventory = vi.fn().mockResolvedValue(undefined);
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue({
+        syncInventory: mockSyncInventory,
+      }),
+    } as unknown as ActivityContext["registry"];
+
+    const result = await syncListingStock(
+      { db: mockDb, vault, registry: mockRegistry },
+      { integrationId: "integration-1", listingId: "listing-1" },
+    );
+
+    expect(result.pushedStock).toBe(3);
+    expect(updateCalls[0]?.values).toMatchObject({ lastSyncedStock: 3 });
+    expect(updateCalls[1]?.values).toMatchObject({ availableStock: 3 });
+  });
+
+  it("does not update lastSyncedStock or availableStock when adapter sync fails", async () => {
+    const updateCalls: Array<{
+      table: unknown;
+      values: Record<string, unknown>;
+    }> = [];
+    const mockDbUpdate = vi.fn().mockImplementation((table: unknown) => ({
+      set: vi.fn().mockImplementation((values: Record<string, unknown>) => {
+        updateCalls.push({ table, values });
+        return {
+          where: vi.fn().mockResolvedValue(undefined),
+        };
+      }),
+    }));
+
+    const selectQueue: Array<unknown[]> = [
+      [
+        {
+          id: "integration-1",
+          accountId: "acc-1",
+          status: "ACTIVE",
+          provider: "ALLEGRO",
+          encryptedCredentials: vault.encrypt({ token: "tok" }),
+          config: {},
+        },
+      ],
+      [
+        {
+          id: "listing-1",
+          accountId: "acc-1",
+          variantId: "var-1",
+          integrationId: "integration-1",
+          externalOfferId: "7782606481",
+          syncStockEnabled: true,
+          maxPublishedStock: 5,
+          requestedVersion: 3,
+          lastSyncedVersion: 1,
+        },
+      ],
+      [{ revision: 3 }],
+      [{ sku: "SKU-1" }],
+      [{ onHand: 100, reserved: 0, safetyStock: 0 }],
+    ];
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockImplementation(() => ({
+            limit: vi
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(selectQueue.shift() ?? []),
+              ),
+            then: (onFulfilled: (val: unknown[]) => unknown) =>
+              Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled),
+          })),
+        }),
+      })),
+      update: mockDbUpdate,
+    } as unknown as ActivityContext["db"];
+
+    const mockSyncInventory = vi
+      .fn()
+      .mockRejectedValue(new Error("Allegro API 503"));
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue({
+        syncInventory: mockSyncInventory,
+      }),
+    } as unknown as ActivityContext["registry"];
+
+    await expect(
+      syncListingStock(
+        { db: mockDb, vault, registry: mockRegistry },
+        { integrationId: "integration-1", listingId: "listing-1" },
+      ),
+    ).rejects.toThrow("Allegro API 503");
+
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0]?.table).toBe(productListings);
+    expect(updateCalls[0]?.values).toMatchObject({
+      lastSyncError: "Allegro API 503",
+    });
+    expect(updateCalls[0]?.values).not.toHaveProperty("lastSyncedStock");
   });
 });

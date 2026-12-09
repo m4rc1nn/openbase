@@ -15,10 +15,12 @@ import type {
 import { ArrowUpRight, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { DataTable, createExpandColumn } from "@/components/data-table";
+import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { computeVariantMargin } from "./margin";
 import { useProductDetail } from "./use-products-queries";
 import { ExpiryBadge } from "./expiry-badge";
 import { VariantLotsList } from "./variant-lots-list";
@@ -64,6 +66,7 @@ export function ProductExpandedRow({
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
   const locale = useLocale();
+  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
   const [expandedVariantId, setExpandedVariantId] = useState<string | null>(
     null,
@@ -150,15 +153,39 @@ export function ProductExpandedRow({
         header: () => (
           <span className="block text-right">{tExpanded("columns.price")}</span>
         ),
-        cell: ({ row }) => (
-          <div className="text-right text-xs font-medium whitespace-nowrap tabular-nums">
-            {formatMoney(
-              row.original.priceGross,
-              row.original.currency,
-              locale,
-            )}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const variant = row.original;
+          const margin =
+            purchaseCostEnabled && variant.purchasePriceGross !== null
+              ? computeVariantMargin(
+                  variant.priceGross,
+                  variant.purchasePriceGross,
+                )
+              : null;
+
+          return (
+            <div className="text-right whitespace-nowrap tabular-nums">
+              <div className="text-xs font-medium">
+                {formatMoney(variant.priceGross, variant.currency, locale)}
+              </div>
+              {margin && variant.purchasePriceGross !== null ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {tExpanded("costMarginSubline", {
+                    cost: formatMoney(
+                      variant.purchasePriceGross,
+                      variant.currency,
+                      locale,
+                    ),
+                    margin:
+                      margin.marginPercent !== null
+                        ? `${margin.marginPercent.toFixed(1)}%`
+                        : "—",
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        },
       }),
       columnHelper.display({
         id: "stock",
@@ -229,6 +256,7 @@ export function ProductExpandedRow({
       onDeleteVariant,
       onEditVariant,
       product,
+      purchaseCostEnabled,
       tExpanded,
     ],
   );

@@ -50,6 +50,7 @@ export const ProductListingSchema = Type.Object(
     offerExternalUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     offerEan: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     syncStockEnabled: Type.Boolean(),
+    maxPublishedStock: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
     requestedVersion: Type.Integer(),
     lastSyncedVersion: Type.Integer(),
     lastSyncedStock: Type.Union([Type.Integer(), Type.Null()]),
@@ -84,6 +85,9 @@ export const UpdateProductListingRequestSchema = Type.Object(
       Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
     ),
     syncStockEnabled: Type.Optional(Type.Boolean()),
+    maxPublishedStock: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -231,6 +235,7 @@ export const ProductVariantSchema = Type.Object(
     name: Type.String({ minLength: 1, maxLength: 255 }),
     imageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     priceGross: Type.String(),
+    purchasePriceGross: Type.Union([Type.String(), Type.Null()]),
     currency: Type.String({ minLength: 3, maxLength: 3 }),
     vatRate: Type.Union([Type.String(), Type.Null()]),
     weightGrams: Type.Union([Type.Integer(), Type.Null()]),
@@ -262,6 +267,9 @@ export const CreateProductVariantInputSchema = Type.Object(
       Type.Union([Type.String({ maxLength: 2048 }), Type.Null()]),
     ),
     priceGross: Type.Number({ minimum: 0 }),
+    purchasePriceGross: Type.Optional(
+      Type.Union([Type.Number({ minimum: 0 }), Type.Null()]),
+    ),
     currency: Type.Optional(
       Type.String({ minLength: 3, maxLength: 3, default: "PLN" }),
     ),
@@ -295,6 +303,9 @@ export const UpdateProductVariantRequestSchema = Type.Object(
       Type.Union([Type.String({ maxLength: 2048 }), Type.Null()]),
     ),
     priceGross: Type.Optional(Type.Number({ minimum: 0 })),
+    purchasePriceGross: Type.Optional(
+      Type.Union([Type.Number({ minimum: 0 }), Type.Null()]),
+    ),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
     vatRate: Type.Optional(
       Type.Union([Type.Number({ minimum: 0, maximum: 100 }), Type.Null()]),

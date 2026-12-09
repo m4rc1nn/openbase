@@ -55,6 +55,7 @@ const sampleVariant: ProductVariant = {
   ean: null,
   name: "1L Bottle",
   priceGross: "5.99",
+  purchasePriceGross: null,
   currency: "PLN",
   vatRate: "5.00",
   weightGrams: null,

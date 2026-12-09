@@ -6,12 +6,17 @@ import type {
   ProductVariant,
   UpdateProductVariantRequest,
 } from "@openbase/contracts";
-import { Check } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatMoney } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+import { computeVariantMargin } from "./margin";
 import {
   parseVariantParameters,
   validateParameterEditorRows,
@@ -62,12 +67,18 @@ export function VariantFormFields({
 }: VariantFormFieldsProps) {
   const t = useTranslations("products.variantForm");
   const tProducts = useTranslations("products");
+  const tParams = useTranslations("products.variantParameters");
+  const locale = useLocale();
+  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
   const [name, setName] = useState(variant?.name ?? "");
   const [sku, setSku] = useState(variant?.sku ?? "");
   const [ean, setEan] = useState(variant?.ean ?? "");
   const [imageUrl, setImageUrl] = useState(variant?.imageUrl ?? "");
   const [priceGross, setPriceGross] = useState(variant?.priceGross ?? "0.00");
+  const [purchasePriceGross, setPurchasePriceGross] = useState(
+    variant?.purchasePriceGross ?? "",
+  );
   const [currency, setCurrency] = useState(variant?.currency ?? "PLN");
   const [vatRate, setVatRate] = useState(variant?.vatRate ?? "");
   const [initialStock, setInitialStock] = useState("0");
@@ -76,15 +87,28 @@ export function VariantFormFields({
     VariantParameterEditorRow[]
   >(() => parseVariantParameters(variant?.attributes));
   const [showParamErrors, setShowParamErrors] = useState(false);
+  const [isParametersOpen, setIsParametersOpen] = useState(false);
 
   const paramValidation = useMemo(
     () => validateParameterEditorRows(parameterRows),
     [parameterRows],
   );
 
+  const marginSummary = useMemo(
+    () =>
+      purchaseCostEnabled
+        ? computeVariantMargin(priceGross, purchasePriceGross)
+        : null,
+    [purchaseCostEnabled, priceGross, purchasePriceGross],
+  );
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setShowParamErrors(true);
+
+    if (!paramValidation.valid) {
+      setIsParametersOpen(true);
+    }
 
     const trimmedName = name.trim();
     const trimmedSku = sku.trim();
@@ -103,6 +127,9 @@ export function VariantFormFields({
     }
 
     const parsedVat = parseOptionalFloat(vatRate);
+    const parsedPurchasePrice = purchaseCostEnabled
+      ? parseOptionalFloat(purchasePriceGross)
+      : null;
     const parsedInitialStock = Number.parseInt(initialStock, 10);
     const hasInitialStock =
       Number.isFinite(parsedInitialStock) && parsedInitialStock > 0;
@@ -115,6 +142,9 @@ export function VariantFormFields({
         ean: ean.trim() || undefined,
         imageUrl: imageUrl.trim() || undefined,
         priceGross: parsedPrice,
+        ...(purchaseCostEnabled && parsedPurchasePrice !== null
+          ? { purchasePriceGross: parsedPurchasePrice }
+          : {}),
         currency: trimmedCurrency,
         vatRate: parsedVat ?? undefined,
         attributes: paramValidation.attributes,
@@ -129,6 +159,9 @@ export function VariantFormFields({
         ean: ean.trim() || null,
         imageUrl: imageUrl.trim() || null,
         priceGross: parsedPrice,
+        ...(purchaseCostEnabled
+          ? { purchasePriceGross: parsedPurchasePrice }
+          : {}),
         currency: trimmedCurrency,
         vatRate: parsedVat,
         attributes: paramValidation.attributes,
@@ -268,6 +301,52 @@ export function VariantFormFields({
           </div>
         </div>
 
+        {purchaseCostEnabled ? (
+          <div className="space-y-1">
+            <label
+              htmlFor={`${idPrefix}-purchase-price`}
+              className="text-xs font-medium"
+            >
+              {t("purchasePriceGrossLabel")}
+            </label>
+            <Input
+              id={`${idPrefix}-purchase-price`}
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={purchasePriceGross}
+              onChange={(e) => setPurchasePriceGross(e.target.value)}
+              className="tabular-nums"
+            />
+          </div>
+        ) : null}
+
+        {purchaseCostEnabled && marginSummary ? (
+          <div
+            data-testid="variant-margin-summary"
+            className={cn(
+              "sm:col-span-2 lg:col-span-3 text-xs tabular-nums",
+              marginSummary.isLossOrZero
+                ? "text-amber-700 dark:text-amber-400"
+                : "text-muted-foreground",
+            )}
+          >
+            {t("estimatedMarginSummary", {
+              profit: `${marginSummary.profitPerUnit > 0 ? "+" : ""}${formatMoney(
+                marginSummary.profitPerUnit,
+                currency.trim().toUpperCase() || "PLN",
+                locale,
+              )}`,
+              margin:
+                marginSummary.marginPercent !== null
+                  ? `${marginSummary.marginPercent.toFixed(1)}%`
+                  : "—",
+            })}
+          </div>
+        ) : null}
+
         {mode === "create" ? (
           <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-3">
             <div className="space-y-1">
@@ -316,13 +395,37 @@ export function VariantFormFields({
       </div>
 
       <div className="border-t pt-3">
-        <VariantParametersEditor
-          rows={parameterRows}
-          validation={paramValidation}
-          showErrors={showParamErrors}
-          onChange={setParameterRows}
-          idPrefix={idPrefix}
-        />
+        <button
+          type="button"
+          aria-expanded={isParametersOpen}
+          aria-controls={`${idPrefix}-parameters-panel`}
+          onClick={() => setIsParametersOpen((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-2 rounded-md py-1 text-left text-xs font-semibold text-foreground hover:text-foreground/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="flex items-center gap-2">
+            {isParametersOpen ? (
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            ) : (
+              <ChevronRight aria-hidden="true" className="size-3.5" />
+            )}
+            <span>{tParams("heading")}</span>
+            <Badge variant="secondary" className="px-1.5 py-0 text-[11px] tabular-nums">
+              {parameterRows.length}
+            </Badge>
+          </span>
+        </button>
+
+        {isParametersOpen ? (
+          <div id={`${idPrefix}-parameters-panel`} className="mt-3">
+            <VariantParametersEditor
+              rows={parameterRows}
+              validation={paramValidation}
+              showErrors={showParamErrors}
+              onChange={setParameterRows}
+              idPrefix={idPrefix}
+            />
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">

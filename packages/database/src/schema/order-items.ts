@@ -28,6 +28,11 @@ export const orderItems = pgTable(
       precision: 12,
       scale: 2,
     }).notNull(),
+    unitPurchasePriceGross: numeric("unit_purchase_price_gross", {
+      precision: 12,
+      scale: 2,
+    }),
+    unitPurchasePriceCurrency: text("unit_purchase_price_currency"),
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 })
       .default("23.00")
       .notNull(),

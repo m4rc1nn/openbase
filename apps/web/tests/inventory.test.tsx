@@ -33,6 +33,7 @@ const variant: ProductVariant = {
   ean: "5901234567890",
   name: "Graphite",
   priceGross: "399.00",
+  purchasePriceGross: null,
   currency: "PLN",
   vatRate: "23.00",
   weightGrams: null,

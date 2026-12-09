@@ -14,6 +14,7 @@ import type {
   ProductListQuery,
   StartImportOffersRequest,
   TriggerInventorySyncRequest,
+  UpdateProductListingRequest,
   UpdateProductRequest,
   UpdateProductVariantRequest,
 } from "@openbase/contracts";
@@ -32,6 +33,7 @@ import {
   startImportOffers,
   triggerInventorySync,
   updateProduct,
+  updateProductListing,
   updateProductVariant,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -229,6 +231,34 @@ export function useCreateListingMutation(productId: string) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.detail(productId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.products.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
+      });
+    },
+  });
+}
+
+export function useUpdateListingMutation(productId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      variantId,
+      listingId,
+      payload,
+    }: {
+      variantId: string;
+      listingId: string;
+      payload: UpdateProductListingRequest;
+    }) => updateProductListing(variantId, listingId, payload),
+    onSuccess: () => {
+      if (productId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.products.detail(productId),
+        });
+      }
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
       });

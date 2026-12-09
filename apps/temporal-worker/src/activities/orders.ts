@@ -21,6 +21,7 @@ import {
   orders,
   orderStatusHistory,
   orderSyncRuns,
+  productListings,
   products,
   productVariants,
   releaseOrderInventoryInTx,
@@ -427,6 +428,18 @@ export async function persistOrdersInTx(
   const integrationId = pageOrders[0]?.integrationId;
   const offerImageByExternalId = new Map<string, string>();
   const variantImageBySku = new Map<string, string>();
+  const purchaseCostByOfferId = new Map<
+    string,
+    { price: string; currency: string }
+  >();
+  const purchaseCostBySku = new Map<
+    string,
+    { price: string; currency: string }
+  >();
+  const purchaseCostByEan = new Map<
+    string,
+    { price: string; currency: string }
+  >();
 
   let marketplaceLabel = "marketplace";
   if (accountId && integrationId) {
@@ -450,9 +463,13 @@ export async function persistOrdersInTx(
   if (accountId && integrationId) {
     const offerIds = new Set<string>();
     const skus = new Set<string>();
+    const eans = new Set<string>();
     for (const order of pageOrders) {
       for (const item of order.items ?? []) {
         skus.add(item.sku);
+        if (item.ean) {
+          eans.add(item.ean);
+        }
         const rawOfferId = extractOrderItemOfferId(item.metadata);
         if (rawOfferId) {
           offerIds.add(rawOfferId);
@@ -461,22 +478,54 @@ export async function persistOrdersInTx(
     }
 
     if (offerIds.size > 0) {
-      const offerRows = await tx
-        .select({
-          externalOfferId: marketplaceOffers.externalOfferId,
-          imageUrl: marketplaceOffers.imageUrl,
-        })
-        .from(marketplaceOffers)
-        .where(
-          and(
-            eq(marketplaceOffers.accountId, accountId),
-            eq(marketplaceOffers.integrationId, integrationId),
-            inArray(marketplaceOffers.externalOfferId, [...offerIds]),
+      const [offerRows, listingCostRows] = await Promise.all([
+        tx
+          .select({
+            externalOfferId: marketplaceOffers.externalOfferId,
+            imageUrl: marketplaceOffers.imageUrl,
+          })
+          .from(marketplaceOffers)
+          .where(
+            and(
+              eq(marketplaceOffers.accountId, accountId),
+              eq(marketplaceOffers.integrationId, integrationId),
+              inArray(marketplaceOffers.externalOfferId, [...offerIds]),
+            ),
           ),
-        );
+        tx
+          .select({
+            externalOfferId: productListings.externalOfferId,
+            purchasePriceGross: productVariants.purchasePriceGross,
+            currency: productVariants.currency,
+          })
+          .from(productListings)
+          .innerJoin(
+            productVariants,
+            and(
+              eq(productVariants.id, productListings.variantId),
+              eq(productVariants.accountId, productListings.accountId),
+              isNull(productVariants.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(productListings.accountId, accountId),
+              eq(productListings.integrationId, integrationId),
+              inArray(productListings.externalOfferId, [...offerIds]),
+            ),
+          ),
+      ]);
       for (const r of offerRows) {
         if (r.imageUrl) {
           offerImageByExternalId.set(r.externalOfferId, r.imageUrl);
+        }
+      }
+      for (const r of listingCostRows) {
+        if (r.purchasePriceGross !== null) {
+          purchaseCostByOfferId.set(r.externalOfferId, {
+            price: r.purchasePriceGross,
+            currency: r.currency,
+          });
         }
       }
     }
@@ -487,6 +536,8 @@ export async function persistOrdersInTx(
           sku: productVariants.sku,
           variantImageUrl: productVariants.imageUrl,
           productImageUrl: products.imageUrl,
+          purchasePriceGross: productVariants.purchasePriceGross,
+          currency: productVariants.currency,
         })
         .from(productVariants)
         .innerJoin(
@@ -499,6 +550,7 @@ export async function persistOrdersInTx(
         .where(
           and(
             eq(productVariants.accountId, accountId),
+            isNull(productVariants.deletedAt),
             inArray(productVariants.sku, [...skus]),
           ),
         );
@@ -507,9 +559,65 @@ export async function persistOrdersInTx(
         if (img) {
           variantImageBySku.set(r.sku, img);
         }
+        if (r.purchasePriceGross !== null) {
+          purchaseCostBySku.set(r.sku, {
+            price: r.purchasePriceGross,
+            currency: r.currency,
+          });
+        }
+      }
+    }
+
+    if (eans.size > 0) {
+      const eanRows = await tx
+        .select({
+          ean: productVariants.ean,
+          purchasePriceGross: productVariants.purchasePriceGross,
+          currency: productVariants.currency,
+        })
+        .from(productVariants)
+        .where(
+          and(
+            eq(productVariants.accountId, accountId),
+            isNull(productVariants.deletedAt),
+            inArray(productVariants.ean, [...eans]),
+          ),
+        );
+      for (const r of eanRows) {
+        if (r.ean && r.purchasePriceGross !== null && !purchaseCostByEan.has(r.ean)) {
+          purchaseCostByEan.set(r.ean, {
+            price: r.purchasePriceGross,
+            currency: r.currency,
+          });
+        }
       }
     }
   }
+
+  const resolveItemPurchaseCost = (item: {
+    sku: string;
+    ean?: string | null;
+    metadata?: Record<string, unknown>;
+  }): {
+    unitPurchasePriceGross: string | null;
+    unitPurchasePriceCurrency: string | null;
+  } => {
+    const rawOfferId = extractOrderItemOfferId(item.metadata);
+    const matched =
+      (rawOfferId ? purchaseCostByOfferId.get(rawOfferId) : undefined) ??
+      purchaseCostBySku.get(item.sku) ??
+      (item.ean ? purchaseCostByEan.get(item.ean) : undefined);
+    if (!matched) {
+      return {
+        unitPurchasePriceGross: null,
+        unitPurchasePriceCurrency: null,
+      };
+    }
+    return {
+      unitPurchasePriceGross: matched.price,
+      unitPurchasePriceCurrency: matched.currency,
+    };
+  };
 
   const resolveItemImageUrl = (item: {
     sku: string;
@@ -532,21 +640,21 @@ export async function persistOrdersInTx(
   const existingOrderRows =
     accountId && integrationId && externalOrderIds.length > 0
       ? await tx
-          .select({
-            id: orders.id,
-            externalOrderId: orders.externalOrderId,
-            status: orders.status,
-            metadata: orders.metadata,
-            externalCreatedAt: orders.externalCreatedAt,
-          })
-          .from(orders)
-          .where(
-            and(
-              eq(orders.accountId, accountId),
-              eq(orders.integrationId, integrationId),
-              inArray(orders.externalOrderId, externalOrderIds),
-            ),
-          )
+        .select({
+          id: orders.id,
+          externalOrderId: orders.externalOrderId,
+          status: orders.status,
+          metadata: orders.metadata,
+          externalCreatedAt: orders.externalCreatedAt,
+        })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.accountId, accountId),
+            eq(orders.integrationId, integrationId),
+            inArray(orders.externalOrderId, externalOrderIds),
+          ),
+        )
       : [];
 
   const existingByExternalId = new Map(
@@ -652,6 +760,8 @@ export async function persistOrdersInTx(
       imageUrl: string | null;
       quantity: number;
       unitPriceGross: string;
+      unitPurchasePriceGross: string | null;
+      unitPurchasePriceCurrency: string | null;
       vatRate: string;
       metadata: Record<string, unknown>;
     }> = [];
@@ -662,6 +772,7 @@ export async function persistOrdersInTx(
         continue;
       }
       for (const item of order.items) {
+        const purchaseCost = resolveItemPurchaseCost(item);
         bulkItemValues.push({
           orderId,
           sku: item.sku,
@@ -670,6 +781,8 @@ export async function persistOrdersInTx(
           imageUrl: resolveItemImageUrl(item),
           quantity: item.quantity,
           unitPriceGross: String(item.unitPriceGross),
+          unitPurchasePriceGross: purchaseCost.unitPurchasePriceGross,
+          unitPurchasePriceCurrency: purchaseCost.unitPurchasePriceCurrency,
           vatRate: String(item.vatRate ?? "23.00"),
           metadata: item.metadata || {},
         });
@@ -796,14 +909,14 @@ export async function persistOrdersInTx(
     const existingHistoryRows =
       accountId && existingOrderIds.length > 0
         ? await tx
-            .select({ orderId: orderStatusHistory.orderId })
-            .from(orderStatusHistory)
-            .where(
-              and(
-                eq(orderStatusHistory.accountId, accountId),
-                inArray(orderStatusHistory.orderId, existingOrderIds),
-              ),
-            )
+          .select({ orderId: orderStatusHistory.orderId })
+          .from(orderStatusHistory)
+          .where(
+            and(
+              eq(orderStatusHistory.accountId, accountId),
+              inArray(orderStatusHistory.orderId, existingOrderIds),
+            ),
+          )
         : [];
     const orderIdsWithHistory = new Set(
       existingHistoryRows
@@ -839,7 +952,7 @@ export async function persistOrdersInTx(
         (existing.externalCreatedAt === null ||
           (existing.externalCreatedAt instanceof Date &&
             incomingExternalCreatedAt.getTime() <
-              existing.externalCreatedAt.getTime()));
+            existing.externalCreatedAt.getTime()));
 
       await tx
         .update(orders)
@@ -879,7 +992,7 @@ export async function persistOrdersInTx(
           isRecord(prevConflict) &&
           prevConflict["type"] === resolution.conflict.type &&
           prevConflict["existingStatus"] ===
-            resolution.conflict.existingStatus &&
+          resolution.conflict.existingStatus &&
           prevConflict["incomingStatus"] === resolution.conflict.incomingStatus;
 
         if (!isDuplicateConflict) {
@@ -1013,6 +1126,7 @@ export async function persistOrdersInTx(
               quantity: incomingItem.quantity,
             });
           } else {
+            const purchaseCost = resolveItemPurchaseCost(incomingItem);
             const [insertedItem] = await tx
               .insert(orderItems)
               .values({
@@ -1023,6 +1137,9 @@ export async function persistOrdersInTx(
                 imageUrl: resolveItemImageUrl(incomingItem),
                 quantity: incomingItem.quantity,
                 unitPriceGross: String(incomingItem.unitPriceGross),
+                unitPurchasePriceGross: purchaseCost.unitPurchasePriceGross,
+                unitPurchasePriceCurrency:
+                  purchaseCost.unitPurchasePriceCurrency,
                 vatRate: String(incomingItem.vatRate ?? "23.00"),
                 metadata: incomingItem.metadata || {},
               })

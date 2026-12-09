@@ -29,6 +29,7 @@ function makeVariant(overrides: Partial<ProductVariant> = {}): ProductVariant {
     ean: "5901234567890",
     name: "Black / M",
     priceGross: "129.00",
+    purchasePriceGross: null,
     currency: "PLN",
     vatRate: "23.00",
     weightGrams: 220,

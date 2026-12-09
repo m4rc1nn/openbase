@@ -51,6 +51,7 @@ The acceptance criteria are enforced by tests in `apps/web/tests/orders-inbox.te
 
 ### Typed API Client & Data Fetching (TanStack Query v5):
 
+- **Feature Flags via `/auth/me`:** Environment-driven feature flags (`FEATURE_OFFER_MAX_STOCK`, `FEATURE_PURCHASE_COST`, both defaulting to `false`) are parsed via shared `parseFeatureFlagsFromEnv` in `@openbase/contracts`, returned by `GET /api/v1/auth/me`, loaded server-side in `getServerAuthState()`, and exposed to client components via `useFeatureFlags()` in `AuthProvider` with zero extra client fetches or hydration flashes.
 - **Shared Contracts:** All request/response DTOs are imported directly from browser-safe `@openbase/contracts` and `@openbase/authorization`.
 - **Error Normalization:** `ApiProblemError` normalizes RFC 9457 `application/problem+json` (including `invalidParams` and `correlationId`), unexpected JSON, non-JSON error bodies, network failures, timeouts, and `204 No Content`.
 - **Query Keys:** Centralized key factory in `src/lib/query-keys.ts` for consistent cache invalidation.

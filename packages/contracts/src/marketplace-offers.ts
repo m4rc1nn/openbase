@@ -93,6 +93,7 @@ export const MarketplaceOfferLinkedVariantSchema = Type.Object(
     sku: Type.String(),
     ean: Type.Union([Type.String(), Type.Null()]),
     syncStockEnabled: Type.Boolean(),
+    maxPublishedStock: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
     requestedVersion: Type.Integer(),
     lastSyncedStock: Type.Union([Type.Integer(), Type.Null()]),
     lastSyncedVersion: Type.Integer(),

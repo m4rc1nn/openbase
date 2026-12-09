@@ -331,6 +331,19 @@
         "adjustment": "Discount / adjustment",
         "total": "Total"
       },
+      "margin": {
+        "itemCost": "Cost: {cost}",
+        "fallbackLabel": "current variant cost",
+        "currencyMismatch": "different currency",
+        "titleComplete": "Estimated product margin",
+        "titleEstimated": "Estimated product margin (includes current variant cost)",
+        "titlePartial": "Partial product margin ({covered} of {total} items)",
+        "productsRevenue": "Products revenue",
+        "coveredRevenue": "Covered items revenue",
+        "purchaseCost": "Purchase cost",
+        "estimatedMargin": "Estimated margin",
+        "disclaimer": "Excludes shipping and marketplace fees. Not accounting profit."
+      },
       "changedBy": "({actor})",
       "technicalDetails": "Technical details",
       "actorTypes": {
@@ -948,6 +961,8 @@
       "namePlaceholder": "e.g. Black / M",
       "skuPlaceholder": "e.g. NIKE-BLK-M",
       "priceGrossLabel": "Gross price",
+      "purchasePriceGrossLabel": "Purchase cost (gross)",
+      "estimatedMarginSummary": "Estimated profit: {profit} / unit · Margin: {margin}",
       "currencyLabel": "Currency",
       "vatRateLabel": "VAT (%)",
       "initialStockHint": "Recorded as an OPENING_BALANCE movement on the variant.",
@@ -1016,7 +1031,8 @@
         "stock": "Stock (OH / Res / Sell)",
         "offers": "Offers",
         "actions": "Actions"
-      }
+      },
+      "costMarginSubline": "Cost: {cost} · {margin}"
     },
     "detail": {
       "productCoreSubtitle": "Product core container",
@@ -1148,6 +1164,26 @@
       "inheritedLotHint": "Approximate timestamp from stock record ({date}); not a verified supplier delivery date.",
       "noExpiry": "No expiry date",
       "lotRemaining": "{remaining} / {initial} pcs"
+    },
+    "stockCap": {
+      "title": "Offer stock limit",
+      "description": "Limit the maximum stock quantity shown on offer “{offerTitle}” (#{offerId}).",
+      "inputLabel": "Max visible quantity on offer",
+      "inputPlaceholder": "No limit (sync full stock)",
+      "helper": "Offer will display at most this quantity (or real sellable stock if lower). Leave empty or click Remove limit to sync full stock.",
+      "helperWithRealStock": "Real sellable warehouse stock: {stock}. Offer will display at most this limit (or real stock if lower).",
+      "validationMinOne": "Limit must be a whole number of at least 1, or leave empty to remove.",
+      "removeLimit": "Remove limit",
+      "save": "Save limit",
+      "saving": "Saving…",
+      "savedToastTitle": "Offer stock limit saved",
+      "removedToastTitle": "Offer stock limit removed",
+      "syncEnqueuedHint": "Stock synchronization to the marketplace has been queued.",
+      "saveFailedTitle": "Failed to update offer stock limit",
+      "badge": "Limit: max {max}",
+      "setAction": "Set limit",
+      "editAction": "Limit: {max}",
+      "pullWarning": "Warning: this offer has an active stock limit (max {max}). Pulling offer stock will overwrite real warehouse stock with this limited value."
     }
   },
   "marketplaceOffers": {
@@ -1168,6 +1204,11 @@
     "loadMore": "Load more",
     "pairButton": "Pair",
     "unpairButton": "Unpair",
+    "stockCap": {
+      "badge": "Limit: max {max}",
+      "setAction": "Set stock limit",
+      "editAction": "Stock limit: {max}"
+    },
     "columns": {
       "offer": "Offer",
       "status": "Status",

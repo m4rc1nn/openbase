@@ -19,9 +19,11 @@ import {
   Link2,
   Package,
   RefreshCw,
+  SlidersHorizontal,
   Unlink,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useFeatureFlags } from "@/components/layout/auth-context";
 import {
   DataTable,
   DataTablePagination,
@@ -52,6 +54,7 @@ export interface MarketplaceOffersTableProps {
   readonly onPairOffer: (offer: MarketplaceOfferSummary) => void;
   readonly onRequestUnpair: (offer: MarketplaceOfferSummary) => void;
   readonly onSyncListingStock: (offer: MarketplaceOfferSummary) => void;
+  readonly onSetStockCap?: (offer: MarketplaceOfferSummary) => void;
   readonly isSyncingStock: boolean;
   readonly expandedOfferId?: string | null;
   readonly renderExpandedRow?: (offer: MarketplaceOfferSummary) => ReactNode;
@@ -69,6 +72,7 @@ export function MarketplaceOffersTable({
   onPairOffer,
   onRequestUnpair,
   onSyncListingStock,
+  onSetStockCap,
   isSyncingStock,
   expandedOfferId = null,
   renderExpandedRow,
@@ -76,6 +80,7 @@ export function MarketplaceOffersTable({
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
+  const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
   const data = useMemo(() => [...offers], [offers]);
 
   const columns = useMemo(
@@ -190,6 +195,14 @@ export function MarketplaceOffersTable({
                     })}
                   </span>
                 ) : null}
+                {linked.maxPublishedStock !== null ? (
+                  <Badge
+                    variant="outline"
+                    className="px-1.5 py-0 text-[11px] tabular-nums"
+                  >
+                    {t("stockCap.badge", { max: linked.maxPublishedStock })}
+                  </Badge>
+                ) : null}
               </div>
               {linked.lastSyncError ? (
                 <p
@@ -294,6 +307,31 @@ export function MarketplaceOffersTable({
                       disabledReason: syncDisabledReason,
                       onSelect: () => onSyncListingStock(offer),
                     },
+                    ...(offerMaxStockEnabled && onSetStockCap
+                      ? [
+                          {
+                            id: "set-stock-cap",
+                            label:
+                              linked?.maxPublishedStock !== null &&
+                              linked?.maxPublishedStock !== undefined
+                                ? t("stockCap.editAction", {
+                                    max: linked.maxPublishedStock,
+                                  })
+                                : t("stockCap.setAction"),
+                            icon: (
+                              <SlidersHorizontal
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            ),
+                            disabled: !linked,
+                            disabledReason: !linked
+                              ? t("actions.disabledNotLinked")
+                              : undefined,
+                            onSelect: () => onSetStockCap(offer),
+                          },
+                        ]
+                      : []),
                   ],
                 },
                 {
@@ -349,9 +387,11 @@ export function MarketplaceOffersTable({
       expandedOfferId,
       isSyncingStock,
       locale,
+      offerMaxStockEnabled,
       onOpenDetail,
       onPairOffer,
       onRequestUnpair,
+      onSetStockCap,
       onSyncListingStock,
       t,
       tTable,
