@@ -4,7 +4,10 @@ import {
   OrderStatus,
 } from "@openbase/contracts";
 import type { DbClient } from "../client";
-import type { DbExecutor } from "../inventory/domain";
+import {
+  fulfillOrderInventoryInTx,
+  type DbExecutor,
+} from "../inventory/domain";
 import { auditLogs } from "../schema/audit-logs";
 import { orders } from "../schema/orders";
 import { orderStatusHistory } from "../schema/order-status-history";
@@ -26,6 +29,7 @@ export interface PersistShipmentTrackingProgressParams {
 export interface PersistShipmentTrackingProgressResult {
   readonly nextShipmentStatus: "IN_TRANSIT" | "DELIVERED" | null;
   readonly shipmentUpdated: boolean;
+  readonly orderDispatched: boolean;
   readonly orderDelivered: boolean;
 }
 
@@ -42,6 +46,7 @@ export async function persistShipmentTrackingProgressInTx(
     return {
       nextShipmentStatus: null,
       shipmentUpdated: false,
+      orderDispatched: false,
       orderDelivered: false,
     };
   }
@@ -76,11 +81,68 @@ export async function persistShipmentTrackingProgressInTx(
     .returning({ id: shipments.id });
 
   const shipmentUpdated = Boolean(updatedShipment);
+  let orderDispatched = false;
+  let currentOrderStatus = lockedOrder?.status;
+
+  if (lockedOrder && currentOrderStatus === OrderStatus.PACKED) {
+    const [dispatchedOrder] = await tx
+      .update(orders)
+      .set({ status: OrderStatus.DISPATCHED, updatedAt: now })
+      .where(
+        and(
+          eq(orders.id, params.orderId),
+          eq(orders.accountId, params.accountId),
+          eq(orders.status, OrderStatus.PACKED),
+        ),
+      )
+      .returning({ id: orders.id });
+
+    if (dispatchedOrder) {
+      await fulfillOrderInventoryInTx(tx, {
+        accountId: params.accountId,
+        orderId: params.orderId,
+        actorId: params.actorId,
+        actorType: params.actorType,
+      });
+
+      const dispatchedReason =
+        params.reason ?? "Parcel scanned in transit by carrier.";
+
+      await tx.insert(orderStatusHistory).values({
+        orderId: params.orderId,
+        accountId: params.accountId,
+        previousStatus: OrderStatus.PACKED,
+        newStatus: OrderStatus.DISPATCHED,
+        actorId: params.actorId,
+        actorType: params.actorType,
+        reason: dispatchedReason,
+      });
+
+      await tx.insert(auditLogs).values({
+        accountId: params.accountId,
+        actorId: params.actorId,
+        actorType: params.actorType,
+        action: "ORDER_STATUS_UPDATED",
+        resource: "order",
+        resourceId: params.orderId,
+        changes: {
+          previousStatus: OrderStatus.PACKED,
+          newStatus: OrderStatus.DISPATCHED,
+          source: "carrier_tracking",
+          shipmentId: params.shipmentId,
+        },
+      });
+
+      orderDispatched = true;
+      currentOrderStatus = OrderStatus.DISPATCHED;
+    }
+  }
 
   if (nextStatus !== "DELIVERED" || !lockedOrder) {
     return {
       nextShipmentStatus: nextStatus,
       shipmentUpdated,
+      orderDispatched,
       orderDelivered: false,
     };
   }
@@ -101,10 +163,11 @@ export async function persistShipmentTrackingProgressInTx(
     activeOrderShipments.length > 0 &&
     activeOrderShipments.every((s) => s.status === "DELIVERED");
 
-  if (!allDelivered || lockedOrder.status !== OrderStatus.DISPATCHED) {
+  if (!allDelivered || currentOrderStatus !== OrderStatus.DISPATCHED) {
     return {
       nextShipmentStatus: nextStatus,
       shipmentUpdated,
+      orderDispatched,
       orderDelivered: false,
     };
   }
@@ -125,6 +188,7 @@ export async function persistShipmentTrackingProgressInTx(
     return {
       nextShipmentStatus: nextStatus,
       shipmentUpdated,
+      orderDispatched,
       orderDelivered: false,
     };
   }
@@ -160,6 +224,7 @@ export async function persistShipmentTrackingProgressInTx(
   return {
     nextShipmentStatus: nextStatus,
     shipmentUpdated,
+    orderDispatched,
     orderDelivered: true,
   };
 }
@@ -177,6 +242,7 @@ export async function persistShipmentTrackingProgress(
     return {
       nextShipmentStatus: null,
       shipmentUpdated: false,
+      orderDispatched: false,
       orderDelivered: false,
     };
   }

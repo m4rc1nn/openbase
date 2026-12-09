@@ -584,7 +584,11 @@ export async function persistOrdersInTx(
           ),
         );
       for (const r of eanRows) {
-        if (r.ean && r.purchasePriceGross !== null && !purchaseCostByEan.has(r.ean)) {
+        if (
+          r.ean &&
+          r.purchasePriceGross !== null &&
+          !purchaseCostByEan.has(r.ean)
+        ) {
           purchaseCostByEan.set(r.ean, {
             price: r.purchasePriceGross,
             currency: r.currency,
@@ -640,21 +644,21 @@ export async function persistOrdersInTx(
   const existingOrderRows =
     accountId && integrationId && externalOrderIds.length > 0
       ? await tx
-        .select({
-          id: orders.id,
-          externalOrderId: orders.externalOrderId,
-          status: orders.status,
-          metadata: orders.metadata,
-          externalCreatedAt: orders.externalCreatedAt,
-        })
-        .from(orders)
-        .where(
-          and(
-            eq(orders.accountId, accountId),
-            eq(orders.integrationId, integrationId),
-            inArray(orders.externalOrderId, externalOrderIds),
-          ),
-        )
+          .select({
+            id: orders.id,
+            externalOrderId: orders.externalOrderId,
+            status: orders.status,
+            metadata: orders.metadata,
+            externalCreatedAt: orders.externalCreatedAt,
+          })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.accountId, accountId),
+              eq(orders.integrationId, integrationId),
+              inArray(orders.externalOrderId, externalOrderIds),
+            ),
+          )
       : [];
 
   const existingByExternalId = new Map(
@@ -909,14 +913,14 @@ export async function persistOrdersInTx(
     const existingHistoryRows =
       accountId && existingOrderIds.length > 0
         ? await tx
-          .select({ orderId: orderStatusHistory.orderId })
-          .from(orderStatusHistory)
-          .where(
-            and(
-              eq(orderStatusHistory.accountId, accountId),
-              inArray(orderStatusHistory.orderId, existingOrderIds),
-            ),
-          )
+            .select({ orderId: orderStatusHistory.orderId })
+            .from(orderStatusHistory)
+            .where(
+              and(
+                eq(orderStatusHistory.accountId, accountId),
+                inArray(orderStatusHistory.orderId, existingOrderIds),
+              ),
+            )
         : [];
     const orderIdsWithHistory = new Set(
       existingHistoryRows
@@ -952,7 +956,7 @@ export async function persistOrdersInTx(
         (existing.externalCreatedAt === null ||
           (existing.externalCreatedAt instanceof Date &&
             incomingExternalCreatedAt.getTime() <
-            existing.externalCreatedAt.getTime()));
+              existing.externalCreatedAt.getTime()));
 
       await tx
         .update(orders)
@@ -992,7 +996,7 @@ export async function persistOrdersInTx(
           isRecord(prevConflict) &&
           prevConflict["type"] === resolution.conflict.type &&
           prevConflict["existingStatus"] ===
-          resolution.conflict.existingStatus &&
+            resolution.conflict.existingStatus &&
           prevConflict["incomingStatus"] === resolution.conflict.incomingStatus;
 
         if (!isDuplicateConflict) {

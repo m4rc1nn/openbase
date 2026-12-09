@@ -27,6 +27,7 @@ import {
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { ListingStockCapDialog } from "@/features/products/listing-stock-cap-dialog";
+import { useUpdateListingMutation } from "@/features/products/use-products-queries";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -222,6 +223,7 @@ export function MarketplaceOffersWorkspace() {
   const unpairMutation = useUnpairMarketplaceOfferMutation();
   const bulkUnpairMutation = useBulkUnpairMarketplaceOffersMutation();
   const syncListingsMutation = useSyncSelectedListingsMutation();
+  const updateListingMutation = useUpdateListingMutation();
 
   const loadedOffers = useMemo(
     () => offersQuery.data?.pages.flatMap((p) => p.data) ?? [],
@@ -323,6 +325,41 @@ export function MarketplaceOffersWorkspace() {
       },
     });
   }, [activeSyncIntegration, queryClient, syncMutation, t, toast]);
+
+  const handleToggleSyncStock = useCallback(
+    (offer: MarketplaceOfferSummary) => {
+      if (!offer.linkedVariant) {
+        return;
+      }
+      const nextEnabled = !offer.linkedVariant.syncStockEnabled;
+      updateListingMutation.mutate(
+        {
+          variantId: offer.linkedVariant.variantId,
+          listingId: offer.linkedVariant.listingId,
+          payload: { syncStockEnabled: nextEnabled },
+        },
+        {
+          onSuccess: () => {
+            if (nextEnabled) {
+              toast.success(
+                t("toasts.syncEnabledTitle"),
+                t("toasts.syncEnabledDescription"),
+              );
+            } else {
+              toast.success(t("toasts.syncDisabledTitle"));
+            }
+          },
+          onError: (err) => {
+            toast.error(
+              t("toasts.syncToggleFailedTitle"),
+              isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+            );
+          },
+        },
+      );
+    },
+    [t, toast, updateListingMutation],
+  );
 
   const handleSyncSingleListing = useCallback(
     (offer: MarketplaceOfferSummary) => {
@@ -607,7 +644,9 @@ export function MarketplaceOffersWorkspace() {
           }}
           onSyncListingStock={handleSyncSingleListing}
           onSetStockCap={setStockCapOffer}
+          onToggleSyncStock={handleToggleSyncStock}
           isSyncingStock={syncListingsMutation.isPending}
+          isTogglingSyncStock={updateListingMutation.isPending}
           expandedOfferId={expandedOfferId}
           renderExpandedRow={(offer) => (
             <OfferExpandedRow
@@ -615,6 +654,9 @@ export function MarketplaceOffersWorkspace() {
               onPair={setPairingOffer}
               onSyncStock={handleSyncSingleListing}
               onSetStockCap={setStockCapOffer}
+              onToggleSyncStock={handleToggleSyncStock}
+              isSyncingStock={syncListingsMutation.isPending}
+              isTogglingSyncStock={updateListingMutation.isPending}
               onUnpair={(target) => {
                 unpairMutation.reset();
                 setPendingUnpair({ kind: "single", offer: target });
@@ -771,6 +813,7 @@ export function MarketplaceOffersWorkspace() {
           currentMaxPublishedStock={
             stockCapOffer.linkedVariant.maxPublishedStock
           }
+          syncStockEnabled={stockCapOffer.linkedVariant.syncStockEnabled}
         />
       ) : null}
 

@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   DEFAULT_FEATURE_FLAGS,
+  type MarketplaceOfferSummary,
+  type OfferSyncStatus,
   type OrderLineItemResponse,
+  type ProductListing,
+  type ProductVariant,
 } from "@openbase/contracts";
 import { AuthProvider } from "@/components/layout/auth-context";
+import { OfferExpandedRow } from "@/features/marketplace-offers/offer-expanded-row";
+import { ListingStockCapDialog } from "@/features/products/listing-stock-cap-dialog";
 import { computeVariantMargin } from "@/features/products/margin";
+import { VariantOffersList } from "@/features/products/variant-offers-list";
 import { computeOrderEstimatedMargin } from "@/features/orders/order-margin";
 import { VariantFormFields } from "@/features/products/variant-form-fields";
 import { OrderItemsTable } from "@/features/orders/order-items-table";
+import * as productsApi from "@/lib/api/products";
 import { createTestWrapper } from "./test-utils";
 
 describe("computeVariantMargin", () => {
@@ -255,5 +263,197 @@ describe("OrderItemsTable estimated margin display", () => {
     expect(marginBox.textContent).toContain(
       "Excludes shipping and marketplace fees. Not accounting profit.",
     );
+  });
+});
+
+describe("Listing stock sync toggle & disabled-sync guards", () => {
+  it("shows sync-disabled warning inside ListingStockCapDialog when syncStockEnabled is false", () => {
+    const Wrapper = createTestWrapper();
+    render(
+      <Wrapper>
+        <AuthProvider
+          user={null}
+          features={{ offerMaxStock: true, purchaseCost: false }}
+        >
+          <ListingStockCapDialog
+            open
+            onOpenChange={vi.fn()}
+            productId="prod-1"
+            variantId="var-1"
+            listingId="list-1"
+            offerTitle="Test Offer"
+            externalOfferId="7782653110"
+            currentMaxPublishedStock={5}
+            syncStockEnabled={false}
+          />
+        </AuthProvider>
+      </Wrapper>,
+    );
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain(
+      "Stock synchronization is currently disabled on this offer.",
+    );
+  });
+
+  it("disables Sync stock now and renders Enable stock sync button in OfferExpandedRow when syncStockEnabled is false", () => {
+    const Wrapper = createTestWrapper();
+    const onToggleSyncStock = vi.fn();
+    const offer: MarketplaceOfferSummary = {
+      id: "offer-1",
+      accountId: "acc-1",
+      integrationId: "int-1",
+      integrationName: "Allegro",
+      integrationProvider: "ALLEGRO",
+      externalOfferId: "7782653110",
+      externalUrl: null,
+      name: "Test Offer",
+      externalSku: "SKU-1",
+      ean: null,
+      priceGross: "159.90",
+      currency: "PLN",
+      availableStock: 15,
+      publicationStatus: "ACTIVE",
+      lastFetchedAt: "2026-12-09T18:03:00.000Z",
+      linkedVariant: {
+        listingId: "list-1",
+        variantId: "var-1",
+        productId: "prod-1",
+        productName: "Test Product",
+        variantName: "Test Variant",
+        sku: "SKU-1",
+        ean: null,
+        syncStockEnabled: false,
+        maxPublishedStock: 5,
+        syncStatus: "DISABLED" as OfferSyncStatus,
+        requestedVersion: 1,
+        lastSyncedVersion: 1,
+        lastSyncedStock: 15,
+        lastSyncedAt: "2026-12-09T18:03:00.000Z",
+        lastSyncError: null,
+      },
+    };
+
+    render(
+      <Wrapper>
+        <AuthProvider
+          user={null}
+          features={{ offerMaxStock: true, purchaseCost: false }}
+        >
+          <OfferExpandedRow
+            offer={offer}
+            onPair={vi.fn()}
+            onSyncStock={vi.fn()}
+            onUnpair={vi.fn()}
+            onToggleSyncStock={onToggleSyncStock}
+          />
+        </AuthProvider>
+      </Wrapper>,
+    );
+
+    const syncNowButton = screen.getByRole("button", {
+      name: /Sync stock now/i,
+    }) as HTMLButtonElement;
+    expect(syncNowButton.disabled).toBe(true);
+
+    const enableButton = screen.getByRole("button", {
+      name: /Enable stock sync/i,
+    });
+    fireEvent.click(enableButton);
+    expect(onToggleSyncStock).toHaveBeenCalledWith(offer);
+  });
+
+  it("disables Sync stock and calls updateProductListing when toggling sync in VariantOffersList", async () => {
+    const Wrapper = createTestWrapper();
+    const updateSpy = vi
+      .spyOn(productsApi, "updateProductListing")
+      .mockResolvedValue({} as ProductListing);
+
+    const variant: ProductVariant = {
+      id: "var-1",
+      accountId: "acc-1",
+      productId: "prod-1",
+      sku: "SKU-1",
+      ean: null,
+      name: "Test Variant",
+      priceGross: "159.90",
+      purchasePriceGross: null,
+      currency: "PLN",
+      vatRate: "23.00",
+      weightGrams: null,
+      lengthMm: null,
+      widthMm: null,
+      heightMm: null,
+      attributes: {},
+      aggregateRevision: 1,
+      totalOnHand: 15,
+      totalReserved: 0,
+      totalUnreserved: 15,
+      totalSellable: 15,
+      listingsCount: 1,
+      nearestExpiresAt: null,
+      nearExpiryQuantity: 0,
+      createdAt: "2026-12-09T18:00:00.000Z",
+      updatedAt: "2026-12-09T18:00:00.000Z",
+    };
+
+    const listings: ProductListing[] = [
+      {
+        id: "list-1",
+        accountId: "acc-1",
+        variantId: "var-1",
+        integrationId: "int-1",
+        integrationName: "Allegro",
+        integrationProvider: "ALLEGRO",
+        externalOfferId: "7782653110",
+        externalSku: null,
+        syncStockEnabled: false,
+        maxPublishedStock: 5,
+        requestedVersion: 1,
+        lastSyncedVersion: 1,
+        lastSyncedStock: 15,
+        lastSyncedAt: "2026-12-09T18:03:00.000Z",
+        lastSyncError: null,
+        offerTitle: "Test Offer",
+        offerPublicationStatus: "ACTIVE",
+        offerAvailableStock: 15,
+        offerPriceGross: "159.90",
+        offerCurrency: "PLN",
+        offerImageUrl: null,
+        offerExternalUrl: null,
+        createdAt: "2026-12-09T18:00:00.000Z",
+        updatedAt: "2026-12-09T18:03:00.000Z",
+      },
+    ];
+
+    render(
+      <Wrapper>
+        <AuthProvider
+          user={null}
+          features={{ offerMaxStock: true, purchaseCost: false }}
+        >
+          <VariantOffersList
+            productId="prod-1"
+            variant={variant}
+            listings={listings}
+          />
+        </AuthProvider>
+      </Wrapper>,
+    );
+
+    const syncNowButton = screen.getByRole("button", {
+      name: /Sync stock/i,
+    }) as HTMLButtonElement;
+    expect(syncNowButton.disabled).toBe(true);
+
+    const enableButton = screen.getByRole("button", { name: /Enable sync/i });
+    fireEvent.click(enableButton);
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("var-1", "list-1", {
+        syncStockEnabled: true,
+      });
+    });
+    updateSpy.mockRestore();
   });
 });

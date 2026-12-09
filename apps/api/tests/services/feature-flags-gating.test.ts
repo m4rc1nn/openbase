@@ -175,6 +175,95 @@ describe("Feature flag gating in ProductsService", () => {
       2,
     );
   });
+
+  it("bumps variant inventory revision and enqueues sync when syncStockEnabled transitions from false to true", async () => {
+    enqueueSyncMock.mockReset();
+    enqueueSyncMock.mockResolvedValue(1);
+
+    const now = new Date("2026-12-08T10:00:00.000Z");
+    const existingListing = {
+      id: LISTING_ID,
+      accountId: AUTH.accountId,
+      variantId: VARIANT_ID,
+      integrationId: INTEGRATION_ID,
+      externalOfferId: "OFF-1",
+      externalSku: "SKU-1",
+      syncStockEnabled: false,
+      maxPublishedStock: 5,
+      requestedVersion: 1,
+      lastSyncedVersion: 1,
+      lastSyncedStock: 15,
+      lastSyncedAt: now,
+      lastSyncError: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const updatedListing = {
+      ...existingListing,
+      syncStockEnabled: true,
+    };
+
+    const selectResults: unknown[][] = [
+      [existingListing],
+      [{ name: "Allegro", provider: "ALLEGRO" }],
+    ];
+
+    const mockTx = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockImplementation(() => ({
+            for: vi
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(selectResults.shift() ?? []),
+              ),
+            limit: vi
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(selectResults.shift() ?? []),
+              ),
+          })),
+        }),
+      })),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([updatedListing]),
+          }),
+        }),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoUpdate: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([{ revision: 2 }]),
+          }),
+        }),
+      }),
+    };
+
+    const mockDb = {
+      transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) =>
+        cb(mockTx),
+      ),
+    } as unknown as DbClient;
+
+    const service = createDrizzleProductsService(mockDb, {
+      getFeatureFlags: () => ({ offerMaxStock: false, purchaseCost: false }),
+    });
+
+    const result = await service.updateListing(AUTH, VARIANT_ID, LISTING_ID, {
+      syncStockEnabled: true,
+    });
+
+    expect(result.syncStockEnabled).toBe(true);
+    expect(enqueueSyncMock).toHaveBeenCalledWith(
+      mockTx,
+      AUTH.accountId,
+      VARIANT_ID,
+      2,
+    );
+  });
 });
 
 describe("OrdersService purchase price snapshot vs variant fallback", () => {

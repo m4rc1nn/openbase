@@ -1693,41 +1693,26 @@ export function createDrizzleProductsService(
           nextSyncEnabled &&
           (!existing.syncStockEnabled || maxPublishedStockChanged)
         ) {
-          let targetRevision: number;
-          if (maxPublishedStockChanged) {
-            const [bumpedRev] = await tx
-              .insert(variantInventoryRevisions)
-              .values({
-                accountId: auth.accountId,
-                variantId,
-                revision: 1,
+          const [bumpedRev] = await tx
+            .insert(variantInventoryRevisions)
+            .values({
+              accountId: auth.accountId,
+              variantId,
+              revision: 1,
+              updatedAt: new Date(),
+            })
+            .onConflictDoUpdate({
+              target: [
+                variantInventoryRevisions.accountId,
+                variantInventoryRevisions.variantId,
+              ],
+              set: {
+                revision: sql`${variantInventoryRevisions.revision} + 1`,
                 updatedAt: new Date(),
-              })
-              .onConflictDoUpdate({
-                target: [
-                  variantInventoryRevisions.accountId,
-                  variantInventoryRevisions.variantId,
-                ],
-                set: {
-                  revision: sql`${variantInventoryRevisions.revision} + 1`,
-                  updatedAt: new Date(),
-                },
-              })
-              .returning({ revision: variantInventoryRevisions.revision });
-            targetRevision = bumpedRev?.revision ?? 1;
-          } else {
-            const [revRow] = await tx
-              .select({ revision: variantInventoryRevisions.revision })
-              .from(variantInventoryRevisions)
-              .where(
-                and(
-                  eq(variantInventoryRevisions.accountId, auth.accountId),
-                  eq(variantInventoryRevisions.variantId, variantId),
-                ),
-              )
-              .limit(1);
-            targetRevision = revRow?.revision ?? 0;
-          }
+              },
+            })
+            .returning({ revision: variantInventoryRevisions.revision });
+          const targetRevision = bumpedRev?.revision ?? 1;
           await enqueueListingInventorySyncsForVariantInTx(
             tx,
             auth.accountId,

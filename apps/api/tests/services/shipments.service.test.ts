@@ -503,4 +503,163 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const mergedPdf = await PDFDocument.load(Buffer.concat(chunks));
     expect(mergedPdf.getPageCount()).toBe(2);
   });
+
+  it("reconciles PROCESSED dispatch without shipment against failed Temporal workflow and shipment_commands", async () => {
+    const dispatchId = "550e8400-e29b-41d4-a716-446655440090";
+    const workflowDedupKey = `shipment-dispatch:${AUTH.accountId}:idem-1`;
+    let selectStep = 0;
+    const updatedOutboxValues: unknown[] = [];
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        if (selectStep === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([
+                  {
+                    id: dispatchId,
+                    aggregateId: ORDER_ID,
+                    status: "PROCESSED",
+                    retryCount: 0,
+                    lastError: null,
+                    deduplicationKey: workflowDedupKey,
+                    processedAt: new Date("2026-12-09T17:24:25.000Z"),
+                    createdAt: new Date("2026-12-09T17:24:24.000Z"),
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
+        if (selectStep === 2) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([
+                  {
+                    errorMessage:
+                      "Allegro getCreateShipmentCommandStatus failed (404 Not Found): Podany punkt nie został odnaleziony",
+                  },
+                ]),
+              }),
+            }),
+          }),
+        };
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockImplementation((vals: unknown) => {
+          updatedOutboxValues.push(vals);
+          return {
+            where: vi.fn().mockResolvedValue([]),
+          };
+        }),
+      }),
+    };
+
+    const temporalInspector = {
+      describeWorkflow: vi.fn().mockResolvedValue({
+        kind: "FAILED",
+        errorCode: "WORKFLOW_FAILED",
+        errorMessage: "Order synchronization workflow failed.",
+      }),
+      close: vi.fn(),
+    };
+
+    const service = createDrizzleShipmentsService(
+      mockDb as unknown as DbClient,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+      undefined,
+      { temporalInspector },
+    );
+
+    const status = await service.getDispatchStatus(AUTH, dispatchId);
+    expect(temporalInspector.describeWorkflow).toHaveBeenCalledWith(
+      workflowDedupKey,
+    );
+    expect(status.status).toBe("FAILED");
+    expect(status.lastError).toContain("Podany punkt nie został odnaleziony");
+    expect(status.shipment).toBeNull();
+    expect(updatedOutboxValues).toHaveLength(1);
+    expect(updatedOutboxValues[0]).toEqual(
+      expect.objectContaining({
+        status: "FAILED",
+        lastError: expect.stringContaining(
+          "Podany punkt nie został odnaleziony",
+        ),
+      }),
+    );
+  });
+
+  it("keeps PROCESSED status when Temporal workflow is still RUNNING", async () => {
+    const dispatchId = "550e8400-e29b-41d4-a716-446655440091";
+    const workflowDedupKey = `shipment-dispatch:${AUTH.accountId}:idem-2`;
+    let selectStep = 0;
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        if (selectStep === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([
+                  {
+                    id: dispatchId,
+                    aggregateId: ORDER_ID,
+                    status: "PROCESSED",
+                    retryCount: 0,
+                    lastError: null,
+                    deduplicationKey: workflowDedupKey,
+                    processedAt: new Date("2026-12-09T17:24:25.000Z"),
+                    createdAt: new Date("2026-12-09T17:24:24.000Z"),
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([]),
+              }),
+            }),
+          }),
+        };
+      }),
+    };
+
+    const temporalInspector = {
+      describeWorkflow: vi.fn().mockResolvedValue({ kind: "RUNNING" }),
+      close: vi.fn(),
+    };
+
+    const service = createDrizzleShipmentsService(
+      mockDb as unknown as DbClient,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+      undefined,
+      { temporalInspector },
+    );
+
+    const status = await service.getDispatchStatus(AUTH, dispatchId);
+    expect(status.status).toBe("PROCESSED");
+    expect(status.lastError).toBeNull();
+    expect(status.shipment).toBeNull();
+  });
 });

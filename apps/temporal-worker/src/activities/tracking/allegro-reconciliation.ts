@@ -1,15 +1,21 @@
 import pino from "pino";
 import { ApplicationFailure } from "@temporalio/activity";
-import { OrderStatus, type CreateOrderRequest } from "@openbase/contracts";
+import {
+  OrderStatus,
+  parseShipmentMetadata,
+  type CreateOrderRequest,
+} from "@openbase/contracts";
 import {
   and,
   asc,
+  auditLogs,
   eq,
   inArray,
   integrations,
   isNull,
   notExists,
   orders,
+  shipmentCommands,
   shipments,
   sql,
 } from "@openbase/database";
@@ -27,6 +33,7 @@ import {
 const logger = pino({ name: "temporal-worker:allegro-reconciliation" });
 const DEFAULT_MAX_BACKFILL_ORDERS = 50;
 const DEFAULT_MAX_OPEN_RECONCILE_ORDERS = 100;
+const WZA_RECONCILE_GRACE_MS = 2 * 60 * 1000;
 const ALLEGRO_EVENTS_PAGE_LIMIT = 100;
 const ALLEGRO_SYNC_EVENT_TYPES = [
   "FULFILLMENT_STATUS_CHANGED",
@@ -447,6 +454,223 @@ export async function reconcileAllegroFulfillmentStatuses(
   return errors;
 }
 
+/**
+ * Reconciles active `CREATED` Allegro shipments (`ALLEGRO_WZA` / `ALLEGRO_EXISTING`)
+ * against Allegro's checkout-form shipments endpoint. When a shipment was deleted
+ * directly in Allegro's seller panel, marks the local `shipments` row and any
+ * linked `SUCCESS` `shipment_commands` rows as `CANCELLED`.
+ */
+export async function reconcileCancelledAllegroShipments(
+  context: ActivityContext,
+  accountId?: string,
+): Promise<number> {
+  const { db, vault, registry } = context;
+  if (!db || !vault || !registry) {
+    return 0;
+  }
+
+  const conditions = [
+    eq(shipments.status, "CREATED"),
+    isNull(shipments.cancelledAt),
+    isNull(orders.deletedAt),
+    inArray(orders.status, [
+      OrderStatus.NEW,
+      OrderStatus.PAID,
+      OrderStatus.PACKED,
+    ]),
+    eq(integrations.provider, "ALLEGRO"),
+    eq(integrations.status, "ACTIVE"),
+  ];
+  if (accountId) {
+    conditions.push(eq(shipments.accountId, accountId));
+  }
+
+  const candidateRows = await db
+    .select({
+      shipmentId: shipments.id,
+      accountId: shipments.accountId,
+      orderId: shipments.orderId,
+      externalShipmentId: shipments.externalShipmentId,
+      trackingNumber: shipments.trackingNumber,
+      shipmentMetadata: shipments.metadata,
+      createdAt: shipments.createdAt,
+      externalOrderId: orders.externalOrderId,
+      integrationId: integrations.id,
+      integrationProvider: integrations.provider,
+      encryptedCredentials: integrations.encryptedCredentials,
+      config: integrations.config,
+    })
+    .from(shipments)
+    .innerJoin(
+      orders,
+      and(
+        eq(orders.id, shipments.orderId),
+        eq(orders.accountId, shipments.accountId),
+      ),
+    )
+    .innerJoin(
+      integrations,
+      and(
+        eq(integrations.id, orders.integrationId),
+        eq(integrations.accountId, orders.accountId),
+      ),
+    )
+    .where(and(...conditions))
+    .orderBy(asc(shipments.updatedAt))
+    .limit(50);
+
+  const allegroRows = candidateRows.filter((row) => {
+    const parsed = parseShipmentMetadata(row.shipmentMetadata);
+    return (
+      parsed.source === "ALLEGRO_WZA" || parsed.source === "ALLEGRO_EXISTING"
+    );
+  });
+
+  if (allegroRows.length === 0) {
+    return 0;
+  }
+
+  const byOrderId = new Map<string, typeof allegroRows>();
+  for (const row of allegroRows) {
+    const group = byOrderId.get(row.orderId) ?? [];
+    group.push(row);
+    byOrderId.set(row.orderId, group);
+  }
+
+  const { adapter: allegroAdapter, ownsAdapter } =
+    resolveAllegroAdapter(context);
+  let errors = 0;
+
+  try {
+    for (const [orderId, group] of byOrderId.entries()) {
+      const first = group[0];
+      if (!first) {
+        continue;
+      }
+
+      tryHeartbeat({
+        stage: "reconcile-cancelled-allegro-shipments",
+        orderId,
+      });
+
+      try {
+        const existingShipments = await withFreshIntegrationCredentials(
+          db,
+          vault,
+          {
+            id: first.integrationId,
+            accountId: first.accountId,
+            provider: first.integrationProvider,
+            encryptedCredentials: first.encryptedCredentials,
+            config: first.config,
+          },
+          (decrypted) =>
+            allegroAdapter.getExistingOrderShipments(
+              decrypted,
+              first.externalOrderId,
+            ),
+        );
+
+        const activeIds = new Set(
+          existingShipments
+            .map((s) => s.id?.trim())
+            .filter((v): v is string => Boolean(v)),
+        );
+        const activeWaybills = new Set(
+          existingShipments
+            .map((s) => s.waybill.trim())
+            .filter((v) => v.length > 0),
+        );
+
+        for (const row of group) {
+          const parsedMeta = parseShipmentMetadata(row.shipmentMetadata);
+          let stillPresent: boolean;
+          if (parsedMeta.source === "ALLEGRO_WZA") {
+            const withinGraceWindow =
+              row.createdAt instanceof Date &&
+              Date.now() - row.createdAt.getTime() < WZA_RECONCILE_GRACE_MS;
+            // Allegro One Box / Allegro Delivery wraps carrier waybills (e.g. ORLEN)
+            // under an AD0... wrapper waybill on checkout-forms/{id}/shipments.
+            stillPresent = withinGraceWindow || existingShipments.length > 0;
+          } else {
+            stillPresent =
+              activeIds.has(row.externalShipmentId.trim()) ||
+              activeWaybills.has(row.trackingNumber.trim());
+          }
+
+          if (stillPresent) {
+            continue;
+          }
+
+          const now = new Date();
+          await db.transaction(async (tx) => {
+            await tx
+              .update(shipments)
+              .set({
+                status: "CANCELLED",
+                cancelledAt: now,
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(shipments.id, row.shipmentId),
+                  eq(shipments.accountId, row.accountId),
+                  isNull(shipments.cancelledAt),
+                ),
+              );
+
+            await tx
+              .update(shipmentCommands)
+              .set({
+                status: "CANCELLED",
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(shipmentCommands.accountId, row.accountId),
+                  eq(shipmentCommands.orderId, row.orderId),
+                  eq(shipmentCommands.status, "SUCCESS"),
+                ),
+              );
+
+            await tx.insert(auditLogs).values({
+              accountId: row.accountId,
+              actorId: "temporal-worker",
+              actorType: "WORKFLOW",
+              action: "SHIPMENT_CANCELLED",
+              resource: "order",
+              resourceId: row.orderId,
+              changes: {
+                shipmentId: row.shipmentId,
+                externalShipmentId: row.externalShipmentId,
+                trackingNumber: row.trackingNumber,
+                source: parsedMeta.source,
+                reason: "Shipment no longer present on Allegro checkout form.",
+              },
+            });
+          });
+        }
+      } catch (err) {
+        errors += 1;
+        logger.warn(
+          {
+            err,
+            orderId,
+            externalOrderId: first.externalOrderId,
+          },
+          "Failed to reconcile cancelled Allegro shipment",
+        );
+      }
+    }
+  } finally {
+    if (ownsAdapter) {
+      allegroAdapter.destroy();
+    }
+  }
+
+  return errors;
+}
+
 export async function reconcileMarketplaceTracking(
   context: ActivityContext,
   input: ReconcileMarketplaceTrackingInput = {},
@@ -474,11 +698,15 @@ export async function reconcileMarketplaceTracking(
     context,
     input.accountId,
   );
+  const cancelledCheckErrors = await reconcileCancelledAllegroShipments(
+    context,
+    input.accountId,
+  );
   const { errors: backfillErrors, hasMoreBackfill } =
     await backfillMissingAllegroShipments(context, input.accountId);
 
   return {
-    errors: reconcileErrors + backfillErrors,
+    errors: reconcileErrors + cancelledCheckErrors + backfillErrors,
     hasMoreBackfill,
   };
 }

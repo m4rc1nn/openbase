@@ -28,6 +28,7 @@ export interface ListingStockCapDialogProps {
   readonly externalOfferId: string;
   readonly currentMaxPublishedStock: number | null;
   readonly realSellableStock?: number;
+  readonly syncStockEnabled?: boolean;
 }
 
 function ListingStockCapDialogBody({
@@ -38,6 +39,7 @@ function ListingStockCapDialogBody({
   externalOfferId,
   currentMaxPublishedStock,
   realSellableStock,
+  syncStockEnabled = true,
   onClose,
 }: Omit<ListingStockCapDialogProps, "open" | "onOpenChange"> & {
   readonly onClose: () => void;
@@ -62,7 +64,7 @@ function ListingStockCapDialogBody({
       });
       toast.success(
         nextCap === null ? t("removedToastTitle") : t("savedToastTitle"),
-        t("syncEnqueuedHint"),
+        syncStockEnabled ? t("syncEnqueuedHint") : t("syncDisabledToastHint"),
       );
       onClose();
     } catch (err) {
@@ -106,6 +108,15 @@ function ListingStockCapDialogBody({
           })}
         </DialogDescription>
       </DialogHeader>
+
+      {!syncStockEnabled ? (
+        <div
+          role="status"
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+        >
+          {t("syncDisabledWarning")}
+        </div>
+      ) : null}
 
       {updateListingMutation.error ? (
         <ProblemAlert
