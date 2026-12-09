@@ -242,6 +242,25 @@ function IntegrationFormInner({
     }));
   };
 
+  const busyAllegroMarketplaceIds = new Set<string>(
+    availableIntegrations
+      .filter(
+        (item) =>
+          item.id !== integration?.id &&
+          item.type === IntegrationType.COURIER &&
+          item.provider.toUpperCase() === "ALLEGRO_WZA" &&
+          item.status === IntegrationStatus.ACTIVE,
+      )
+      .map((item) => {
+        if (item.parentIntegrationId) {
+          return item.parentIntegrationId;
+        }
+        const raw = item.config["linkedMarketplaceIntegrationId"];
+        return typeof raw === "string" ? raw : "";
+      })
+      .filter((id) => id.length > 0),
+  );
+
   const handleProviderModeChange = (nextValue: string | null) => {
     if (
       nextValue !== "ALLEGRO" &&
@@ -258,7 +277,8 @@ function IntegrationFormInner({
             (item) =>
               item.type === IntegrationType.MARKETPLACE &&
               item.provider.toUpperCase() === "ALLEGRO" &&
-              item.status === IntegrationStatus.ACTIVE,
+              item.status === IntegrationStatus.ACTIVE &&
+              !busyAllegroMarketplaceIds.has(item.id),
           )?.id ?? "")
         : "";
     setValues((prev) => ({
@@ -587,6 +607,11 @@ function IntegrationFormInner({
               <AllegroWzaConfigFieldset
                 values={values}
                 fieldErrors={fieldErrors}
+                busyMarketplaceIds={
+                  !isEditMode || values.status === IntegrationStatus.ACTIVE
+                    ? busyAllegroMarketplaceIds
+                    : undefined
+                }
                 activeAllegroMarketplaces={availableIntegrations.filter(
                   (item) =>
                     item.type === IntegrationType.MARKETPLACE &&

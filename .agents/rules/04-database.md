@@ -57,6 +57,10 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `product_listings.max_published_stock`: nullable `integer` (`>= 1` enforced at contract/API layer; `null` = no cap).
   - `product_variants.purchase_price_gross`: nullable `numeric(12, 2)` stored strictly on `product_variants` (never on parent `products`).
   - `order_items.unit_purchase_price_gross` (`numeric(12, 2)`) and `order_items.unit_purchase_price_currency` (`text`): nullable order-time snapshot columns preserving historical unit cost and currency.
+- **Integration Parent Binding & Single-Active Bound Courier (`0019_integration_parent_binding.sql`):**
+  - `integrations.parent_integration_id`: nullable `uuid` column serving as the single source of truth linking a `MARKETPLACE_BOUND` courier integration (e.g. `ALLEGRO_WZA`) to its parent `MARKETPLACE` integration.
+  - Tenant-safe composite self-referencing FK `integrations_account_parent_fk` (`(account_id, parent_integration_id) -> integrations (account_id, id) ON DELETE RESTRICT`) and self-link check `integrations_no_self_parent_chk`.
+  - Partial lookup index `integrations_account_parent_idx (account_id, parent_integration_id) WHERE parent_integration_id IS NOT NULL` and partial unique index `integrations_active_parent_courier_uidx (account_id, parent_integration_id) WHERE parent_integration_id IS NOT NULL AND type = 'COURIER' AND status = 'ACTIVE'` enforcing at most one active bound courier per parent marketplace while preserving inactive historical rows.
 
 ---
 

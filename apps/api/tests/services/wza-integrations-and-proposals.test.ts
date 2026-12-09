@@ -10,7 +10,11 @@ import { IntegrationRegistry } from "@openbase/integrations-core";
 import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
 import { CredentialVault } from "@openbase/security";
 import { InMemoryObjectStorage } from "@openbase/storage";
-import { UnprocessableEntityError } from "../../src/lib/errors/domain-errors";
+import {
+  ConflictError,
+  NotFoundError,
+  UnprocessableEntityError,
+} from "../../src/lib/errors/domain-errors";
 import { createDrizzleIntegrationsService } from "../../src/services/integrations.service";
 import { createDrizzleShipmentsService } from "../../src/services/shipments.service";
 import { createJwtTestContext } from "../routes/v1/test-helpers";
@@ -30,14 +34,29 @@ const VAULT = new CredentialVault(
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 );
 
-function createMockIntegrationsDb(linkedRow: Record<string, unknown> | null) {
+function createMockIntegrationsDb(
+  linkedRow: Record<string, unknown> | null,
+  siblingRow: Record<string, unknown> | null = null,
+) {
+  let selectStep = 0;
   const tx = {
-    select: vi.fn().mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue(linkedRow ? [linkedRow] : []),
+    select: vi.fn().mockImplementation(() => {
+      selectStep += 1;
+      const rows =
+        selectStep === 1
+          ? linkedRow
+            ? [linkedRow]
+            : []
+          : siblingRow
+            ? [siblingRow]
+            : [];
+      return {
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue(rows),
+          }),
         }),
-      }),
+      };
     }),
     insert: vi.fn().mockImplementation(() => ({
       values: vi.fn().mockImplementation(() => ({
@@ -164,26 +183,37 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
             : selectStep === 2
               ? [
                   {
-                    id: WZA_ID,
-                    accountId: AUTH.accountId,
-                    provider: "ALLEGRO_WZA",
-                    status: "ACTIVE",
-                    config: {
-                      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
-                    },
-                  },
-                ]
-              : [
-                  {
                     id: MARKETPLACE_ID,
-                    accountId: AUTH.accountId,
                     type: "MARKETPLACE",
                     provider: "ALLEGRO",
                     status: "ACTIVE",
-                    encryptedCredentials: encrypted,
-                    config: {},
                   },
-                ];
+                ]
+              : selectStep === 3
+                ? [
+                    {
+                      id: WZA_ID,
+                      accountId: AUTH.accountId,
+                      type: "COURIER",
+                      provider: "ALLEGRO_WZA",
+                      status: "ACTIVE",
+                      parentIntegrationId: MARKETPLACE_ID,
+                      config: {
+                        linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+                      },
+                    },
+                  ]
+                : [
+                    {
+                      id: MARKETPLACE_ID,
+                      accountId: AUTH.accountId,
+                      type: "MARKETPLACE",
+                      provider: "ALLEGRO",
+                      status: "ACTIVE",
+                      encryptedCredentials: encrypted,
+                      config: {},
+                    },
+                  ];
         return {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
@@ -858,5 +888,377 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     expect(pickupRes.json().pickupId).toBe("pickup-1");
 
     await app.close();
+  });
+
+  it("rejects creating a second ACTIVE ALLEGRO_WZA for the same Allegro account with 409 Conflict", async () => {
+    const db = createMockIntegrationsDb(
+      {
+        id: MARKETPLACE_ID,
+        name: "Allegro Konto A",
+        type: "MARKETPLACE",
+        provider: "ALLEGRO",
+        status: "ACTIVE",
+      },
+      {
+        id: WZA_ID,
+        name: "WzA Konto A (existing)",
+      },
+    );
+    const service = createDrizzleIntegrationsService(db, () => VAULT);
+
+    await expect(
+      service.createIntegration(AUTH, {
+        name: "WzA Konto A (duplicate)",
+        type: IntegrationType.COURIER,
+        provider: CoreIntegrationProvider.ALLEGRO_WZA,
+        parentIntegrationId: MARKETPLACE_ID,
+        credentials: { mode: "LINKED_MARKETPLACE" },
+        config: {},
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("rejects non-null parentIntegrationId on independent couriers such as INPOST", async () => {
+    const db = createMockIntegrationsDb(null);
+    const service = createDrizzleIntegrationsService(db, () => VAULT);
+
+    await expect(
+      service.createIntegration(AUTH, {
+        name: "InPost Bound Attempt",
+        type: IntegrationType.COURIER,
+        provider: CoreIntegrationProvider.INPOST,
+        parentIntegrationId: MARKETPLACE_ID,
+        credentials: { organizationId: "org-1", token: "tok-1" },
+        config: {},
+      }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+  });
+
+  it("rejects reactivating an INACTIVE ALLEGRO_WZA when parent marketplace is INACTIVE or another active sibling exists", async () => {
+    const makeUpdateDb = (
+      parentRow: Record<string, unknown>,
+      siblingRow: Record<string, unknown> | null,
+    ) => {
+      let step = 0;
+      const tx = {
+        select: vi.fn().mockImplementation(() => {
+          step += 1;
+          const rows =
+            step === 1
+              ? [
+                  {
+                    id: WZA_ID,
+                    type: "COURIER",
+                    provider: "ALLEGRO_WZA",
+                    status: "INACTIVE",
+                    parentIntegrationId: MARKETPLACE_ID,
+                    config: { linkedMarketplaceIntegrationId: MARKETPLACE_ID },
+                  },
+                ]
+              : step === 2
+                ? [parentRow]
+                : siblingRow
+                  ? [siblingRow]
+                  : [];
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue(rows),
+              }),
+            }),
+          };
+        }),
+      };
+      return {
+        transaction: vi.fn(
+          async (cb: (client: typeof tx) => Promise<unknown>) => cb(tx),
+        ),
+      } as unknown as DbClient;
+    };
+
+    const inactiveParentService = createDrizzleIntegrationsService(
+      makeUpdateDb(
+        {
+          id: MARKETPLACE_ID,
+          name: "Allegro Konto A",
+          type: "MARKETPLACE",
+          provider: "ALLEGRO",
+          status: "INACTIVE",
+        },
+        null,
+      ),
+      () => VAULT,
+    );
+
+    await expect(
+      inactiveParentService.updateIntegration(AUTH, WZA_ID, {
+        status: "ACTIVE" as never,
+      }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+
+    const siblingConflictService = createDrizzleIntegrationsService(
+      makeUpdateDb(
+        {
+          id: MARKETPLACE_ID,
+          name: "Allegro Konto A",
+          type: "MARKETPLACE",
+          provider: "ALLEGRO",
+          status: "ACTIVE",
+        },
+        {
+          id: "550e8400-e29b-41d4-a716-446655440031",
+          name: "WzA Konto A #2",
+        },
+      ),
+      () => VAULT,
+    );
+
+    await expect(
+      siblingConflictService.updateIntegration(AUTH, WZA_ID, {
+        status: "ACTIVE" as never,
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("cascade-deactivates dependent bound couriers in the same transaction on marketplace deactivation and never auto-reactivates them", async () => {
+    const updateCalls: Array<Record<string, unknown>> = [];
+    const auditEntries: Array<Record<string, unknown>> = [];
+    let selectStep = 0;
+
+    const tx = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        if (selectStep === 1) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([
+                  {
+                    id: MARKETPLACE_ID,
+                    name: "Allegro Konto A",
+                    type: "MARKETPLACE",
+                    status: "ACTIVE",
+                    provider: "ALLEGRO",
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([
+              {
+                id: WZA_ID,
+                status: "ACTIVE",
+                provider: "ALLEGRO_WZA",
+              },
+            ]),
+          }),
+        };
+      }),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockImplementation((values: Record<string, unknown>) => {
+          updateCalls.push(values);
+          return {
+            where: vi.fn().mockResolvedValue([]),
+          };
+        }),
+      })),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((val: Record<string, unknown>) => {
+          if ("action" in val) {
+            auditEntries.push(val);
+          }
+          return Promise.resolve([]);
+        }),
+      })),
+    };
+
+    const db = {
+      transaction: vi.fn(async (cb: (client: typeof tx) => Promise<unknown>) =>
+        cb(tx),
+      ),
+    } as unknown as DbClient;
+
+    const service = createDrizzleIntegrationsService(db, () => VAULT);
+    await service.deactivateIntegration(AUTH, MARKETPLACE_ID);
+
+    expect(updateCalls).toHaveLength(2);
+    expect(updateCalls[0]?.status).toBe("INACTIVE");
+    expect(updateCalls[1]?.status).toBe("INACTIVE");
+    expect(auditEntries.map((a) => a.action)).toEqual([
+      "INTEGRATION_CASCADE_DEACTIVATED",
+      "INTEGRATION_DEACTIVATED",
+    ]);
+
+    // Reactivating parent marketplace must NOT reactivate dependent couriers
+    const reactivateUpdates: Array<Record<string, unknown>> = [];
+    let reactivateStep = 0;
+    const reactivateTx = {
+      select: vi.fn().mockImplementation(() => {
+        reactivateStep += 1;
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue(
+                reactivateStep === 1
+                  ? [
+                      {
+                        id: MARKETPLACE_ID,
+                        type: "MARKETPLACE",
+                        provider: "ALLEGRO",
+                        status: "INACTIVE",
+                        parentIntegrationId: null,
+                        config: {},
+                      },
+                    ]
+                  : [],
+              ),
+            }),
+          }),
+        };
+      }),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          reactivateUpdates.push(vals);
+          return {
+            where: vi.fn().mockReturnValue({
+              returning: vi.fn().mockResolvedValue([
+                {
+                  id: MARKETPLACE_ID,
+                  accountId: AUTH.accountId,
+                  parentIntegrationId: null,
+                  name: "Allegro Konto A",
+                  type: "MARKETPLACE",
+                  provider: "ALLEGRO",
+                  status: "ACTIVE",
+                  config: {},
+                  lastSyncAt: null,
+                  createdAt: new Date("2026-12-06T00:00:00Z"),
+                  updatedAt: new Date("2026-12-09T00:00:00Z"),
+                },
+              ]),
+            }),
+          };
+        }),
+      })),
+      insert: vi
+        .fn()
+        .mockReturnValue({ values: vi.fn().mockResolvedValue([]) }),
+    };
+
+    const reactivateService = createDrizzleIntegrationsService(
+      {
+        transaction: vi.fn(
+          async (cb: (client: typeof reactivateTx) => Promise<unknown>) =>
+            cb(reactivateTx),
+        ),
+      } as unknown as DbClient,
+      () => VAULT,
+    );
+    await reactivateService.updateIntegration(AUTH, MARKETPLACE_ID, {
+      status: "ACTIVE" as never,
+    });
+    expect(reactivateUpdates).toHaveLength(1);
+  });
+
+  it("rejects getWzaDeliveryProposals with 422 on account mismatch and 404 when omitted with no matching WzA", async () => {
+    const OTHER_MARKETPLACE_ID = "550e8400-e29b-41d4-a716-446655440011";
+    let stepMismatch = 0;
+    const mismatchDb = {
+      select: vi.fn().mockImplementation(() => {
+        stepMismatch += 1;
+        const rows =
+          stepMismatch === 1
+            ? [
+                {
+                  id: ORDER_ID,
+                  externalOrderId: "cf-1",
+                  integrationId: MARKETPLACE_ID,
+                },
+              ]
+            : stepMismatch === 2
+              ? [
+                  {
+                    id: MARKETPLACE_ID,
+                    type: "MARKETPLACE",
+                    provider: "ALLEGRO",
+                    status: "ACTIVE",
+                  },
+                ]
+              : [
+                  {
+                    id: WZA_ID,
+                    accountId: AUTH.accountId,
+                    type: "COURIER",
+                    provider: "ALLEGRO_WZA",
+                    status: "ACTIVE",
+                    parentIntegrationId: OTHER_MARKETPLACE_ID,
+                    config: {},
+                  },
+                ];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const mismatchService = createDrizzleShipmentsService(
+      mismatchDb,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+    );
+
+    await expect(
+      mismatchService.getWzaDeliveryProposals(AUTH, ORDER_ID, WZA_ID),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+
+    let stepMissing = 0;
+    const missingDb = {
+      select: vi.fn().mockImplementation(() => {
+        stepMissing += 1;
+        const rows =
+          stepMissing === 1
+            ? [
+                {
+                  id: ORDER_ID,
+                  externalOrderId: "cf-1",
+                  integrationId: MARKETPLACE_ID,
+                },
+              ]
+            : stepMissing === 2
+              ? [
+                  {
+                    id: MARKETPLACE_ID,
+                    type: "MARKETPLACE",
+                    provider: "ALLEGRO",
+                    status: "ACTIVE",
+                  },
+                ]
+              : [];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const missingService = createDrizzleShipmentsService(
+      missingDb,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+    );
+
+    await expect(
+      missingService.getWzaDeliveryProposals(AUTH, ORDER_ID),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 });

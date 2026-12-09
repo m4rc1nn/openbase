@@ -52,6 +52,8 @@ const {
       "UnsupportedDeliveryMethodError",
       "MissingSenderAddressError",
       "InvalidWzaLinkError",
+      "CourierAccountMismatchError",
+      "CourierIneligibleError",
       "TooManyPackagesError",
     ],
   },

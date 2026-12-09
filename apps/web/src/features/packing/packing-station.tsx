@@ -18,6 +18,7 @@ import {
   playPackingErrorSound,
 } from "./sound-feedback";
 import {
+  useIntegrationSummariesQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 } from "./use-packing-queries";
@@ -37,7 +38,14 @@ export function PackingStation() {
   const activeOrderId = urlOrderId ?? selectedOrderId;
 
   const detailQuery = useOrderDetailQuery(activeOrderId);
+  const integrationsQuery = useIntegrationSummariesQuery();
   const statusMutation = useUpdateOrderStatusMutation();
+
+  const sourceIntegrationName = detailQuery.data
+    ? (integrationsQuery.data?.data ?? []).find(
+        (item) => item.id === detailQuery.data.order.integrationId,
+      )?.name
+    : undefined;
 
   const handleSelectOrder = (orderId: string) => {
     statusMutation.reset();
@@ -123,6 +131,7 @@ export function PackingStation() {
               <PackingWorkspace
                 key={detailQuery.data.order.id}
                 detail={detailQuery.data}
+                sourceIntegrationName={sourceIntegrationName}
                 isMarkingPacked={statusMutation.isPending}
                 markPackedError={statusMutation.error}
                 onMarkAsPacked={handleMarkAsPacked}

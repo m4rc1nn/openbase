@@ -6,6 +6,7 @@ import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog
 
 export interface DeactivateIntegrationDialogProps {
   readonly integration: Integration | null;
+  readonly dependentCouriers?: readonly Integration[];
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly onOpenChange: (open: boolean) => void;
@@ -14,6 +15,7 @@ export interface DeactivateIntegrationDialogProps {
 
 export function DeactivateIntegrationDialog({
   integration,
+  dependentCouriers = [],
   isPending,
   error,
   onOpenChange,
@@ -49,6 +51,24 @@ export function DeactivateIntegrationDialog({
         <p>{t("deactivateDialog.scheduledNote")}</p>
         <p>{t("deactivateDialog.inflightNote")}</p>
       </div>
+      {dependentCouriers.length > 0 ? (
+        <div
+          role="alert"
+          className="mt-2 space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200"
+        >
+          <p className="font-semibold">
+            {t("deactivateDialog.cascadeTitle", {
+              count: dependentCouriers.length,
+            })}
+          </p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {dependentCouriers.map((dep) => (
+              <li key={dep.id}>{dep.name}</li>
+            ))}
+          </ul>
+          <p>{t("deactivateDialog.cascadeNote")}</p>
+        </div>
+      ) : null}
     </ConfirmActionDialog>
   );
 }

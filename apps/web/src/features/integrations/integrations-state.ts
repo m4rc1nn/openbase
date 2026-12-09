@@ -217,9 +217,12 @@ export function createInitialIntegrationFormValues(
     status: integration.status,
     rotateCredentials: false,
     linkedMarketplaceIntegrationId:
-      typeof cfg["linkedMarketplaceIntegrationId"] === "string"
-        ? cfg["linkedMarketplaceIntegrationId"]
-        : "",
+      typeof integration.parentIntegrationId === "string" &&
+      integration.parentIntegrationId.trim().length > 0
+        ? integration.parentIntegrationId.trim()
+        : typeof cfg["linkedMarketplaceIntegrationId"] === "string"
+          ? cfg["linkedMarketplaceIntegrationId"]
+          : "",
     clientId: "",
     clientSecret: "",
     accessToken: "",
@@ -778,12 +781,18 @@ export function validateAndBuildCreateIntegrationPayload(
       ? values.type
       : defaultTypeForProviderMode(values.providerMode);
 
+  const parentIntegrationId =
+    values.providerMode === "ALLEGRO_WZA"
+      ? values.linkedMarketplaceIntegrationId.trim()
+      : undefined;
+
   return {
     valid: true,
     payload: {
       name: trimmedName,
       type: resolvedType,
       provider,
+      ...(parentIntegrationId ? { parentIntegrationId } : {}),
       credentials: credsResult.credentials,
       config: configResult.config,
     },
@@ -831,11 +840,17 @@ export function validateAndBuildUpdateIntegrationPayload(
     return { valid: false, errors };
   }
 
+  const parentIntegrationId =
+    values.providerMode === "ALLEGRO_WZA"
+      ? values.linkedMarketplaceIntegrationId.trim()
+      : undefined;
+
   return {
     valid: true,
     payload: {
       name: trimmedName,
       status: values.status,
+      ...(parentIntegrationId ? { parentIntegrationId } : {}),
       config: configResult.config,
       ...(rotatedCredentials !== undefined
         ? { credentials: rotatedCredentials }

@@ -16,12 +16,16 @@ import type { CredentialVault } from "@openbase/security";
 import { sanitizeExtension, type ObjectStorage } from "@openbase/storage";
 import {
   defaultRegistry,
+  evaluateCourierEligibilityForOrder,
+  formatCourierIneligibilityMessage,
+  getCourierProviderDescriptor,
   isRecord,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
 import {
   CoreIntegrationProvider,
+  CourierBindingMode,
   IntegrationStatus,
   IntegrationType,
   LabelFormat,
@@ -323,6 +327,8 @@ export function createDrizzleShipmentsService(
               type: integrations.type,
               provider: integrations.provider,
               status: integrations.status,
+              parentIntegrationId: integrations.parentIntegrationId,
+              config: integrations.config,
             })
             .from(integrations)
             .where(
@@ -347,6 +353,39 @@ export function createDrizzleShipmentsService(
               `Integration '${input.courierIntegrationId}' is not an active courier integration.`,
             );
           }
+
+          const descriptor = getCourierProviderDescriptor(
+            foundCourier.provider,
+          );
+          if (descriptor.bindingMode === CourierBindingMode.MARKETPLACE_BOUND) {
+            const [orderIntegration] = await tx
+              .select({
+                id: integrations.id,
+                type: integrations.type,
+                provider: integrations.provider,
+                status: integrations.status,
+              })
+              .from(integrations)
+              .where(
+                and(
+                  eq(integrations.id, order.integrationId),
+                  eq(integrations.accountId, auth.accountId),
+                ),
+              )
+              .limit(1);
+
+            const eligibility = evaluateCourierEligibilityForOrder({
+              courier: foundCourier,
+              orderIntegration,
+              orderIntegrationId: order.integrationId,
+            });
+            if (!eligibility.eligible) {
+              throw new UnprocessableEntityError(
+                formatCourierIneligibilityMessage(eligibility.reason),
+              );
+            }
+          }
+
           courier = foundCourier;
         } else {
           const [orderIntegration] = await tx
@@ -873,6 +912,7 @@ export function createDrizzleShipmentsService(
             accountId: auth.accountId,
             integrationId: shipmentRow.integrationId,
             mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
+            allowInactiveCourier: true,
           });
 
         let resolvedCarrierId = shipmentRow.carrier;
@@ -1138,6 +1178,22 @@ export function createDrizzleShipmentsService(
         throw new NotFoundError(`Order '${orderId}' was not found.`);
       }
 
+      const [orderIntegration] = await db
+        .select({
+          id: integrations.id,
+          type: integrations.type,
+          provider: integrations.provider,
+          status: integrations.status,
+        })
+        .from(integrations)
+        .where(
+          and(
+            eq(integrations.id, order.integrationId),
+            eq(integrations.accountId, auth.accountId),
+          ),
+        )
+        .limit(1);
+
       const [wzaIntegration] = await db
         .select()
         .from(integrations)
@@ -1147,19 +1203,33 @@ export function createDrizzleShipmentsService(
                 eq(integrations.id, courierIntegrationId),
                 eq(integrations.accountId, auth.accountId),
                 eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
-                eq(integrations.status, IntegrationStatus.ACTIVE),
               )
             : and(
                 eq(integrations.accountId, auth.accountId),
+                eq(integrations.type, IntegrationType.COURIER),
                 eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
                 eq(integrations.status, IntegrationStatus.ACTIVE),
+                eq(integrations.parentIntegrationId, order.integrationId),
               ),
         )
         .limit(1);
 
       if (!wzaIntegration) {
         throw new NotFoundError(
-          "No active ALLEGRO_WZA courier integration was found for this account.",
+          courierIntegrationId
+            ? `ALLEGRO_WZA courier integration '${courierIntegrationId}' was not found.`
+            : "No active ALLEGRO_WZA courier integration is linked to this order's Allegro account.",
+        );
+      }
+
+      const eligibility = evaluateCourierEligibilityForOrder({
+        courier: wzaIntegration,
+        orderIntegration,
+        orderIntegrationId: order.integrationId,
+      });
+      if (!eligibility.eligible) {
+        throw new UnprocessableEntityError(
+          formatCourierIneligibilityMessage(eligibility.reason),
         );
       }
 
@@ -1174,6 +1244,7 @@ export function createDrizzleShipmentsService(
         accountId: auth.accountId,
         integrationId: wzaIntegration.id,
         mode: "wza",
+        expectedOrderIntegrationId: order.integrationId,
         preloadedIntegration: wzaIntegration,
       });
 
@@ -1332,6 +1403,7 @@ export function createDrizzleShipmentsService(
             accountId: auth.accountId,
             integrationId: shipmentRow.integrationId,
             mode: "wza",
+            allowInactiveCourier: true,
           });
 
         for (const targetId of targetShipmentIds) {

@@ -662,4 +662,143 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     expect(status.lastError).toBeNull();
     expect(status.shipment).toBeNull();
   });
+
+  it("synchronously rejects dispatchShipment before outbox insert when WzA belongs to another Allegro account or non-Allegro channel", async () => {
+    const ALLEGRO_A_ID = "550e8400-e29b-41d4-a716-446655440011";
+    const ALLEGRO_B_ID = "550e8400-e29b-41d4-a716-446655440012";
+    const WZA_B_ID = "550e8400-e29b-41d4-a716-446655440032";
+
+    const buildMismatchDb = (orderInt: Record<string, unknown>) => {
+      let step = 0;
+      const insertFn = vi.fn();
+      const tx = {
+        select: vi.fn().mockImplementation(() => {
+          step += 1;
+          if (step === 1) {
+            return {
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            };
+          }
+          if (step === 2) {
+            return {
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  for: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([
+                      {
+                        id: ORDER_ID,
+                        integrationId: String(orderInt.id),
+                        status: OrderStatus.PACKED,
+                        paymentStatus: PaymentStatus.PAID,
+                        totalGross: "100.00",
+                        currency: "PLN",
+                        metadata: {},
+                      },
+                    ]),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (step === 3 || step === 4) {
+            return {
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            };
+          }
+          if (step === 5) {
+            return {
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([
+                    {
+                      id: WZA_B_ID,
+                      type: "COURIER",
+                      provider: "ALLEGRO_WZA",
+                      status: "ACTIVE",
+                      parentIntegrationId: ALLEGRO_B_ID,
+                      config: { linkedMarketplaceIntegrationId: ALLEGRO_B_ID },
+                    },
+                  ]),
+                }),
+              }),
+            };
+          }
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([orderInt]),
+              }),
+            }),
+          };
+        }),
+        insert: insertFn,
+      };
+      return {
+        db: {
+          transaction: vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) =>
+            cb(tx),
+          ),
+        } as unknown as DbClient,
+        insertFn,
+      };
+    };
+
+    const crossAccount = buildMismatchDb({
+      id: ALLEGRO_A_ID,
+      type: "MARKETPLACE",
+      provider: "ALLEGRO",
+      status: "ACTIVE",
+    });
+    const svc1 = createDrizzleShipmentsService(
+      crossAccount.db,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+    );
+
+    await expect(
+      svc1.dispatchShipment(
+        AUTH,
+        {
+          orderId: ORDER_ID,
+          courierIntegrationId: WZA_B_ID,
+          package: { weight: 1.0 },
+        },
+        "idem-wza-mismatch",
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+    expect(crossAccount.insertFn).not.toHaveBeenCalled();
+
+    const nonAllegro = buildMismatchDb({
+      id: "550e8400-e29b-41d4-a716-446655440019",
+      type: "MARKETPLACE",
+      provider: "SHOPIFY",
+      status: "ACTIVE",
+    });
+    const svc2 = createDrizzleShipmentsService(
+      nonAllegro.db,
+      () => VAULT,
+      new InMemoryObjectStorage(),
+    );
+
+    await expect(
+      svc2.dispatchShipment(
+        AUTH,
+        {
+          orderId: ORDER_ID,
+          courierIntegrationId: WZA_B_ID,
+          package: { weight: 1.0 },
+        },
+        "idem-wza-shopify",
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+    expect(nonAllegro.insertFn).not.toHaveBeenCalled();
+  });
 });

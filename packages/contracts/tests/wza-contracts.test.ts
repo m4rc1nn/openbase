@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { Value } from "@sinclair/typebox/value";
 import {
   CoreIntegrationProvider,
+  CourierBindingMode,
+  CreateIntegrationRequestSchema,
   DispatchShipmentRequestSchema,
+  IntegrationSchema,
+  IntegrationStatus,
+  IntegrationSummarySchema,
   IntegrationType,
+  UpdateIntegrationRequestSchema,
   getExpectedIntegrationTypeForProvider,
   isValidIbanSyntax,
   normalizeDispatchPackages,
@@ -113,5 +119,62 @@ describe("ALLEGRO_WZA Contracts", () => {
         packages: [{ weight: 2.0 }, { weight: 3.0 }],
       }),
     ).toHaveLength(2);
+  });
+
+  it("supports parentIntegrationId and bindingMode on integration schemas and optional linkedMarketplaceIntegrationId", () => {
+    const accountId = "018d4d7a-1234-7000-8000-000000000001";
+    const integrationId = "018d4d7a-1234-7000-8000-000000000002";
+
+    expect(
+      Value.Check(CreateIntegrationRequestSchema, {
+        name: "WzA Konto A",
+        type: IntegrationType.COURIER,
+        provider: CoreIntegrationProvider.ALLEGRO_WZA,
+        parentIntegrationId: MARKETPLACE_ID,
+        credentials: { mode: "LINKED_MARKETPLACE" },
+        config: {},
+      }),
+    ).toBe(true);
+
+    expect(
+      Value.Check(UpdateIntegrationRequestSchema, {
+        parentIntegrationId: MARKETPLACE_ID,
+      }),
+    ).toBe(true);
+
+    expect(
+      Value.Check(IntegrationSchema, {
+        id: integrationId,
+        accountId,
+        name: "WzA Konto A",
+        type: IntegrationType.COURIER,
+        provider: CoreIntegrationProvider.ALLEGRO_WZA,
+        status: IntegrationStatus.ACTIVE,
+        parentIntegrationId: MARKETPLACE_ID,
+        bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+        config: {},
+        lastSyncAt: null,
+        createdAt: "2026-12-09T00:00:00.000Z",
+        updatedAt: "2026-12-09T00:00:00.000Z",
+      }),
+    ).toBe(true);
+
+    expect(
+      Value.Check(IntegrationSummarySchema, {
+        id: integrationId,
+        name: "WzA Konto A",
+        type: IntegrationType.COURIER,
+        provider: CoreIntegrationProvider.ALLEGRO_WZA,
+        status: IntegrationStatus.ACTIVE,
+        parentIntegrationId: MARKETPLACE_ID,
+        bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+        lastSyncAt: null,
+      }),
+    ).toBe(true);
+
+    expect(
+      validateAllegroWzaCredentials({ mode: "LINKED_MARKETPLACE" }).valid,
+    ).toBe(true);
+    expect(validateAllegroWzaConfig({}).valid).toBe(true);
   });
 });

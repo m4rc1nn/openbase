@@ -10,6 +10,8 @@ import {
   createInitialIntegrationFormValues,
   defaultTypeForProviderMode,
   resolveProviderMode,
+  validateAndBuildCreateIntegrationPayload,
+  validateAndBuildUpdateIntegrationPayload,
 } from "../src/features/integrations/integrations-state";
 
 const MARKETPLACE_ID = "018d4d7a-1234-7000-8000-000000000010";
@@ -136,5 +138,26 @@ describe("ALLEGRO_WZA integrations-state", () => {
     expect(hydrated.useSamePickupAddress).toBe(false);
     expect(hydrated.pickupCity).toBe("Warszawa");
     expect(hydrated.defaultAdditionalServicesText).toBe("sendingAtPoint");
+
+    const createResult = validateAndBuildCreateIntegrationPayload({
+      ...createInitialIntegrationFormValues(null),
+      name: "WzA Konto A",
+      providerMode: "ALLEGRO_WZA",
+      type: IntegrationType.COURIER,
+      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+    });
+    expect(createResult.valid).toBe(true);
+    if (createResult.valid) {
+      expect(createResult.payload.parentIntegrationId).toBe(MARKETPLACE_ID);
+    }
+
+    const updateResult = validateAndBuildUpdateIntegrationPayload(
+      hydrated,
+      existing,
+    );
+    expect(updateResult.valid).toBe(true);
+    if (updateResult.valid) {
+      expect(updateResult.payload.parentIntegrationId).toBe(MARKETPLACE_ID);
+    }
   });
 });

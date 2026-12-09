@@ -2,12 +2,12 @@ import { and, eq } from "drizzle-orm";
 import { integrations, type DbClient } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
 import type { IntegrationRegistry } from "@openbase/integrations-core";
+import { resolveEffectiveParentIntegrationId } from "@openbase/integrations-core";
 import {
   AddressSchema,
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
-  readLinkedMarketplaceIntegrationId,
   resolveIntegrationBaseUrl,
   type Address,
 } from "@openbase/contracts";
@@ -46,6 +46,8 @@ export async function resolveWzaContextByIntegrationId(params: {
   readonly accountId: string;
   readonly integrationId: string;
   readonly mode: "wza" | "marketplace" | "auto";
+  readonly expectedOrderIntegrationId?: string;
+  readonly allowInactiveCourier?: boolean;
   readonly preloadedIntegration?: typeof integrations.$inferSelect;
 }): Promise<ResolvedWzaContext> {
   const {
@@ -55,6 +57,8 @@ export async function resolveWzaContextByIntegrationId(params: {
     accountId,
     integrationId,
     mode,
+    expectedOrderIntegrationId,
+    allowInactiveCourier = false,
     preloadedIntegration,
   } = params;
 
@@ -102,13 +106,30 @@ export async function resolveWzaContextByIntegrationId(params: {
         CoreIntegrationProvider.ALLEGRO_WZA;
 
     if (isWza) {
+      if (
+        !allowInactiveCourier &&
+        integrationRow.status !== IntegrationStatus.ACTIVE
+      ) {
+        throw new UnprocessableEntityError(
+          `ALLEGRO_WZA integration '${integrationRow.id}' is not active.`,
+        );
+      }
       wzaIntegration = integrationRow;
       const linkedId =
-        readLinkedMarketplaceIntegrationId(integrationRow.config) ?? "";
+        resolveEffectiveParentIntegrationId(integrationRow) ?? "";
 
       if (!linkedId) {
         throw new UnprocessableEntityError(
-          "ALLEGRO_WZA integration is missing linkedMarketplaceIntegrationId.",
+          "ALLEGRO_WZA integration is missing parentIntegrationId.",
+        );
+      }
+
+      if (
+        expectedOrderIntegrationId &&
+        linkedId !== expectedOrderIntegrationId
+      ) {
+        throw new UnprocessableEntityError(
+          "Selected shipping integration is linked to a different marketplace account than this order.",
         );
       }
 
@@ -150,6 +171,15 @@ export async function resolveWzaContextByIntegrationId(params: {
   if (!linkedMarketplace) {
     throw new NotFoundError(
       "Linked active ALLEGRO marketplace integration was not found.",
+    );
+  }
+
+  if (
+    expectedOrderIntegrationId &&
+    linkedMarketplace.id !== expectedOrderIntegrationId
+  ) {
+    throw new UnprocessableEntityError(
+      "Selected shipping integration is linked to a different marketplace account than this order.",
     );
   }
 

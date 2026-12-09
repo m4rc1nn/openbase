@@ -288,6 +288,9 @@ importers:
       '@openbase/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@openbase/integrations-core':
+        specifier: workspace:*
+        version: link:../../packages/integrations-core
       '@tanstack/react-query':
         specifier: ^5.76.1
         version: 5.108.4(@types/react@19.2.18)(react@19.2.8)

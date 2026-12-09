@@ -306,6 +306,7 @@ export interface AllegroWzaConfigFieldsetProps {
   readonly values: IntegrationFormValues;
   readonly fieldErrors: IntegrationFieldErrors;
   readonly activeAllegroMarketplaces: readonly Integration[];
+  readonly busyMarketplaceIds?: ReadonlySet<string>;
   readonly onChangeField: <K extends keyof IntegrationFormValues>(
     field: K,
     value: IntegrationFormValues[K],
@@ -322,6 +323,7 @@ export function AllegroWzaConfigFieldset({
   values,
   fieldErrors,
   activeAllegroMarketplaces,
+  busyMarketplaceIds,
   onChangeField,
   onBlurField,
   resolveErrorText,
@@ -388,11 +390,18 @@ export function AllegroWzaConfigFieldset({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {activeAllegroMarketplaces.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.name}
-                </SelectItem>
-              ))}
+              {activeAllegroMarketplaces.map((item) => {
+                const isBusy = busyMarketplaceIds?.has(item.id) ?? false;
+                return (
+                  <SelectItem key={item.id} value={item.id} disabled={isBusy}>
+                    {isBusy
+                      ? t("form.wza.marketplaceAlreadyHasWza", {
+                          name: item.name,
+                        })
+                      : item.name}
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
         )}

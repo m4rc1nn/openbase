@@ -1136,4 +1136,821 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     expect(result.trackingNumber).toBe("3401013010999");
     expect(result.labelObjectKey).toBeTruthy();
   });
+
+  it("rejects createCourierShipment with non-retryable CourierAccountMismatchError when WzA belongs to another Allegro account", async () => {
+    const OTHER_MARKETPLACE_ID = "01900000-0000-7000-8000-000000000021";
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [makeOrder()]
+            : selectStep === 2 || selectStep === 3
+              ? []
+              : selectStep === 4
+                ? [makeMarketplaceIntegration()]
+                : [
+                    {
+                      ...makeWzaIntegration({
+                        linkedMarketplaceIntegrationId: OTHER_MARKETPLACE_ID,
+                      }),
+                      parentIntegrationId: OTHER_MARKETPLACE_ID,
+                    },
+                  ];
+        if (selectStep === 4) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue(rows),
+            }),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue(rows),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const mockFetcher: typeof fetch = async (url) => {
+      if (url.toString().includes("/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+
+    await expect(
+      createCourierShipment(
+        { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:order-1:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
+      type: "CourierAccountMismatchError",
+      nonRetryable: true,
+    });
+  });
+
+  it("never falls back to another account's WzA when courierIntegrationId is omitted and rejects inactive WzA with CourierIneligibleError", async () => {
+    let stepOmitted = 0;
+    const omittedDb = {
+      select: vi.fn().mockImplementation(() => {
+        stepOmitted += 1;
+        const rows =
+          stepOmitted === 1
+            ? [makeOrder()]
+            : stepOmitted === 4
+              ? [makeMarketplaceIntegration()]
+              : [];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue(rows),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const mockFetcher: typeof fetch = async () =>
+      new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+
+    await expect(
+      createCourierShipment(
+        {
+          db: omittedDb,
+          vault: VAULT,
+          registry,
+          storage: new InMemoryObjectStorage(),
+        },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:order-1:0",
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
+      type: "CourierNotFoundError",
+      nonRetryable: true,
+    });
+
+    let stepInactive = 0;
+    const inactiveDb = {
+      select: vi.fn().mockImplementation(() => {
+        stepInactive += 1;
+        const rows =
+          stepInactive === 1
+            ? [makeOrder()]
+            : stepInactive === 4
+              ? [makeMarketplaceIntegration()]
+              : stepInactive === 5
+                ? [
+                    {
+                      ...makeWzaIntegration(),
+                      status: "INACTIVE",
+                      parentIntegrationId: MARKETPLACE_ID,
+                    },
+                  ]
+                : [];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue(rows),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    await expect(
+      createCourierShipment(
+        {
+          db: inactiveDb,
+          vault: VAULT,
+          registry,
+          storage: new InMemoryObjectStorage(),
+        },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:order-1:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
+      type: "CourierIneligibleError",
+      nonRetryable: true,
+    });
+  });
+
+  it("keeps shipment_commands IN_PROGRESS when Allegro polling exceeds 15s and resumes via GET without re-POSTing", async () => {
+    const origSetTimeout = globalThis.setTimeout;
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      cb: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
+      if (ms === 1000 && typeof cb === "function") {
+        cb(...args);
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      }
+      return origSetTimeout(cb, ms, ...args);
+    }) as typeof setTimeout);
+    try {
+      let cmdRow: CommandRecord | null = null;
+      let postCount = 0;
+      let getCommandCount = 0;
+
+      const mockFetcher: typeof fetch = async (url, init) => {
+        const u = url.toString();
+        if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+          return new Response(JSON.stringify({ shipments: [] }), {
+            status: 200,
+          });
+        }
+        if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+          return new Response(
+            JSON.stringify({
+              suggestedInput: {
+                deliveryMethodId: "dpd-method",
+                sender: {
+                  name: "Allegro Magazyn",
+                  street: "Magazynowa 5",
+                  postCode: "00-001",
+                  city: "Warszawa",
+                  countryCode: "PL",
+                },
+              },
+              deliveryOptions: [
+                {
+                  deliveryMethodId: "dpd-method",
+                  name: "Allegro Kurier DPD",
+                  carrierId: "DPD",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (
+          u.endsWith("/shipment-management/shipments/create-commands") &&
+          init?.method === "POST"
+        ) {
+          postCount += 1;
+          const parsed = JSON.parse(String(init.body)) as { commandId: string };
+          return new Response(
+            JSON.stringify({
+              commandId: parsed.commandId,
+              status: "IN_PROGRESS",
+            }),
+            { status: 201 },
+          );
+        }
+        if (u.includes("/shipment-management/shipments/create-commands/")) {
+          getCommandCount += 1;
+          const commandId = u.split("/").pop() ?? "";
+          // First 16 polls (attempt 1) return IN_PROGRESS; retry (poll 17+) returns SUCCESS
+          if (getCommandCount <= 16) {
+            return new Response(
+              JSON.stringify({ commandId, status: "IN_PROGRESS" }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              commandId,
+              status: "SUCCESS",
+              shipmentId: "wza-resumed-uuid",
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.endsWith("/shipment-management/shipments/wza-resumed-uuid")) {
+          return new Response(
+            JSON.stringify({
+              id: "wza-resumed-uuid",
+              carrier: "DPD",
+              packages: [
+                {
+                  transportingInfo: [
+                    { carrierId: "DPD", carrierWaybill: "DPD-RESUMED-1" },
+                  ],
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.endsWith("/shipment-management/label")) {
+          return new Response(Buffer.from("%PDF-1.4 resumed"), {
+            status: 200,
+            headers: { "Content-Type": "application/pdf" },
+          });
+        }
+        throw new Error(`Unexpected URL: ${u}`);
+      };
+
+      let selectCall = 0;
+      const db = {
+        select: vi.fn().mockImplementation(() => {
+          selectCall += 1;
+          // Per createCourierShipment call:
+          // 1: orders, 2: existingByIdempotency, 3: existingActiveForOrder,
+          // 4: orderIntegration, 5: courierIntegration, 6: linkedMarketplace, 7: shipmentCommands
+          const stepInAttempt = ((selectCall - 1) % 7) + 1;
+          const rows =
+            stepInAttempt === 1
+              ? [makeOrder()]
+              : stepInAttempt === 4 || stepInAttempt === 6
+                ? [makeMarketplaceIntegration()]
+                : stepInAttempt === 5
+                  ? [
+                      {
+                        ...makeWzaIntegration(),
+                        parentIntegrationId: MARKETPLACE_ID,
+                      },
+                    ]
+                  : stepInAttempt === 7 && cmdRow
+                    ? [cmdRow]
+                    : [];
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockImplementation(() => {
+                if (stepInAttempt === 6 || stepInAttempt === 7) {
+                  return { limit: vi.fn().mockResolvedValue(rows) };
+                }
+                return Object.assign(Promise.resolve(rows), {
+                  limit: vi.fn().mockResolvedValue(rows),
+                });
+              }),
+            }),
+          };
+        }),
+        insert: vi.fn().mockImplementation(() => ({
+          values: vi
+            .fn()
+            .mockImplementation((vals: Record<string, unknown>) => {
+              if ("commandId" in vals) {
+                cmdRow = {
+                  id: "cmd-row-1",
+                  accountId: String(vals.accountId),
+                  orderId: String(vals.orderId),
+                  integrationId: String(vals.integrationId),
+                  dispatchIdempotencyKey: String(vals.dispatchIdempotencyKey),
+                  packageIndex: Number(vals.packageIndex),
+                  commandId: String(vals.commandId),
+                  status: String(vals.status),
+                  externalShipmentId: null,
+                  carrierId: null,
+                  trackingNumbers: [],
+                  errorMessage: null,
+                };
+                return {
+                  onConflictDoNothing: vi.fn().mockReturnValue({
+                    returning: vi.fn().mockResolvedValue([cmdRow]),
+                  }),
+                };
+              }
+              return {
+                returning: vi
+                  .fn()
+                  .mockResolvedValue([{ id: "ship-resumed-1" }]),
+              };
+            }),
+        })),
+        update: vi.fn().mockImplementation(() => ({
+          set: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+            if (cmdRow && "status" in vals) {
+              cmdRow = {
+                ...cmdRow,
+                status: String(vals.status),
+                externalShipmentId:
+                  typeof vals.externalShipmentId === "string"
+                    ? vals.externalShipmentId
+                    : cmdRow.externalShipmentId,
+                errorMessage:
+                  typeof vals.errorMessage === "string"
+                    ? vals.errorMessage
+                    : null,
+              };
+            }
+            return {
+              where: vi.fn().mockResolvedValue([]),
+            };
+          }),
+        })),
+        transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            select: vi.fn().mockReturnValue({
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  for: vi.fn().mockReturnValue({
+                    limit: vi
+                      .fn()
+                      .mockResolvedValue([makeMarketplaceIntegration()]),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        ),
+      } as unknown as DbClient;
+
+      const registry = new IntegrationRegistry();
+      registry.registerMarketplace(
+        new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+      );
+      registry.registerCourier(
+        new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+      );
+
+      // Attempt 1: stays IN_PROGRESS for all 15 polls -> throws retryable 503, leaves cmdRow.status = "IN_PROGRESS"
+      await expect(
+        createCourierShipment(
+          { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+          {
+            orderId: ORDER_ID,
+            idempotencyKey: "shipment:order-1:0",
+            courierIntegrationId: WZA_ID,
+            dimensions: {
+              lengthMm: 300,
+              widthMm: 200,
+              heightMm: 100,
+              weightKg: 1,
+            },
+          },
+        ),
+      ).rejects.toMatchObject({
+        status: 503,
+      });
+
+      expect(postCount).toBe(1);
+      expect(cmdRow?.status).toBe("IN_PROGRESS");
+
+      // Attempt 2: resumes via GET /create-commands/{commandId} without re-POSTing
+      const result = await createCourierShipment(
+        { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:order-1:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      );
+
+      expect(postCount).toBe(1);
+      expect(result.shipmentId).toBe("wza-resumed-uuid");
+      expect(result.trackingNumber).toBe("DPD-RESUMED-1");
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
+  it("recovers via GET when Allegro POST /create-commands returns 400 'Zlecenie o podanym ID już istnieje w systemie'", async () => {
+    let cmdRow: CommandRecord | null = null;
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "dpd-method",
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+              },
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "dpd-method",
+                name: "Allegro Kurier DPD",
+                carrierId: "DPD",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (
+        u.endsWith("/shipment-management/shipments/create-commands") &&
+        init?.method === "POST"
+      ) {
+        return new Response(
+          JSON.stringify({
+            errors: [
+              {
+                code: "ValidationError",
+                userMessage: "Zlecenie o podanym ID już istnieje w systemie",
+              },
+            ],
+          }),
+          { status: 400 },
+        );
+      }
+      if (u.includes("/shipment-management/shipments/create-commands/")) {
+        const commandId = u.split("/").pop() ?? "";
+        return new Response(
+          JSON.stringify({
+            commandId,
+            status: "SUCCESS",
+            shipmentId: "wza-recovered-uuid",
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/wza-recovered-uuid")) {
+        return new Response(
+          JSON.stringify({
+            id: "wza-recovered-uuid",
+            carrier: "DPD",
+            packages: [
+              {
+                transportingInfo: [
+                  { carrierId: "DPD", carrierWaybill: "DPD-REC-1" },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/label")) {
+        return new Response(Buffer.from("%PDF-1.4 recovered"), {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${u}`);
+    };
+
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [makeOrder()]
+            : selectStep === 4 || selectStep === 6
+              ? [makeMarketplaceIntegration()]
+              : selectStep === 5
+                ? [
+                    {
+                      ...makeWzaIntegration(),
+                      parentIntegrationId: MARKETPLACE_ID,
+                    },
+                  ]
+                : selectStep === 7 && cmdRow
+                  ? [cmdRow]
+                  : [];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => {
+              if (selectStep === 6 || selectStep === 7) {
+                return { limit: vi.fn().mockResolvedValue(rows) };
+              }
+              return Object.assign(Promise.resolve(rows), {
+                limit: vi.fn().mockResolvedValue(rows),
+              });
+            }),
+          }),
+        };
+      }),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          if ("commandId" in vals) {
+            cmdRow = {
+              id: "cmd-rec-1",
+              accountId: String(vals.accountId),
+              orderId: String(vals.orderId),
+              integrationId: String(vals.integrationId),
+              dispatchIdempotencyKey: String(vals.dispatchIdempotencyKey),
+              packageIndex: Number(vals.packageIndex),
+              commandId: String(vals.commandId),
+              status: String(vals.status),
+              externalShipmentId: null,
+              carrierId: null,
+              trackingNumbers: [],
+              errorMessage: null,
+            };
+            return {
+              onConflictDoNothing: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([cmdRow]),
+              }),
+            };
+          }
+          return {
+            returning: vi.fn().mockResolvedValue([{ id: "ship-rec-1" }]),
+          };
+        }),
+      })),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const result = await createCourierShipment(
+      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      {
+        orderId: ORDER_ID,
+        idempotencyKey: "shipment:order-1:0",
+        courierIntegrationId: WZA_ID,
+        dimensions: { lengthMm: 300, widthMm: 200, heightMm: 100, weightKg: 1 },
+      },
+    );
+
+    expect(result.shipmentId).toBe("wza-recovered-uuid");
+    expect(result.trackingNumber).toBe("DPD-REC-1");
+  });
+
+  it("rotates commandId for a new dispatchWorkflowId when prior shipment_commands row ended in ERROR", async () => {
+    const failedCmdRow: CommandRecord = {
+      id: "cmd-err-1",
+      accountId: ACCOUNT_ID,
+      orderId: ORDER_ID,
+      integrationId: WZA_ID,
+      dispatchIdempotencyKey: "shipment:order-1:0",
+      packageIndex: 0,
+      commandId: "10008c30-f763-45a5-afa2-7d673ab87694",
+      status: "ERROR",
+      externalShipmentId: null,
+      carrierId: null,
+      trackingNumbers: [],
+      errorMessage: "Previous error",
+    };
+
+    const postedCommandIds: string[] = [];
+    const insertedCommandKeys: string[] = [];
+
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "dpd-method",
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+              },
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "dpd-method",
+                name: "Allegro Kurier DPD",
+                carrierId: "DPD",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (
+        u.endsWith("/shipment-management/shipments/create-commands") &&
+        init?.method === "POST"
+      ) {
+        const parsed = JSON.parse(String(init.body)) as { commandId: string };
+        postedCommandIds.push(parsed.commandId);
+        return new Response(
+          JSON.stringify({
+            commandId: parsed.commandId,
+            status: "SUCCESS",
+            shipmentId: "wza-fresh-uuid",
+          }),
+          { status: 201 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/wza-fresh-uuid")) {
+        return new Response(
+          JSON.stringify({
+            id: "wza-fresh-uuid",
+            carrier: "DPD",
+            packages: [
+              {
+                transportingInfo: [
+                  { carrierId: "DPD", carrierWaybill: "DPD-FRESH-1" },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/label")) {
+        return new Response(Buffer.from("%PDF-1.4 fresh"), {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${u}`);
+    };
+
+    let selectStep = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => {
+        selectStep += 1;
+        const rows =
+          selectStep === 1
+            ? [makeOrder()]
+            : selectStep === 4 || selectStep === 6
+              ? [makeMarketplaceIntegration()]
+              : selectStep === 5
+                ? [
+                    {
+                      ...makeWzaIntegration(),
+                      parentIntegrationId: MARKETPLACE_ID,
+                    },
+                  ]
+                : selectStep === 7
+                  ? [failedCmdRow]
+                  : [];
+        return {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => {
+              if (selectStep === 6 || selectStep === 7 || selectStep === 8) {
+                return { limit: vi.fn().mockResolvedValue(rows) };
+              }
+              return Object.assign(Promise.resolve(rows), {
+                limit: vi.fn().mockResolvedValue(rows),
+              });
+            }),
+          }),
+        };
+      }),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          if ("commandId" in vals) {
+            insertedCommandKeys.push(String(vals.dispatchIdempotencyKey));
+            return {
+              onConflictDoNothing: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([
+                  {
+                    ...failedCmdRow,
+                    id: "cmd-fresh-1",
+                    dispatchIdempotencyKey: String(vals.dispatchIdempotencyKey),
+                    commandId: String(vals.commandId),
+                    status: "PENDING",
+                  },
+                ]),
+              }),
+            };
+          }
+          return {
+            returning: vi.fn().mockResolvedValue([{ id: "ship-fresh-1" }]),
+          };
+        }),
+      })),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const result = await createCourierShipment(
+      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      {
+        orderId: ORDER_ID,
+        idempotencyKey: "shipment:order-1:0",
+        dispatchWorkflowId: "shipment-dispatch:acc-1:retry-wf-999",
+        courierIntegrationId: WZA_ID,
+        dimensions: { lengthMm: 300, widthMm: 200, heightMm: 100, weightKg: 1 },
+      },
+    );
+
+    expect(insertedCommandKeys).toEqual([
+      "shipment:order-1:0:shipment-dispatch:acc-1:retry-wf-999",
+    ]);
+    expect(postedCommandIds).toHaveLength(1);
+    expect(postedCommandIds[0]).not.toBe(failedCmdRow.commandId);
+    expect(result.shipmentId).toBe("wza-fresh-uuid");
+  });
 });

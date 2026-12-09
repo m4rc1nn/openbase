@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   text,
@@ -6,6 +7,8 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  foreignKey,
+  check,
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import type { EncryptedCredentialsDto } from "@openbase/contracts";
@@ -21,6 +24,7 @@ export const integrations = pgTable(
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
+    parentIntegrationId: uuid("parent_integration_id"),
     name: text("name").notNull(),
     type: text("type", { enum: INTEGRATION_TYPES }).notNull(),
     provider: text("provider").notNull(),
@@ -47,7 +51,24 @@ export const integrations = pgTable(
       table.accountId,
       table.id,
     ),
+    foreignKey({
+      columns: [table.accountId, table.parentIntegrationId],
+      foreignColumns: [table.accountId, table.id],
+      name: "integrations_account_parent_fk",
+    }).onDelete("restrict"),
+    check(
+      "integrations_no_self_parent_chk",
+      sql`${table.parentIntegrationId} IS NULL OR ${table.parentIntegrationId} <> ${table.id}`,
+    ),
     index("integrations_account_idx").on(table.accountId),
     index("integrations_provider_idx").on(table.provider),
+    index("integrations_account_parent_idx")
+      .on(table.accountId, table.parentIntegrationId)
+      .where(sql`${table.parentIntegrationId} IS NOT NULL`),
+    uniqueIndex("integrations_active_parent_courier_uidx")
+      .on(table.accountId, table.parentIntegrationId)
+      .where(
+        sql`${table.parentIntegrationId} IS NOT NULL AND ${table.type} = 'COURIER' AND ${table.status} = 'ACTIVE'`,
+      ),
   ],
 );

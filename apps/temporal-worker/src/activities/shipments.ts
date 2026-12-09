@@ -38,7 +38,13 @@ import {
   shipmentCommands,
   shipments,
 } from "@openbase/database";
-import { createSchemaValidator, isRecord } from "@openbase/integrations-core";
+import {
+  createSchemaValidator,
+  evaluateCourierEligibilityForOrder,
+  formatCourierIneligibilityMessage,
+  isRecord,
+  resolveEffectiveParentIntegrationId,
+} from "@openbase/integrations-core";
 import { buildShipmentLabelObjectKey } from "@openbase/storage";
 import { getActivityContext, type ActivityContext } from "./context";
 import {
@@ -184,6 +190,21 @@ function toDeterministicUuid(seed: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+function isAllegroCommandAlreadyExistsError(err: unknown): boolean {
+  if (!(err instanceof AllegroApiError)) {
+    return false;
+  }
+  if (err.status !== 400 && err.status !== 409) {
+    return false;
+  }
+  const msg = err.message.toLowerCase();
+  return (
+    msg.includes("już istnieje") ||
+    msg.includes("juz istnieje") ||
+    msg.includes("already exists")
+  );
+}
+
 function formatStreetWithNumber(address: Address): string {
   return address.apartmentNumber
     ? `${address.street} ${address.buildingNumber}/${address.apartmentNumber}`
@@ -229,16 +250,16 @@ function resolveWzaSenderParty(
   wzaConfig: Record<string, unknown>,
   suggestedSender:
     | {
-        readonly name?: string | null;
-        readonly company?: string | null;
-        readonly street?: string | null;
-        readonly postCode?: string | null;
-        readonly postalCode?: string | null;
-        readonly city?: string | null;
-        readonly countryCode?: string | null;
-        readonly email?: string | null;
-        readonly phone?: string | null;
-      }
+      readonly name?: string | null;
+      readonly company?: string | null;
+      readonly street?: string | null;
+      readonly postCode?: string | null;
+      readonly postalCode?: string | null;
+      readonly city?: string | null;
+      readonly countryCode?: string | null;
+      readonly email?: string | null;
+      readonly phone?: string | null;
+    }
     | null
     | undefined,
 ): AllegroWzaAddressParty {
@@ -383,13 +404,13 @@ export async function createCourierShipment(
       : {};
     const existingSource =
       existingMeta["source"] === "ALLEGRO_EXISTING" ||
-      existingMeta["source"] === "ALLEGRO_WZA"
+        existingMeta["source"] === "ALLEGRO_WZA"
         ? existingMeta["source"]
         : "DIRECT_COURIER";
     const existingCreatedIds = Array.isArray(existingMeta["createdShipmentIds"])
       ? existingMeta["createdShipmentIds"].filter(
-          (id): id is string => typeof id === "string" && id.length > 0,
-        )
+        (id): id is string => typeof id === "string" && id.length > 0,
+      )
       : [activeByIdempotency.externalShipmentId];
     return {
       shipmentRecordId: activeByIdempotency.id,
@@ -426,13 +447,13 @@ export async function createCourierShipment(
       : {};
     const existingSource =
       existingMeta["source"] === "ALLEGRO_EXISTING" ||
-      existingMeta["source"] === "ALLEGRO_WZA"
+        existingMeta["source"] === "ALLEGRO_WZA"
         ? existingMeta["source"]
         : "DIRECT_COURIER";
     const existingCreatedIds = Array.isArray(existingMeta["createdShipmentIds"])
       ? existingMeta["createdShipmentIds"].filter(
-          (id): id is string => typeof id === "string" && id.length > 0,
-        )
+        (id): id is string => typeof id === "string" && id.length > 0,
+      )
       : [existingActiveForOrder.externalShipmentId];
     return {
       shipmentRecordId: existingActiveForOrder.id,
@@ -478,7 +499,6 @@ export async function createCourierShipment(
       and(
         eq(integrations.id, order.integrationId),
         eq(integrations.accountId, order.accountId),
-        eq(integrations.status, "ACTIVE"),
       ),
     );
 
@@ -493,6 +513,7 @@ export async function createCourierShipment(
 
   if (
     orderIntegration &&
+    orderIntegration.status === IntegrationStatus.ACTIVE &&
     orderIntegration.provider.toUpperCase() === "ALLEGRO"
   ) {
     try {
@@ -648,16 +669,36 @@ export async function createCourierShipment(
         and(
           eq(integrations.id, input.courierIntegrationId),
           eq(integrations.accountId, order.accountId),
-          eq(integrations.type, IntegrationType.COURIER),
-          eq(integrations.status, IntegrationStatus.ACTIVE),
         ),
       );
+    if (!found) {
+      throw ApplicationFailure.nonRetryable(
+        `Courier integration '${input.courierIntegrationId}' was not found for account '${order.accountId}'.`,
+        "CourierNotFoundError",
+      );
+    }
+    const eligibility = evaluateCourierEligibilityForOrder({
+      courier: found,
+      orderIntegration,
+      orderIntegrationId: order.integrationId,
+    });
+    if (!eligibility.eligible) {
+      const errorType =
+        eligibility.reason === "PARENT_MISMATCH" ||
+          eligibility.reason === "PARENT_PROVIDER_MISMATCH"
+          ? "CourierAccountMismatchError"
+          : "CourierIneligibleError";
+      throw ApplicationFailure.nonRetryable(
+        formatCourierIneligibilityMessage(eligibility.reason),
+        errorType,
+      );
+    }
     prefetchedCourierIntegration = found;
   }
 
   let wzaIntegration: typeof integrations.$inferSelect | undefined =
     prefetchedCourierIntegration?.provider.toUpperCase() ===
-    CoreIntegrationProvider.ALLEGRO_WZA
+      CoreIntegrationProvider.ALLEGRO_WZA
       ? prefetchedCourierIntegration
       : undefined;
 
@@ -677,6 +718,7 @@ export async function createCourierShipment(
           eq(integrations.type, IntegrationType.COURIER),
           eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
           eq(integrations.status, IntegrationStatus.ACTIVE),
+          eq(integrations.parentIntegrationId, order.integrationId),
         ),
       );
     wzaIntegration = defaultWza;
@@ -686,15 +728,19 @@ export async function createCourierShipment(
     const wzaConfig = isRecord(wzaIntegration.config)
       ? wzaIntegration.config
       : {};
-    const linkedId =
-      typeof wzaConfig["linkedMarketplaceIntegrationId"] === "string"
-        ? wzaConfig["linkedMarketplaceIntegrationId"].trim()
-        : "";
+    const linkedId = resolveEffectiveParentIntegrationId(wzaIntegration) ?? "";
 
     if (!linkedId) {
       throw ApplicationFailure.nonRetryable(
-        `ALLEGRO_WZA integration '${wzaIntegration.id}' is missing linkedMarketplaceIntegrationId.`,
+        `ALLEGRO_WZA integration '${wzaIntegration.id}' is missing parentIntegrationId.`,
         "InvalidWzaLinkError",
+      );
+    }
+
+    if (linkedId !== order.integrationId) {
+      throw ApplicationFailure.nonRetryable(
+        `ALLEGRO_WZA integration '${wzaIntegration.id}' is linked to marketplace '${linkedId}', not order marketplace '${order.integrationId}'.`,
+        "CourierAccountMismatchError",
       );
     }
 
@@ -760,15 +806,15 @@ export async function createCourierShipment(
           const matchedOption =
             (suggestedMethodId && configuredCredsId
               ? options.find(
-                  (opt) =>
-                    resolveOptionMethodId(opt) === suggestedMethodId &&
-                    resolveOptionCredentialsId(opt) === configuredCredsId,
-                )
+                (opt) =>
+                  resolveOptionMethodId(opt) === suggestedMethodId &&
+                  resolveOptionCredentialsId(opt) === configuredCredsId,
+              )
               : undefined) ??
             (suggestedMethodId
               ? options.find(
-                  (opt) => resolveOptionMethodId(opt) === suggestedMethodId,
-                )
+                (opt) => resolveOptionMethodId(opt) === suggestedMethodId,
+              )
               : undefined) ??
             options[0];
 
@@ -787,8 +833,8 @@ export async function createCourierShipment(
           const suggestedCod = suggested?.cashOnDelivery;
           const codAmountNum =
             suggestedCod &&
-            suggestedCod.amount !== null &&
-            suggestedCod.amount !== undefined
+              suggestedCod.amount !== null &&
+              suggestedCod.amount !== undefined
               ? Number.parseFloat(String(suggestedCod.amount))
               : 0;
           const hasCod = Number.isFinite(codAmountNum) && codAmountNum > 0;
@@ -796,17 +842,17 @@ export async function createCourierShipment(
 
           let cashOnDeliveryPayload:
             | {
-                readonly amount: string;
-                readonly currency: string;
-                readonly iban?: string;
-                readonly ownerName?: string;
-              }
+              readonly amount: string;
+              readonly currency: string;
+              readonly iban?: string;
+              readonly ownerName?: string;
+            }
             | undefined;
           let insurancePayload:
             | {
-                readonly amount: string;
-                readonly currency: string;
-              }
+              readonly amount: string;
+              readonly currency: string;
+            }
             | undefined;
 
           if (hasCod) {
@@ -842,7 +888,7 @@ export async function createCourierShipment(
 
             const suggestedInsNum =
               suggested?.insurance?.amount !== null &&
-              suggested?.insurance?.amount !== undefined
+                suggested?.insurance?.amount !== undefined
                 ? Number.parseFloat(String(suggested.insurance.amount))
                 : 0;
             const insAmountNum = Math.max(
@@ -953,8 +999,9 @@ export async function createCourierShipment(
             groupIndex += 1
           ) {
             const groupPackages = commandGroups[groupIndex] ?? [];
-            const commandId = toDeterministicUuid(
-              `${effectiveIdempotencyKey}:pkg:${groupIndex}`,
+            let activeCommandKey = effectiveIdempotencyKey;
+            let activeCommandId = toDeterministicUuid(
+              `${activeCommandKey}:pkg:${groupIndex}`,
             );
 
             let [cmdRow] = await db
@@ -963,14 +1010,41 @@ export async function createCourierShipment(
               .where(
                 and(
                   eq(shipmentCommands.accountId, order.accountId),
-                  eq(
-                    shipmentCommands.dispatchIdempotencyKey,
-                    effectiveIdempotencyKey,
-                  ),
+                  eq(shipmentCommands.dispatchIdempotencyKey, activeCommandKey),
                   eq(shipmentCommands.packageIndex, groupIndex),
                 ),
               )
               .limit(1);
+
+            if (
+              cmdRow &&
+              (cmdRow.status === "ERROR" || cmdRow.status === "CANCELLED")
+            ) {
+              activeCommandKey =
+                input.dispatchWorkflowId &&
+                  !effectiveIdempotencyKey.includes(input.dispatchWorkflowId)
+                  ? `${effectiveIdempotencyKey}:${input.dispatchWorkflowId}`
+                  : `${effectiveIdempotencyKey}:retry:${Date.now()}`;
+              activeCommandId = toDeterministicUuid(
+                `${activeCommandKey}:pkg:${groupIndex}`,
+              );
+
+              const [nextCmdRow] = await db
+                .select()
+                .from(shipmentCommands)
+                .where(
+                  and(
+                    eq(shipmentCommands.accountId, order.accountId),
+                    eq(
+                      shipmentCommands.dispatchIdempotencyKey,
+                      activeCommandKey,
+                    ),
+                    eq(shipmentCommands.packageIndex, groupIndex),
+                  ),
+                )
+                .limit(1);
+              cmdRow = nextCmdRow;
+            }
 
             if (!cmdRow) {
               const [insertedCmd] = await db
@@ -979,9 +1053,9 @@ export async function createCourierShipment(
                   accountId: order.accountId,
                   orderId: order.id,
                   integrationId: wzaIntegration.id,
-                  dispatchIdempotencyKey: effectiveIdempotencyKey,
+                  dispatchIdempotencyKey: activeCommandKey,
                   packageIndex: groupIndex,
-                  commandId,
+                  commandId: activeCommandId,
                   status: "PENDING",
                 })
                 .onConflictDoNothing()
@@ -998,7 +1072,7 @@ export async function createCourierShipment(
                       eq(shipmentCommands.accountId, order.accountId),
                       eq(
                         shipmentCommands.dispatchIdempotencyKey,
-                        effectiveIdempotencyKey,
+                        activeCommandKey,
                       ),
                       eq(shipmentCommands.packageIndex, groupIndex),
                     ),
@@ -1033,11 +1107,15 @@ export async function createCourierShipment(
 
             let commandStatus;
             const isResumingInProgress = cmdRow?.status === "IN_PROGRESS";
+            const commandIdToPoll = isResumingInProgress && cmdRow
+              ? cmdRow.commandId
+              : activeCommandId;
+
             try {
               if (isResumingInProgress && cmdRow) {
                 commandStatus = await wzaAdapter.getCreateShipmentCommandStatus(
                   freshAllegroCreds,
-                  cmdRow.commandId,
+                  commandIdToPoll,
                 );
               } else {
                 await db
@@ -1050,47 +1128,59 @@ export async function createCourierShipment(
                   .where(
                     and(
                       eq(shipmentCommands.accountId, order.accountId),
-                      eq(shipmentCommands.commandId, commandId),
+                      eq(shipmentCommands.commandId, commandIdToPoll),
                     ),
                   );
 
-                commandStatus = await wzaAdapter.createWzaShipmentCommand(
-                  freshAllegroCreds,
-                  {
-                    commandId,
-                    ...(resolvedMethodId
-                      ? { deliveryMethodId: resolvedMethodId }
-                      : {}),
-                    credentialsId: resolvedCredsId,
-                    sender: senderParty,
-                    receiver: receiverParty,
-                    referenceNumber:
-                      commandGroups.length > 1
-                        ? `${order.externalOrderId}-${groupIndex + 1}`
-                        : order.externalOrderId,
-                    packages: groupPackages.map((pkg) =>
-                      toWzaPackageSpec(pkg, defaultTextOnLabel),
-                    ),
-                    ...(additionalServices.length > 0
-                      ? { additionalServices }
-                      : {}),
-                    ...(Object.keys(additionalProperties).length > 0
-                      ? { additionalProperties }
-                      : {}),
-                    ...(cashOnDeliveryPayload
-                      ? { cashOnDelivery: cashOnDeliveryPayload }
-                      : {}),
-                    ...(insurancePayload
-                      ? { insurance: insurancePayload }
-                      : {}),
-                    labelFormat: "PDF",
-                  },
-                );
+                try {
+                  commandStatus = await wzaAdapter.createWzaShipmentCommand(
+                    freshAllegroCreds,
+                    {
+                      commandId: commandIdToPoll,
+                      ...(resolvedMethodId
+                        ? { deliveryMethodId: resolvedMethodId }
+                        : {}),
+                      credentialsId: resolvedCredsId,
+                      sender: senderParty,
+                      receiver: receiverParty,
+                      referenceNumber:
+                        commandGroups.length > 1
+                          ? `${order.externalOrderId}-${groupIndex + 1}`
+                          : order.externalOrderId,
+                      packages: groupPackages.map((pkg) =>
+                        toWzaPackageSpec(pkg, defaultTextOnLabel),
+                      ),
+                      ...(additionalServices.length > 0
+                        ? { additionalServices }
+                        : {}),
+                      ...(Object.keys(additionalProperties).length > 0
+                        ? { additionalProperties }
+                        : {}),
+                      ...(cashOnDeliveryPayload
+                        ? { cashOnDelivery: cashOnDeliveryPayload }
+                        : {}),
+                      ...(insurancePayload
+                        ? { insurance: insurancePayload }
+                        : {}),
+                      labelFormat: "PDF",
+                    },
+                  );
+                } catch (postErr) {
+                  if (isAllegroCommandAlreadyExistsError(postErr)) {
+                    commandStatus =
+                      await wzaAdapter.getCreateShipmentCommandStatus(
+                        freshAllegroCreds,
+                        commandIdToPoll,
+                      );
+                  } else {
+                    throw postErr;
+                  }
+                }
               }
 
               for (
                 let attempt = 0;
-                attempt < 8 &&
+                attempt < 15 &&
                 (!commandStatus.status ||
                   commandStatus.status === "IN_PROGRESS");
                 attempt += 1
@@ -1098,7 +1188,7 @@ export async function createCourierShipment(
                 await new Promise((resolve) => setTimeout(resolve, 1000));
                 commandStatus = await wzaAdapter.getCreateShipmentCommandStatus(
                   freshAllegroCreds,
-                  commandId,
+                  commandIdToPoll,
                 );
               }
             } catch (wzaErr) {
@@ -1121,7 +1211,7 @@ export async function createCourierShipment(
                   .where(
                     and(
                       eq(shipmentCommands.accountId, order.accountId),
-                      eq(shipmentCommands.commandId, commandId),
+                      eq(shipmentCommands.commandId, commandIdToPoll),
                     ),
                   );
               }
@@ -1135,12 +1225,12 @@ export async function createCourierShipment(
               throw wzaErr;
             }
 
-            if (commandStatus.status === "ERROR" || !commandStatus.shipmentId) {
+            if (commandStatus.status === "ERROR") {
               const firstErr = commandStatus.errors?.[0];
               const errMsg =
                 firstErr?.message ??
                 firstErr?.details ??
-                "Allegro WzA rejected or timed out shipment creation.";
+                "Allegro WzA rejected shipment creation.";
               await db
                 .update(shipmentCommands)
                 .set({
@@ -1151,20 +1241,33 @@ export async function createCourierShipment(
                 .where(
                   and(
                     eq(shipmentCommands.accountId, order.accountId),
-                    eq(shipmentCommands.commandId, commandId),
+                    eq(shipmentCommands.commandId, commandIdToPoll),
                   ),
                 );
-              if (commandStatus.status === "ERROR") {
-                throw ApplicationFailure.nonRetryable(
-                  errMsg,
-                  "AllegroWzaClientError",
+              throw ApplicationFailure.nonRetryable(
+                errMsg,
+                "AllegroWzaClientError",
+              );
+            }
+
+            if (!commandStatus.shipmentId) {
+              await db
+                .update(shipmentCommands)
+                .set({
+                  status: "IN_PROGRESS",
+                  updatedAt: new Date(),
+                })
+                .where(
+                  and(
+                    eq(shipmentCommands.accountId, order.accountId),
+                    eq(shipmentCommands.commandId, commandIdToPoll),
+                  ),
                 );
-              }
               throw new AllegroApiError(
                 "createWzaShipmentCommand",
-                422,
-                "Unprocessable Entity",
-                errMsg,
+                503,
+                "Service Unavailable",
+                "Allegro WzA shipment command is still IN_PROGRESS; retrying status poll.",
               );
             }
 
@@ -1196,7 +1299,7 @@ export async function createCourierShipment(
               .where(
                 and(
                   eq(shipmentCommands.accountId, order.accountId),
-                  eq(shipmentCommands.commandId, commandId),
+                  eq(shipmentCommands.commandId, commandIdToPoll),
                 ),
               );
 
@@ -1299,17 +1402,17 @@ export async function createCourierShipment(
     (input.courierIntegrationId
       ? undefined
       : (
-          await db
-            .select()
-            .from(integrations)
-            .where(
-              and(
-                eq(integrations.accountId, order.accountId),
-                eq(integrations.provider, fallbackProvider),
-                eq(integrations.status, "ACTIVE"),
-              ),
-            )
-        )[0]);
+        await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.accountId, order.accountId),
+              eq(integrations.provider, fallbackProvider),
+              eq(integrations.status, "ACTIVE"),
+            ),
+          )
+      )[0]);
 
   if (!courierIntegration) {
     throw ApplicationFailure.nonRetryable(
@@ -1372,9 +1475,9 @@ export async function createCourierShipment(
     ],
     ...(codResolution.status === "RESOLVED"
       ? {
-          codAmount: codResolution.amount,
-          codCurrency: codResolution.currency,
-        }
+        codAmount: codResolution.amount,
+        codCurrency: codResolution.currency,
+      }
       : {}),
   };
 
@@ -1754,37 +1857,33 @@ export async function cancelCourierShipment(
       .where(
         input.courierIntegrationId
           ? and(
-              eq(integrations.id, input.courierIntegrationId),
-              eq(integrations.accountId, order.accountId),
-            )
+            eq(integrations.id, input.courierIntegrationId),
+            eq(integrations.accountId, order.accountId),
+          )
           : and(
-              eq(integrations.accountId, order.accountId),
-              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
-            ),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
+            eq(integrations.parentIntegrationId, order.integrationId),
+          ),
       )
       .limit(1);
 
-    const wzaConfig =
-      wzaIntegration && isRecord(wzaIntegration.config)
-        ? wzaIntegration.config
-        : {};
-    const linkedId =
-      typeof wzaConfig["linkedMarketplaceIntegrationId"] === "string"
-        ? wzaConfig["linkedMarketplaceIntegrationId"].trim()
-        : "";
+    const linkedId = wzaIntegration
+      ? (resolveEffectiveParentIntegrationId(wzaIntegration) ?? "")
+      : "";
 
     const [linkedMarketplace] = linkedId
       ? await db
-          .select()
-          .from(integrations)
-          .where(
-            and(
-              eq(integrations.id, linkedId),
-              eq(integrations.accountId, order.accountId),
-              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-            ),
-          )
-          .limit(1)
+        .select()
+        .from(integrations)
+        .where(
+          and(
+            eq(integrations.id, linkedId),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+          ),
+        )
+        .limit(1)
       : [];
 
     const registeredWza = registry.getCourier(
@@ -1888,15 +1987,15 @@ export async function cancelCourierShipment(
     .where(
       input.courierIntegrationId
         ? and(
-            eq(integrations.id, input.courierIntegrationId),
-            eq(integrations.accountId, order.accountId),
-            eq(integrations.type, "COURIER"),
-          )
+          eq(integrations.id, input.courierIntegrationId),
+          eq(integrations.accountId, order.accountId),
+          eq(integrations.type, "COURIER"),
+        )
         : and(
-            eq(integrations.accountId, order.accountId),
-            eq(integrations.provider, fallbackProvider),
-            eq(integrations.type, "COURIER"),
-          ),
+          eq(integrations.accountId, order.accountId),
+          eq(integrations.provider, fallbackProvider),
+          eq(integrations.type, "COURIER"),
+        ),
     );
 
   if (!courierIntegration) {
