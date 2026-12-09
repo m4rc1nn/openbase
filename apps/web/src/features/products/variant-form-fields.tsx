@@ -409,7 +409,10 @@ export function VariantFormFields({
               <ChevronRight aria-hidden="true" className="size-3.5" />
             )}
             <span>{tParams("heading")}</span>
-            <Badge variant="secondary" className="px-1.5 py-0 text-[11px] tabular-nums">
+            <Badge
+              variant="secondary"
+              className="px-1.5 py-0 text-[11px] tabular-nums"
+            >
               {parameterRows.length}
             </Badge>
           </span>

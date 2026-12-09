@@ -1,13 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
 import { OrderStatus } from "@openbase/contracts";
 import { CredentialVault } from "@openbase/integrations-core";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import {
+  AllegroMarketplaceAdapter,
+  AllegroWzaCourierAdapter,
+} from "@openbase/integration-allegro";
 import type { ActivityContext } from "../../src/activities/context";
 import {
   mapCarrierTrackingToShipmentStatus,
   syncCarrierTrackingBatch,
   syncShipmentTracking,
 } from "../../src/activities/tracking";
+import { reconcileCancelledAllegroShipments } from "../../src/activities/tracking/allegro-reconciliation";
 
 describe("tracking activities", () => {
   const secretKey =
@@ -107,6 +111,19 @@ describe("tracking activities", () => {
               where: vi.fn().mockReturnValue({
                 orderBy: vi.fn().mockReturnValue({
                   limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              innerJoin: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  orderBy: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([]),
+                  }),
                 }),
               }),
             }),
@@ -295,6 +312,19 @@ describe("tracking activities", () => {
         })
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              innerJoin: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  orderBy: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([]),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
           }),
         })
@@ -427,6 +457,19 @@ describe("tracking activities", () => {
               where: vi.fn().mockReturnValue({
                 orderBy: vi.fn().mockReturnValue({
                   limit: vi.fn().mockResolvedValue([]),
+                }),
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              innerJoin: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  orderBy: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([]),
+                  }),
                 }),
               }),
             }),
@@ -570,5 +613,199 @@ describe("tracking activities", () => {
 
     expect(result.checkedShipments).toBe(0);
     expect(getTrackingSpy).not.toHaveBeenCalled();
+  });
+
+  it("reconcileCancelledAllegroShipments cancels local CREATED shipments removed from Allegro seller panel while preserving active ones", async () => {
+    const encrypted = vault.encrypt({
+      accessToken: "token-allegro",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    const updatedPayloads: Array<Record<string, unknown>> = [];
+    const insertedAudits: Array<Record<string, unknown>> = [];
+
+    const mockTx = {
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          updatedPayloads.push(vals);
+          return {
+            where: vi.fn().mockResolvedValue([]),
+          };
+        }),
+      })),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          insertedAudits.push(vals);
+          return Promise.resolve([]);
+        }),
+      })),
+    };
+
+    const mockDb = {
+      select: vi.fn().mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          innerJoin: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([
+                    {
+                      shipmentId: "ship-deleted",
+                      accountId: "acc-1",
+                      orderId: "ord-deleted",
+                      externalShipmentId:
+                        "QUxMRUdSTzpBRDBTUjJLNEpLTjZERk1YMg==",
+                      trackingNumber: "AD0SR2K4JKN6DFMX2",
+                      shipmentMetadata: { source: "ALLEGRO_EXISTING" },
+                      externalOrderId: "cf-deleted",
+                      integrationId: "allegro-1",
+                      integrationProvider: "ALLEGRO",
+                      encryptedCredentials: encrypted,
+                      config: { sandbox: true },
+                    },
+                    {
+                      shipmentId: "ship-active",
+                      accountId: "acc-1",
+                      orderId: "ord-active",
+                      externalShipmentId: "wza-uuid-active",
+                      trackingNumber: "WB-ACTIVE",
+                      shipmentMetadata: {
+                        source: "ALLEGRO_WZA",
+                        createdShipmentIds: ["wza-uuid-active"],
+                      },
+                      externalOrderId: "cf-active",
+                      integrationId: "allegro-1",
+                      integrationProvider: "ALLEGRO",
+                      encryptedCredentials: encrypted,
+                      config: { sandbox: true },
+                    },
+                  ]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      transaction: vi.fn().mockImplementation(async (cb) => cb(mockTx)),
+    } as unknown as ActivityContext["db"];
+
+    const allegroAdapter = new AllegroMarketplaceAdapter();
+    vi.spyOn(allegroAdapter, "getExistingOrderShipments").mockImplementation(
+      async (_creds, externalOrderId) => {
+        if (externalOrderId === "cf-deleted") {
+          return [];
+        }
+        return [
+          {
+            id: "wza-uuid-active",
+            waybill: "WB-ACTIVE",
+            carrierId: "INPOST",
+            carrierName: "INPOST",
+          },
+        ];
+      },
+    );
+
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue(allegroAdapter),
+      getCourier: vi.fn(),
+    } as unknown as ActivityContext["registry"];
+
+    const errors = await reconcileCancelledAllegroShipments({
+      db: mockDb,
+      vault,
+      registry: mockRegistry,
+    });
+
+    expect(errors).toBe(0);
+    expect(updatedPayloads).toHaveLength(2);
+    expect(updatedPayloads[0]).toEqual(
+      expect.objectContaining({ status: "CANCELLED" }),
+    );
+    expect(updatedPayloads[1]).toEqual(
+      expect.objectContaining({ status: "CANCELLED" }),
+    );
+    expect(insertedAudits).toHaveLength(1);
+    expect(insertedAudits[0]).toEqual(
+      expect.objectContaining({
+        action: "SHIPMENT_CANCELLED",
+        resourceId: "ord-deleted",
+      }),
+    );
+  });
+
+  it("reconcileCancelledAllegroShipments does NOT cancel ALLEGRO_WZA ORLEN shipment when checkout-form returns AD0 wrapper waybill", async () => {
+    const encrypted = vault.encrypt({
+      accessToken: "token-allegro",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    const mockTx = {
+      update: vi.fn(),
+      insert: vi.fn(),
+    };
+
+    const mockDb = {
+      select: vi.fn().mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          innerJoin: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([
+                    {
+                      shipmentId: "ship-wza-orlen",
+                      accountId: "acc-1",
+                      orderId: "ord-orlen",
+                      externalShipmentId:
+                        "9a3ee9d5-6697-400f-a0b0-5d79ddeca66a",
+                      trackingNumber: "3401013010920",
+                      shipmentMetadata: {
+                        source: "ALLEGRO_WZA",
+                        createdShipmentIds: [
+                          "9a3ee9d5-6697-400f-a0b0-5d79ddeca66a",
+                        ],
+                      },
+                      createdAt: new Date(Date.now() - 5 * 60 * 1000),
+                      externalOrderId: "cf-orlen",
+                      integrationId: "allegro-1",
+                      integrationProvider: "ALLEGRO",
+                      encryptedCredentials: encrypted,
+                      config: { sandbox: true },
+                    },
+                  ]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      transaction: vi.fn().mockImplementation(async (cb) => cb(mockTx)),
+    } as unknown as ActivityContext["db"];
+
+    const allegroAdapter = new AllegroMarketplaceAdapter();
+    vi.spyOn(allegroAdapter, "getExistingOrderShipments").mockResolvedValue([
+      {
+        id: "QUxMRUdSTzpBRDBUN1BWOVNTM0QxR1pNTA==",
+        waybill: "AD0T7PV9SS3D1GZML",
+        carrierId: "ALLEGRO",
+        carrierName: "ALLEGRO",
+      },
+    ]);
+
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue(allegroAdapter),
+      getCourier: vi.fn(),
+    } as unknown as ActivityContext["registry"];
+
+    const errors = await reconcileCancelledAllegroShipments({
+      db: mockDb,
+      vault,
+      registry: mockRegistry,
+    });
+
+    expect(errors).toBe(0);
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+    expect(mockTx.update).not.toHaveBeenCalled();
   });
 });

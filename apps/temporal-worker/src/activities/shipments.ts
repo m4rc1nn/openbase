@@ -65,6 +65,7 @@ export interface CreateCourierShipmentActivityInput {
   orderId: string;
   packageIndex?: number;
   idempotencyKey: string;
+  dispatchWorkflowId?: string;
   dimensions: CourierDimensions;
   packages?: readonly CourierPackageInput[];
   courierIntegrationId?: string;
@@ -352,9 +353,33 @@ export async function createCourierShipment(
       ),
     );
 
-  if (existingByIdempotency) {
-    const existingMeta = isRecord(existingByIdempotency.metadata)
-      ? existingByIdempotency.metadata
+  let effectiveIdempotencyKey = input.idempotencyKey;
+  let activeByIdempotency =
+    existingByIdempotency && !existingByIdempotency.cancelledAt
+      ? existingByIdempotency
+      : undefined;
+
+  if (existingByIdempotency?.cancelledAt) {
+    effectiveIdempotencyKey = input.dispatchWorkflowId
+      ? `${input.idempotencyKey}:${input.dispatchWorkflowId}`
+      : `${input.idempotencyKey}:${Date.now()}`;
+
+    const [retryByEffectiveKey] = await db
+      .select()
+      .from(shipments)
+      .where(
+        and(
+          eq(shipments.accountId, order.accountId),
+          eq(shipments.idempotencyKey, effectiveIdempotencyKey),
+          isNull(shipments.cancelledAt),
+        ),
+      );
+    activeByIdempotency = retryByEffectiveKey;
+  }
+
+  if (activeByIdempotency) {
+    const existingMeta = isRecord(activeByIdempotency.metadata)
+      ? activeByIdempotency.metadata
       : {};
     const existingSource =
       existingMeta["source"] === "ALLEGRO_EXISTING" ||
@@ -365,18 +390,18 @@ export async function createCourierShipment(
       ? existingMeta["createdShipmentIds"].filter(
           (id): id is string => typeof id === "string" && id.length > 0,
         )
-      : [existingByIdempotency.externalShipmentId];
+      : [activeByIdempotency.externalShipmentId];
     return {
-      shipmentRecordId: existingByIdempotency.id,
-      shipmentId: existingByIdempotency.externalShipmentId,
-      trackingNumber: existingByIdempotency.trackingNumber,
-      trackingUrl: existingByIdempotency.trackingUrl ?? "",
-      carrier: existingByIdempotency.carrier,
-      labelObjectKey: existingByIdempotency.labelObjectKey,
-      labelFormat: isLabelFormat(existingByIdempotency.labelFormat)
-        ? existingByIdempotency.labelFormat
+      shipmentRecordId: activeByIdempotency.id,
+      shipmentId: activeByIdempotency.externalShipmentId,
+      trackingNumber: activeByIdempotency.trackingNumber,
+      trackingUrl: activeByIdempotency.trackingUrl ?? "",
+      carrier: activeByIdempotency.carrier,
+      labelObjectKey: activeByIdempotency.labelObjectKey,
+      labelFormat: isLabelFormat(activeByIdempotency.labelFormat)
+        ? activeByIdempotency.labelFormat
         : null,
-      labelSizeBytes: existingByIdempotency.labelSizeBytes,
+      labelSizeBytes: activeByIdempotency.labelSizeBytes,
       source: existingSource,
       createdByOperation: existingSource !== "ALLEGRO_EXISTING",
       createdShipmentIds:
@@ -491,6 +516,31 @@ export async function createCourierShipment(
 
           const externalShipmentId =
             firstExisting.id?.trim() || firstExisting.waybill.trim();
+          if (!isAllegroWzaShipmentUuid(externalShipmentId)) {
+            const existingSuccessCommands = await db
+              .select({
+                externalShipmentId: shipmentCommands.externalShipmentId,
+              })
+              .from(shipmentCommands)
+              .where(
+                and(
+                  eq(shipmentCommands.accountId, order.accountId),
+                  eq(shipmentCommands.orderId, order.id),
+                  eq(shipmentCommands.status, "SUCCESS"),
+                ),
+              )
+              .limit(5);
+            if (
+              existingSuccessCommands.some(
+                (cmd) =>
+                  cmd.externalShipmentId &&
+                  isAllegroWzaShipmentUuid(cmd.externalShipmentId),
+              )
+            ) {
+              return null;
+            }
+          }
+
           let labelObjectKey: string | null = null;
           let labelFormat: LabelFormat | null = null;
           let labelSizeBytes: number | null = null;
@@ -535,7 +585,7 @@ export async function createCourierShipment(
               accountId: order.accountId,
               orderId: order.id,
               integrationId: orderIntegration.id,
-              idempotencyKey: input.idempotencyKey,
+              idempotencyKey: effectiveIdempotencyKey,
               carrier,
               externalShipmentId,
               trackingNumber: firstExisting.waybill,
@@ -904,7 +954,7 @@ export async function createCourierShipment(
           ) {
             const groupPackages = commandGroups[groupIndex] ?? [];
             const commandId = toDeterministicUuid(
-              `${input.idempotencyKey}:pkg:${groupIndex}`,
+              `${effectiveIdempotencyKey}:pkg:${groupIndex}`,
             );
 
             let [cmdRow] = await db
@@ -915,7 +965,7 @@ export async function createCourierShipment(
                   eq(shipmentCommands.accountId, order.accountId),
                   eq(
                     shipmentCommands.dispatchIdempotencyKey,
-                    input.idempotencyKey,
+                    effectiveIdempotencyKey,
                   ),
                   eq(shipmentCommands.packageIndex, groupIndex),
                 ),
@@ -929,7 +979,7 @@ export async function createCourierShipment(
                   accountId: order.accountId,
                   orderId: order.id,
                   integrationId: wzaIntegration.id,
-                  dispatchIdempotencyKey: input.idempotencyKey,
+                  dispatchIdempotencyKey: effectiveIdempotencyKey,
                   packageIndex: groupIndex,
                   commandId,
                   status: "PENDING",
@@ -948,7 +998,7 @@ export async function createCourierShipment(
                       eq(shipmentCommands.accountId, order.accountId),
                       eq(
                         shipmentCommands.dispatchIdempotencyKey,
-                        input.idempotencyKey,
+                        effectiveIdempotencyKey,
                       ),
                       eq(shipmentCommands.packageIndex, groupIndex),
                     ),
@@ -982,69 +1032,107 @@ export async function createCourierShipment(
             }
 
             let commandStatus;
-            if (cmdRow && cmdRow.status === "IN_PROGRESS") {
-              commandStatus = await wzaAdapter.getCreateShipmentCommandStatus(
-                freshAllegroCreds,
-                cmdRow.commandId,
-              );
-            } else {
-              await db
-                .update(shipmentCommands)
-                .set({
-                  status: "IN_PROGRESS",
-                  errorMessage: null,
-                  updatedAt: new Date(),
-                })
-                .where(
-                  and(
-                    eq(shipmentCommands.accountId, order.accountId),
-                    eq(shipmentCommands.commandId, commandId),
-                  ),
+            const isResumingInProgress = cmdRow?.status === "IN_PROGRESS";
+            try {
+              if (isResumingInProgress && cmdRow) {
+                commandStatus = await wzaAdapter.getCreateShipmentCommandStatus(
+                  freshAllegroCreds,
+                  cmdRow.commandId,
                 );
+              } else {
+                await db
+                  .update(shipmentCommands)
+                  .set({
+                    status: "IN_PROGRESS",
+                    errorMessage: null,
+                    updatedAt: new Date(),
+                  })
+                  .where(
+                    and(
+                      eq(shipmentCommands.accountId, order.accountId),
+                      eq(shipmentCommands.commandId, commandId),
+                    ),
+                  );
 
-              commandStatus = await wzaAdapter.createWzaShipmentCommand(
-                freshAllegroCreds,
-                {
+                commandStatus = await wzaAdapter.createWzaShipmentCommand(
+                  freshAllegroCreds,
+                  {
+                    commandId,
+                    ...(resolvedMethodId
+                      ? { deliveryMethodId: resolvedMethodId }
+                      : {}),
+                    credentialsId: resolvedCredsId,
+                    sender: senderParty,
+                    receiver: receiverParty,
+                    referenceNumber:
+                      commandGroups.length > 1
+                        ? `${order.externalOrderId}-${groupIndex + 1}`
+                        : order.externalOrderId,
+                    packages: groupPackages.map((pkg) =>
+                      toWzaPackageSpec(pkg, defaultTextOnLabel),
+                    ),
+                    ...(additionalServices.length > 0
+                      ? { additionalServices }
+                      : {}),
+                    ...(Object.keys(additionalProperties).length > 0
+                      ? { additionalProperties }
+                      : {}),
+                    ...(cashOnDeliveryPayload
+                      ? { cashOnDelivery: cashOnDeliveryPayload }
+                      : {}),
+                    ...(insurancePayload
+                      ? { insurance: insurancePayload }
+                      : {}),
+                    labelFormat: "PDF",
+                  },
+                );
+              }
+
+              for (
+                let attempt = 0;
+                attempt < 8 &&
+                (!commandStatus.status ||
+                  commandStatus.status === "IN_PROGRESS");
+                attempt += 1
+              ) {
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                commandStatus = await wzaAdapter.getCreateShipmentCommandStatus(
+                  freshAllegroCreds,
                   commandId,
-                  ...(resolvedMethodId
-                    ? { deliveryMethodId: resolvedMethodId }
-                    : {}),
-                  credentialsId: resolvedCredsId,
-                  sender: senderParty,
-                  receiver: receiverParty,
-                  referenceNumber:
-                    commandGroups.length > 1
-                      ? `${order.externalOrderId}-${groupIndex + 1}`
-                      : order.externalOrderId,
-                  packages: groupPackages.map((pkg) =>
-                    toWzaPackageSpec(pkg, defaultTextOnLabel),
-                  ),
-                  ...(additionalServices.length > 0
-                    ? { additionalServices }
-                    : {}),
-                  ...(Object.keys(additionalProperties).length > 0
-                    ? { additionalProperties }
-                    : {}),
-                  ...(cashOnDeliveryPayload
-                    ? { cashOnDelivery: cashOnDeliveryPayload }
-                    : {}),
-                  ...(insurancePayload ? { insurance: insurancePayload } : {}),
-                  labelFormat: "PDF",
-                },
-              );
-            }
+                );
+              }
+            } catch (wzaErr) {
+              const errMsg =
+                wzaErr instanceof Error ? wzaErr.message : String(wzaErr);
+              const isDeterministicClientError =
+                wzaErr instanceof AllegroApiError &&
+                (wzaErr.status === 400 ||
+                  wzaErr.status === 404 ||
+                  wzaErr.status === 422);
 
-            for (
-              let attempt = 0;
-              attempt < 8 &&
-              (!commandStatus.status || commandStatus.status === "IN_PROGRESS");
-              attempt += 1
-            ) {
-              await new Promise((resolve) => setTimeout(resolve, 1000));
-              commandStatus = await wzaAdapter.getCreateShipmentCommandStatus(
-                freshAllegroCreds,
-                commandId,
-              );
+              if (!isResumingInProgress || isDeterministicClientError) {
+                await db
+                  .update(shipmentCommands)
+                  .set({
+                    status: "ERROR",
+                    errorMessage: errMsg.slice(0, 500),
+                    updatedAt: new Date(),
+                  })
+                  .where(
+                    and(
+                      eq(shipmentCommands.accountId, order.accountId),
+                      eq(shipmentCommands.commandId, commandId),
+                    ),
+                  );
+              }
+
+              if (isDeterministicClientError) {
+                throw ApplicationFailure.nonRetryable(
+                  errMsg,
+                  "AllegroWzaClientError",
+                );
+              }
+              throw wzaErr;
             }
 
             if (commandStatus.status === "ERROR" || !commandStatus.shipmentId) {
@@ -1057,7 +1145,7 @@ export async function createCourierShipment(
                 .update(shipmentCommands)
                 .set({
                   status: "ERROR",
-                  errorMessage: errMsg,
+                  errorMessage: errMsg.slice(0, 500),
                   updatedAt: new Date(),
                 })
                 .where(
@@ -1066,6 +1154,12 @@ export async function createCourierShipment(
                     eq(shipmentCommands.commandId, commandId),
                   ),
                 );
+              if (commandStatus.status === "ERROR") {
+                throw ApplicationFailure.nonRetryable(
+                  errMsg,
+                  "AllegroWzaClientError",
+                );
+              }
               throw new AllegroApiError(
                 "createWzaShipmentCommand",
                 422,
@@ -1150,7 +1244,7 @@ export async function createCourierShipment(
                 accountId: order.accountId,
                 orderId: order.id,
                 integrationId: wzaIntegration.id,
-                idempotencyKey: input.idempotencyKey,
+                idempotencyKey: effectiveIdempotencyKey,
                 carrier: resolvedCarrierName,
                 externalShipmentId: primaryShipmentId,
                 trackingNumber: primaryWaybill,
@@ -1259,8 +1353,8 @@ export async function createCourierShipment(
 
   const payload: CreateShipmentPayload = {
     orderId: order.id,
-    idempotencyKey: input.idempotencyKey,
-    reference: input.idempotencyKey,
+    idempotencyKey: effectiveIdempotencyKey,
+    reference: effectiveIdempotencyKey,
     sender: senderAddress,
     receiver: {
       ...order.deliveryAddress,
@@ -1321,7 +1415,7 @@ export async function createCourierShipment(
         accountId: order.accountId,
         orderId: order.id,
         integrationId: courierIntegration.id,
-        idempotencyKey: input.idempotencyKey,
+        idempotencyKey: effectiveIdempotencyKey,
         carrier: provider,
         externalShipmentId: created.shipmentId,
         trackingNumber: created.trackingNumber,
@@ -1941,6 +2035,55 @@ export async function recordCompensationFailureActivity(
 ): Promise<void> {
   const context = getActivityContext();
   return recordCompensationFailure(context, input);
+}
+
+export interface RecordShipmentDispatchFailureActivityInput {
+  orderId: string;
+  workflowId: string;
+  errorMessage: string;
+}
+
+function sanitizeDispatchFailureMessage(rawMessage: string): string {
+  const firstLine = rawMessage.split(/\r?\n/, 1)[0]?.trim() ?? "";
+  if (!firstLine) {
+    return "Shipment label creation failed.";
+  }
+  return firstLine.slice(0, 500);
+}
+
+/**
+ * Persists a terminal shipment workflow failure onto the originating outbox event
+ * so the packing UI immediately surfaces the carrier/validation error instead of polling indefinitely.
+ */
+export async function recordShipmentDispatchFailure(
+  context: ActivityContext,
+  input: RecordShipmentDispatchFailureActivityInput,
+): Promise<void> {
+  if (!context.db) {
+    return;
+  }
+  const sanitizedError = sanitizeDispatchFailureMessage(input.errorMessage);
+  await context.db
+    .update(outboxEvents)
+    .set({
+      status: "FAILED",
+      lastError: sanitizedError,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(outboxEvents.deduplicationKey, input.workflowId),
+        eq(outboxEvents.eventType, "fulfillOrderWorkflow"),
+        eq(outboxEvents.aggregateId, input.orderId),
+      ),
+    );
+}
+
+export async function recordShipmentDispatchFailureActivity(
+  input: RecordShipmentDispatchFailureActivityInput,
+): Promise<void> {
+  const context = getActivityContext();
+  return recordShipmentDispatchFailure(context, input);
 }
 
 export async function confirmOrderDispatchedActivity(

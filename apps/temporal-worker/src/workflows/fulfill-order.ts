@@ -1,4 +1,4 @@
-import { proxyActivities } from "@temporalio/workflow";
+import { proxyActivities, workflowInfo } from "@temporalio/workflow";
 import type * as activities from "../activities/index";
 import type {
   CourierDimensions,
@@ -30,6 +30,7 @@ const {
   updateMarketplaceFulfillmentActivity,
   cancelCourierShipmentActivity,
   recordCompensationFailureActivity,
+  recordShipmentDispatchFailureActivity,
 } = proxyActivities<typeof activities>({
   startToCloseTimeout: "2 minutes",
   retry: {
@@ -69,6 +70,7 @@ export async function fulfillOrderWorkflow(
       orderId: input.orderId,
       packageIndex,
       idempotencyKey,
+      dispatchWorkflowId: workflowInfo().workflowId,
       dimensions: input.dimensions,
       ...(input.packages ? { packages: input.packages } : {}),
       courierIntegrationId: input.courierIntegrationId,
@@ -121,6 +123,23 @@ export async function fulfillOrderWorkflow(
           occurredAt: new Date().toISOString(),
         });
       }
+    }
+
+    const rootError =
+      error instanceof Error && "cause" in error && error.cause instanceof Error
+        ? error.cause
+        : error;
+    const errorMessage =
+      rootError instanceof Error ? rootError.message : String(rootError);
+
+    try {
+      await recordShipmentDispatchFailureActivity({
+        orderId: input.orderId,
+        workflowId: workflowInfo().workflowId,
+        errorMessage,
+      });
+    } catch {
+      // Best-effort outbox status update: never mask the primary fulfillment error.
     }
 
     throw error;

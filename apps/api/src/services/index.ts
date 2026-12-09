@@ -137,7 +137,9 @@ export function createAppServices(
     orders: overrides.orders ?? createDrizzleOrdersService(db),
     shipments:
       overrides.shipments ??
-      createDrizzleShipmentsService(db, getVault, storage),
+      createDrizzleShipmentsService(db, getVault, storage, defaultRegistry, {
+        temporalInspector: options.temporalInspector,
+      }),
     webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
     products: overrides.products ?? createDrizzleProductsService(db),
     inventory: overrides.inventory ?? createDrizzleInventoryService(db),

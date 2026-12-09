@@ -11,10 +11,8 @@ import {
   type OrderDetailResponse,
 } from "@openbase/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, CheckCircle2, Truck } from "lucide-react";
+import { AlertOctagon, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -44,10 +42,10 @@ import {
   playPackingErrorSound,
 } from "./sound-feedback";
 import {
+  SHIPMENT_AWAIT_TIMEOUT_MS,
   useDispatchShipmentMutation,
   useIntegrationSummariesQuery,
   useShipmentDispatchStatusQuery,
-  useUpdateOrderStatusMutation,
   useWzaDeliveryProposalsQuery,
 } from "./use-packing-queries";
 
@@ -80,7 +78,6 @@ export function ShipmentDispatchPanel({
   const queryClient = useQueryClient();
   const integrationsQuery = useIntegrationSummariesQuery();
   const dispatchMutation = useDispatchShipmentMutation();
-  const handoverMutation = useUpdateOrderStatusMutation();
 
   const [selectedCourierId, setSelectedCourierId] = useState("");
   const [packages, setPackages] = useState<readonly DispatchPackageDraft[]>(
@@ -143,9 +140,51 @@ export function ShipmentDispatchPanel({
   const dispatchStatus = dispatchStatusQuery.data;
   const lastSoundedStatusRef = useRef<string | null>(null);
   const lastSubmittedPayloadRef = useRef<string | null>(null);
+  const [timedOutDispatchId, setTimedOutDispatchId] = useState<string | null>(
+    null,
+  );
 
+  const processedMs = dispatchStatus?.processedAt
+    ? new Date(dispatchStatus.processedAt).getTime()
+    : Number.NaN;
+
+  useEffect(() => {
+    if (
+      !activeDispatchId ||
+      dispatchStatus?.status !== "PROCESSED" ||
+      dispatchStatus.shipment !== null ||
+      !Number.isFinite(processedMs)
+    ) {
+      return;
+    }
+
+    const remainingMs = Math.max(
+      0,
+      SHIPMENT_AWAIT_TIMEOUT_MS - (Date.now() - processedMs),
+    );
+    const timer = window.setTimeout(() => {
+      setTimedOutDispatchId(activeDispatchId);
+    }, remainingMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    activeDispatchId,
+    dispatchStatus?.status,
+    dispatchStatus?.shipment,
+    processedMs,
+  ]);
+
+  const isDispatchTimedOut =
+    Boolean(activeDispatchId) &&
+    dispatchStatus?.status === "PROCESSED" &&
+    dispatchStatus.shipment === null &&
+    timedOutDispatchId === activeDispatchId;
   const isAwaitingShipment =
-    dispatchStatus?.status === "PROCESSED" && dispatchStatus.shipment === null;
+    dispatchStatus?.status === "PROCESSED" &&
+    dispatchStatus.shipment === null &&
+    !isDispatchTimedOut;
   const isDispatchComplete =
     dispatchStatus?.status === "PROCESSED" && dispatchStatus.shipment !== null;
 
@@ -329,28 +368,9 @@ export function ShipmentDispatchPanel({
   const handleStartFreshDispatchAttempt = () => {
     dispatchMutation.reset();
     setActiveDispatchId(null);
+    setTimedOutDispatchId(null);
     lastSubmittedPayloadRef.current = null;
     setIdempotencyKey(crypto.randomUUID());
-  };
-
-  const handleConfirmHandover = () => {
-    handoverMutation.mutate(
-      {
-        orderId: detail.order.id,
-        payload: {
-          status: OrderStatus.DISPATCHED,
-          reason: "Parcel handed over to carrier",
-        },
-      },
-      {
-        onSuccess: () => {
-          playPackingConfirmSound(soundEnabled);
-        },
-        onError: () => {
-          playPackingErrorSound(soundEnabled);
-        },
-      },
-    );
   };
 
   const trackingNumber =
@@ -364,24 +384,6 @@ export function ShipmentDispatchPanel({
   const hasLabel =
     Boolean(detail.shipment?.hasLabel) ||
     Boolean(dispatchStatus?.shipment?.labelSizeBytes);
-
-  const handoverButton =
-    detail.order.status === OrderStatus.PACKED && !isBlockedByConflict ? (
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={handoverMutation.isPending}
-        onClick={handleConfirmHandover}
-      >
-        <CheckCircle2 aria-hidden="true" className="size-3.5" />
-        <span>
-          {handoverMutation.isPending
-            ? t("confirmingHandover")
-            : t("confirmHandoverButton")}
-        </span>
-      </Button>
-    ) : null;
 
   return (
     <Card>
@@ -418,17 +420,21 @@ export function ShipmentDispatchPanel({
         !activeDispatchId ? (
           <ShipmentSuccessBanner
             orderId={detail.order.id}
-            heading={t("labelReadyHeading")}
-            description={t("labelReadyDescription")}
+            variant={hasLabel ? "success" : "warning"}
+            heading={
+              hasLabel
+                ? t("labelReadyHeading")
+                : t("shipmentCreatedNoLabelHeading")
+            }
+            description={
+              hasLabel
+                ? t("labelReadyDescription")
+                : t("shipmentCreatedNoLabelDescription")
+            }
             trackingNumber={trackingNumber}
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}
-            extraAction={handoverButton}
           />
-        ) : null}
-
-        {handoverMutation.error ? (
-          <ProblemAlert error={handoverMutation.error} />
         ) : null}
 
         {detail.order.status === OrderStatus.PACKED &&
@@ -555,10 +561,10 @@ export function ShipmentDispatchPanel({
             dispatchStatus={dispatchStatus}
             isAwaitingShipment={isAwaitingShipment}
             isDispatchComplete={isDispatchComplete}
+            isDispatchTimedOut={isDispatchTimedOut}
             trackingNumber={trackingNumber}
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}
-            handoverAction={handoverButton}
             onStartFreshDispatchAttempt={handleStartFreshDispatchAttempt}
           />
         ) : null}

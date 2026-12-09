@@ -743,4 +743,397 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
       ),
     ).rejects.toBeInstanceOf(ApplicationFailure);
   });
+
+  it("skips ALLEGRO_EXISTING non-UUID shipment when shipment_commands already has a SUCCESS WzA UUID and downloads the PDF label", async () => {
+    const existingWzaUuid = "da9ed912-121c-4c93-b1ec-37800c721c84";
+    const downloadedLabelIds: string[][] = [];
+    let createCommandCalled = false;
+
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(
+          JSON.stringify({
+            shipments: [
+              {
+                id: "QUxMRUdSTzpBRDBTUjJLNEpLTjZERk1YMg==",
+                waybill: "AD0SR2K4JKN6DFMX2",
+                carrierId: "ALLEGRO",
+                carrierName: "ALLEGRO",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "orlen-method",
+              credentialsId: null,
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+                email: "magazyn@example.test",
+                phone: "+48600111222",
+              },
+              additionalServices: [],
+              additionalProperties: {},
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "orlen-method",
+                name: "Allegro One Box, ORLEN Paczka",
+                carrierId: "ORLEN",
+                additionalServices: [],
+                additionalProperties: [],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/create-commands")) {
+        createCommandCalled = true;
+        return new Response("Should not recreate", { status: 500 });
+      }
+      if (u.endsWith("/shipment-management/label")) {
+        const parsed = JSON.parse(String(init?.body)) as {
+          shipmentIds: string[];
+        };
+        downloadedLabelIds.push(parsed.shipmentIds);
+        return new Response(Buffer.from("%PDF-1.4\n%wza-retry\n"), {
+          status: 200,
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const existingCommandRow: CommandRecord = {
+      id: "cmd-row-1",
+      accountId: ACCOUNT_ID,
+      orderId: ORDER_ID,
+      integrationId: WZA_ID,
+      dispatchIdempotencyKey: "shipment:order-1:0",
+      packageIndex: 0,
+      commandId: "c372dd9e-3703-485a-afec-23dd771fe23a",
+      status: "SUCCESS",
+      externalShipmentId: existingWzaUuid,
+      carrierId: "ORLEN",
+      trackingNumbers: ["3401013010715"],
+      errorMessage: null,
+    };
+
+    const insertedShipments: Array<Record<string, unknown>> = [];
+    let step = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockImplementation(() => ({
+          where: vi.fn().mockImplementation(() => {
+            step += 1;
+            const rows =
+              step === 1
+                ? [makeOrder()]
+                : step === 2
+                  ? [] // existingByIdempotency
+                  : step === 3
+                    ? [] // existingActiveForOrder
+                    : step === 4
+                      ? [makeMarketplaceIntegration()] // orderIntegration
+                      : step === 5
+                        ? [{ externalShipmentId: existingWzaUuid }] // Priority 1 shipment_commands check
+                        : step === 6
+                          ? [makeWzaIntegration()] // wzaIntegration
+                          : step === 7
+                            ? [makeMarketplaceIntegration()] // linkedMarketplace
+                            : [existingCommandRow]; // Priority 2 shipment_commands lookup
+            return {
+              limit: vi.fn().mockResolvedValue(rows),
+              then: (resolve: (val: unknown) => void) =>
+                Promise.resolve(rows).then(resolve),
+            };
+          }),
+        })),
+      })),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          insertedShipments.push(vals);
+          return {
+            returning: vi.fn().mockResolvedValue([{ id: "ship-wza-resumed" }]),
+          };
+        }),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+    const storage = new InMemoryObjectStorage();
+
+    const result = await createCourierShipment(
+      { db, vault: VAULT, registry, storage },
+      {
+        orderId: ORDER_ID,
+        idempotencyKey: "shipment:order-1:0",
+        courierIntegrationId: WZA_ID,
+        dimensions: {
+          lengthMm: 300,
+          widthMm: 200,
+          heightMm: 100,
+          weightKg: 1,
+        },
+      },
+    );
+
+    expect(createCommandCalled).toBe(false);
+    expect(downloadedLabelIds).toEqual([[existingWzaUuid]]);
+    expect(result.source).toBe("ALLEGRO_WZA");
+    expect(result.shipmentId).toBe(existingWzaUuid);
+    expect(result.trackingNumber).toBe("3401013010715");
+    expect(result.carrier).toBe("ORLEN");
+    expect(result.labelObjectKey).toBeTruthy();
+    expect(result.labelSizeBytes).toBeGreaterThan(0);
+    expect(insertedShipments).toHaveLength(1);
+    expect(insertedShipments[0]?.labelObjectKey).toBe(result.labelObjectKey);
+  });
+
+  it("ignores cancelled existingByIdempotency row, derives a workflow-scoped idempotency key, and creates a new WzA shipment", async () => {
+    const createdCommandBodies: Array<Record<string, unknown>> = [];
+
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "orlen-method",
+              credentialsId: null,
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+                email: "magazyn@example.test",
+                phone: "+48600111222",
+              },
+              additionalServices: [],
+              additionalProperties: {},
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "orlen-method",
+                name: "Allegro One Box, ORLEN Paczka",
+                carrierId: "ORLEN",
+                additionalServices: [],
+                additionalProperties: [],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/create-commands")) {
+        const parsed = JSON.parse(String(init?.body)) as Record<
+          string,
+          unknown
+        >;
+        createdCommandBodies.push(parsed);
+        return new Response(
+          JSON.stringify({
+            commandId: parsed["commandId"],
+            status: "SUCCESS",
+            shipmentId: "wza-recreated-uuid",
+          }),
+          { status: 201 },
+        );
+      }
+      if (u.endsWith("/shipment-management/shipments/wza-recreated-uuid")) {
+        return new Response(
+          JSON.stringify({
+            id: "wza-recreated-uuid",
+            carrier: "ORLEN",
+            packages: [
+              {
+                transportingInfo: [
+                  { carrierId: "ORLEN", carrierWaybill: "3401013010999" },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/label")) {
+        return new Response(Buffer.from("%PDF-1.4\n%recreated\n"), {
+          status: 200,
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const commandRows: CommandRecord[] = [];
+    const insertedShipments: Array<Record<string, unknown>> = [];
+    let step = 0;
+
+    const db = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockImplementation(() => ({
+          where: vi.fn().mockImplementation(() => {
+            step += 1;
+            const rows =
+              step === 1
+                ? [makeOrder()]
+                : step === 2
+                  ? [
+                      {
+                        id: "ship-cancelled-old",
+                        accountId: ACCOUNT_ID,
+                        orderId: ORDER_ID,
+                        integrationId: MARKETPLACE_ID,
+                        idempotencyKey: "shipment:order-1:0",
+                        carrier: "ALLEGRO",
+                        externalShipmentId: "OLD-SHIP",
+                        trackingNumber: "OLD-TRACK",
+                        trackingUrl: null,
+                        status: "CANCELLED",
+                        labelObjectKey: null,
+                        labelFormat: null,
+                        labelSizeBytes: null,
+                        metadata: { source: "ALLEGRO_EXISTING" },
+                        cancelledAt: new Date("2026-12-09T18:01:44.000Z"),
+                      },
+                    ] // existingByIdempotency (cancelled!)
+                  : step === 3
+                    ? [] // retryByEffectiveKey
+                    : step === 4
+                      ? [] // existingActiveForOrder
+                      : step === 5
+                        ? [makeMarketplaceIntegration()] // orderIntegration
+                        : step === 6
+                          ? [makeWzaIntegration()] // wzaIntegration
+                          : step === 7
+                            ? [makeMarketplaceIntegration()] // linkedMarketplace
+                            : []; // shipment_commands lookup
+            return {
+              limit: vi.fn().mockResolvedValue(rows),
+              then: (resolve: (val: unknown) => void) =>
+                Promise.resolve(rows).then(resolve),
+            };
+          }),
+        })),
+      })),
+      insert: vi.fn().mockImplementation(() => ({
+        values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+          if ("commandId" in vals) {
+            const cmd: CommandRecord = {
+              id: "cmd-new-1",
+              accountId: String(vals["accountId"]),
+              orderId: String(vals["orderId"]),
+              integrationId: String(vals["integrationId"]),
+              dispatchIdempotencyKey: String(vals["dispatchIdempotencyKey"]),
+              packageIndex: Number(vals["packageIndex"]),
+              commandId: String(vals["commandId"]),
+              status: String(vals["status"]),
+              externalShipmentId: null,
+              carrierId: null,
+              trackingNumbers: [],
+              errorMessage: null,
+            };
+            commandRows.push(cmd);
+            return {
+              onConflictDoNothing: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([cmd]),
+              }),
+            };
+          }
+          insertedShipments.push(vals);
+          return {
+            returning: vi.fn().mockResolvedValue([{ id: "ship-new-active" }]),
+          };
+        }),
+      })),
+      update: vi.fn().mockImplementation(() => ({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([]),
+        }),
+      })),
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockReturnValue({
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([makeMarketplaceIntegration()]),
+                }),
+              }),
+            }),
+          }),
+        }),
+      ),
+    } as unknown as DbClient;
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const result = await createCourierShipment(
+      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      {
+        orderId: ORDER_ID,
+        idempotencyKey: "shipment:order-1:0",
+        dispatchWorkflowId: "shipment-dispatch:acc-1:new-wf-123",
+        courierIntegrationId: WZA_ID,
+        dimensions: {
+          lengthMm: 300,
+          widthMm: 200,
+          heightMm: 100,
+          weightKg: 1,
+        },
+      },
+    );
+
+    expect(createdCommandBodies).toHaveLength(1);
+    expect(commandRows[0]?.dispatchIdempotencyKey).toBe(
+      "shipment:order-1:0:shipment-dispatch:acc-1:new-wf-123",
+    );
+    expect(insertedShipments[0]?.idempotencyKey).toBe(
+      "shipment:order-1:0:shipment-dispatch:acc-1:new-wf-123",
+    );
+    expect(result.shipmentId).toBe("wza-recreated-uuid");
+    expect(result.trackingNumber).toBe("3401013010999");
+    expect(result.labelObjectKey).toBeTruthy();
+  });
 });

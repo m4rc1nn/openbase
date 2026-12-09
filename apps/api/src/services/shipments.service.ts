@@ -56,6 +56,7 @@ import {
   NotFoundError,
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
+import type { TemporalWorkflowInspector } from "../lib/temporal-status";
 
 export interface ShipmentLabelStream {
   stream: Readable;
@@ -181,6 +182,7 @@ export function createDrizzleShipmentsService(
   getVault: () => CredentialVault,
   storage: ObjectStorage,
   registry: IntegrationRegistry = defaultRegistry,
+  options: { readonly temporalInspector?: TemporalWorkflowInspector } = {},
 ): ShipmentsService {
   return {
     async dispatchShipment(
@@ -489,12 +491,77 @@ export function createDrizzleShipmentsService(
         .orderBy(desc(shipments.createdAt))
         .limit(1);
 
+      let resolvedStatus = event.status;
+      let resolvedLastError = event.lastError;
+
+      if (
+        event.status === "PROCESSED" &&
+        !shipmentRow &&
+        options.temporalInspector &&
+        event.deduplicationKey
+      ) {
+        const temporalState = await options.temporalInspector.describeWorkflow(
+          event.deduplicationKey,
+        );
+        if (temporalState.kind === "FAILED") {
+          const [failedCommand] = await db
+            .select({
+              errorMessage: shipmentCommands.errorMessage,
+            })
+            .from(shipmentCommands)
+            .where(
+              and(
+                eq(shipmentCommands.accountId, auth.accountId),
+                eq(shipmentCommands.orderId, event.aggregateId),
+                eq(shipmentCommands.status, "ERROR"),
+              ),
+            )
+            .orderBy(desc(shipmentCommands.updatedAt))
+            .limit(1);
+
+          const fallbackMessage = (() => {
+            switch (temporalState.errorCode) {
+              case "WORKFLOW_TERMINATED":
+                return "Shipment label creation was interrupted unexpectedly.";
+              case "WORKFLOW_TIMED_OUT":
+                return "Shipment label creation timed out.";
+              case "WORKFLOW_CANCELLED":
+                return "Shipment label creation was cancelled.";
+              default:
+                return "Shipment label creation failed.";
+            }
+          })();
+
+          resolvedStatus = "FAILED";
+          resolvedLastError =
+            failedCommand?.errorMessage?.trim() || fallbackMessage;
+
+          try {
+            await db
+              .update(outboxEvents)
+              .set({
+                status: "FAILED",
+                lastError: resolvedLastError.slice(0, 500),
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(outboxEvents.id, event.id),
+                  eq(outboxEvents.status, "PROCESSED"),
+                ),
+              );
+          } catch {
+            // Best-effort outbox reconciliation persistence.
+          }
+        }
+      }
+
       return {
         dispatchId: event.id,
         orderId: event.aggregateId,
-        status: event.status,
+        status: resolvedStatus,
         retryCount: event.retryCount,
-        lastError: event.lastError,
+        lastError: resolvedLastError,
         processedAt: event.processedAt ? event.processedAt.toISOString() : null,
         createdAt: event.createdAt.toISOString(),
         shipment: shipmentRow
@@ -1345,7 +1412,7 @@ export function createDrizzleShipmentsService(
             ),
           );
 
-        if (source === "ALLEGRO_WZA") {
+        if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
           await tx
             .update(shipmentCommands)
             .set({
@@ -1355,10 +1422,7 @@ export function createDrizzleShipmentsService(
             .where(
               and(
                 eq(shipmentCommands.accountId, auth.accountId),
-                eq(
-                  shipmentCommands.dispatchIdempotencyKey,
-                  shipmentRow.idempotencyKey,
-                ),
+                eq(shipmentCommands.orderId, orderId),
               ),
             );
         }

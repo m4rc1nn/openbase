@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import {
   useDeleteListingMutation,
   useTriggerInventorySyncMutation,
+  useUpdateListingMutation,
 } from "./use-products-queries";
 import { ListingStockCapDialog } from "./listing-stock-cap-dialog";
 
@@ -57,6 +58,7 @@ export function VariantOffersList({
 
   const deleteListingMutation = useDeleteListingMutation(productId);
   const syncMutation = useTriggerInventorySyncMutation();
+  const updateListingMutation = useUpdateListingMutation(productId);
   const adjustStockMutation = useAdjustStockMutation();
 
   const [pendingUnlink, setPendingUnlink] = useState<ProductListing | null>(
@@ -282,8 +284,56 @@ export function VariantOffersList({
                   <Button
                     type="button"
                     size="sm"
+                    variant={listing.syncStockEnabled ? "outline" : "default"}
+                    disabled={updateListingMutation.isPending}
+                    onClick={() => {
+                      const nextEnabled = !listing.syncStockEnabled;
+                      updateListingMutation.mutate(
+                        {
+                          variantId: variant.id,
+                          listingId: listing.id,
+                          payload: { syncStockEnabled: nextEnabled },
+                        },
+                        {
+                          onSuccess: () => {
+                            if (nextEnabled) {
+                              toast.success(
+                                tProducts("toasts.listingSyncEnabledTitle"),
+                                tProducts(
+                                  "toasts.listingSyncEnabledDescription",
+                                ),
+                              );
+                            } else {
+                              toast.success(
+                                tProducts("toasts.listingSyncDisabledTitle"),
+                              );
+                            }
+                          },
+                          onError: (err) => {
+                            toast.error(
+                              tProducts("toasts.listingSyncToggleFailedTitle"),
+                              isApiProblemError(err)
+                                ? (err.detail ?? err.title)
+                                : err.message,
+                            );
+                          },
+                        },
+                      );
+                    }}
+                  >
+                    <span>
+                      {listing.syncStockEnabled
+                        ? t("disableSync")
+                        : t("enableSync")}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     variant="outline"
-                    disabled={syncMutation.isPending}
+                    disabled={
+                      !listing.syncStockEnabled || syncMutation.isPending
+                    }
                     onClick={() =>
                       syncMutation.mutate(
                         {
@@ -312,7 +362,11 @@ export function VariantOffersList({
                       )
                     }
                     aria-label={t("syncNow")}
-                    title={t("syncNow")}
+                    title={
+                      !listing.syncStockEnabled
+                        ? t("syncDisabledHint")
+                        : t("syncNow")
+                    }
                   >
                     <RefreshCw aria-hidden="true" className="size-3.5" />
                     <span className="hidden sm:inline">{t("syncNow")}</span>
@@ -463,6 +517,7 @@ export function VariantOffersList({
           editingStockCapListing?.maxPublishedStock ?? null
         }
         realSellableStock={variant.totalSellable}
+        syncStockEnabled={editingStockCapListing?.syncStockEnabled ?? true}
       />
     </>
   );

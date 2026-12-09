@@ -20,6 +20,7 @@ export interface ShipmentSuccessBannerProps {
   readonly orderId: string;
   readonly heading: string;
   readonly description?: string;
+  readonly variant?: "success" | "warning";
   readonly trackingNumber: string | null;
   readonly trackingUrl: string | null;
   readonly hasLabel: boolean;
@@ -30,17 +31,35 @@ export function ShipmentSuccessBanner({
   orderId,
   heading,
   description,
+  variant = "success",
   trackingNumber,
   trackingUrl,
   hasLabel,
   extraAction,
 }: ShipmentSuccessBannerProps) {
   const t = useTranslations("packing.dispatch");
+  const isWarning = variant === "warning";
 
   return (
-    <div className="space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
-      <div className="flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-300">
-        <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+    <div
+      className={
+        isWarning
+          ? "space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm"
+          : "space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm"
+      }
+    >
+      <div
+        className={
+          isWarning
+            ? "flex items-center gap-2 font-medium text-amber-800 dark:text-amber-300"
+            : "flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-300"
+        }
+      >
+        {isWarning ? (
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+        ) : (
+          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+        )}
         <span>{heading}</span>
       </div>
       {description ? (
@@ -72,11 +91,11 @@ export function ShipmentSuccessBanner({
               <span>{t("downloadLabel")}</span>
             </a>
           </>
-        ) : (
+        ) : !isWarning ? (
           <span className="text-xs text-muted-foreground">
             {t("labelPending")}
           </span>
-        )}
+        ) : null}
         {(() => {
           const safeTrackingUrl = toSafeExternalUrl(trackingUrl);
           return safeTrackingUrl ? (
@@ -105,6 +124,7 @@ export interface ShipmentDispatchStatusCardProps {
   readonly dispatchStatus: ShipmentDispatchStatusResponse;
   readonly isAwaitingShipment: boolean;
   readonly isDispatchComplete: boolean;
+  readonly isDispatchTimedOut?: boolean;
   readonly trackingNumber: string | null;
   readonly trackingUrl: string | null;
   readonly hasLabel: boolean;
@@ -117,6 +137,7 @@ export function ShipmentDispatchStatusCard({
   dispatchStatus,
   isAwaitingShipment,
   isDispatchComplete,
+  isDispatchTimedOut = false,
   trackingNumber,
   trackingUrl,
   hasLabel,
@@ -150,13 +171,44 @@ export function ShipmentDispatchStatusCard({
       {isDispatchComplete && (
         <ShipmentSuccessBanner
           orderId={orderId}
-          heading={t("dispatchProcessed")}
-          description={t("labelReadyDescription")}
+          variant={hasLabel ? "success" : "warning"}
+          heading={
+            hasLabel
+              ? t("dispatchProcessed")
+              : t("shipmentCreatedNoLabelHeading")
+          }
+          description={
+            hasLabel
+              ? t("labelReadyDescription")
+              : t("shipmentCreatedNoLabelDescription")
+          }
           trackingNumber={trackingNumber}
           trackingUrl={trackingUrl}
           hasLabel={hasLabel}
           extraAction={handoverAction}
         />
+      )}
+
+      {isDispatchTimedOut && !isDispatchComplete && (
+        <div
+          role="alert"
+          className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <span>{t("dispatchTimedOutTitle")}</span>
+          </div>
+          <p>{t("dispatchTimedOutDescription")}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onStartFreshDispatchAttempt}
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            <span>{t("retryNewDispatch")}</span>
+          </Button>
+        </div>
       )}
 
       {dispatchStatus.status === "FAILED" && (

@@ -30,7 +30,7 @@ import { mergePackableOrders } from "./packing-state";
 
 export const PACKABLE_QUEUE_LIMIT = 50;
 const DISPATCH_POLL_INTERVAL_MS = 2000;
-const SHIPMENT_AWAIT_TIMEOUT_MS = 60_000;
+export const SHIPMENT_AWAIT_TIMEOUT_MS = 60_000;
 
 export {
   useIntegrationSummariesQuery,

@@ -22,6 +22,9 @@ export interface OfferExpandedRowProps {
   readonly onSyncStock: (offer: MarketplaceOfferSummary) => void;
   readonly onUnpair: (offer: MarketplaceOfferSummary) => void;
   readonly onSetStockCap?: (offer: MarketplaceOfferSummary) => void;
+  readonly onToggleSyncStock?: (offer: MarketplaceOfferSummary) => void;
+  readonly isSyncingStock?: boolean;
+  readonly isTogglingSyncStock?: boolean;
 }
 
 export function OfferExpandedRow({
@@ -30,6 +33,9 @@ export function OfferExpandedRow({
   onSyncStock,
   onUnpair,
   onSetStockCap,
+  onToggleSyncStock,
+  isSyncingStock = false,
+  isTogglingSyncStock = false,
 }: OfferExpandedRowProps) {
   const t = useTranslations("marketplaceOffers");
   const locale = useLocale();
@@ -59,7 +65,7 @@ export function OfferExpandedRow({
                 >
                   {linked.productName}
                   {linked.variantName &&
-                    linked.variantName !== linked.productName
+                  linked.variantName !== linked.productName
                     ? ` · ${linked.variantName}`
                     : ""}
                 </Link>
@@ -68,7 +74,10 @@ export function OfferExpandedRow({
                 <span>{formatTimestamp(linked.lastSyncedAt, locale)}</span>
               ) : null}
               {linked.maxPublishedStock !== null ? (
-                <Badge variant="outline" className="px-1.5 py-0 text-[11px] tabular-nums">
+                <Badge
+                  variant="outline"
+                  className="px-1.5 py-0 text-[11px] tabular-nums"
+                >
                   {t("stockCap.badge", { max: linked.maxPublishedStock })}
                 </Badge>
               ) : null}
@@ -100,9 +109,24 @@ export function OfferExpandedRow({
                   <span>
                     {linked.maxPublishedStock !== null
                       ? t("stockCap.editAction", {
-                        max: linked.maxPublishedStock,
-                      })
+                          max: linked.maxPublishedStock,
+                        })
                       : t("stockCap.setAction")}
+                  </span>
+                </Button>
+              ) : null}
+              {onToggleSyncStock ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={linked.syncStockEnabled ? "outline" : "default"}
+                  disabled={isTogglingSyncStock}
+                  onClick={() => onToggleSyncStock(offer)}
+                >
+                  <span>
+                    {linked.syncStockEnabled
+                      ? t("actions.disableStockSync")
+                      : t("actions.enableStockSync")}
                   </span>
                 </Button>
               ) : null}
@@ -110,6 +134,12 @@ export function OfferExpandedRow({
                 type="button"
                 size="xs"
                 variant="outline"
+                disabled={!linked.syncStockEnabled || isSyncingStock}
+                title={
+                  !linked.syncStockEnabled
+                    ? t("actions.disabledSyncOff")
+                    : undefined
+                }
                 onClick={() => onSyncStock(offer)}
               >
                 <RefreshCw aria-hidden="true" className="size-3.5" />

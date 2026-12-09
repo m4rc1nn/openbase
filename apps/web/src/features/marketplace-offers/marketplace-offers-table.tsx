@@ -55,7 +55,9 @@ export interface MarketplaceOffersTableProps {
   readonly onRequestUnpair: (offer: MarketplaceOfferSummary) => void;
   readonly onSyncListingStock: (offer: MarketplaceOfferSummary) => void;
   readonly onSetStockCap?: (offer: MarketplaceOfferSummary) => void;
+  readonly onToggleSyncStock?: (offer: MarketplaceOfferSummary) => void;
   readonly isSyncingStock: boolean;
+  readonly isTogglingSyncStock?: boolean;
   readonly expandedOfferId?: string | null;
   readonly renderExpandedRow?: (offer: MarketplaceOfferSummary) => ReactNode;
 }
@@ -73,7 +75,9 @@ export function MarketplaceOffersTable({
   onRequestUnpair,
   onSyncListingStock,
   onSetStockCap,
+  onToggleSyncStock,
   isSyncingStock,
+  isTogglingSyncStock = false,
   expandedOfferId = null,
   renderExpandedRow,
 }: MarketplaceOffersTableProps) {
@@ -307,6 +311,24 @@ export function MarketplaceOffersTable({
                       disabledReason: syncDisabledReason,
                       onSelect: () => onSyncListingStock(offer),
                     },
+                    ...(linked && onToggleSyncStock
+                      ? [
+                          {
+                            id: "toggle-sync-stock",
+                            label: linked.syncStockEnabled
+                              ? t("actions.disableStockSync")
+                              : t("actions.enableStockSync"),
+                            icon: (
+                              <RefreshCw
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            ),
+                            disabled: isTogglingSyncStock,
+                            onSelect: () => onToggleSyncStock(offer),
+                          },
+                        ]
+                      : []),
                     ...(offerMaxStockEnabled && onSetStockCap
                       ? [
                           {
@@ -386,6 +408,7 @@ export function MarketplaceOffersTable({
     [
       expandedOfferId,
       isSyncingStock,
+      isTogglingSyncStock,
       locale,
       offerMaxStockEnabled,
       onOpenDetail,
@@ -393,6 +416,7 @@ export function MarketplaceOffersTable({
       onRequestUnpair,
       onSetStockCap,
       onSyncListingStock,
+      onToggleSyncStock,
       t,
       tTable,
     ],

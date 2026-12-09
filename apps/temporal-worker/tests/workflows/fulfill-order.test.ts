@@ -37,6 +37,7 @@ describe("fulfillOrderWorkflow", () => {
     const mockCreateShipment = vi.fn().mockResolvedValue(sampleShipment);
     const mockPersistDetails = vi.fn().mockResolvedValue(undefined);
     const mockUpdateMarketplace = vi.fn().mockResolvedValue(undefined);
+    const mockRecordDispatchFailure = vi.fn().mockResolvedValue(undefined);
 
     const worker = await Worker.create({
       connection: nativeConnection,
@@ -46,6 +47,7 @@ describe("fulfillOrderWorkflow", () => {
         createCourierShipmentActivity: mockCreateShipment,
         persistShipmentDetailsActivity: mockPersistDetails,
         updateMarketplaceFulfillmentActivity: mockUpdateMarketplace,
+        recordShipmentDispatchFailureActivity: mockRecordDispatchFailure,
       },
     });
 
@@ -90,6 +92,7 @@ describe("fulfillOrderWorkflow", () => {
       .mockRejectedValue(new Error("Marketplace API gateway 502 Bad Gateway"));
     const mockCancelShipment = vi.fn().mockResolvedValue(undefined);
     const mockRecordCompensation = vi.fn().mockResolvedValue(undefined);
+    const mockRecordDispatchFailure = vi.fn().mockResolvedValue(undefined);
 
     const worker = await Worker.create({
       connection: nativeConnection,
@@ -101,6 +104,7 @@ describe("fulfillOrderWorkflow", () => {
         updateMarketplaceFulfillmentActivity: mockUpdateMarketplace,
         cancelCourierShipmentActivity: mockCancelShipment,
         recordCompensationFailureActivity: mockRecordCompensation,
+        recordShipmentDispatchFailureActivity: mockRecordDispatchFailure,
       },
     });
 
@@ -130,6 +134,13 @@ describe("fulfillOrderWorkflow", () => {
         }),
       );
       expect(mockRecordCompensation).not.toHaveBeenCalled();
+      expect(mockRecordDispatchFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: "order-123",
+          workflowId: "test-fulfill-wf-compensate",
+          errorMessage: expect.stringContaining("Marketplace API gateway"),
+        }),
+      );
     });
   }, 30000);
 
@@ -147,6 +158,7 @@ describe("fulfillOrderWorkflow", () => {
         new Error("Courier network timeout during cancellation"),
       );
     const mockRecordCompensation = vi.fn().mockResolvedValue(undefined);
+    const mockRecordDispatchFailure = vi.fn().mockResolvedValue(undefined);
 
     const worker = await Worker.create({
       connection: nativeConnection,
@@ -158,6 +170,7 @@ describe("fulfillOrderWorkflow", () => {
         updateMarketplaceFulfillmentActivity: mockUpdateMarketplace,
         cancelCourierShipmentActivity: mockCancelShipment,
         recordCompensationFailureActivity: mockRecordCompensation,
+        recordShipmentDispatchFailureActivity: mockRecordDispatchFailure,
       },
     });
 
@@ -186,6 +199,67 @@ describe("fulfillOrderWorkflow", () => {
           shipmentId: "inpost-ship-123",
         }),
       );
+      expect(mockRecordDispatchFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: "order-456",
+          workflowId: "test-fulfill-wf-escalate",
+          errorMessage: expect.stringContaining("Marketplace API gateway"),
+        }),
+      );
+    });
+  }, 30000);
+
+  it("records dispatch failure when createCourierShipmentActivity fails without invoking cancellation", async () => {
+    const { client, nativeConnection } = testEnv;
+
+    const mockCreateShipment = vi
+      .fn()
+      .mockRejectedValue(
+        new Error(
+          "Allegro getCreateShipmentCommandStatus failed (404 Not Found): Podany punkt nie został odnaleziony",
+        ),
+      );
+    const mockCancelShipment = vi.fn().mockResolvedValue(undefined);
+    const mockRecordDispatchFailure = vi.fn().mockResolvedValue(undefined);
+
+    const worker = await Worker.create({
+      connection: nativeConnection,
+      taskQueue: "test-fulfill-create-fail-queue",
+      workflowsPath,
+      activities: {
+        createCourierShipmentActivity: mockCreateShipment,
+        cancelCourierShipmentActivity: mockCancelShipment,
+        recordShipmentDispatchFailureActivity: mockRecordDispatchFailure,
+      },
+    });
+
+    await worker.runUntil(async () => {
+      await expect(
+        client.workflow.execute(fulfillOrderWorkflow, {
+          workflowId: "test-fulfill-wf-create-fail",
+          taskQueue: "test-fulfill-create-fail-queue",
+          args: [
+            {
+              orderId: "order-789",
+              dimensions: {
+                lengthMm: 200,
+                widthMm: 150,
+                heightMm: 100,
+                weightKg: 1.0,
+              },
+            },
+          ],
+        }),
+      ).rejects.toThrow();
+
+      expect(mockCancelShipment).not.toHaveBeenCalled();
+      expect(mockRecordDispatchFailure).toHaveBeenCalledWith({
+        orderId: "order-789",
+        workflowId: "test-fulfill-wf-create-fail",
+        errorMessage: expect.stringContaining(
+          "Podany punkt nie został odnaleziony",
+        ),
+      });
     });
   }, 30000);
 });

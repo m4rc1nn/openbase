@@ -370,10 +370,109 @@ describe("ShipmentDispatchPanel", () => {
       await screen.findByText(/shipping label ready to print/i),
     ).toBeDefined();
     expect(
-      screen.getByRole("button", { name: /confirm carrier handover/i }),
-    ).toBeDefined();
+      screen.queryByRole("button", { name: /confirm carrier handover/i }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: /create \/ get shipping label/i }),
     ).toBeNull();
+
+    const missingLabelDetail: OrderDetailResponse = {
+      ...makeDetail(OrderStatus.PACKED),
+      shipment: {
+        id: "ship-no-label-1",
+        carrier: "ALLEGRO",
+        trackingNumber: "AD0SR2K4JKN6DFMX2",
+        trackingUrl: null,
+        status: "CREATED",
+        labelFormat: null,
+        hasLabel: false,
+      },
+    };
+
+    rerender(
+      <ShipmentDispatchPanel
+        detail={missingLabelDetail}
+        soundEnabled={false}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/shipment created — label file missing/i),
+    ).toBeDefined();
+    expect(screen.queryByText(/shipping label ready to print/i)).toBeNull();
+  });
+
+  it("stops spinning and offers retry when PROCESSED dispatch has no shipment past SHIPMENT_AWAIT_TIMEOUT_MS", async () => {
+    const staleProcessedAt = new Date(Date.now() - 65_000).toISOString();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/v1/integrations/summaries")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      if (url.includes("/v1/shipments/dispatches/")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              dispatchId: DISPATCH_ID,
+              orderId: ORDER_ID,
+              status: "PROCESSED",
+              retryCount: 0,
+              lastError: null,
+              processedAt: staleProcessedAt,
+              createdAt: staleProcessedAt,
+              shipment: null,
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            dispatchId: DISPATCH_ID,
+            orderId: ORDER_ID,
+            courierIntegrationId: COURIER_ID,
+            idempotencyKey: "idem-timeout",
+            status: "PENDING",
+          }),
+          {
+            status: 202,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+      );
+    });
+
+    render(
+      <ShipmentDispatchPanel
+        detail={makeDetail(OrderStatus.PACKED)}
+        soundEnabled={false}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const submitButton = await screen.findByRole("button", {
+      name: /create \/ get shipping label/i,
+    });
+    fireEvent.click(submitButton);
+
+    expect(
+      await screen.findByText(/carrier did not respond in time/i),
+    ).toBeDefined();
+    expect(
+      screen.queryByText(/waiting for tracking number and shipping label/i),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /try creating label again/i }),
+    ).toBeDefined();
   });
 });
