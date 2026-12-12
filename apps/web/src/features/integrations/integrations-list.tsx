@@ -7,6 +7,7 @@ import {
   IntegrationType,
   type Integration,
 } from "@openbase/contracts";
+import { isMarketplaceBoundCourierProvider } from "@openbase/integrations-core";
 import {
   ExternalLink,
   Eye,
@@ -255,13 +256,17 @@ export function IntegrationsList({
                   integration.status === IntegrationStatus.ACTIVE;
                 const isSyncing = syncingIntegrationId === integration.id;
 
-                const parentId =
-                  integration.parentIntegrationId ??
-                  (typeof integration.config[
-                    "linkedMarketplaceIntegrationId"
-                  ] === "string"
-                    ? integration.config["linkedMarketplaceIntegrationId"]
-                    : null);
+                const isBoundCourier =
+                  integration.type === IntegrationType.COURIER &&
+                  isMarketplaceBoundCourierProvider(integration.provider);
+                const parentId = isBoundCourier
+                  ? (integration.parentIntegrationId ??
+                    (typeof integration.config[
+                      "linkedMarketplaceIntegrationId"
+                    ] === "string"
+                      ? integration.config["linkedMarketplaceIntegrationId"]
+                      : null))
+                  : null;
                 const parentIntegration = parentId
                   ? integrationById.get(parentId)
                   : undefined;

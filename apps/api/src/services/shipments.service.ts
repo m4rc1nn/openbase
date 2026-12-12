@@ -1755,6 +1755,7 @@ export function createDrizzleShipmentsService(
       accountId: auth.accountId,
       integrationId,
       mode: "auto",
+      allowInactiveCourier: true,
     });
 
     const shipmentIdSet = new Set<string>();

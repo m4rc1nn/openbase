@@ -594,7 +594,18 @@ describe("ShipmentDispatchPanel", () => {
     expect(
       screen.getByText(/linked to sales channel: allegro konto a/i),
     ).toBeDefined();
-    expect(screen.queryByText(/wza konto b/i)).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: /courier/i }));
+    const allegroOptions = await screen.findAllByRole("option");
+    const allegroOptionTexts = allegroOptions.map(
+      (opt) => opt.textContent ?? "",
+    );
+    expect(
+      allegroOptionTexts.some((t) => t.includes("WzA Konto A (ALLEGRO_WZA)")),
+    ).toBe(true);
+    expect(
+      allegroOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
+    ).toBe(true);
+    expect(allegroOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
     unmount();
 
     const shopifyDetail: OrderDetailResponse = {
@@ -610,7 +621,15 @@ describe("ShipmentDispatchPanel", () => {
     );
 
     expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
-    expect(screen.queryByText(/wza konto a/i)).toBeNull();
-    expect(screen.queryByText(/wza konto b/i)).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: /courier/i }));
+    const shopifyOptions = await screen.findAllByRole("option");
+    const shopifyOptionTexts = shopifyOptions.map(
+      (opt) => opt.textContent ?? "",
+    );
+    expect(
+      shopifyOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
+    ).toBe(true);
+    expect(shopifyOptionTexts.some((t) => /wza konto a/i.test(t))).toBe(false);
+    expect(shopifyOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
   });
 });
