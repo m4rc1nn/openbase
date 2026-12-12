@@ -79,6 +79,12 @@ docker compose --profile full up -d --build                                     
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d --build  # Hardened production stack
 ```
 
+For low-RAM VPS hosts (2 GB - 4 GB), layer `deploy/vps/docker-compose.low-ram.yml` on top of `docker-compose.prod.yml` and optionally build locally and stream images over SSH with `deploy/vps/deploy-ssh.sh`:
+
+```bash
+DEPLOY_HOST=user@your-vps.example.com ./deploy/vps/deploy-ssh.sh
+```
+
 Apply pending PostgreSQL migrations:
 
 ```bash
@@ -267,7 +273,6 @@ Next.js 16 App Router operator console and WMS interface:
 - `pnpm run db:migrate`: Applies pending Drizzle migrations in `packages/database`.
 - `pnpm run admin:bootstrap` (`scripts/bootstrap-admin.mjs`): Optional headless CLI to create the initial administrator account before exposing the web console (permanently closing `/setup`).
 - `pnpm run admin:reset-password` (`scripts/reset-password.mjs`): Host-level password recovery CLI to set a new password directly (hidden prompt or `--password-file`) or generate a single-use 30-minute `/reset-password?token=...` link (`--link`), revoking all active sessions.
-- `pnpm run allegro:token` (`scripts/allegro-token.mjs`): Interactive local OAuth2 authorization code flow helper for obtaining Allegro production or sandbox `access_token` and `refresh_token` credentials.
 
 ---
 

@@ -21,7 +21,7 @@ const TARGET_FILES = {
 };
 
 const NODE_ENVS = new Set(["development", "test", "production"]);
-const LOG_LEVELS = new Set(["trace", "debug", "info", "warn", "error", "fatal"]);
+const LOG_LEVELS = new Set(["trace", "debug", "info", "warn", "error"]);
 const BACK_SENTINEL = Symbol("BACK");
 
 function isBackCommand(raw) {
@@ -165,6 +165,49 @@ function maskSecret(value) {
   return `${"*".repeat(8)}...${value.slice(-4)}`;
 }
 
+function promptHiddenText(rl, promptLabel) {
+  return new Promise((resolve, reject) => {
+    rl.pause();
+    output.write(promptLabel);
+    let value = "";
+    const wasRaw = input.isRaw;
+    input.setRawMode(true);
+    input.resume();
+
+    const cleanup = () => {
+      input.removeListener("data", onData);
+      input.setRawMode(Boolean(wasRaw));
+      input.pause();
+      rl.resume();
+    };
+
+    const onData = (chunk) => {
+      const text = chunk.toString("utf8");
+      for (const ch of text) {
+        if (ch === "\u0003") {
+          cleanup();
+          output.write("\n");
+          reject(new Error("Cancelled by user."));
+          return;
+        }
+        if (ch === "\r" || ch === "\n") {
+          cleanup();
+          output.write("\n");
+          resolve(value);
+          return;
+        }
+        if (ch === "\u007f" || ch === "\b") {
+          value = value.slice(0, -1);
+          continue;
+        }
+        value += ch;
+      }
+    };
+
+    input.on("data", onData);
+  });
+}
+
 async function promptText(rl, options) {
   const {
     label,
@@ -196,7 +239,10 @@ async function promptText(rl, options) {
       : defaultValue
         ? ` [${defaultValue}]`
         : "";
-    const answer = await rl.question(`${label}${defaultHint}: `);
+    const answer =
+      secret && input.isTTY
+        ? await promptHiddenText(rl, `${label}${defaultHint}: `)
+        : await rl.question(`${label}${defaultHint}: `);
     if (isBackCommand(answer)) {
       if (canGoBack) return BACK_SENTINEL;
       console.error("  Already at the first step.");
@@ -319,13 +365,13 @@ function buildSteps(
     {
       key: "logLevel",
       type: "text",
-      label: "LOG_LEVEL (trace/debug/info/warn/error/fatal)",
+      label: "LOG_LEVEL (trace/debug/info/warn/error)",
       required: true,
       defaultValue: (s) => s.logLevel ?? mergedExisting.LOG_LEVEL ?? "info",
       validate: (val) =>
         LOG_LEVELS.has(val)
           ? null
-          : "LOG_LEVEL must be one of trace, debug, info, warn, error, fatal.",
+          : "LOG_LEVEL must be one of trace, debug, info, warn, error.",
     },
     {
       key: "openbaseSecretKey",
@@ -553,6 +599,27 @@ function buildSteps(
         validatePositiveInt(val, "ORDER_SYNC_INTERVAL_MINUTES", 1),
     },
     {
+      key: "trackingSyncIntervalMinutes",
+      type: "text",
+      label: "TRACKING_SYNC_INTERVAL_MINUTES",
+      when: (s) => Boolean(s.customizeOutbox),
+      defaultValue: (s) =>
+        s.trackingSyncIntervalMinutes ??
+        mergedExisting.TRACKING_SYNC_INTERVAL_MINUTES ??
+        "10",
+      validate: (val) => {
+        const intErr = validatePositiveInt(
+          val,
+          "TRACKING_SYNC_INTERVAL_MINUTES",
+          5,
+        );
+        if (intErr) return intErr;
+        return Number(val) > 1440
+          ? "TRACKING_SYNC_INTERVAL_MINUTES must be <= 1440."
+          : null;
+      },
+    },
+    {
       key: "orderSyncLookbackDays",
       type: "text",
       label: "ORDER_SYNC_INITIAL_LOOKBACK_DAYS",
@@ -756,6 +823,51 @@ function buildSteps(
       defaultValue: (s) =>
         s.jwtAlgorithms ?? mergedExisting.JWT_ALGORITHMS ?? "RS256,EdDSA",
     },
+
+    // 7. Optional Allegro OAuth2 App
+    {
+      key: "configureAllegro",
+      section: "7. Optional Allegro OAuth2 App",
+      type: "yesno",
+      label: "Configure shared Allegro OAuth2 app credentials?",
+      defaultValue: (s) =>
+        s.configureAllegro ??
+        Boolean(
+          mergedExisting.ALLEGRO_CLIENT_ID ||
+            mergedExisting.ALLEGRO_CLIENT_SECRET,
+        ),
+    },
+    {
+      key: "allegroClientId",
+      type: "text",
+      label: "ALLEGRO_CLIENT_ID",
+      required: true,
+      when: (s) => Boolean(s.configureAllegro),
+      defaultValue: (s) =>
+        s.allegroClientId ?? mergedExisting.ALLEGRO_CLIENT_ID ?? "",
+    },
+    {
+      key: "allegroClientSecret",
+      type: "text",
+      label: "ALLEGRO_CLIENT_SECRET",
+      secret: true,
+      required: true,
+      when: (s) => Boolean(s.configureAllegro),
+      defaultValue: (s) =>
+        s.allegroClientSecret ?? mergedExisting.ALLEGRO_CLIENT_SECRET ?? "",
+    },
+    {
+      key: "allegroRedirectUri",
+      type: "text",
+      label: "ALLEGRO_REDIRECT_URI",
+      required: true,
+      when: (s) => Boolean(s.configureAllegro),
+      defaultValue: (s) =>
+        s.allegroRedirectUri ??
+        mergedExisting.ALLEGRO_REDIRECT_URI ??
+        `${s.openbasePublicUrl}/integrations/allegro/callback`,
+      validate: (val) => validateHttpUrl(val, "ALLEGRO_REDIRECT_URI"),
+    },
   ];
 }
 
@@ -894,10 +1006,19 @@ async function main() {
         state.orderSyncIntervalMinutes ??
         mergedExisting.ORDER_SYNC_INTERVAL_MINUTES ??
         "5";
+      const trackingSyncIntervalMinutes =
+        state.trackingSyncIntervalMinutes ??
+        mergedExisting.TRACKING_SYNC_INTERVAL_MINUTES ??
+        "10";
       const orderSyncLookbackDays =
         state.orderSyncLookbackDays ??
         mergedExisting.ORDER_SYNC_INITIAL_LOOKBACK_DAYS ??
         "30";
+      const sessionCookieName = mergedExisting.SESSION_COOKIE_NAME;
+      const sessionIdleTtlMs = mergedExisting.SESSION_IDLE_TTL_MS;
+      const sessionAbsoluteTtlMs = mergedExisting.SESSION_ABSOLUTE_TTL_MS;
+      const featureOfferMaxStock = mergedExisting.FEATURE_OFFER_MAX_STOCK;
+      const featurePurchaseCost = mergedExisting.FEATURE_PURCHASE_COST;
       const rateLimitMax = mergedExisting.RATE_LIMIT_MAX || "100";
       const rateLimitWindowMs = mergedExisting.RATE_LIMIT_WINDOW_MS || "60000";
       const trustProxy =
@@ -978,6 +1099,9 @@ async function main() {
               ["TRUST_PROXY", trustProxy],
               ["RATE_LIMIT_MAX", rateLimitMax],
               ["RATE_LIMIT_WINDOW_MS", rateLimitWindowMs],
+              ["SESSION_COOKIE_NAME", sessionCookieName],
+              ["SESSION_IDLE_TTL_MS", sessionIdleTtlMs],
+              ["SESSION_ABSOLUTE_TTL_MS", sessionAbsoluteTtlMs],
             ],
           },
           {
@@ -1010,6 +1134,7 @@ async function main() {
               ["OUTBOX_BATCH_SIZE", outboxBatchSize],
               ["OUTBOX_CONCURRENCY", outboxConcurrency],
               ["ORDER_SYNC_INTERVAL_MINUTES", orderSyncIntervalMinutes],
+              ["TRACKING_SYNC_INTERVAL_MINUTES", trackingSyncIntervalMinutes],
               ["ORDER_SYNC_INITIAL_LOOKBACK_DAYS", orderSyncLookbackDays],
             ],
           },
@@ -1047,6 +1172,23 @@ async function main() {
                 ]
               : [],
           },
+          {
+            title: "Allegro OAuth2 App",
+            entries: state.configureAllegro
+              ? [
+                  ["ALLEGRO_CLIENT_ID", state.allegroClientId],
+                  ["ALLEGRO_CLIENT_SECRET", state.allegroClientSecret],
+                  ["ALLEGRO_REDIRECT_URI", state.allegroRedirectUri],
+                ]
+              : [],
+          },
+          {
+            title: "Feature Flags",
+            entries: [
+              ["FEATURE_OFFER_MAX_STOCK", featureOfferMaxStock],
+              ["FEATURE_PURCHASE_COST", featurePurchaseCost],
+            ],
+          },
         ]),
         api: serializeEnvSectioned([
           {
@@ -1061,6 +1203,9 @@ async function main() {
               ["TRUST_PROXY", trustProxy],
               ["RATE_LIMIT_MAX", rateLimitMax],
               ["RATE_LIMIT_WINDOW_MS", rateLimitWindowMs],
+              ["SESSION_COOKIE_NAME", sessionCookieName],
+              ["SESSION_IDLE_TTL_MS", sessionIdleTtlMs],
+              ["SESSION_ABSOLUTE_TTL_MS", sessionAbsoluteTtlMs],
             ],
           },
           {
@@ -1095,6 +1240,23 @@ async function main() {
                 ]
               : [],
           },
+          {
+            title: "Allegro OAuth2 App",
+            entries: state.configureAllegro
+              ? [
+                  ["ALLEGRO_CLIENT_ID", state.allegroClientId],
+                  ["ALLEGRO_CLIENT_SECRET", state.allegroClientSecret],
+                  ["ALLEGRO_REDIRECT_URI", state.allegroRedirectUri],
+                ]
+              : [],
+          },
+          {
+            title: "Feature Flags",
+            entries: [
+              ["FEATURE_OFFER_MAX_STOCK", featureOfferMaxStock],
+              ["FEATURE_PURCHASE_COST", featurePurchaseCost],
+            ],
+          },
         ]),
         worker: serializeEnvSectioned([
           {
@@ -1108,6 +1270,7 @@ async function main() {
               ["TEMPORAL_NAMESPACE", state.temporalNamespace],
               ["TEMPORAL_TASK_QUEUE", state.temporalTaskQueue],
               ["ORDER_SYNC_INTERVAL_MINUTES", orderSyncIntervalMinutes],
+              ["TRACKING_SYNC_INTERVAL_MINUTES", trackingSyncIntervalMinutes],
               ["ORDER_SYNC_INITIAL_LOOKBACK_DAYS", orderSyncLookbackDays],
             ],
           },
@@ -1119,6 +1282,22 @@ async function main() {
               ["S3_BUCKET", state.s3Bucket],
               ["S3_ACCESS_KEY", state.s3AccessKey],
               ["S3_SECRET_KEY", state.s3SecretKey],
+            ],
+          },
+          {
+            title: "Allegro OAuth2 App",
+            entries: state.configureAllegro
+              ? [
+                  ["ALLEGRO_CLIENT_ID", state.allegroClientId],
+                  ["ALLEGRO_CLIENT_SECRET", state.allegroClientSecret],
+                ]
+              : [],
+          },
+          {
+            title: "Feature Flags",
+            entries: [
+              ["FEATURE_OFFER_MAX_STOCK", featureOfferMaxStock],
+              ["FEATURE_PURCHASE_COST", featurePurchaseCost],
             ],
           },
         ]),
@@ -1149,6 +1328,14 @@ async function main() {
               ["OPENBASE_API_URL", state.openbaseApiUrl],
               ["OPENBASE_PUBLIC_URL", state.openbasePublicUrl],
               ["COOKIE_SECURE", cookieSecure],
+              ["SESSION_COOKIE_NAME", sessionCookieName],
+            ],
+          },
+          {
+            title: "Feature Flags",
+            entries: [
+              ["FEATURE_OFFER_MAX_STOCK", featureOfferMaxStock],
+              ["FEATURE_PURCHASE_COST", featurePurchaseCost],
             ],
           },
         ]),
