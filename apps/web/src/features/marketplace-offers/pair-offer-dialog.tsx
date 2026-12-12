@@ -1,21 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
-import { Search } from "lucide-react";
-import type { MarketplaceOfferSummary } from "@openbase/contracts";
+import { Check, Link2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import type {
+  MarketplaceOfferSummary,
+  ProductVariant,
+} from "@openbase/contracts";
+import {
+  EntityPickerDialogShell,
+  EntityPickerRow,
+  dedupeById,
+  useDebouncedValue,
+} from "@/components/openbase/entity-picker-dialog";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -23,9 +27,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
-import { useToast } from "@/components/openbase/toast-provider";
 import { useInfiniteProducts } from "@/features/products/use-products-queries";
+import { formatMoney } from "@/lib/formatters";
 import {
   useBulkPairMarketplaceOffersMutation,
   usePairMarketplaceOfferMutation,
@@ -38,28 +41,40 @@ export interface PairOfferDialogProps {
   readonly onCompleted?: () => void;
 }
 
-export function PairOfferDialog({
-  offer,
-  offers = [],
+interface PickerVariant extends ProductVariant {
+  readonly productName: string;
+  readonly productImageUrl: string | null;
+}
+
+interface PairOfferBodyProps {
+  readonly targetOffers: readonly MarketplaceOfferSummary[];
+  readonly onClose: () => void;
+  readonly onCompleted?: () => void;
+}
+
+function PairOfferBody({
+  targetOffers,
   onClose,
   onCompleted,
-}: PairOfferDialogProps) {
+}: PairOfferBodyProps) {
+  const locale = useLocale();
   const t = useTranslations("marketplaceOffers.pairDialog");
   const tOffers = useTranslations("marketplaceOffers");
+  const tEntityPicker = useTranslations("entityPicker");
   const tCommon = useTranslations("common");
   const toast = useToast();
   const pairMutation = usePairMarketplaceOfferMutation();
   const bulkPairMutation = useBulkPairMarketplaceOffersMutation();
 
-  const targetOffers = useMemo(
-    () => (offers.length > 0 ? offers : offer ? [offer] : []),
-    [offer, offers],
-  );
   const isBulk = targetOffers.length > 1;
-  const singleOffer = targetOffers.length === 1 ? targetOffers[0] : null;
+  const singleOffer =
+    targetOffers.length === 1 ? (targetOffers[0] ?? null) : null;
 
   const [search, setSearch] = useState("");
-  const [selectedVariantId, setSelectedVariantId] = useState<string>("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  const [selectedVariant, setSelectedVariant] = useState<PickerVariant | null>(
+    null,
+  );
   const [syncStockEnabled, setSyncStockEnabled] = useState(true);
   const [initializeLocalStock, setInitializeLocalStock] = useState(false);
   const [initSourceOfferId, setInitSourceOfferId] = useState<string>("none");
@@ -68,20 +83,35 @@ export function PairOfferDialog({
   );
 
   const productsQuery = useInfiniteProducts({
-    search: search.trim() || undefined,
+    search: debouncedSearch || undefined,
     limit: 20,
   });
 
-  const variants = (
-    productsQuery.data?.pages.flatMap((p) => p.data) ?? []
-  ).flatMap((p) =>
-    p.variants.map((v) => ({
-      ...v,
-      productName: p.name,
-    })),
+  const variants = useMemo(
+    () =>
+      dedupeById(
+        (productsQuery.data?.pages.flatMap((p) => p.data) ?? []).flatMap((p) =>
+          p.variants.map((v) => ({
+            ...v,
+            productName: p.name,
+            productImageUrl: v.imageUrl ?? p.imageUrl ?? null,
+          })),
+        ),
+      ),
+    [productsQuery.data],
   );
 
-  const selectedVariant = variants.find((v) => v.id === selectedVariantId);
+  const resolvedSelectedVariant = useMemo(() => {
+    if (!selectedVariant) return null;
+    return variants.find((v) => v.id === selectedVariant.id) ?? selectedVariant;
+  }, [selectedVariant, variants]);
+
+  const isSelectedAlreadyLinkedToSingleOffer = Boolean(
+    singleOffer &&
+    resolvedSelectedVariant &&
+    singleOffer.linkedVariant?.variantId === resolvedSelectedVariant.id,
+  );
+
   const unlinkedTargetOffers = useMemo(
     () => targetOffers.filter((item) => !item.linkedVariant),
     [targetOffers],
@@ -95,16 +125,23 @@ export function PairOfferDialog({
   );
 
   const variantHasZeroStock = Boolean(
-    selectedVariant &&
-    selectedVariant.totalOnHand === 0 &&
-    selectedVariant.totalReserved === 0,
+    resolvedSelectedVariant &&
+    resolvedSelectedVariant.totalOnHand === 0 &&
+    resolvedSelectedVariant.totalReserved === 0,
   );
   const canInitializeStock = Boolean(
-    variantHasZeroStock && offersWithStock.length > 0,
+    variantHasZeroStock &&
+    offersWithStock.length > 0 &&
+    !isSelectedAlreadyLinkedToSingleOffer,
   );
 
-  const handleSelectVariant = (variant: (typeof variants)[number]) => {
-    setSelectedVariantId(variant.id);
+  const resolvedInitSourceOffer =
+    canInitializeStock && initSourceOfferId !== "none"
+      ? offersWithStock.find((o) => o.id === initSourceOfferId)
+      : undefined;
+
+  const handleSelectVariant = (variant: PickerVariant) => {
+    setSelectedVariant(variant);
     setIdempotencyKey(crypto.randomUUID());
     const hasZero = variant.totalOnHand === 0 && variant.totalReserved === 0;
     if (singleOffer) {
@@ -123,15 +160,27 @@ export function PairOfferDialog({
     }
   };
 
-  const handlePair = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (targetOffers.length === 0 || !selectedVariantId) return;
+  const handleClearSelection = () => {
+    setSelectedVariant(null);
+    setInitializeLocalStock(false);
+    setInitSourceOfferId("none");
+    setIdempotencyKey(crypto.randomUUID());
+  };
+
+  const handlePair = async () => {
+    if (
+      targetOffers.length === 0 ||
+      !resolvedSelectedVariant ||
+      isSelectedAlreadyLinkedToSingleOffer
+    ) {
+      return;
+    }
 
     if (singleOffer) {
       await pairMutation.mutateAsync({
         offerId: singleOffer.id,
         payload: {
-          variantId: selectedVariantId,
+          variantId: resolvedSelectedVariant.id,
           syncStockEnabled,
           initializeLocalStock: canInitializeStock
             ? initializeLocalStock
@@ -142,13 +191,10 @@ export function PairOfferDialog({
       toast.success(tOffers("toasts.pairedTitle"));
     } else {
       const result = await bulkPairMutation.mutateAsync({
-        variantId: selectedVariantId,
+        variantId: resolvedSelectedVariant.id,
         offerIds: targetOffers.map((item) => item.id),
         syncStockEnabled,
-        initializeLocalStockFromOfferId:
-          canInitializeStock && initSourceOfferId !== "none"
-            ? initSourceOfferId
-            : undefined,
+        initializeLocalStockFromOfferId: resolvedInitSourceOffer?.id,
         idempotencyKey,
       });
 
@@ -175,7 +221,7 @@ export function PairOfferDialog({
       }
     }
 
-    setSelectedVariantId("");
+    setSelectedVariant(null);
     setInitializeLocalStock(false);
     setInitSourceOfferId("none");
     setIdempotencyKey(crypto.randomUUID());
@@ -186,180 +232,326 @@ export function PairOfferDialog({
   const activeError = pairMutation.error ?? bulkPairMutation.error;
   const isSubmitting = pairMutation.isPending || bulkPairMutation.isPending;
 
+  const contextStrip = singleOffer ? (
+    <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <EntityThumbnail
+          src={singleOffer.imageUrl}
+          alt={singleOffer.name}
+          size="sm"
+        />
+        <div className="min-w-0">
+          <div
+            className="truncate font-medium text-foreground"
+            title={singleOffer.name}
+          >
+            {singleOffer.name}
+          </div>
+          <div
+            translate="no"
+            className="truncate font-mono text-[11px] text-muted-foreground"
+          >
+            #{singleOffer.externalOfferId}
+            {singleOffer.externalSku
+              ? ` · SKU: ${singleOffer.externalSku}`
+              : ""}
+            {singleOffer.ean ? ` · EAN: ${singleOffer.ean}` : ""}
+          </div>
+        </div>
+      </div>
+      <div className="shrink-0 text-right tabular-nums">
+        {singleOffer.priceGross ? (
+          <div className="font-medium text-foreground">
+            {formatMoney(singleOffer.priceGross, singleOffer.currency, locale)}
+          </div>
+        ) : null}
+        <div className="text-[11px] text-muted-foreground">
+          {t("availableStock", { count: singleOffer.availableStock })}
+        </div>
+      </div>
+    </div>
+  ) : isBulk ? (
+    <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+      {t("bulkSummary", {
+        unlinked: unlinkedTargetOffers.length,
+        linked: targetOffers.length - unlinkedTargetOffers.length,
+      })}
+    </div>
+  ) : null;
+
+  const selectionOptionsSlot = (
+    <div className="space-y-2.5 text-xs">
+      {resolvedSelectedVariant ? (
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2">
+          <div className="min-w-0">
+            <div className="text-[11px] text-muted-foreground">
+              {t("selectedVariantLabel")}
+            </div>
+            <div className="truncate font-medium text-foreground">
+              {resolvedSelectedVariant.productName}
+              {resolvedSelectedVariant.name &&
+                resolvedSelectedVariant.name !==
+                resolvedSelectedVariant.productName
+                ? ` · ${resolvedSelectedVariant.name}`
+                : ""}
+            </div>
+            <div
+              translate="no"
+              className="truncate font-mono text-[11px] text-muted-foreground"
+            >
+              {resolvedSelectedVariant.sku}
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={handleClearSelection}
+          >
+            {tEntityPicker("clearSelection")}
+          </Button>
+        </div>
+      ) : null}
+
+      {isSelectedAlreadyLinkedToSingleOffer ? (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-foreground">
+          {t("alreadyLinkedNotice")}
+        </p>
+      ) : null}
+
+      <label className="flex cursor-pointer items-center gap-2">
+        <Checkbox
+          checked={syncStockEnabled}
+          onCheckedChange={(checked) => setSyncStockEnabled(Boolean(checked))}
+        />
+        <span>{t("syncStock")}</span>
+      </label>
+
+      {canInitializeStock && singleOffer ? (
+        <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5">
+          <label className="flex cursor-pointer items-center gap-2 font-medium">
+            <Checkbox
+              checked={initializeLocalStock}
+              onCheckedChange={(checked) => {
+                setInitializeLocalStock(Boolean(checked));
+                setIdempotencyKey(crypto.randomUUID());
+              }}
+            />
+            <span>
+              {t("initializeLocalStock", {
+                count: singleOffer.availableStock,
+              })}
+            </span>
+          </label>
+          <p className="pl-6 text-[11px] text-muted-foreground">
+            {t("initializeLocalStockWarning")}
+          </p>
+        </div>
+      ) : null}
+
+      {canInitializeStock && isBulk ? (
+        <div className="space-y-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5">
+          <div className="font-medium text-foreground">
+            {t("initSourceLabel")}
+          </div>
+          <Select
+            value={resolvedInitSourceOffer?.id ?? "none"}
+            onValueChange={(val) => {
+              setInitSourceOfferId(val ?? "none");
+              setIdempotencyKey(crypto.randomUUID());
+            }}
+          >
+            <SelectTrigger className="w-full bg-background">
+              <SelectValue>
+                {resolvedInitSourceOffer
+                  ? `#${resolvedInitSourceOffer.externalOfferId} — ${t("piecesShort", { count: resolvedInitSourceOffer.availableStock })} (${resolvedInitSourceOffer.name})`
+                  : t("initSkipOption")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">{t("initSkipOption")}</SelectItem>
+              {offersWithStock.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  #{item.externalOfferId} —{" "}
+                  {t("piecesShort", { count: item.availableStock })} (
+                  {item.name})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-muted-foreground">
+            {t("initializeLocalStockWarning")}
+          </p>
+        </div>
+      ) : null}
+
+      {activeError ? (
+        <ProblemAlert error={activeError} title={t("title")} />
+      ) : null}
+    </div>
+  );
+
+  return (
+    <EntityPickerDialogShell
+      title={
+        <>
+          <Link2 aria-hidden="true" className="size-4 text-muted-foreground" />
+          <span>
+            {isBulk
+              ? t("bulkTitle", { count: targetOffers.length })
+              : t("title")}
+          </span>
+        </>
+      }
+      description={t("description")}
+      contextStrip={contextStrip}
+      searchValue={search}
+      onSearchChange={setSearch}
+      searchPlaceholder={t("searchPlaceholder")}
+      clearSearchLabel={tEntityPicker("clearSearch")}
+      resetScrollKey={debouncedSearch}
+      itemCount={variants.length}
+      isInitialLoading={productsQuery.isLoading}
+      isInitialError={productsQuery.isError}
+      initialError={productsQuery.error}
+      onRetryInitial={() => void productsQuery.refetch()}
+      hasNextPage={Boolean(productsQuery.hasNextPage)}
+      isFetchingNextPage={productsQuery.isFetchingNextPage}
+      isFetchNextPageError={productsQuery.isFetchNextPageError}
+      onLoadMore={() => void productsQuery.fetchNextPage()}
+      loadingLabel={tEntityPicker("loading")}
+      loadingMoreLabel={tEntityPicker("loadingMore")}
+      loadMoreLabel={t("loadMoreVariants")}
+      retryLabel={tEntityPicker("retry")}
+      endOfResultsLabel={tEntityPicker("endOfResults", {
+        count: variants.length,
+      })}
+      nextPageErrorLabel={tEntityPicker("nextPageError")}
+      errorTitle={t("title")}
+      emptyState={
+        <p>{debouncedSearch ? t("noMatchesTitle") : t("emptyTitle")}</p>
+      }
+      selectionOptionsSlot={selectionOptionsSlot}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            {tCommon("cancel")}
+          </Button>
+          <Button
+            type="button"
+            disabled={
+              !resolvedSelectedVariant ||
+              isSelectedAlreadyLinkedToSingleOffer ||
+              isSubmitting
+            }
+            onClick={() => void handlePair()}
+          >
+            {isSubmitting
+              ? t("pairing")
+              : isBulk
+                ? t("confirmBulk", { count: targetOffers.length })
+                : t("pairSubmit")}
+          </Button>
+        </>
+      }
+    >
+      {variants.map((v) => {
+        const isSelected = resolvedSelectedVariant?.id === v.id;
+        const isAlreadyLinkedToSingleOffer = Boolean(
+          singleOffer?.linkedVariant?.variantId === v.id,
+        );
+        const fullTitle =
+          v.name && v.name !== v.productName
+            ? `${v.productName} · ${v.name}`
+            : v.productName;
+
+        return (
+          <EntityPickerRow
+            key={v.id}
+            as="button"
+            selected={isSelected}
+            disabled={isAlreadyLinkedToSingleOffer}
+            onClick={() => handleSelectVariant(v)}
+            leadingControl={
+              <span
+                aria-hidden="true"
+                className={`flex size-4 items-center justify-center rounded-full border transition-colors ${isSelected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-muted-foreground/50 bg-transparent dark:bg-input/30"
+                  }`}
+              >
+                {isSelected ? <Check className="size-2.5" /> : null}
+              </span>
+            }
+            thumbnail={
+              <EntityThumbnail
+                src={v.productImageUrl}
+                alt={fullTitle}
+                size="sm"
+              />
+            }
+            title={fullTitle}
+            meta={
+              <>
+                <span translate="no" className="truncate font-mono">
+                  {v.sku}
+                </span>
+                {v.ean ? (
+                  <span translate="no" className="truncate font-mono">
+                    EAN: {v.ean}
+                  </span>
+                ) : null}
+              </>
+            }
+            trailingPrimary={
+              <span className="text-xs font-medium text-foreground">
+                {t("availableStock", { count: v.totalSellable })}
+              </span>
+            }
+            trailingBadge={
+              isAlreadyLinkedToSingleOffer ? (
+                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                  {t("alreadyLinkedBadge")}
+                </Badge>
+              ) : v.listingsCount > 0 ? (
+                <span className="text-[11px] text-muted-foreground">
+                  {t("linkedCount", { count: v.listingsCount })}
+                </span>
+              ) : undefined
+            }
+          />
+        );
+      })}
+    </EntityPickerDialogShell>
+  );
+}
+
+export function PairOfferDialog({
+  offer,
+  offers = [],
+  onClose,
+  onCompleted,
+}: PairOfferDialogProps) {
+  const targetOffers = useMemo(
+    () => (offers.length > 0 ? offers : offer ? [offer] : []),
+    [offer, offers],
+  );
+  const targetKey = targetOffers.map((item) => item.id).join(",");
+
   return (
     <Dialog
       open={targetOffers.length > 0}
       onOpenChange={(open) => !open && onClose()}
     >
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {isBulk
-              ? t("bulkTitle", { count: targetOffers.length })
-              : t("title")}
-          </DialogTitle>
-          <DialogDescription>
-            {singleOffer
-              ? `${singleOffer.name} (${singleOffer.externalOfferId})`
-              : isBulk
-                ? t("bulkSummary", {
-                    unlinked: unlinkedTargetOffers.length,
-                    linked: targetOffers.length - unlinkedTargetOffers.length,
-                  })
-                : ""}
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handlePair} className="min-w-0 space-y-4">
-          {activeError ? (
-            <ProblemAlert error={activeError} title={t("title")} />
-          ) : null}
-
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground"
-            />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("searchPlaceholder")}
-              className="pl-8"
-            />
-          </div>
-
-          <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-lg border p-2">
-            {variants.map((v) => {
-              const isSelected = selectedVariantId === v.id;
-              const isAlreadyLinkedToSingleOffer = Boolean(
-                singleOffer?.linkedVariant?.variantId === v.id,
-              );
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  disabled={isAlreadyLinkedToSingleOffer}
-                  onClick={() => handleSelectVariant(v)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md border p-2.5 text-left text-sm transition-colors ${
-                    isAlreadyLinkedToSingleOffer
-                      ? "cursor-not-allowed border-transparent opacity-60"
-                      : isSelected
-                        ? "border-primary bg-primary/10"
-                        : "border-transparent hover:bg-muted/50"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium">
-                      {v.productName}
-                      {v.name && v.name !== v.productName ? ` · ${v.name}` : ""}
-                    </div>
-                    <div className="font-mono text-xs text-muted-foreground">
-                      {v.sku}
-                      {v.ean ? ` · EAN: ${v.ean}` : ""}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2 text-xs">
-                    <Badge variant="outline">Sellable: {v.totalSellable}</Badge>
-                    {isAlreadyLinkedToSingleOffer ? (
-                      <Badge variant="secondary">
-                        {t("alreadyLinkedBadge")}
-                      </Badge>
-                    ) : v.listingsCount > 0 ? (
-                      <Badge variant="secondary">
-                        {v.listingsCount} linked
-                      </Badge>
-                    ) : null}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={syncStockEnabled}
-              onCheckedChange={(checked) =>
-                setSyncStockEnabled(Boolean(checked))
-              }
-            />
-            <span>{t("syncStock")}</span>
-          </label>
-
-          {canInitializeStock && singleOffer ? (
-            <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
-              <label className="flex items-center gap-2 font-medium">
-                <Checkbox
-                  checked={initializeLocalStock}
-                  onCheckedChange={(checked) => {
-                    setInitializeLocalStock(Boolean(checked));
-                    setIdempotencyKey(crypto.randomUUID());
-                  }}
-                />
-                <span>
-                  {t("initializeLocalStock", {
-                    count: singleOffer.availableStock,
-                  })}
-                </span>
-              </label>
-              <p className="pl-6 text-[11px] text-muted-foreground">
-                {t("initializeLocalStockWarning")}
-              </p>
-            </div>
-          ) : null}
-
-          {canInitializeStock && isBulk ? (
-            <div className="space-y-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
-              <div className="font-medium text-foreground">
-                {t("initSourceLabel")}
-              </div>
-              <Select
-                value={initSourceOfferId}
-                onValueChange={(val) => {
-                  setInitSourceOfferId(val ?? "none");
-                  setIdempotencyKey(crypto.randomUUID());
-                }}
-              >
-                <SelectTrigger className="w-full bg-background">
-                  <SelectValue>
-                    {(() => {
-                      const selectedInitOffer = offersWithStock.find(
-                        (item) => item.id === initSourceOfferId,
-                      );
-                      return selectedInitOffer
-                        ? `#${selectedInitOffer.externalOfferId} — ${selectedInitOffer.availableStock} szt. (${selectedInitOffer.name})`
-                        : t("initSkipOption");
-                    })()}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">{t("initSkipOption")}</SelectItem>
-                  {offersWithStock.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      #{item.externalOfferId} — {item.availableStock} szt. (
-                      {item.name})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-[11px] text-muted-foreground">
-                {t("initializeLocalStockWarning")}
-              </p>
-            </div>
-          ) : null}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tCommon("cancel")}
-            </Button>
-            <Button type="submit" disabled={!selectedVariantId || isSubmitting}>
-              {isSubmitting
-                ? t("pairing")
-                : isBulk
-                  ? t("confirmBulk", { count: targetOffers.length })
-                  : t("pairSubmit")}
-            </Button>
-          </DialogFooter>
-        </form>
+      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        {targetOffers.length > 0 ? (
+          <PairOfferBody
+            key={targetKey}
+            targetOffers={targetOffers}
+            onClose={onClose}
+            onCompleted={onCompleted}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

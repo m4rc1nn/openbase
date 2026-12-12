@@ -30,6 +30,17 @@
     "technicalDetails": "Technical details",
     "correlationId": "Correlation ID: {id}"
   },
+  "entityPicker": {
+    "loading": "Loading results…",
+    "loadingMore": "Loading more results…",
+    "loadMore": "Load more",
+    "retry": "Retry",
+    "nextPageError": "Could not load the next page.",
+    "endOfResults": "All {count} results loaded",
+    "clearSearch": "Clear search",
+    "clearSelection": "Clear selection",
+    "selectedCount": "{count} selected"
+  },
   "nav": {
     "overview": {
       "label": "Overview",
@@ -1135,12 +1146,13 @@
     },
     "offerPicker": {
       "dialogTitle": "Connect Marketplace Offers",
-      "dialogDescription": "Select one or more offers to connect to variant “{variantName}” ({sku}) of {productName}.",
+      "dialogDescription": "Select one or more marketplace offers to link to this variant.",
       "searchPlaceholder": "Search fetched offers by title, ID, SKU, or EAN…",
       "showLinked": "Show already linked",
       "showInactive": "Show ended & inactive",
       "linkedTo": "Linked to {name}",
-      "alreadyLinkedThisVariant": "Already linked to this variant",
+      "alreadyLinkedThisVariant": "This variant",
+      "ineligibleSelectedNotice": "{count} selected offer(s) are already linked or inactive and will not be submitted.",
       "emptyTitle": "No offers fetched for this integration yet.",
       "emptyHint": "Fetch offers from Allegro in Offers first.",
       "allLinkedTitle": "All fetched offers are already linked.",
@@ -1148,13 +1160,22 @@
       "showLinkedButton": "Show linked offers",
       "noMatchesTitle": "No matching offers found.",
       "openOffers": "Open Offers",
-      "summaryTitle": "Selected offers summary",
+      "summaryTitle": "Selected offers",
       "selectedCount": "{count} offer(s) selected",
       "linkSelectedButton": "Link selected ({count})",
       "initSourceLabel": "Initialize local stock from one offer",
       "initSkipOption": "Do not initialize stock",
       "channelStock": "Allegro stock: {count}",
-      "loadMore": "Load more offers"
+      "channelStockShort": "Allegro: {count}",
+      "loadMore": "Load more offers",
+      "publicationStatus": {
+        "ACTIVE": "Active",
+        "INACTIVE": "Inactive",
+        "ENDED": "Ended",
+        "ACTIVATING": "Activating",
+        "DRAFT": "Draft",
+        "ARCHIVED": "Archived"
+      }
     },
     "adjustDialog": {
       "variantLabel": "Variant",
@@ -1360,16 +1381,25 @@
     },
     "pairDialog": {
       "title": "Pair Offer with Catalog Variant",
+      "description": "Select the catalog variant to link with the selected marketplace offer.",
       "bulkTitle": "Pair {count} Offers with Catalog Variant",
       "bulkSummary": "{unlinked} unlinked, {linked} already linked.",
-      "alreadyLinkedBadge": "Already linked to this offer",
+      "alreadyLinkedBadge": "Already linked",
+      "alreadyLinkedNotice": "This variant is already linked to the selected offer.",
+      "availableStock": "Available: {count}",
+      "linkedCount": "{count} linked",
+      "piecesShort": "{count} pcs",
+      "selectedVariantLabel": "Selected variant",
+      "emptyTitle": "No catalog products found.",
+      "noMatchesTitle": "No matching products or variants found.",
+      "loadMoreVariants": "Load more products",
       "initSourceLabel": "Initialize local stock from one selected offer",
       "initSkipOption": "Do not initialize local stock",
       "confirmBulk": "Pair {count} offer(s)",
       "searchPlaceholder": "Search OpenBase products by name, SKU, or EAN…",
       "syncStock": "Enable automatic stock synchronization",
       "initializeLocalStock": "Initialize local stock from marketplace offer ({count} pcs)",
-      "initializeLocalStockWarning": "Sets initial local stock as OPENING_BALANCE (only when local stock is 0 and no prior movements exist). Confirm this matches your actual physical stock.",
+      "initializeLocalStockWarning": "Sets initial warehouse stock (only when current stock is 0 and no prior stock movements exist). Confirm this matches your physical inventory.",
       "pairSubmit": "Pair Variant",
       "pairing": "Pairing…"
     },
