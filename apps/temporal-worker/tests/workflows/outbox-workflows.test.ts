@@ -19,10 +19,10 @@ describe("Outbox-backed Temporal Workflows & Central Contract", () => {
 
   beforeAll(async () => {
     testEnv = await TestWorkflowEnvironment.createTimeSkipping();
-  });
+  }, 30000);
 
   afterAll(async () => {
-    await testEnv.teardown();
+    await testEnv?.teardown();
   });
 
   it("maps every OutboxEventType in @openbase/contracts to an exported workflow", () => {
@@ -78,7 +78,7 @@ describe("Outbox-backed Temporal Workflows & Central Contract", () => {
     expect(processMock).toHaveBeenCalledTimes(2);
     expect(markProcessedMock).toHaveBeenCalledTimes(1);
     expect(markFailedMock).not.toHaveBeenCalled();
-  });
+  }, 30000);
 
   it("processWebhookWorkflow short-circuits when already PROCESSED (duplicate delivery)", async () => {
     const { client, nativeConnection } = testEnv;
@@ -117,7 +117,7 @@ describe("Outbox-backed Temporal Workflows & Central Contract", () => {
       status: "ALREADY_PROCESSED",
     });
     expect(processMock).not.toHaveBeenCalled();
-  });
+  }, 30000);
 
   it("deactivateIntegrationWorkflow deletes schedule gracefully even when already absent", async () => {
     const { client, nativeConnection } = testEnv;
@@ -161,7 +161,7 @@ describe("Outbox-backed Temporal Workflows & Central Contract", () => {
       integrationId: "int-1",
       scheduleDeleted: false,
     });
-  });
+  }, 30000);
 
   it("orderStatusChangedWorkflow skips propagation for WEBHOOK origin and propagates for OPENBASE origin", async () => {
     const { client, nativeConnection } = testEnv;

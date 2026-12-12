@@ -30,6 +30,17 @@
     "technicalDetails": "Szczegóły techniczne",
     "correlationId": "ID korelacji: {id}"
   },
+  "entityPicker": {
+    "loading": "Ładowanie wyników…",
+    "loadingMore": "Ładowanie kolejnych wyników…",
+    "loadMore": "Załaduj więcej",
+    "retry": "Spróbuj ponownie",
+    "nextPageError": "Nie udało się załadować kolejnej strony.",
+    "endOfResults": "Wyświetlono wszystkie wyniki ({count})",
+    "clearSearch": "Wyczyść wyszukiwanie",
+    "clearSelection": "Wyczyść zaznaczenie",
+    "selectedCount": "Wybrano: {count}"
+  },
   "nav": {
     "overview": {
       "label": "Przegląd",
@@ -1135,12 +1146,13 @@
     },
     "offerPicker": {
       "dialogTitle": "Powiąż oferty marketplace",
-      "dialogDescription": "Wybierz jedną lub więcej ofert do powiązania z wariantem „{variantName}” ({sku}) produktu {productName}.",
+      "dialogDescription": "Wybierz jedną lub więcej ofert do powiązania z wybranym wariantem.",
       "searchPlaceholder": "Szukaj pobranych ofert po tytule, ID, SKU lub EAN…",
       "showLinked": "Pokaż też powiązane",
       "showInactive": "Pokaż zakończone i nieaktywne",
       "linkedTo": "Powiązana z: {name}",
-      "alreadyLinkedThisVariant": "Już powiązana z tym wariantem",
+      "alreadyLinkedThisVariant": "Ten wariant",
+      "ineligibleSelectedNotice": "Część zaznaczonych ofert ({count}) jest już powiązana lub nieaktywna i nie zostanie wysłana.",
       "emptyTitle": "Nie pobrano jeszcze ofert dla tej integracji.",
       "emptyHint": "Najpierw pobierz oferty z Allegro w zakładce Oferty.",
       "allLinkedTitle": "Wszystkie pobrane oferty są już powiązane.",
@@ -1148,13 +1160,22 @@
       "showLinkedButton": "Pokaż powiązane oferty",
       "noMatchesTitle": "Brak pasujących ofert.",
       "openOffers": "Przejdź do Ofert",
-      "summaryTitle": "Podsumowanie wybranych ofert",
+      "summaryTitle": "Wybrane oferty",
       "selectedCount": "Wybrano {count} ofert(y)",
       "linkSelectedButton": "Powiąż wybrane ({count})",
       "initSourceLabel": "Zainicjuj lokalny stan na podstawie jednej oferty",
       "initSkipOption": "Nie inicjuj stanu magazynowego",
       "channelStock": "Stan na Allegro: {count}",
-      "loadMore": "Załaduj więcej ofert"
+      "channelStockShort": "Allegro: {count}",
+      "loadMore": "Załaduj więcej ofert",
+      "publicationStatus": {
+        "ACTIVE": "Aktywna",
+        "INACTIVE": "Nieaktywna",
+        "ENDED": "Zakończona",
+        "ACTIVATING": "Aktywacja",
+        "DRAFT": "Szkic",
+        "ARCHIVED": "Zarchiwizowana"
+      }
     },
     "adjustDialog": {
       "variantLabel": "Wariant",
@@ -1360,16 +1381,25 @@
     },
     "pairDialog": {
       "title": "Powiąż ofertę z wariantem katalogu",
+      "description": "Wybierz wariant z katalogu OpenBase, aby powiązać go z wybraną ofertą.",
       "bulkTitle": "Powiąż {count} ofert z wariantem katalogu",
       "bulkSummary": "{unlinked} niepowiązanych, {linked} już powiązanych.",
-      "alreadyLinkedBadge": "Już powiązany z tą ofertą",
+      "alreadyLinkedBadge": "Już powiązany",
+      "alreadyLinkedNotice": "Ten wariant jest już powiązany z wybraną ofertą.",
+      "availableStock": "Dostępne: {count}",
+      "linkedCount": "Powiązane: {count}",
+      "piecesShort": "{count} szt.",
+      "selectedVariantLabel": "Wybrany wariant",
+      "emptyTitle": "Brak produktów w katalogu.",
+      "noMatchesTitle": "Brak pasujących produktów lub wariantów.",
+      "loadMoreVariants": "Załaduj więcej produktów",
       "initSourceLabel": "Zainicjuj lokalny stan z jednej wybranej oferty",
       "initSkipOption": "Nie inicjuj lokalnego stanu",
       "confirmBulk": "Powiąż {count} ofert(y)",
       "searchPlaceholder": "Szukaj produktów OpenBase po nazwie, SKU lub EAN…",
       "syncStock": "Włącz automatyczną synchronizację stanów",
       "initializeLocalStock": "Zainicjuj lokalny stan ze stanu oferty ({count} szt.)",
-      "initializeLocalStockWarning": "Zapisuje początkowy lokalny stan jako OPENING_BALANCE (tylko gdy lokalny stan wynosi 0 i brak wcześniejszych ruchów). Potwierdź, że odpowiada to fizycznemu zapasowi.",
+      "initializeLocalStockWarning": "Ustawia początkowy stan magazynowy (tylko gdy aktualny stan wynosi 0 i brak wcześniejszych ruchów magazynowych). Potwierdź, że odpowiada to fizycznemu zapasowi.",
       "pairSubmit": "Powiąż wariant",
       "pairing": "Parowanie…"
     },
