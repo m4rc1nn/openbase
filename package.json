@@ -16,7 +16,6 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
     "docker:status": "docker compose ps",
-    "allegro:token": "node scripts/allegro-token.mjs",
     "env:setup": "node scripts/setup-env.mjs",
     "skills:list": "npx skills list",
     "skills:find": "npx skills find",
