@@ -355,9 +355,6 @@ export function ProductsCatalog() {
           renderExpandedRow={(product) => (
             <ProductExpandedRow
               product={product}
-              onAddVariant={(p) =>
-                setActiveVariantForm({ product: p, variant: null })
-              }
               onEditVariant={(p, v) =>
                 setActiveVariantForm({ product: p, variant: v })
               }

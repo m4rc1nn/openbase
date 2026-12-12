@@ -199,22 +199,32 @@ describe("MarketplaceOffersTable", () => {
       "/products/prod-1?variantId=var-1",
     );
 
-    // Clicking interactive link or Operations menu does not fire whole-row expand again
+    // Clicking inline actions or Operations menu does not fire whole-row expand again
     fireEvent.click(productLink);
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+
+    expect(
+      screen
+        .getAllByRole("link", { name: "Open on marketplace" })[0]
+        ?.getAttribute("href"),
+    ).toBe("https://allegro.pl.allegrosandbox.pl/oferta/7782606620");
+
+    const syncButtons = screen.getAllByRole("button", {
+      name: "Sync stock now",
+    });
+    expect(syncButtons[0]).toBeDefined();
+    if (syncButtons[0]) {
+      fireEvent.click(syncButtons[0]);
+    }
+    expect(onSyncListingStock).toHaveBeenCalledWith(linkedOffer);
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
 
     fireEvent.click(
       screen.getByRole("button", { name: "Operations for 7782606620" }),
     );
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
-
     expect(
-      screen
-        .getByRole("menuitem", { name: "Open on marketplace" })
-        .getAttribute("href"),
-    ).toBe("https://allegro.pl.allegrosandbox.pl/oferta/7782606620");
-
-    fireEvent.click(screen.getByRole("menuitem", { name: "Sync stock now" }));
-    expect(onSyncListingStock).toHaveBeenCalledWith(linkedOffer);
+      screen.getByRole("menuitem", { name: "Unlink offer" }),
+    ).toBeDefined();
   });
 });

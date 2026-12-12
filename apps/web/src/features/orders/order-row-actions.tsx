@@ -26,6 +26,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { cn } from "@/lib/utils";
 import { isDestructiveOrderStatus } from "./order-status-actions";
@@ -49,13 +54,20 @@ export function OrderRowActions({
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
   const allowedNext = ORDER_STATUS_TRANSITIONS[order.status];
+  const standardTransitions = allowedNext.filter(
+    (nextStatus) => !isDestructiveOrderStatus(nextStatus),
+  );
+  const destructiveTransitions = allowedNext.filter((nextStatus) =>
+    isDestructiveOrderStatus(nextStatus),
+  );
   const resolvedDetailHref =
     detailHref ?? `/orders/${encodeURIComponent(order.id)}`;
 
-  const hasOverflowItems =
-    allowedNext.length > 0 ||
-    Boolean(shipment?.trackingUrl) ||
-    Boolean(shipment?.hasLabel);
+  const hasShipmentItems = Boolean(shipment?.hasLabel || shipment?.trackingUrl);
+  const hasOverflowItems = allowedNext.length > 0 || hasShipmentItems;
+  const overflowAriaLabel = t("table.actionsForOrder", {
+    externalOrderId: order.externalOrderId,
+  });
 
   return (
     <div
@@ -67,7 +79,7 @@ export function OrderRowActions({
           href={`/packing?orderId=${encodeURIComponent(order.id)}`}
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "h-8 gap-1.5 px-2.5",
+            "h-8 gap-1.5 px-2.5 focus-visible:ring-1",
           )}
         >
           <PackageCheck aria-hidden="true" className="size-3.5" />
@@ -80,7 +92,7 @@ export function OrderRowActions({
           rel="noopener noreferrer"
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "h-8 gap-1.5 px-2.5",
+            "h-8 gap-1.5 px-2.5 focus-visible:ring-1",
           )}
         >
           <Printer aria-hidden="true" className="size-3.5" />
@@ -95,7 +107,7 @@ export function OrderRowActions({
         })}
         className={cn(
           buttonVariants({ variant: "outline", size: "sm" }),
-          "h-8 gap-1.5 px-2.5",
+          "h-8 gap-1.5 px-2.5 focus-visible:ring-1",
         )}
       >
         <span>{t("table.detailsShort")}</span>
@@ -104,23 +116,35 @@ export function OrderRowActions({
 
       {hasOverflowItems ? (
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="size-8 shrink-0"
-                aria-label={t("table.actionsForOrder", {
-                  externalOrderId: order.externalOrderId,
-                })}
-              />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1"
+                      aria-label={overflowAriaLabel}
+                    />
+                  }
+                >
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                  <span className="sr-only">{overflowAriaLabel}</span>
+                </DropdownMenuTrigger>
+              }
+            />
+            <TooltipContent>{overflowAriaLabel}</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent
+            align="end"
+            className="min-w-52"
+            finalFocus={() =>
+              !document.querySelector('[role="alertdialog"], [role="dialog"]')
             }
           >
-            <MoreHorizontal aria-hidden="true" className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-52">
-            {shipment?.hasLabel || shipment?.trackingUrl ? (
+            {hasShipmentItems && shipment ? (
               <DropdownMenuGroup>
                 {shipment.hasLabel ? (
                   <DropdownMenuItem
@@ -152,22 +176,45 @@ export function OrderRowActions({
               </DropdownMenuGroup>
             ) : null}
 
-            {(shipment?.hasLabel || shipment?.trackingUrl) &&
-            allowedNext.length > 0 ? (
+            {hasShipmentItems && standardTransitions.length > 0 ? (
               <DropdownMenuSeparator />
             ) : null}
 
-            {allowedNext.length > 0 ? (
+            {standardTransitions.length > 0 ? (
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t("table.changeStatus")}</DropdownMenuLabel>
-                {allowedNext.map((nextStatus) => (
+                {standardTransitions.map((nextStatus) => (
                   <DropdownMenuItem
                     key={nextStatus}
-                    variant={
-                      isDestructiveOrderStatus(nextStatus)
-                        ? "destructive"
-                        : "default"
-                    }
+                    onClick={() => onRequestStatusTransition(order, nextStatus)}
+                  >
+                    <Tag aria-hidden="true" className="size-4" />
+                    <span>
+                      {t("table.markStatus", {
+                        status: t(`status.${nextStatus}`),
+                      })}
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            ) : null}
+
+            {(hasShipmentItems || standardTransitions.length > 0) &&
+            destructiveTransitions.length > 0 ? (
+              <DropdownMenuSeparator />
+            ) : null}
+
+            {destructiveTransitions.length > 0 ? (
+              <DropdownMenuGroup>
+                {standardTransitions.length === 0 ? (
+                  <DropdownMenuLabel>
+                    {t("table.changeStatus")}
+                  </DropdownMenuLabel>
+                ) : null}
+                {destructiveTransitions.map((nextStatus) => (
+                  <DropdownMenuItem
+                    key={nextStatus}
+                    variant="destructive"
                     onClick={() => onRequestStatusTransition(order, nextStatus)}
                   >
                     <Tag aria-hidden="true" className="size-4" />

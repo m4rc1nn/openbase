@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { DataTableRowActions } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
 import {
@@ -41,6 +42,7 @@ interface PendingLinkState {
 export function UsersWorkspace() {
   const t = useTranslations("users");
   const tAuth = useTranslations("auth");
+  const tTable = useTranslations("dataTable");
   const locale = useLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -213,58 +215,69 @@ export function UsersWorkspace() {
                           : t("neverLoggedIn")}
                       </TableCell>
                       <TableCell className="w-px whitespace-nowrap text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setEditingUser(member);
-                            }}
-                          >
-                            <Pencil aria-hidden="true" className="size-3.5" />
-                            <span>{t("actions.edit")}</span>
-                          </Button>
-                          {!isDisabled ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={resetLinkMutation.isPending}
-                              onClick={() => {
-                                resetLinkMutation.mutate(member);
-                              }}
-                            >
-                              <KeyRound
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
-                              <span>{t("actions.resetPassword")}</span>
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            variant={isDisabled ? "outline" : "destructive"}
-                            size="sm"
-                            onClick={() => {
-                              setStatusTarget(member);
-                            }}
-                          >
-                            {isDisabled ? (
-                              <UserCheck
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
-                            ) : (
-                              <UserX aria-hidden="true" className="size-3.5" />
-                            )}
-                            <span>
-                              {isDisabled
-                                ? t("actions.enable")
-                                : t("actions.disable")}
-                            </span>
-                          </Button>
-                        </div>
+                        <DataTableRowActions
+                          ariaLabel={tTable("rowActionsLabel", {
+                            label: member.email,
+                          })}
+                          primaryAction={{
+                            id: "edit",
+                            label: t("actions.edit"),
+                            icon: (
+                              <Pencil aria-hidden="true" className="size-4" />
+                            ),
+                            onSelect: () => setEditingUser(member),
+                          }}
+                          secondaryAction={
+                            !isDisabled
+                              ? {
+                                  id: "reset-password",
+                                  label: t("actions.resetPassword"),
+                                  icon: (
+                                    <KeyRound
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                  ),
+                                  disabled: resetLinkMutation.isPending,
+                                  onSelect: () =>
+                                    resetLinkMutation.mutate(member),
+                                }
+                              : {
+                                  id: "enable",
+                                  label: t("actions.enable"),
+                                  icon: (
+                                    <UserCheck
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                  ),
+                                  onSelect: () => setStatusTarget(member),
+                                }
+                          }
+                          groups={
+                            !isDisabled
+                              ? [
+                                  {
+                                    id: "destructive",
+                                    items: [
+                                      {
+                                        id: "disable",
+                                        label: t("actions.disable"),
+                                        icon: (
+                                          <UserX
+                                            aria-hidden="true"
+                                            className="size-4"
+                                          />
+                                        ),
+                                        variant: "destructive",
+                                        onSelect: () => setStatusTarget(member),
+                                      },
+                                    ],
+                                  },
+                                ]
+                              : []
+                          }
+                        />
                       </TableCell>
                     </TableRow>
                   );

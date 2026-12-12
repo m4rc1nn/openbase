@@ -19,6 +19,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { DataTableRowActions } from "@/components/data-table";
 import { EmptyState } from "@/components/openbase/empty-state";
 import {
   QueryErrorCard,
@@ -78,6 +79,7 @@ export function IntegrationsList({
 }: IntegrationsListProps) {
   const locale = useLocale();
   const t = useTranslations("integrations");
+  const tTable = useTranslations("dataTable");
   const [showInactive, setShowInactive] = useState(false);
 
   const inactiveCount = integrations.filter(
@@ -255,6 +257,10 @@ export function IntegrationsList({
                   integration.type === IntegrationType.MARKETPLACE &&
                   integration.status === IntegrationStatus.ACTIVE;
                 const isSyncing = syncingIntegrationId === integration.id;
+                const needsReconnect =
+                  integration.provider === CoreIntegrationProvider.ALLEGRO &&
+                  (integration.status === IntegrationStatus.ERROR ||
+                    Boolean(integration.config["authError"]));
 
                 const isBoundCourier =
                   integration.type === IntegrationType.COURIER &&
@@ -342,75 +348,132 @@ export function IntegrationsList({
                       {formatTimestamp(integration.createdAt, locale)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        {canSync ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={isSyncing}
-                            onClick={() => onSync(integration)}
-                            aria-label={t("actions.syncAria", {
-                              name: integration.name,
-                            })}
-                          >
-                            <RefreshCw
-                              aria-hidden="true"
-                              className={
-                                isSyncing ? "size-3.5 animate-spin" : "size-3.5"
+                      <DataTableRowActions
+                        ariaLabel={tTable("rowActionsLabel", {
+                          label: integration.name,
+                        })}
+                        primaryAction={
+                          needsReconnect
+                            ? {
+                                id: "reconnect",
+                                label: t("actions.reconnect"),
+                                icon: (
+                                  <ExternalLink
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                ),
+                                onSelect: () => onEdit(integration),
                               }
-                            />
-                            <span>
-                              {isSyncing
-                                ? t("actions.syncing")
-                                : t("actions.sync")}
-                            </span>
-                          </Button>
-                        ) : null}
-                        {integration.provider ===
-                          CoreIntegrationProvider.ALLEGRO &&
-                        (integration.status === IntegrationStatus.ERROR ||
-                          Boolean(integration.config["authError"])) ? (
-                          <Button
-                            type="button"
-                            variant="default"
-                            size="sm"
-                            onClick={() => onEdit(integration)}
-                          >
-                            <ExternalLink
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
-                            <span>{t("actions.reconnect")}</span>
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onEdit(integration)}
-                          aria-label={t("actions.editAria", {
-                            name: integration.name,
-                          })}
-                        >
-                          <Pencil aria-hidden="true" className="size-3.5" />
-                          <span>{t("actions.edit")}</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isInactive}
-                          onClick={() => onDeactivate(integration)}
-                          aria-label={t("actions.deactivateAria", {
-                            name: integration.name,
-                          })}
-                          className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
-                        >
-                          <PowerOff aria-hidden="true" className="size-3.5" />
-                          <span>{t("actions.deactivate")}</span>
-                        </Button>
-                      </div>
+                            : canSync
+                              ? {
+                                  id: "sync",
+                                  label: isSyncing
+                                    ? t("actions.syncing")
+                                    : t("actions.sync"),
+                                  ariaLabel: t("actions.syncAria", {
+                                    name: integration.name,
+                                  }),
+                                  icon: (
+                                    <RefreshCw
+                                      aria-hidden="true"
+                                      className={
+                                        isSyncing
+                                          ? "size-4 animate-spin"
+                                          : "size-4"
+                                      }
+                                    />
+                                  ),
+                                  disabled: isSyncing,
+                                  onSelect: () => onSync(integration),
+                                }
+                              : {
+                                  id: "edit",
+                                  label: t("actions.edit"),
+                                  ariaLabel: t("actions.editAria", {
+                                    name: integration.name,
+                                  }),
+                                  icon: (
+                                    <Pencil
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                  ),
+                                  onSelect: () => onEdit(integration),
+                                }
+                        }
+                        secondaryAction={
+                          needsReconnect || canSync
+                            ? {
+                                id: "edit",
+                                label: t("actions.edit"),
+                                ariaLabel: t("actions.editAria", {
+                                  name: integration.name,
+                                }),
+                                icon: (
+                                  <Pencil
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                ),
+                                onSelect: () => onEdit(integration),
+                              }
+                            : undefined
+                        }
+                        groups={[
+                          ...(needsReconnect && canSync
+                            ? [
+                                {
+                                  id: "sync",
+                                  items: [
+                                    {
+                                      id: "sync",
+                                      label: isSyncing
+                                        ? t("actions.syncing")
+                                        : t("actions.sync"),
+                                      ariaLabel: t("actions.syncAria", {
+                                        name: integration.name,
+                                      }),
+                                      icon: (
+                                        <RefreshCw
+                                          aria-hidden="true"
+                                          className={
+                                            isSyncing
+                                              ? "size-4 animate-spin"
+                                              : "size-4"
+                                          }
+                                        />
+                                      ),
+                                      disabled: isSyncing,
+                                      onSelect: () => onSync(integration),
+                                    },
+                                  ],
+                                },
+                              ]
+                            : []),
+                          {
+                            id: "destructive",
+                            items: [
+                              {
+                                id: "deactivate",
+                                label: t("actions.deactivate"),
+                                ariaLabel: t("actions.deactivateAria", {
+                                  name: integration.name,
+                                }),
+                                icon: (
+                                  <PowerOff
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                ),
+                                variant: "destructive",
+                                hidden: isInactive,
+                                onSelect: () => onDeactivate(integration),
+                              },
+                            ],
+                          },
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 );

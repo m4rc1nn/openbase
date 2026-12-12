@@ -269,9 +269,7 @@ export function MarketplaceOffersTable({
                   ? {
                       id: "inline-sync-stock",
                       label: t("actions.syncStockNow"),
-                      icon: (
-                        <RefreshCw aria-hidden="true" className="size-3.5" />
-                      ),
+                      icon: <RefreshCw aria-hidden="true" className="size-4" />,
                       disabled: !canSyncStock,
                       disabledReason: syncDisabledReason,
                       onSelect: () => onSyncListingStock(offer),
@@ -279,14 +277,14 @@ export function MarketplaceOffersTable({
                   : {
                       id: "inline-pair",
                       label: t("pairButton"),
-                      icon: <Link2 aria-hidden="true" className="size-3.5" />,
+                      icon: <Link2 aria-hidden="true" className="size-4" />,
                       onSelect: () => onPairOffer(offer),
                     }
               }
               secondaryAction={{
                 id: "inline-external",
                 label: t("actions.openOnMarketplace"),
-                icon: <ExternalLink aria-hidden="true" className="size-3.5" />,
+                icon: <ExternalLink aria-hidden="true" className="size-4" />,
                 href: offer.externalUrl ?? undefined,
                 external: true,
                 hidden: !offer.externalUrl,
@@ -302,14 +300,6 @@ export function MarketplaceOffersTable({
                         : t("actions.linkToProduct"),
                       icon: <Link2 aria-hidden="true" className="size-4" />,
                       onSelect: () => onPairOffer(offer),
-                    },
-                    {
-                      id: "sync-stock",
-                      label: t("actions.syncStockNow"),
-                      icon: <RefreshCw aria-hidden="true" className="size-4" />,
-                      disabled: !canSyncStock,
-                      disabledReason: syncDisabledReason,
-                      onSelect: () => onSyncListingStock(offer),
                     },
                     ...(linked && onToggleSyncStock
                       ? [
@@ -373,16 +363,6 @@ export function MarketplaceOffersTable({
                       href: linked
                         ? `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
                         : undefined,
-                    },
-                    {
-                      id: "open-marketplace",
-                      label: t("actions.openOnMarketplace"),
-                      icon: (
-                        <ExternalLink aria-hidden="true" className="size-4" />
-                      ),
-                      hidden: !offer.externalUrl,
-                      href: offer.externalUrl ?? undefined,
-                      external: true,
                     },
                   ],
                 },

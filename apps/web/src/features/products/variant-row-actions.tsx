@@ -3,13 +3,7 @@
 import type { ProductVariant } from "@openbase/contracts";
 import { Link2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { DataTableRowActions } from "@/components/data-table";
 
 export interface VariantRowActionsProps {
   readonly variant: ProductVariant;
@@ -30,6 +24,7 @@ export function VariantRowActions({
 }: VariantRowActionsProps) {
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
+  const tTable = useTranslations("dataTable");
 
   const deleteDisabledReason = isLastVariant
     ? tExpanded("cannotDeleteLastVariant")
@@ -40,87 +35,51 @@ export function VariantRowActions({
         : undefined;
 
   return (
-    <div
-      data-row-interactive="true"
-      className="flex shrink-0 items-center justify-end gap-1.5"
-    >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={tExpanded("adjustStockAria", { sku: variant.sku })}
-              onClick={() => onAdjustStock(variant)}
-            >
-              <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-              <span className="hidden xl:inline">{t("adjustStock")}</span>
-            </Button>
-          }
-        />
-        <TooltipContent>{t("adjustStock")}</TooltipContent>
-      </Tooltip>
-
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={tExpanded("connectOfferAria", { sku: variant.sku })}
-              onClick={() => onConnectOffer(variant)}
-            >
-              <Link2 aria-hidden="true" className="size-3.5" />
-              <span className="hidden xl:inline">
-                {tExpanded("connectOffer")}
-              </span>
-            </Button>
-          }
-        />
-        <TooltipContent>{tExpanded("connectOffer")}</TooltipContent>
-      </Tooltip>
-
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              aria-label={t("editVariantButton", { sku: variant.sku })}
-              onClick={() => onEditVariant(variant)}
-            >
-              <Pencil aria-hidden="true" className="size-3.5" />
-            </Button>
-          }
-        />
-        <TooltipContent>{t("editVariantHeading")}</TooltipContent>
-      </Tooltip>
-
-      <Separator orientation="vertical" className="mx-0.5 h-5" />
-
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              disabled={Boolean(deleteDisabledReason)}
-              aria-label={tExpanded("deleteVariantAria", { sku: variant.sku })}
-              onClick={() => onDeleteVariant(variant)}
-              className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
-            >
-              <Trash2 aria-hidden="true" className="size-3.5" />
-            </Button>
-          }
-        />
-        <TooltipContent>
-          {deleteDisabledReason ?? tExpanded("deleteVariant")}
-        </TooltipContent>
-      </Tooltip>
-    </div>
+    <DataTableRowActions
+      ariaLabel={tTable("rowActionsLabel", { label: variant.sku })}
+      primaryAction={{
+        id: "adjust-stock",
+        label: t("adjustStock"),
+        ariaLabel: tExpanded("adjustStockAria", { sku: variant.sku }),
+        icon: <SlidersHorizontal aria-hidden="true" className="size-4" />,
+        onSelect: () => onAdjustStock(variant),
+      }}
+      secondaryAction={{
+        id: "edit-variant",
+        label: t("editVariantHeading"),
+        ariaLabel: t("editVariantButton", { sku: variant.sku }),
+        icon: <Pencil aria-hidden="true" className="size-4" />,
+        onSelect: () => onEditVariant(variant),
+      }}
+      groups={[
+        {
+          id: "standard",
+          items: [
+            {
+              id: "connect-offer",
+              label: tExpanded("connectOffer"),
+              ariaLabel: tExpanded("connectOfferAria", { sku: variant.sku }),
+              icon: <Link2 aria-hidden="true" className="size-4" />,
+              onSelect: () => onConnectOffer(variant),
+            },
+          ],
+        },
+        {
+          id: "destructive",
+          items: [
+            {
+              id: "delete-variant",
+              label: tExpanded("deleteVariant"),
+              ariaLabel: tExpanded("deleteVariantAria", { sku: variant.sku }),
+              icon: <Trash2 aria-hidden="true" className="size-4" />,
+              variant: "destructive",
+              disabled: Boolean(deleteDisabledReason),
+              disabledReason: deleteDisabledReason,
+              onSelect: () => onDeleteVariant(variant),
+            },
+          ],
+        },
+      ]}
+    />
   );
 }

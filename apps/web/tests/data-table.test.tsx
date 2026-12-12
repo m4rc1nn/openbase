@@ -24,6 +24,7 @@ import {
   useEntitySelection,
 } from "@/components/data-table";
 import { NAV_GROUPS, PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
+import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { ToastProvider, useToast } from "@/components/openbase/toast-provider";
 import { createTestWrapper } from "./test-utils";
 
@@ -290,6 +291,129 @@ describe("DataTableRowActions", () => {
     fireEvent.click(screen.getByText("Adjust stock"));
     expect(onAdjust).toHaveBeenCalledTimes(1);
   });
+
+  it("renders inline ghost icon actions, omits empty overflow menu, and supports disabledReason tooltips", () => {
+    const onDisabledClick = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    const { rerender } = render(
+      <DataTableRowActions
+        ariaLabel="Operations for ITEM-1"
+        primaryAction={{
+          id: "edit",
+          label: "Edit",
+          ariaLabel: "Edit ITEM-1",
+          href: "/products/p-1",
+        }}
+        secondaryAction={{
+          id: "sync",
+          label: "Sync now",
+          disabled: true,
+          disabledReason: "Sync is turned off",
+          onSelect: onDisabledClick,
+        }}
+        groups={[]}
+      />,
+      { wrapper },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Operations for ITEM-1" }),
+    ).toBeNull();
+
+    const editLink = screen.getByRole("link", { name: "Edit ITEM-1" });
+    expect(editLink.className).toContain("h-8");
+    expect(editLink.className).toContain("w-8");
+
+    fireEvent.pointerEnter(editLink);
+    fireEvent.mouseEnter(editLink);
+    expect(screen.getByText("Edit")).toBeDefined();
+    fireEvent.mouseLeave(editLink);
+
+    const disabledBtn = screen.getByRole("button", { name: "Sync now" });
+    expect(disabledBtn.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(disabledBtn);
+    expect(onDisabledClick).not.toHaveBeenCalled();
+
+    fireEvent.pointerEnter(disabledBtn);
+    fireEvent.mouseEnter(disabledBtn);
+    expect(screen.getByText("Sync is turned off")).toBeDefined();
+    fireEvent.mouseLeave(disabledBtn);
+
+    fireEvent.focus(disabledBtn);
+    expect(screen.getByText("Sync is turned off")).toBeDefined();
+
+    rerender(
+      <DataTableRowActions
+        ariaLabel="Operations for ITEM-1"
+        groups={[
+          {
+            id: "standard",
+            items: [{ id: "view", label: "View", onSelect: vi.fn() }],
+          },
+          {
+            id: "destructive",
+            items: [
+              {
+                id: "delete",
+                label: "Delete",
+                variant: "destructive",
+                disabled: true,
+                disabledReason: "Cannot delete linked item",
+                onSelect: onDisabledClick,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const overflowTrigger = screen.getByRole("button", {
+      name: "Operations for ITEM-1",
+    });
+    fireEvent.pointerEnter(overflowTrigger);
+    fireEvent.mouseEnter(overflowTrigger);
+    expect(
+      document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+    ).toBe("Operations for ITEM-1");
+
+    fireEvent.click(overflowTrigger);
+    expect(screen.getByRole("separator")).toBeDefined();
+    const disabledItem = screen.getByRole("menuitem", { name: /Delete/ });
+    fireEvent.pointerEnter(disabledItem);
+    fireEvent.mouseEnter(disabledItem);
+    expect(screen.getAllByText("Cannot delete linked item").length).toBe(2);
+  });
+});
+
+describe("ConfirmActionDialog", () => {
+  it("renders with alertdialog semantics and handles cancel/confirm", () => {
+    const onOpenChange = vi.fn();
+    const onConfirm = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <ConfirmActionDialog
+        open={true}
+        title="Delete item"
+        description="This action cannot be undone."
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        errorTitle="Delete failed"
+        isPending={false}
+        error={null}
+        onOpenChange={onOpenChange}
+        onConfirm={onConfirm}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByRole("alertdialog")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });
 
 describe("DataTableToolbar, DataTablePagination, and DataTableEmptyState", () => {
@@ -506,11 +630,13 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     expect(headers[0]?.className).toContain("w-10");
     expect(headers[1]?.className).toContain("w-9");
     expect(headers[3]?.className).toContain("bg-inherit");
+    expect(headers[3]?.className).toContain("text-right");
 
     const firstRowActionsCell = container.querySelector(
       "tbody tr:first-child td:last-child",
     );
     expect(firstRowActionsCell?.className).toContain("bg-inherit");
+    expect(firstRowActionsCell?.className).toContain("text-right");
     expect(firstRowActionsCell?.className).not.toContain("bg-card");
 
     // Clicking interactive descendants does NOT trigger row expansion

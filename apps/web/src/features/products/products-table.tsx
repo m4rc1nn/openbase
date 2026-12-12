@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import Link from "next/link";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -15,6 +14,7 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
+  DataTableRowActions,
   createExpandColumn,
   createSelectionColumn,
 } from "@/components/data-table";
@@ -24,8 +24,6 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductPrices, summarizeProductStock } from "./price-summary";
@@ -239,21 +237,18 @@ export function ProductsTable({
         ),
         cell: ({ row }) => {
           const product = row.original;
-          const label = t("table.openDetails", { name: product.name });
           return (
-            <div className="flex justify-end">
-              <Link
-                href={`/products/${encodeURIComponent(product.id)}`}
-                aria-label={label}
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "sm" }),
-                  "h-8 gap-1.5 px-2.5",
-                )}
-              >
-                <Pencil aria-hidden="true" className="size-3.5" />
-                <span>{t("table.detailsTooltip")}</span>
-              </Link>
-            </div>
+            <DataTableRowActions
+              ariaLabel={tTable("rowActionsLabel", { label: product.name })}
+              groups={[]}
+              primaryAction={{
+                id: "edit",
+                label: t("table.detailsTooltip"),
+                ariaLabel: t("table.openDetails", { name: product.name }),
+                icon: <Pencil aria-hidden="true" className="size-4" />,
+                href: `/products/${encodeURIComponent(product.id)}`,
+              }}
+            />
           );
         },
       }),
