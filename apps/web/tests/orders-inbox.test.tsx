@@ -226,6 +226,13 @@ describe("OrdersTable", () => {
       fireEvent.click(row);
     }
     expect(onToggleExpand).toHaveBeenCalledWith("ord-1");
+
+    // Overflow menu separates destructive status transitions from standard ones
+    fireEvent.click(
+      screen.getByRole("button", { name: /actions for order ext-9001/i }),
+    );
+    expect(screen.getByRole("separator")).toBeDefined();
+    expect(screen.getByRole("menuitem", { name: /cancelled/i })).toBeDefined();
   });
 
   it("renders orders in newest-first API order using effective creation timestamp display", () => {

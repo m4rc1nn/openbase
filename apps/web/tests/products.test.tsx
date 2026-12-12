@@ -252,7 +252,6 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
 
 describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", () => {
   it("expands a single variant row on click without making the stock cell trigger Adjust Stock", () => {
-    const onAddVariant = vi.fn();
     const onEditVariant = vi.fn();
     const onDeleteVariant = vi.fn();
     const onAdjustStock = vi.fn();
@@ -263,7 +262,6 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     render(
       <ProductExpandedRow
         product={product}
-        onAddVariant={onAddVariant}
         onEditVariant={onEditVariant}
         onDeleteVariant={onDeleteVariant}
         onAdjustStock={onAdjustStock}
@@ -300,10 +298,11 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
       }),
     ).toBeDefined();
 
-    // Visible action buttons stay accessible without overflow menus
-    fireEvent.click(screen.getByRole("button", { name: /add variant/i }));
-    expect(onAddVariant).toHaveBeenCalledWith(product);
+    // Expanded product header does not render Add variant or Product details controls
+    expect(screen.queryByRole("button", { name: /add variant/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /product details/i })).toBeNull();
 
+    // Inline primary actions (Adjust stock, Edit) + overflow menu (Connect offer, Delete)
     fireEvent.click(
       screen.getByRole("button", {
         name: "Adjust stock for variant NIKE-BLK-M",
@@ -312,10 +311,9 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(onAdjustStock).toHaveBeenCalledWith(product, product.variants[0]);
 
     fireEvent.click(
-      screen.getByRole("button", {
-        name: "Connect offer to variant NIKE-BLK-M",
-      }),
+      screen.getByRole("button", { name: "Operations for NIKE-BLK-M" }),
     );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Connect offer" }));
     expect(onConnectOffer).toHaveBeenCalledWith(product, product.variants[0]);
   });
 });

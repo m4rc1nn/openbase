@@ -36,7 +36,6 @@ type VariantDetailTab = "offers" | "stock" | "parameters";
 
 export interface ProductExpandedRowProps {
   readonly product: ProductSummary;
-  readonly onAddVariant: (product: ProductSummary) => void;
   readonly onEditVariant: (
     product: ProductSummary,
     variant: ProductVariant,
@@ -57,7 +56,6 @@ export interface ProductExpandedRowProps {
 
 export function ProductExpandedRow({
   product,
-  onAddVariant,
   onEditVariant,
   onDeleteVariant,
   onAdjustStock,
@@ -271,28 +269,8 @@ export function ProductExpandedRow({
 
   return (
     <div className="space-y-3 px-4 py-3.5 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-semibold text-muted-foreground">
-          {t("variants")} ({variants.length})
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onAddVariant(product)}
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            <span>{tExpanded("addVariant")}</span>
-          </Button>
-          <Link
-            href={`/products/${encodeURIComponent(product.id)}`}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            <span>{tExpanded("openProductDetails")}</span>
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </Link>
-        </div>
+      <div className="text-xs font-semibold text-muted-foreground">
+        {t("variants")} ({variants.length})
       </div>
 
       <DataTable

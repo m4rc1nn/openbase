@@ -483,10 +483,11 @@ describe("IntegrationsManager", () => {
       wrapper: createTestWrapper({ locale: "en", queryClient }),
     });
 
-    const deactivateBtn = await screen.findByRole("button", {
-      name: /deactivate main allegro/i,
+    const overflowBtn = await screen.findByRole("button", {
+      name: /operations for main allegro/i,
     });
-    fireEvent.click(deactivateBtn);
+    fireEvent.click(overflowBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^deactivate$/i }));
 
     expect(
       await screen.findByText(/scheduled temporal synchronization workflows/i),
@@ -497,7 +498,9 @@ describe("IntegrationsManager", () => {
 
     // Cancel receives initial focus
     const cancelBtn = screen.getByRole("button", { name: /^cancel$/i });
-    expect(document.activeElement).toBe(cancelBtn);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cancelBtn);
+    });
 
     // First delete attempt returns 500 -> error shown in dialog, list state stays intact
     fireEvent.click(
@@ -875,9 +878,10 @@ describe("IntegrationsManager", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /deactivate allegro konto a/i,
+        name: /operations for allegro konto a/i,
       }),
     );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^deactivate$/i }));
 
     expect(
       await screen.findByText(

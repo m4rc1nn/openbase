@@ -443,11 +443,14 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
 
     const syncNowButton = screen.getByRole("button", {
       name: /Sync stock/i,
-    }) as HTMLButtonElement;
-    expect(syncNowButton.disabled).toBe(true);
+    });
+    expect(syncNowButton.getAttribute("aria-disabled")).toBe("true");
 
-    const enableButton = screen.getByRole("button", { name: /Enable sync/i });
-    fireEvent.click(enableButton);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Operations for 7782653110" }),
+    );
+    const enableItem = screen.getByRole("menuitem", { name: /Enable sync/i });
+    fireEvent.click(enableItem);
 
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith("var-1", "list-1", {

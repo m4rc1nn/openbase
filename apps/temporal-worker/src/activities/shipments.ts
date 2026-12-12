@@ -251,16 +251,16 @@ function resolveWzaSenderParty(
   wzaConfig: Record<string, unknown>,
   suggestedSender:
     | {
-      readonly name?: string | null;
-      readonly company?: string | null;
-      readonly street?: string | null;
-      readonly postCode?: string | null;
-      readonly postalCode?: string | null;
-      readonly city?: string | null;
-      readonly countryCode?: string | null;
-      readonly email?: string | null;
-      readonly phone?: string | null;
-    }
+        readonly name?: string | null;
+        readonly company?: string | null;
+        readonly street?: string | null;
+        readonly postCode?: string | null;
+        readonly postalCode?: string | null;
+        readonly city?: string | null;
+        readonly countryCode?: string | null;
+        readonly email?: string | null;
+        readonly phone?: string | null;
+      }
     | null
     | undefined,
 ): AllegroWzaAddressParty {
@@ -405,13 +405,13 @@ export async function createCourierShipment(
       : {};
     const existingSource =
       existingMeta["source"] === "ALLEGRO_EXISTING" ||
-        existingMeta["source"] === "ALLEGRO_WZA"
+      existingMeta["source"] === "ALLEGRO_WZA"
         ? existingMeta["source"]
         : "DIRECT_COURIER";
     const existingCreatedIds = Array.isArray(existingMeta["createdShipmentIds"])
       ? existingMeta["createdShipmentIds"].filter(
-        (id): id is string => typeof id === "string" && id.length > 0,
-      )
+          (id): id is string => typeof id === "string" && id.length > 0,
+        )
       : [activeByIdempotency.externalShipmentId];
     return {
       shipmentRecordId: activeByIdempotency.id,
@@ -448,13 +448,13 @@ export async function createCourierShipment(
       : {};
     const existingSource =
       existingMeta["source"] === "ALLEGRO_EXISTING" ||
-        existingMeta["source"] === "ALLEGRO_WZA"
+      existingMeta["source"] === "ALLEGRO_WZA"
         ? existingMeta["source"]
         : "DIRECT_COURIER";
     const existingCreatedIds = Array.isArray(existingMeta["createdShipmentIds"])
       ? existingMeta["createdShipmentIds"].filter(
-        (id): id is string => typeof id === "string" && id.length > 0,
-      )
+          (id): id is string => typeof id === "string" && id.length > 0,
+        )
       : [existingActiveForOrder.externalShipmentId];
     return {
       shipmentRecordId: existingActiveForOrder.id,
@@ -686,7 +686,7 @@ export async function createCourierShipment(
     if (!eligibility.eligible) {
       const errorType =
         eligibility.reason === "PARENT_MISMATCH" ||
-          eligibility.reason === "PARENT_PROVIDER_MISMATCH"
+        eligibility.reason === "PARENT_PROVIDER_MISMATCH"
           ? "CourierAccountMismatchError"
           : "CourierIneligibleError";
       throw ApplicationFailure.nonRetryable(
@@ -699,7 +699,7 @@ export async function createCourierShipment(
 
   let wzaIntegration: typeof integrations.$inferSelect | undefined =
     prefetchedCourierIntegration?.provider.toUpperCase() ===
-      CoreIntegrationProvider.ALLEGRO_WZA
+    CoreIntegrationProvider.ALLEGRO_WZA
       ? prefetchedCourierIntegration
       : undefined;
 
@@ -707,7 +707,7 @@ export async function createCourierShipment(
     Boolean(input.courierIntegrationId) ||
     (Boolean(input.courierProvider) &&
       input.courierProvider?.toUpperCase() !==
-      CoreIntegrationProvider.ALLEGRO_WZA);
+        CoreIntegrationProvider.ALLEGRO_WZA);
   const shouldUseImplicitWza =
     !wzaIntegration &&
     !hasExplicitDirectCourier &&
@@ -819,15 +819,15 @@ export async function createCourierShipment(
           const matchedOption =
             (suggestedMethodId && configuredCredsId
               ? options.find(
-                (opt) =>
-                  resolveOptionMethodId(opt) === suggestedMethodId &&
-                  resolveOptionCredentialsId(opt) === configuredCredsId,
-              )
+                  (opt) =>
+                    resolveOptionMethodId(opt) === suggestedMethodId &&
+                    resolveOptionCredentialsId(opt) === configuredCredsId,
+                )
               : undefined) ??
             (suggestedMethodId
               ? options.find(
-                (opt) => resolveOptionMethodId(opt) === suggestedMethodId,
-              )
+                  (opt) => resolveOptionMethodId(opt) === suggestedMethodId,
+                )
               : undefined) ??
             options[0];
 
@@ -846,8 +846,8 @@ export async function createCourierShipment(
           const suggestedCod = suggested?.cashOnDelivery;
           const codAmountNum =
             suggestedCod &&
-              suggestedCod.amount !== null &&
-              suggestedCod.amount !== undefined
+            suggestedCod.amount !== null &&
+            suggestedCod.amount !== undefined
               ? Number.parseFloat(String(suggestedCod.amount))
               : 0;
           const hasCod = Number.isFinite(codAmountNum) && codAmountNum > 0;
@@ -855,17 +855,17 @@ export async function createCourierShipment(
 
           let cashOnDeliveryPayload:
             | {
-              readonly amount: string;
-              readonly currency: string;
-              readonly iban?: string;
-              readonly ownerName?: string;
-            }
+                readonly amount: string;
+                readonly currency: string;
+                readonly iban?: string;
+                readonly ownerName?: string;
+              }
             | undefined;
           let insurancePayload:
             | {
-              readonly amount: string;
-              readonly currency: string;
-            }
+                readonly amount: string;
+                readonly currency: string;
+              }
             | undefined;
 
           if (hasCod) {
@@ -901,7 +901,7 @@ export async function createCourierShipment(
 
             const suggestedInsNum =
               suggested?.insurance?.amount !== null &&
-                suggested?.insurance?.amount !== undefined
+              suggested?.insurance?.amount !== undefined
                 ? Number.parseFloat(String(suggested.insurance.amount))
                 : 0;
             const insAmountNum = Math.max(
@@ -1430,17 +1430,17 @@ export async function createCourierShipment(
     (input.courierIntegrationId
       ? undefined
       : (
-        await db
-          .select()
-          .from(integrations)
-          .where(
-            and(
-              eq(integrations.accountId, order.accountId),
-              eq(integrations.provider, fallbackProvider),
-              eq(integrations.status, "ACTIVE"),
-            ),
-          )
-      )[0]);
+          await db
+            .select()
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.accountId, order.accountId),
+                eq(integrations.provider, fallbackProvider),
+                eq(integrations.status, "ACTIVE"),
+              ),
+            )
+        )[0]);
 
   if (!courierIntegration) {
     throw ApplicationFailure.nonRetryable(
@@ -1503,9 +1503,9 @@ export async function createCourierShipment(
     ],
     ...(codResolution.status === "RESOLVED"
       ? {
-        codAmount: codResolution.amount,
-        codCurrency: codResolution.currency,
-      }
+          codAmount: codResolution.amount,
+          codCurrency: codResolution.currency,
+        }
       : {}),
   };
 
@@ -1919,13 +1919,13 @@ export async function cancelCourierShipment(
       const shipmentLookupWhere =
         targetShipmentIds.length > 0
           ? and(
-            eq(shipments.accountId, order.accountId),
-            inArray(shipments.externalShipmentId, targetShipmentIds),
-          )
+              eq(shipments.accountId, order.accountId),
+              inArray(shipments.externalShipmentId, targetShipmentIds),
+            )
           : and(
-            eq(shipments.accountId, order.accountId),
-            eq(shipments.idempotencyKey, input.dispatchIdempotencyKey ?? ""),
-          );
+              eq(shipments.accountId, order.accountId),
+              eq(shipments.idempotencyKey, input.dispatchIdempotencyKey ?? ""),
+            );
 
       const [storedShipment] = await db
         .select({ metadata: shipments.metadata })
@@ -1950,16 +1950,16 @@ export async function cancelCourierShipment(
 
     const [linkedMarketplace] = marketplaceIdForCompensation
       ? await db
-        .select()
-        .from(integrations)
-        .where(
-          and(
-            eq(integrations.id, marketplaceIdForCompensation),
-            eq(integrations.accountId, order.accountId),
-            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
-          ),
-        )
-        .limit(1)
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, marketplaceIdForCompensation),
+              eq(integrations.accountId, order.accountId),
+              eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
+            ),
+          )
+          .limit(1)
       : [];
 
     if (targetShipmentIds.length > 0 && !linkedMarketplace) {
@@ -2001,11 +2001,11 @@ export async function cancelCourierShipment(
         : []),
       ...(input.dispatchIdempotencyKey
         ? [
-          eq(
-            shipmentCommands.dispatchIdempotencyKey,
-            input.dispatchIdempotencyKey,
-          ),
-        ]
+            eq(
+              shipmentCommands.dispatchIdempotencyKey,
+              input.dispatchIdempotencyKey,
+            ),
+          ]
         : []),
     ];
 
@@ -2048,15 +2048,15 @@ export async function cancelCourierShipment(
     .where(
       input.courierIntegrationId
         ? and(
-          eq(integrations.id, input.courierIntegrationId),
-          eq(integrations.accountId, order.accountId),
-          eq(integrations.type, "COURIER"),
-        )
+            eq(integrations.id, input.courierIntegrationId),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.type, "COURIER"),
+          )
         : and(
-          eq(integrations.accountId, order.accountId),
-          eq(integrations.provider, fallbackProvider),
-          eq(integrations.type, "COURIER"),
-        ),
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.provider, fallbackProvider),
+            eq(integrations.type, "COURIER"),
+          ),
     );
 
   if (!courierIntegration) {

@@ -48,7 +48,7 @@ export function AppProviders({ children }: AppProvidersProps) {
       disableTransitionOnChange
     >
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider delay={150}>
+        <TooltipProvider delay={0}>
           <ToastProvider>{children}</ToastProvider>
         </TooltipProvider>
       </QueryClientProvider>

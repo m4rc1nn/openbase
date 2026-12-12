@@ -23,6 +23,7 @@ import {
 export interface RowActionItem {
   readonly id: string;
   readonly label: string;
+  readonly ariaLabel?: string;
   readonly icon?: ReactNode;
   readonly variant?: "default" | "destructive";
   readonly disabled?: boolean;
@@ -47,11 +48,15 @@ export interface DataTableRowActionsProps {
   readonly secondaryAction?: RowActionItem;
 }
 
+const INLINE_ACTION_CLASS =
+  "h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
+
 function renderInlineAction(action: RowActionItem) {
   if (action.hidden) {
     return null;
   }
 
+  const accessibleLabel = action.ariaLabel ?? action.label;
   const tooltipText = action.disabled
     ? (action.disabledReason ?? action.label)
     : action.label;
@@ -59,8 +64,8 @@ function renderInlineAction(action: RowActionItem) {
   let trigger: ReactNode;
 
   const inlineActionClassName = cn(
-    buttonVariants({ variant: "outline", size: "icon-sm" }),
-    "size-8 shrink-0",
+    buttonVariants({ variant: "ghost", size: "icon" }),
+    INLINE_ACTION_CLASS,
   );
 
   if (action.href && !action.disabled) {
@@ -71,24 +76,22 @@ function renderInlineAction(action: RowActionItem) {
           target={action.external ? "_blank" : undefined}
           rel={action.external ? "noopener noreferrer" : undefined}
           download={action.download || undefined}
-          title={tooltipText}
-          aria-label={action.label}
+          aria-label={accessibleLabel}
           className={inlineActionClassName}
         >
           {action.icon}
-          <span className="sr-only">{action.label}</span>
+          <span className="sr-only">{accessibleLabel}</span>
         </a>
       );
     } else {
       trigger = (
         <Link
           href={action.href}
-          title={tooltipText}
-          aria-label={action.label}
+          aria-label={accessibleLabel}
           className={inlineActionClassName}
         >
           {action.icon}
-          <span className="sr-only">{action.label}</span>
+          <span className="sr-only">{accessibleLabel}</span>
         </Link>
       );
     }
@@ -96,16 +99,21 @@ function renderInlineAction(action: RowActionItem) {
     trigger = (
       <Button
         type="button"
-        variant="outline"
-        size="icon-sm"
-        className="size-8 shrink-0"
+        variant="ghost"
+        size="icon"
+        className={INLINE_ACTION_CLASS}
         disabled={action.disabled}
-        title={tooltipText}
-        aria-label={action.label}
-        onClick={action.onSelect}
+        focusableWhenDisabled={Boolean(action.disabled)}
+        aria-label={accessibleLabel}
+        onClick={() => {
+          if (action.disabled) {
+            return;
+          }
+          action.onSelect?.();
+        }}
       >
         {action.icon}
-        <span className="sr-only">{action.label}</span>
+        <span className="sr-only">{accessibleLabel}</span>
       </Button>
     );
   }
@@ -120,8 +128,8 @@ function renderInlineAction(action: RowActionItem) {
 
 /**
  * Consistent right-edge Operations cell for operational table rows.
- * Optionally renders 1-2 compact inline primary/secondary buttons alongside
- * the overflow `...` menu.
+ * Renders up to 2 compact ghost icon-only primary/secondary buttons with tooltips
+ * alongside an optional overflow `...` menu.
  */
 export function DataTableRowActions({
   ariaLabel,
@@ -145,25 +153,42 @@ export function DataTableRowActions({
   }
 
   return (
-    <div className="flex shrink-0 items-center justify-end gap-1">
+    <div
+      data-row-interactive="true"
+      className="flex shrink-0 items-center justify-end gap-1.5"
+    >
       {primaryAction ? renderInlineAction(primaryAction) : null}
       {secondaryAction ? renderInlineAction(secondaryAction) : null}
       {visibleGroups.length > 0 ? (
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="min-h-8 min-w-8"
-                aria-label={ariaLabel}
-              />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1"
+                      aria-label={ariaLabel}
+                    />
+                  }
+                >
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                  <span className="sr-only">{ariaLabel}</span>
+                </DropdownMenuTrigger>
+              }
+            />
+            <TooltipContent>{ariaLabel}</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent
+            align="end"
+            className="min-w-48"
+            finalFocus={() =>
+              !document.querySelector('[role="alertdialog"], [role="dialog"]')
             }
           >
-            <MoreHorizontal aria-hidden="true" className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
             {visibleGroups.map((group, groupIndex) => (
               <div key={group.id}>
                 {groupIndex > 0 ? <DropdownMenuSeparator /> : null}
@@ -221,17 +246,39 @@ export function DataTableRowActions({
                       );
                     }
 
-                    return (
+                    const menuItem = (
                       <DropdownMenuItem
                         key={item.id}
                         variant={item.variant ?? "default"}
                         disabled={item.disabled}
-                        title={item.disabled ? item.disabledReason : undefined}
-                        onClick={item.onSelect}
+                        className={
+                          item.disabled && item.disabledReason
+                            ? "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (item.disabled) {
+                            return;
+                          }
+                          item.onSelect?.();
+                        }}
                       >
                         {content}
                       </DropdownMenuItem>
                     );
+
+                    if (item.disabled && item.disabledReason) {
+                      return (
+                        <Tooltip key={item.id}>
+                          <TooltipTrigger render={menuItem} />
+                          <TooltipContent side="left">
+                            {item.disabledReason}
+                          </TooltipContent>
+                        </Tooltip>
+                      );
+                    }
+
+                    return menuItem;
                   })}
                 </DropdownMenuGroup>
               </div>

@@ -1,17 +1,17 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ProblemAlert } from "./problem-alert";
 
 export interface ConfirmActionDialogProps {
@@ -44,6 +44,17 @@ export function ConfirmActionDialog({
   children,
 }: ConfirmActionDialogProps) {
   const tCommon = useTranslations("common");
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      cancelButtonRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!isPending) {
@@ -52,25 +63,29 @@ export function ConfirmActionDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+    <AlertDialog open={open} onOpenChange={handleOpenChange}>
+      <AlertDialogContent
+        className="sm:max-w-md"
+        initialFocus={cancelButtonRef}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle className="flex items-center gap-2">
             <AlertTriangle
               aria-hidden="true"
               className="size-4 shrink-0 text-destructive"
             />
             <span>{title}</span>
-          </DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+          </AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
 
         {children}
 
         {error ? <ProblemAlert error={error} title={errorTitle} /> : null}
 
-        <DialogFooter>
+        <AlertDialogFooter>
           <Button
+            ref={cancelButtonRef}
             type="button"
             variant="outline"
             autoFocus
@@ -87,8 +102,8 @@ export function ConfirmActionDialog({
           >
             {isPending ? pendingLabel : confirmLabel}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

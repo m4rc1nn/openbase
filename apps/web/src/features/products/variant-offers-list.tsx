@@ -11,25 +11,25 @@ import {
 import {
   ArrowDownToLine,
   ExternalLink,
+  Power,
   RefreshCw,
   SlidersHorizontal,
   Unlink,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { DataTableRowActions } from "@/components/data-table";
 import { useFeatureFlags } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
 import {
   useAdjustStockMutation,
   useInfiniteInventoryLevels,
 } from "@/features/inventory/use-inventory-queries";
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
-import { cn } from "@/lib/utils";
 import {
   useDeleteListingMutation,
   useTriggerInventorySyncMutation,
@@ -52,6 +52,7 @@ export function VariantOffersList({
 }: VariantOffersListProps) {
   const t = useTranslations("products.detail");
   const tProducts = useTranslations("products");
+  const tTable = useTranslations("dataTable");
   const locale = useLocale();
   const toast = useToast();
   const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
@@ -216,177 +217,179 @@ export function VariantOffersList({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {offerMaxStockEnabled ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setEditingStockCapListing(listing)}
-                    >
-                      <SlidersHorizontal
-                        aria-hidden="true"
-                        className="size-3.5"
-                      />
-                      <span className="hidden sm:inline">
-                        {listing.maxPublishedStock !== null
-                          ? tProducts("stockCap.editAction", {
-                              max: listing.maxPublishedStock,
-                            })
-                          : tProducts("stockCap.setAction")}
-                      </span>
-                    </Button>
-                  ) : null}
-                  {canPullOfferStock ? (
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="outline"
-                      disabled={adjustStockMutation.isPending}
-                      onClick={() => {
-                        adjustStockMutation.reset();
-                        setPendingPullListing({
-                          externalOfferId: listing.externalOfferId,
-                          offerStock: listing.offerAvailableStock ?? 0,
-                          maxPublishedStock: listing.maxPublishedStock,
-                          idempotencyKey: crypto.randomUUID(),
-                        });
+                {(() => {
+                  const safeUrl = toSafeExternalUrl(listing.offerExternalUrl);
+
+                  return (
+                    <DataTableRowActions
+                      ariaLabel={tTable("rowActionsLabel", {
+                        label: listing.externalOfferId,
+                      })}
+                      primaryAction={{
+                        id: "sync-now",
+                        label: t("syncNow"),
+                        icon: (
+                          <RefreshCw aria-hidden="true" className="size-4" />
+                        ),
+                        disabled:
+                          !listing.syncStockEnabled || syncMutation.isPending,
+                        disabledReason: !listing.syncStockEnabled
+                          ? t("syncDisabledHint")
+                          : undefined,
+                        onSelect: () =>
+                          syncMutation.mutate(
+                            {
+                              integrationId: listing.integrationId,
+                              listingIds: [listing.id],
+                            },
+                            {
+                              onSuccess: (res) => {
+                                toast.success(
+                                  tProducts("toasts.listingSyncEnqueuedTitle"),
+                                  tProducts(
+                                    "toasts.listingSyncEnqueuedDescription",
+                                    { count: res.enqueuedListings },
+                                  ),
+                                );
+                              },
+                              onError: (err) => {
+                                toast.error(
+                                  tProducts("toasts.listingSyncFailedTitle"),
+                                  isApiProblemError(err)
+                                    ? (err.detail ?? err.title)
+                                    : err.message,
+                                );
+                              },
+                            },
+                          ),
                       }}
-                      aria-label={t("pullStockFromOffer")}
-                      title={t("pullStockFromOffer")}
-                    >
-                      <ArrowDownToLine
-                        aria-hidden="true"
-                        className="size-3.5"
-                      />
-                    </Button>
-                  ) : null}
-                  {(() => {
-                    const safeUrl = toSafeExternalUrl(listing.offerExternalUrl);
-                    return safeUrl ? (
-                      <a
-                        href={safeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(
-                          buttonVariants({
-                            size: "icon-sm",
-                            variant: "outline",
-                          }),
-                        )}
-                        aria-label={t("openOnMarketplace")}
-                        title={t("openOnMarketplace")}
-                      >
-                        <ExternalLink aria-hidden="true" className="size-3.5" />
-                      </a>
-                    ) : null;
-                  })()}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={listing.syncStockEnabled ? "outline" : "default"}
-                    disabled={updateListingMutation.isPending}
-                    onClick={() => {
-                      const nextEnabled = !listing.syncStockEnabled;
-                      updateListingMutation.mutate(
+                      secondaryAction={{
+                        id: "open-marketplace",
+                        label: t("openOnMarketplace"),
+                        icon: (
+                          <ExternalLink aria-hidden="true" className="size-4" />
+                        ),
+                        href: safeUrl ?? undefined,
+                        external: true,
+                        hidden: !safeUrl,
+                      }}
+                      groups={[
                         {
-                          variantId: variant.id,
-                          listingId: listing.id,
-                          payload: { syncStockEnabled: nextEnabled },
-                        },
-                        {
-                          onSuccess: () => {
-                            if (nextEnabled) {
-                              toast.success(
-                                tProducts("toasts.listingSyncEnabledTitle"),
-                                tProducts(
-                                  "toasts.listingSyncEnabledDescription",
-                                ),
-                              );
-                            } else {
-                              toast.success(
-                                tProducts("toasts.listingSyncDisabledTitle"),
-                              );
-                            }
-                          },
-                          onError: (err) => {
-                            toast.error(
-                              tProducts("toasts.listingSyncToggleFailedTitle"),
-                              isApiProblemError(err)
-                                ? (err.detail ?? err.title)
-                                : err.message,
-                            );
-                          },
-                        },
-                      );
-                    }}
-                  >
-                    <span>
-                      {listing.syncStockEnabled
-                        ? t("disableSync")
-                        : t("enableSync")}
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                      !listing.syncStockEnabled || syncMutation.isPending
-                    }
-                    onClick={() =>
-                      syncMutation.mutate(
-                        {
-                          integrationId: listing.integrationId,
-                          listingIds: [listing.id],
-                        },
-                        {
-                          onSuccess: (res) => {
-                            toast.success(
-                              tProducts("toasts.listingSyncEnqueuedTitle"),
-                              tProducts(
-                                "toasts.listingSyncEnqueuedDescription",
-                                { count: res.enqueuedListings },
+                          id: "sync",
+                          items: [
+                            {
+                              id: "toggle-sync",
+                              label: listing.syncStockEnabled
+                                ? t("disableSync")
+                                : t("enableSync"),
+                              icon: (
+                                <Power aria-hidden="true" className="size-4" />
                               ),
-                            );
-                          },
-                          onError: (err) => {
-                            toast.error(
-                              tProducts("toasts.listingSyncFailedTitle"),
-                              isApiProblemError(err)
-                                ? (err.detail ?? err.title)
-                                : err.message,
-                            );
-                          },
+                              disabled: updateListingMutation.isPending,
+                              onSelect: () => {
+                                const nextEnabled = !listing.syncStockEnabled;
+                                updateListingMutation.mutate(
+                                  {
+                                    variantId: variant.id,
+                                    listingId: listing.id,
+                                    payload: { syncStockEnabled: nextEnabled },
+                                  },
+                                  {
+                                    onSuccess: () => {
+                                      if (nextEnabled) {
+                                        toast.success(
+                                          tProducts(
+                                            "toasts.listingSyncEnabledTitle",
+                                          ),
+                                          tProducts(
+                                            "toasts.listingSyncEnabledDescription",
+                                          ),
+                                        );
+                                      } else {
+                                        toast.success(
+                                          tProducts(
+                                            "toasts.listingSyncDisabledTitle",
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    onError: (err) => {
+                                      toast.error(
+                                        tProducts(
+                                          "toasts.listingSyncToggleFailedTitle",
+                                        ),
+                                        isApiProblemError(err)
+                                          ? (err.detail ?? err.title)
+                                          : err.message,
+                                      );
+                                    },
+                                  },
+                                );
+                              },
+                            },
+                            {
+                              id: "pull-stock",
+                              label: t("pullStockFromOffer"),
+                              icon: (
+                                <ArrowDownToLine
+                                  aria-hidden="true"
+                                  className="size-4"
+                                />
+                              ),
+                              hidden: !canPullOfferStock,
+                              disabled: adjustStockMutation.isPending,
+                              onSelect: () => {
+                                adjustStockMutation.reset();
+                                setPendingPullListing({
+                                  externalOfferId: listing.externalOfferId,
+                                  offerStock: listing.offerAvailableStock ?? 0,
+                                  maxPublishedStock: listing.maxPublishedStock,
+                                  idempotencyKey: crypto.randomUUID(),
+                                });
+                              },
+                            },
+                            {
+                              id: "stock-cap",
+                              label:
+                                listing.maxPublishedStock !== null
+                                  ? tProducts("stockCap.editAction", {
+                                      max: listing.maxPublishedStock,
+                                    })
+                                  : tProducts("stockCap.setAction"),
+                              icon: (
+                                <SlidersHorizontal
+                                  aria-hidden="true"
+                                  className="size-4"
+                                />
+                              ),
+                              hidden: !offerMaxStockEnabled,
+                              onSelect: () =>
+                                setEditingStockCapListing(listing),
+                            },
+                          ],
                         },
-                      )
-                    }
-                    aria-label={t("syncNow")}
-                    title={
-                      !listing.syncStockEnabled
-                        ? t("syncDisabledHint")
-                        : t("syncNow")
-                    }
-                  >
-                    <RefreshCw aria-hidden="true" className="size-3.5" />
-                    <span className="hidden sm:inline">{t("syncNow")}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="outline"
-                    disabled={deleteListingMutation.isPending}
-                    onClick={() => {
-                      deleteListingMutation.reset();
-                      setPendingUnlink(listing);
-                    }}
-                    aria-label={t("unlink")}
-                    title={t("unlink")}
-                    className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Unlink aria-hidden="true" className="size-3.5" />
-                  </Button>
-                </div>
+                        {
+                          id: "destructive",
+                          items: [
+                            {
+                              id: "unlink",
+                              label: t("unlink"),
+                              icon: (
+                                <Unlink aria-hidden="true" className="size-4" />
+                              ),
+                              variant: "destructive",
+                              disabled: deleteListingMutation.isPending,
+                              onSelect: () => {
+                                deleteListingMutation.reset();
+                                setPendingUnlink(listing);
+                              },
+                            },
+                          ],
+                        },
+                      ]}
+                    />
+                  );
+                })()}
               </div>
             );
           })}

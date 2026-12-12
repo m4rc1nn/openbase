@@ -36,7 +36,7 @@ function getUtilityHeaderClass(columnId: string): string {
     return "h-9 w-9 min-w-9 max-w-9 px-1 text-xs font-medium text-muted-foreground";
   }
   if (columnId === "actions") {
-    return "sticky right-0 h-9 w-px whitespace-nowrap bg-inherit px-2.5 text-xs font-medium text-muted-foreground";
+    return "sticky right-0 h-9 w-px whitespace-nowrap bg-inherit px-2.5 text-right text-xs font-medium text-muted-foreground";
   }
   return "h-9 px-2.5 text-xs font-medium text-muted-foreground";
 }
@@ -49,7 +49,7 @@ function getUtilityCellClass(columnId: string): string {
     return "w-9 min-w-9 max-w-9 px-1 py-2";
   }
   if (columnId === "actions") {
-    return "sticky right-0 w-px whitespace-nowrap bg-inherit px-2.5 py-2";
+    return "sticky right-0 w-px whitespace-nowrap bg-inherit px-2.5 py-2 text-right";
   }
   return "px-2.5 py-2";
 }
