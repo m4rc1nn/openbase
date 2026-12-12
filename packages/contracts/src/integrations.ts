@@ -14,6 +14,40 @@ export enum IntegrationStatus {
   ERROR = "ERROR",
 }
 
+export enum CourierBindingMode {
+  MARKETPLACE_BOUND = "MARKETPLACE_BOUND",
+  INDEPENDENT = "INDEPENDENT",
+}
+
+export interface CourierProviderDescriptor {
+  readonly provider: string;
+  readonly bindingMode: CourierBindingMode;
+  readonly requiredParentProvider?: string;
+  readonly inheritsParentCredentials: boolean;
+  readonly maxActivePerParent: number | null;
+}
+
+export type CourierEligibilityReason =
+  | "ELIGIBLE_BOUND"
+  | "ELIGIBLE_INDEPENDENT"
+  | "NOT_A_COURIER"
+  | "INACTIVE_COURIER"
+  | "MISSING_PARENT_LINK"
+  | "UNKNOWN_ORDER_SOURCE"
+  | "PARENT_INACTIVE"
+  | "PARENT_PROVIDER_MISMATCH"
+  | "PARENT_MISMATCH";
+
+export interface EligibilityIntegrationRef {
+  readonly id: string;
+  readonly name?: string;
+  readonly type: IntegrationType | string;
+  readonly provider: string;
+  readonly status: IntegrationStatus | string;
+  readonly parentIntegrationId?: string | null;
+  readonly config?: Readonly<Record<string, unknown>> | null;
+}
+
 export enum CoreIntegrationProvider {
   ALLEGRO = "ALLEGRO",
   ALLEGRO_WZA = "ALLEGRO_WZA",
@@ -98,6 +132,9 @@ export type IntegrationTypeDto = Static<typeof IntegrationTypeSchema>;
 export const IntegrationStatusSchema = Type.Enum(IntegrationStatus);
 export type IntegrationStatusDto = Static<typeof IntegrationStatusSchema>;
 
+export const CourierBindingModeSchema = Type.Enum(CourierBindingMode);
+export type CourierBindingModeDto = Static<typeof CourierBindingModeSchema>;
+
 export const IntegrationProviderSchema = Type.String({ minLength: 1 });
 export type IntegrationProviderDto = Static<typeof IntegrationProviderSchema>;
 
@@ -119,6 +156,12 @@ export const IntegrationSchema = Type.Object(
     type: IntegrationTypeSchema,
     provider: IntegrationProviderSchema,
     status: IntegrationStatusSchema,
+    parentIntegrationId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
+    bindingMode: Type.Optional(
+      Type.Union([CourierBindingModeSchema, Type.Null()]),
+    ),
     config: Type.Record(Type.String(), Type.Unknown()),
     lastSyncAt: Type.Optional(
       Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
@@ -135,6 +178,9 @@ export const CreateIntegrationRequestSchema = Type.Object(
     name: Type.String({ minLength: 1, maxLength: 120 }),
     type: IntegrationTypeSchema,
     provider: Type.String({ minLength: 1, maxLength: 64 }),
+    parentIntegrationId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
     credentials: Type.Record(Type.String(), Type.Unknown(), {
       minProperties: 1,
     }),
@@ -150,6 +196,9 @@ export const UpdateIntegrationRequestSchema = Type.Object(
   {
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     status: Type.Optional(IntegrationStatusSchema),
+    parentIntegrationId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
     credentials: Type.Optional(
       Type.Record(Type.String(), Type.Unknown(), { minProperties: 1 }),
     ),
@@ -183,6 +232,12 @@ export const IntegrationSummarySchema = Type.Object(
     type: IntegrationTypeSchema,
     provider: IntegrationProviderSchema,
     status: IntegrationStatusSchema,
+    parentIntegrationId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
+    bindingMode: Type.Optional(
+      Type.Union([CourierBindingModeSchema, Type.Null()]),
+    ),
     lastSyncAt: Type.Optional(
       Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     ),
@@ -483,7 +538,9 @@ export function isValidIbanSyntax(rawIban: string): boolean {
 export const AllegroWzaCredentialsSchema = Type.Object(
   {
     mode: Type.Literal("LINKED_MARKETPLACE"),
-    linkedMarketplaceIntegrationId: Type.String({ format: "uuid" }),
+    linkedMarketplaceIntegrationId: Type.Optional(
+      Type.String({ format: "uuid" }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -530,7 +587,9 @@ export function validateAllegroWzaCredentials(
 
 export const AllegroWzaConfigSchema = Type.Object(
   {
-    linkedMarketplaceIntegrationId: Type.String({ format: "uuid" }),
+    linkedMarketplaceIntegrationId: Type.Optional(
+      Type.String({ format: "uuid" }),
+    ),
     senderAddress: Type.Optional(AddressSchema),
     defaultPickupAddress: Type.Optional(AddressSchema),
     codIban: Type.Optional(Type.String({ minLength: 15, maxLength: 34 })),

@@ -37,6 +37,7 @@ import { countTotalOrderUnits } from "./packing-state";
 
 export interface PackingWorkspaceProps {
   readonly detail: OrderDetailResponse;
+  readonly sourceIntegrationName?: string;
   readonly isMarkingPacked: boolean;
   readonly markPackedError: Error | null;
   readonly onMarkAsPacked: () => void;
@@ -44,6 +45,7 @@ export interface PackingWorkspaceProps {
 
 export function PackingWorkspace({
   detail,
+  sourceIntegrationName,
   isMarkingPacked,
   markPackedError,
   onMarkAsPacked,
@@ -76,6 +78,11 @@ export function PackingWorkspace({
                 label={tOrders(`status.${order.status}`)}
                 tone={mapOrderStatusTone(order.status)}
               />
+              {sourceIntegrationName ? (
+                <Badge variant="outline" className="text-xs font-normal">
+                  {sourceIntegrationName}
+                </Badge>
+              ) : null}
               {hasInvoiceRequest ? (
                 <Badge
                   variant="outline"

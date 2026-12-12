@@ -15,6 +15,7 @@
     "@base-ui/react": "^1.9.0",
     "@openbase/authorization": "workspace:*",
     "@openbase/contracts": "workspace:*",
+    "@openbase/integrations-core": "workspace:*",
     "@tanstack/react-query": "^5.76.1",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",

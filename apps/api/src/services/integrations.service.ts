@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   auditLogs,
   integrations,
@@ -18,6 +18,7 @@ import {
   OUTBOX_WORKFLOW_MAP,
   PROVIDER_BASE_URLS,
   getExpectedIntegrationTypeForProvider,
+  readLinkedMarketplaceIntegrationId,
   validateAllegroCredentials,
   validateAllegroWzaConfig,
   validateAllegroWzaCredentials,
@@ -37,6 +38,13 @@ import {
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import {
+  getCourierBindingMode,
+  getCourierProviderDescriptor,
+  isMarketplaceBoundCourierProvider,
+  isRecord,
+} from "@openbase/integrations-core";
+import {
+  ConflictError,
   NotFoundError,
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
@@ -104,6 +112,7 @@ const INTEGRATION_STATUS_MAP: Readonly<Record<string, IntegrationStatus>> = {
 function toIntegrationDto(row: {
   id: string;
   accountId: string;
+  parentIntegrationId?: string | null;
   name: string;
   type: string;
   provider: string;
@@ -113,11 +122,14 @@ function toIntegrationDto(row: {
   createdAt: Date;
   updatedAt: Date;
 }): Integration {
+  const type = INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE;
   return {
     id: row.id,
     accountId: row.accountId,
+    parentIntegrationId: row.parentIntegrationId ?? null,
+    bindingMode: getCourierBindingMode(type, row.provider),
     name: row.name,
-    type: INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE,
+    type,
     provider: row.provider,
     status: INTEGRATION_STATUS_MAP[row.status] ?? IntegrationStatus.ACTIVE,
     config: row.config,
@@ -264,35 +276,217 @@ function assertValidProviderCredentials(
   }
 }
 
-async function assertValidAllegroWzaConfigAndLink(
-  tx: DbTransaction,
-  accountId: string,
-  config: Record<string, unknown>,
-  credentials?: Record<string, unknown>,
-): Promise<void> {
-  const result = validateAllegroWzaConfig(config);
-  if (!result.valid) {
-    const detail = result.errors
-      .map((issue) => `${issue.field}: ${issue.message}`)
-      .join("; ");
-    throw new UnprocessableEntityError(
-      `Invalid ALLEGRO_WZA configuration (${detail}).`,
-    );
+function isActiveBoundCourierUniqueViolation(error: unknown): boolean {
+  if (!isRecord(error)) {
+    return false;
   }
-
   if (
-    credentials &&
-    credentials["linkedMarketplaceIntegrationId"] !==
-      result.value.linkedMarketplaceIntegrationId
+    error["code"] === "23505" &&
+    error["constraint_name"] === "integrations_active_parent_courier_uidx"
   ) {
-    throw new UnprocessableEntityError(
-      "ALLEGRO_WZA credentials.linkedMarketplaceIntegrationId must match config.linkedMarketplaceIntegrationId.",
-    );
+    return true;
   }
+  if ("cause" in error && error["cause"] !== undefined) {
+    return isActiveBoundCourierUniqueViolation(error["cause"]);
+  }
+  return false;
+}
 
-  const [linked] = await tx
+async function cascadeDeactivateDependentCouriersInTx(
+  tx: DbTransaction,
+  auth: AuthContext,
+  parent: {
+    readonly id: string;
+    readonly provider: string;
+  },
+  now: Date,
+): Promise<string[]> {
+  const dependentRows = await tx
     .select({
       id: integrations.id,
+      status: integrations.status,
+      provider: integrations.provider,
+    })
+    .from(integrations)
+    .where(
+      and(
+        eq(integrations.accountId, auth.accountId),
+        eq(integrations.parentIntegrationId, parent.id),
+        ne(integrations.status, "INACTIVE"),
+      ),
+    );
+
+  if (dependentRows.length === 0) {
+    return [];
+  }
+
+  const dependentIds = dependentRows.map((row) => row.id);
+  const updatedRows = await tx
+    .update(integrations)
+    .set({
+      status: "INACTIVE",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(integrations.accountId, auth.accountId),
+        eq(integrations.parentIntegrationId, parent.id),
+        ne(integrations.status, "INACTIVE"),
+        inArray(integrations.id, dependentIds),
+      ),
+    )
+    .returning({ id: integrations.id });
+
+  const updatedIdSet = new Set(updatedRows.map((row) => row.id));
+  const cascadeDeactivatedIds: string[] = [];
+
+  for (const dep of dependentRows) {
+    if (!updatedIdSet.has(dep.id)) {
+      continue;
+    }
+    cascadeDeactivatedIds.push(dep.id);
+    await tx.insert(auditLogs).values({
+      accountId: auth.accountId,
+      actorId: auth.actorId,
+      actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+      action: "INTEGRATION_CASCADE_DEACTIVATED",
+      resource: "integration",
+      resourceId: dep.id,
+      changes: {
+        parentIntegrationId: parent.id,
+        parentProvider: parent.provider,
+        previousStatus: dep.status,
+        newStatus: "INACTIVE",
+      },
+    });
+  }
+
+  return cascadeDeactivatedIds;
+}
+
+async function resolveAndValidateParentBinding(params: {
+  readonly tx: DbTransaction;
+  readonly accountId: string;
+  readonly type: IntegrationType | string;
+  readonly provider: string;
+  readonly resultingStatus: IntegrationStatus | string;
+  readonly explicitParentIntegrationId?: string | null;
+  readonly existingParentIntegrationId?: string | null;
+  readonly existingIntegrationId?: string;
+  readonly config: Record<string, unknown>;
+  readonly explicitConfig?: Record<string, unknown>;
+  readonly credentials?: Record<string, unknown>;
+}): Promise<{
+  readonly parentIntegrationId: string | null;
+  readonly syncedConfig: Record<string, unknown>;
+}> {
+  const {
+    tx,
+    accountId,
+    type,
+    provider,
+    resultingStatus,
+    explicitParentIntegrationId,
+    existingParentIntegrationId,
+    existingIntegrationId,
+    config,
+    explicitConfig,
+    credentials,
+  } = params;
+  const normalizedType =
+    typeof type === "string" ? type.trim().toUpperCase() : "";
+  const normalizedProvider =
+    typeof provider === "string" ? provider.trim().toUpperCase() : "";
+  const isBoundCourier =
+    normalizedType === IntegrationType.COURIER &&
+    isMarketplaceBoundCourierProvider(normalizedProvider);
+
+  if (normalizedProvider === CoreIntegrationProvider.ALLEGRO_WZA) {
+    const result = validateAllegroWzaConfig(config);
+    if (!result.valid) {
+      const detail = result.errors
+        .map((issue) => `${issue.field}: ${issue.message}`)
+        .join("; ");
+      throw new UnprocessableEntityError(
+        `Invalid ALLEGRO_WZA configuration (${detail}).`,
+      );
+    }
+  }
+
+  if (!isBoundCourier) {
+    if (
+      typeof explicitParentIntegrationId === "string" &&
+      explicitParentIntegrationId.trim().length > 0
+    ) {
+      throw new UnprocessableEntityError(
+        `Integration provider '${normalizedProvider}' (${normalizedType}) does not support parentIntegrationId binding.`,
+      );
+    }
+    return {
+      parentIntegrationId: null,
+      syncedConfig: config,
+    };
+  }
+
+  const descriptor = getCourierProviderDescriptor(normalizedProvider);
+  const configLinkedId = readLinkedMarketplaceIntegrationId(config);
+  const explicitConfigLinkedId =
+    readLinkedMarketplaceIntegrationId(explicitConfig);
+  const credentialsLinkedId =
+    credentials &&
+    typeof credentials["linkedMarketplaceIntegrationId"] === "string" &&
+    credentials["linkedMarketplaceIntegrationId"].trim().length > 0
+      ? credentials["linkedMarketplaceIntegrationId"].trim()
+      : null;
+  const trimmedExplicit =
+    typeof explicitParentIntegrationId === "string" &&
+    explicitParentIntegrationId.trim().length > 0
+      ? explicitParentIntegrationId.trim()
+      : null;
+
+  if (
+    trimmedExplicit &&
+    explicitConfigLinkedId &&
+    trimmedExplicit !== explicitConfigLinkedId
+  ) {
+    throw new UnprocessableEntityError(
+      "parentIntegrationId must match config.linkedMarketplaceIntegrationId when both are provided.",
+    );
+  }
+
+  const trimmedExistingParent =
+    existingParentIntegrationId && existingParentIntegrationId.trim().length > 0
+      ? existingParentIntegrationId.trim()
+      : null;
+
+  const resolvedParentId =
+    trimmedExplicit ??
+    explicitConfigLinkedId ??
+    trimmedExistingParent ??
+    configLinkedId;
+
+  if (!resolvedParentId) {
+    throw new UnprocessableEntityError(
+      `${normalizedProvider} requires parentIntegrationId referencing an active ${descriptor.requiredParentProvider ?? "MARKETPLACE"} integration.`,
+    );
+  }
+
+  if (credentialsLinkedId && credentialsLinkedId !== resolvedParentId) {
+    throw new UnprocessableEntityError(
+      `${normalizedProvider} credentials.linkedMarketplaceIntegrationId must match parentIntegrationId.`,
+    );
+  }
+
+  if (existingIntegrationId && resolvedParentId === existingIntegrationId) {
+    throw new UnprocessableEntityError(
+      "An integration cannot reference itself as parentIntegrationId.",
+    );
+  }
+
+  const parentQuery = tx
+    .select({
+      id: integrations.id,
+      name: integrations.name,
       type: integrations.type,
       provider: integrations.provider,
       status: integrations.status,
@@ -300,22 +494,77 @@ async function assertValidAllegroWzaConfigAndLink(
     .from(integrations)
     .where(
       and(
-        eq(integrations.id, result.value.linkedMarketplaceIntegrationId),
+        eq(integrations.id, resolvedParentId),
         eq(integrations.accountId, accountId),
       ),
     )
     .limit(1);
 
+  const [linked] =
+    resultingStatus === IntegrationStatus.ACTIVE
+      ? await parentQuery.for("update")
+      : await parentQuery;
+
+  const requiredParentProvider =
+    descriptor.requiredParentProvider?.toUpperCase();
   if (
     !linked ||
     linked.type !== IntegrationType.MARKETPLACE ||
-    linked.provider.toUpperCase() !== CoreIntegrationProvider.ALLEGRO ||
-    linked.status !== IntegrationStatus.ACTIVE
+    (requiredParentProvider &&
+      linked.provider.toUpperCase() !== requiredParentProvider)
   ) {
     throw new UnprocessableEntityError(
-      "linkedMarketplaceIntegrationId must reference an ACTIVE ALLEGRO marketplace integration belonging to the same account.",
+      `parentIntegrationId must reference a ${requiredParentProvider ?? "MARKETPLACE"} marketplace integration belonging to the same account.`,
     );
   }
+
+  if (resultingStatus === IntegrationStatus.ACTIVE) {
+    if (linked.status !== IntegrationStatus.ACTIVE) {
+      throw new UnprocessableEntityError(
+        `Cannot activate ${normalizedProvider} because parent marketplace '${linked.name}' is ${linked.status}.`,
+      );
+    }
+
+    if (descriptor.maxActivePerParent === 1) {
+      const conflictWhere = existingIntegrationId
+        ? and(
+            eq(integrations.accountId, accountId),
+            eq(integrations.parentIntegrationId, resolvedParentId),
+            eq(integrations.type, IntegrationType.COURIER),
+            eq(integrations.status, IntegrationStatus.ACTIVE),
+            ne(integrations.id, existingIntegrationId),
+          )
+        : and(
+            eq(integrations.accountId, accountId),
+            eq(integrations.parentIntegrationId, resolvedParentId),
+            eq(integrations.type, IntegrationType.COURIER),
+            eq(integrations.status, IntegrationStatus.ACTIVE),
+          );
+
+      const [existingActiveSibling] = await tx
+        .select({
+          id: integrations.id,
+          name: integrations.name,
+        })
+        .from(integrations)
+        .where(conflictWhere)
+        .limit(1);
+
+      if (existingActiveSibling) {
+        throw new ConflictError(
+          `Marketplace '${linked.name}' already has an active bound courier integration ('${existingActiveSibling.name}'). Deactivate it before activating another.`,
+        );
+      }
+    }
+  }
+
+  return {
+    parentIntegrationId: resolvedParentId,
+    syncedConfig: {
+      ...config,
+      linkedMarketplaceIntegrationId: resolvedParentId,
+    },
+  };
 }
 
 const ALLEGRO_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -810,6 +1059,7 @@ export function createDrizzleIntegrationsService(
         .select({
           id: integrations.id,
           accountId: integrations.accountId,
+          parentIntegrationId: integrations.parentIntegrationId,
           name: integrations.name,
           type: integrations.type,
           provider: integrations.provider,
@@ -832,6 +1082,7 @@ export function createDrizzleIntegrationsService(
       const rows = await db
         .select({
           id: integrations.id,
+          parentIntegrationId: integrations.parentIntegrationId,
           name: integrations.name,
           type: integrations.type,
           provider: integrations.provider,
@@ -842,14 +1093,21 @@ export function createDrizzleIntegrationsService(
         .where(eq(integrations.accountId, auth.accountId))
         .orderBy(desc(integrations.createdAt));
 
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        type: INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE,
-        provider: row.provider,
-        status: INTEGRATION_STATUS_MAP[row.status] ?? IntegrationStatus.ACTIVE,
-        lastSyncAt: row.lastSyncAt ? row.lastSyncAt.toISOString() : null,
-      }));
+      return rows.map((row) => {
+        const type =
+          INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE;
+        return {
+          id: row.id,
+          name: row.name,
+          type,
+          provider: row.provider,
+          status:
+            INTEGRATION_STATUS_MAP[row.status] ?? IntegrationStatus.ACTIVE,
+          parentIntegrationId: row.parentIntegrationId ?? null,
+          bindingMode: getCourierBindingMode(type, row.provider),
+          lastSyncAt: row.lastSyncAt ? row.lastSyncAt.toISOString() : null,
+        };
+      });
     },
 
     async getIntegration(auth: AuthContext, id: string): Promise<Integration> {
@@ -857,6 +1115,7 @@ export function createDrizzleIntegrationsService(
         .select({
           id: integrations.id,
           accountId: integrations.accountId,
+          parentIntegrationId: integrations.parentIntegrationId,
           name: integrations.name,
           type: integrations.type,
           provider: integrations.provider,
@@ -904,38 +1163,69 @@ export function createDrizzleIntegrationsService(
           : (input.config ?? {});
 
       const created = await db.transaction(async (tx) => {
-        if (normalizedProvider === CoreIntegrationProvider.ALLEGRO_WZA) {
-          await assertValidAllegroWzaConfigAndLink(
+        const { parentIntegrationId, syncedConfig } =
+          await resolveAndValidateParentBinding({
             tx,
-            auth.accountId,
-            initialConfig,
-            input.credentials,
-          );
-        }
-
-        const [inserted] = await tx
-          .insert(integrations)
-          .values({
             accountId: auth.accountId,
-            name: input.name,
             type: input.type,
             provider: normalizedProvider,
-            status: "ACTIVE",
-            encryptedCredentials: encrypted,
+            resultingStatus: IntegrationStatus.ACTIVE,
+            explicitParentIntegrationId: input.parentIntegrationId,
             config: initialConfig,
-          })
-          .returning({
-            id: integrations.id,
-            accountId: integrations.accountId,
-            name: integrations.name,
-            type: integrations.type,
-            provider: integrations.provider,
-            status: integrations.status,
-            config: integrations.config,
-            lastSyncAt: integrations.lastSyncAt,
-            createdAt: integrations.createdAt,
-            updatedAt: integrations.updatedAt,
+            explicitConfig: initialConfig,
+            credentials: input.credentials,
           });
+
+        let inserted:
+          | {
+              id: string;
+              accountId: string;
+              parentIntegrationId: string | null;
+              name: string;
+              type: string;
+              provider: string;
+              status: string;
+              config: Record<string, unknown>;
+              lastSyncAt: Date | null;
+              createdAt: Date;
+              updatedAt: Date;
+            }
+          | undefined;
+
+        try {
+          [inserted] = await tx
+            .insert(integrations)
+            .values({
+              accountId: auth.accountId,
+              parentIntegrationId,
+              name: input.name,
+              type: input.type,
+              provider: normalizedProvider,
+              status: "ACTIVE",
+              encryptedCredentials: encrypted,
+              config: syncedConfig,
+            })
+            .returning({
+              id: integrations.id,
+              accountId: integrations.accountId,
+              parentIntegrationId: integrations.parentIntegrationId,
+              name: integrations.name,
+              type: integrations.type,
+              provider: integrations.provider,
+              status: integrations.status,
+              config: integrations.config,
+              lastSyncAt: integrations.lastSyncAt,
+              createdAt: integrations.createdAt,
+              updatedAt: integrations.updatedAt,
+            });
+        } catch (err: unknown) {
+          if (isActiveBoundCourierUniqueViolation(err)) {
+            throw new ConflictError(
+              "This marketplace integration already has an active bound courier integration.",
+            );
+          }
+          throw err;
+        }
 
         if (!inserted) {
           throw new Error("Failed to create integration.");
@@ -952,6 +1242,7 @@ export function createDrizzleIntegrationsService(
             name: inserted.name,
             type: inserted.type,
             provider: inserted.provider,
+            parentIntegrationId: inserted.parentIntegrationId,
           },
         });
 
@@ -975,107 +1266,216 @@ export function createDrizzleIntegrationsService(
       input: UpdateIntegrationRequest,
     ): Promise<Integration> {
       const updated = await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select({
-            id: integrations.id,
-            provider: integrations.provider,
-            config: integrations.config,
-          })
-          .from(integrations)
-          .where(
-            and(
-              eq(integrations.id, id),
-              eq(integrations.accountId, auth.accountId),
-            ),
-          )
-          .limit(1);
-
-        if (!existing) {
-          throw new NotFoundError(`Integration '${id}' was not found.`);
-        }
-
         if (input.credentials) {
-          assertValidProviderCredentials(existing.provider, input.credentials);
+          // Validate credentials format up front; provider is immutable.
         }
 
-        const encryptedCredentials = input.credentials
-          ? getVault().encrypt(input.credentials)
-          : undefined;
+        const MAX_UPDATE_RETRIES = 3;
+        for (let attempt = 0; attempt < MAX_UPDATE_RETRIES; attempt += 1) {
+          const [existing] = await tx
+            .select({
+              id: integrations.id,
+              type: integrations.type,
+              provider: integrations.provider,
+              status: integrations.status,
+              parentIntegrationId: integrations.parentIntegrationId,
+              config: integrations.config,
+              updatedAt: integrations.updatedAt,
+            })
+            .from(integrations)
+            .where(
+              and(
+                eq(integrations.id, id),
+                eq(integrations.accountId, auth.accountId),
+              ),
+            )
+            .limit(1);
 
-        const baseMergedConfig =
-          input.config !== undefined
-            ? {
-                ...(existing.config ?? {}),
-                ...input.config,
+          if (!existing) {
+            throw new NotFoundError(`Integration '${id}' was not found.`);
+          }
+
+          if (attempt === 0 && input.credentials) {
+            assertValidProviderCredentials(
+              existing.provider,
+              input.credentials,
+            );
+          }
+
+          const encryptedCredentials = input.credentials
+            ? getVault().encrypt(input.credentials)
+            : undefined;
+
+          const baseMergedConfig =
+            input.config !== undefined
+              ? {
+                  ...(existing.config ?? {}),
+                  ...input.config,
+                }
+              : (existing.config ?? {});
+
+          const resultingStatus = input.status ?? existing.status;
+          const { parentIntegrationId, syncedConfig } =
+            await resolveAndValidateParentBinding({
+              tx,
+              accountId: auth.accountId,
+              type: existing.type,
+              provider: existing.provider,
+              resultingStatus,
+              explicitParentIntegrationId: input.parentIntegrationId,
+              existingParentIntegrationId: existing.parentIntegrationId,
+              existingIntegrationId: existing.id,
+              config: baseMergedConfig,
+              explicitConfig: input.config,
+              credentials: input.credentials,
+            });
+
+          const parentChanged =
+            parentIntegrationId !== (existing.parentIntegrationId ?? null);
+          const compatibilityLinkChanged =
+            syncedConfig["linkedMarketplaceIntegrationId"] !==
+            (existing.config ?? {})["linkedMarketplaceIntegrationId"];
+
+          const mergedConfig =
+            input.credentials !== undefined &&
+            existing.provider === CoreIntegrationProvider.ALLEGRO
+              ? buildAllegroConfigMeta(input.credentials, syncedConfig)
+              : input.config !== undefined ||
+                  parentChanged ||
+                  compatibilityLinkChanged
+                ? syncedConfig
+                : undefined;
+
+          const now = new Date();
+          let row:
+            | {
+                id: string;
+                accountId: string;
+                parentIntegrationId: string | null;
+                name: string;
+                type: string;
+                provider: string;
+                status: string;
+                config: Record<string, unknown>;
+                lastSyncAt: Date | null;
+                createdAt: Date;
+                updatedAt: Date;
               }
-            : (existing.config ?? {});
+            | undefined;
 
-        const mergedConfig =
-          input.credentials !== undefined &&
-          existing.provider === CoreIntegrationProvider.ALLEGRO
-            ? buildAllegroConfigMeta(input.credentials, baseMergedConfig)
-            : input.config !== undefined
-              ? baseMergedConfig
-              : undefined;
-
-        if (existing.provider === CoreIntegrationProvider.ALLEGRO_WZA) {
-          await assertValidAllegroWzaConfigAndLink(
-            tx,
-            auth.accountId,
-            mergedConfig ?? baseMergedConfig,
-            input.credentials,
-          );
-        }
-
-        const [row] = await tx
-          .update(integrations)
-          .set({
-            ...(input.name !== undefined ? { name: input.name } : {}),
-            ...(input.status !== undefined ? { status: input.status } : {}),
-            ...(mergedConfig !== undefined ? { config: mergedConfig } : {}),
-            ...(encryptedCredentials !== undefined
-              ? { encryptedCredentials }
-              : {}),
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
+          try {
+            const optimisticConditions = [
               eq(integrations.id, id),
               eq(integrations.accountId, auth.accountId),
-            ),
-          )
-          .returning({
-            id: integrations.id,
-            accountId: integrations.accountId,
-            name: integrations.name,
-            type: integrations.type,
-            provider: integrations.provider,
-            status: integrations.status,
-            config: integrations.config,
-            lastSyncAt: integrations.lastSyncAt,
-            createdAt: integrations.createdAt,
-            updatedAt: integrations.updatedAt,
+              eq(integrations.status, existing.status),
+              existing.parentIntegrationId === null ||
+              existing.parentIntegrationId === undefined
+                ? isNull(integrations.parentIntegrationId)
+                : eq(
+                    integrations.parentIntegrationId,
+                    existing.parentIntegrationId,
+                  ),
+              ...(existing.updatedAt instanceof Date
+                ? [eq(integrations.updatedAt, existing.updatedAt)]
+                : []),
+            ];
+
+            [row] = await tx
+              .update(integrations)
+              .set({
+                ...(input.name !== undefined ? { name: input.name } : {}),
+                ...(input.status !== undefined ? { status: input.status } : {}),
+                ...(parentChanged ? { parentIntegrationId } : {}),
+                ...(mergedConfig !== undefined ? { config: mergedConfig } : {}),
+                ...(encryptedCredentials !== undefined
+                  ? { encryptedCredentials }
+                  : {}),
+                updatedAt: now,
+              })
+              .where(and(...optimisticConditions))
+              .returning({
+                id: integrations.id,
+                accountId: integrations.accountId,
+                parentIntegrationId: integrations.parentIntegrationId,
+                name: integrations.name,
+                type: integrations.type,
+                provider: integrations.provider,
+                status: integrations.status,
+                config: integrations.config,
+                lastSyncAt: integrations.lastSyncAt,
+                createdAt: integrations.createdAt,
+                updatedAt: integrations.updatedAt,
+              });
+          } catch (err: unknown) {
+            if (isActiveBoundCourierUniqueViolation(err)) {
+              throw new ConflictError(
+                "This marketplace integration already has an active bound courier integration.",
+              );
+            }
+            throw err;
+          }
+
+          if (!row) {
+            const [stillExists] = await tx
+              .select({ id: integrations.id })
+              .from(integrations)
+              .where(
+                and(
+                  eq(integrations.id, id),
+                  eq(integrations.accountId, auth.accountId),
+                ),
+              )
+              .limit(1);
+
+            if (!stillExists) {
+              throw new NotFoundError(`Integration '${id}' was not found.`);
+            }
+
+            if (attempt < MAX_UPDATE_RETRIES - 1) {
+              continue;
+            }
+
+            throw new ConflictError(
+              "Integration was modified concurrently. Please retry.",
+            );
+          }
+
+          const cascadeDeactivatedIds =
+            existing.type === IntegrationType.MARKETPLACE &&
+            existing.status !== IntegrationStatus.INACTIVE &&
+            row.status === IntegrationStatus.INACTIVE
+              ? await cascadeDeactivateDependentCouriersInTx(
+                  tx,
+                  auth,
+                  { id: row.id, provider: row.provider },
+                  now,
+                )
+              : [];
+
+          await tx.insert(auditLogs).values({
+            accountId: auth.accountId,
+            actorId: auth.actorId,
+            actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+            action: "INTEGRATION_UPDATED",
+            resource: "integration",
+            resourceId: id,
+            changes: {
+              name: input.name,
+              status: input.status,
+              parentIntegrationId: row.parentIntegrationId,
+              credentialsRotated: Boolean(input.credentials),
+              ...(cascadeDeactivatedIds.length > 0
+                ? { cascadeDeactivatedIds }
+                : {}),
+            },
           });
 
-        if (!row) {
-          throw new NotFoundError(`Integration '${id}' was not found.`);
+          return row;
         }
 
-        await tx.insert(auditLogs).values({
-          accountId: auth.accountId,
-          actorId: auth.actorId,
-          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
-          action: "INTEGRATION_UPDATED",
-          resource: "integration",
-          resourceId: id,
-          changes: {
-            name: input.name,
-            status: input.status,
-            credentialsRotated: Boolean(input.credentials),
-          },
-        });
-
-        return row;
+        throw new ConflictError(
+          "Integration was modified concurrently. Please retry.",
+        );
       });
 
       return toIntegrationDto(updated);
@@ -1086,6 +1486,8 @@ export function createDrizzleIntegrationsService(
         const [existing] = await tx
           .select({
             id: integrations.id,
+            name: integrations.name,
+            type: integrations.type,
             status: integrations.status,
             provider: integrations.provider,
           })
@@ -1120,6 +1522,16 @@ export function createDrizzleIntegrationsService(
             ),
           );
 
+        const cascadeDeactivatedIds =
+          existing.type === IntegrationType.MARKETPLACE
+            ? await cascadeDeactivateDependentCouriersInTx(
+                tx,
+                auth,
+                { id: existing.id, provider: existing.provider },
+                now,
+              )
+            : [];
+
         await tx.insert(outboxEvents).values({
           accountId: auth.accountId,
           eventType: "deactivateIntegrationWorkflow",
@@ -1144,6 +1556,9 @@ export function createDrizzleIntegrationsService(
           changes: {
             previousStatus: existing.status,
             newStatus: "INACTIVE",
+            ...(cascadeDeactivatedIds.length > 0
+              ? { cascadeDeactivatedIds }
+              : {}),
           },
         });
       });

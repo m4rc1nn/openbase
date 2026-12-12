@@ -52,10 +52,11 @@ describe("OpenBase Database Schema and ORM Config", () => {
     expect(columns.createdAt).toBeDefined();
   });
 
-  it("exports correctly structured integrations table with encryptedCredentials column", () => {
+  it("exports correctly structured integrations table with encryptedCredentials and parentIntegrationId columns", () => {
     const columns = getTableColumns(integrations);
     expect(columns.id).toBeDefined();
     expect(columns.accountId).toBeDefined();
+    expect(columns.parentIntegrationId).toBeDefined();
     expect(columns.provider).toBeDefined();
     expect(columns.type).toBeDefined();
     expect(columns.status).toBeDefined();

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
+  CourierBindingMode,
   IntegrationStatus,
   OrderStatus,
   parseOrderMarketplaceConflict,
@@ -10,8 +12,9 @@ import {
   type DispatchPackageField,
   type OrderDetailResponse,
 } from "@openbase/contracts";
+import { resolveEligibleCouriersForOrder } from "@openbase/integrations-core/eligibility";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, Truck } from "lucide-react";
+import { AlertOctagon, Info, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   Card,
@@ -25,7 +28,6 @@ import { queryKeys } from "@/lib/query-keys";
 import {
   buildMultiPackagePayloads,
   createDefaultPackageDraft,
-  filterActiveCourierIntegrations,
   MAX_DISPATCH_PACKAGES,
   type DispatchPackageDraft,
 } from "./packing-state";
@@ -93,18 +95,20 @@ export function ShipmentDispatchPanel({
   const [activeDispatchId, setActiveDispatchId] = useState<string | null>(null);
 
   const allIntegrations = integrationsQuery.data?.data ?? [];
-  const activeCouriers = filterActiveCourierIntegrations(allIntegrations);
   const orderIntegration = allIntegrations.find(
     (item) => item.id === detail.order.integrationId,
   );
+  const eligibility = resolveEligibleCouriersForOrder({
+    orderIntegration,
+    orderIntegrationId: detail.order.integrationId,
+    couriers: allIntegrations,
+  });
+  const activeCouriers = eligibility.eligibleCouriers;
   const isAllegroOrder =
     orderIntegration?.provider.toUpperCase() === "ALLEGRO" &&
     orderIntegration.status === IntegrationStatus.ACTIVE;
 
-  const defaultCourier = isAllegroOrder
-    ? (activeCouriers.find((c) => c.provider.toUpperCase() === "ALLEGRO_WZA") ??
-      activeCouriers[0])
-    : activeCouriers[0];
+  const defaultCourier = eligibility.recommendedCourier;
 
   const effectiveCourierId =
     selectedCourierId && activeCouriers.some((c) => c.id === selectedCourierId)
@@ -114,6 +118,8 @@ export function ShipmentDispatchPanel({
   const selectedCourier = activeCouriers.find(
     (c) => c.id === effectiveCourierId,
   );
+  const isBoundCourierSelected =
+    selectedCourier?.bindingMode === CourierBindingMode.MARKETPLACE_BOUND;
   const isWzaSelected =
     selectedCourier?.provider.toUpperCase() === "ALLEGRO_WZA";
   const wzaProposalsQuery = useWzaDeliveryProposalsQuery(
@@ -481,6 +487,35 @@ export function ShipmentDispatchPanel({
             })}
           </div>
         ) : !integrationsQuery.isPending &&
+          eligibility.missingBoundCourierForChannel ? (
+          <div
+            role="note"
+            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200"
+          >
+            <Info
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+            />
+            <div className="space-y-1">
+              <p className="font-medium">
+                {t("missingBoundWzaTitle", {
+                  channel: orderIntegration?.name ?? "Allegro",
+                })}
+              </p>
+              <p className="text-amber-900/90 dark:text-amber-200/90">
+                {activeCouriers.length > 0
+                  ? t("missingBoundWzaWithFallback")
+                  : t("missingBoundWzaNoFallback")}{" "}
+                <Link
+                  href="/integrations"
+                  className="font-medium underline underline-offset-2"
+                >
+                  {t("configureIntegrationsLink")}
+                </Link>
+              </p>
+            </div>
+          </div>
+        ) : !integrationsQuery.isPending &&
           activeCouriers.length === 0 &&
           !isAllegroOrder ? (
           <div className="rounded-lg border border-dashed p-4 text-xs">
@@ -496,6 +531,9 @@ export function ShipmentDispatchPanel({
         {canAttemptDispatch ? (
           <ShipmentDispatchForm
             isAllegroOrder={isAllegroOrder}
+            boundParentName={
+              isBoundCourierSelected ? orderIntegration?.name : undefined
+            }
             activeCouriers={activeCouriers}
             effectiveCourierId={effectiveCourierId}
             selectedCourier={selectedCourier}

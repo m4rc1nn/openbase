@@ -101,6 +101,14 @@ export const integrationsRelations = relations(
       fields: [integrations.accountId],
       references: [accounts.id],
     }),
+    parentIntegration: one(integrations, {
+      fields: [integrations.parentIntegrationId],
+      references: [integrations.id],
+      relationName: "integrationParentChild",
+    }),
+    childIntegrations: many(integrations, {
+      relationName: "integrationParentChild",
+    }),
     orders: many(orders),
     orderSyncRuns: many(orderSyncRuns),
   }),

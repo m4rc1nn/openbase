@@ -7,6 +7,7 @@ import {
   IntegrationType,
   type Integration,
 } from "@openbase/contracts";
+import { isMarketplaceBoundCourierProvider } from "@openbase/integrations-core";
 import {
   ExternalLink,
   Eye,
@@ -82,6 +83,7 @@ export function IntegrationsList({
   const inactiveCount = integrations.filter(
     (item) => item.status === IntegrationStatus.INACTIVE,
   ).length;
+  const integrationById = new Map(integrations.map((item) => [item.id, item]));
   const visibleIntegrations = showInactive
     ? integrations
     : integrations.filter((item) => item.status !== IntegrationStatus.INACTIVE);
@@ -254,10 +256,46 @@ export function IntegrationsList({
                   integration.status === IntegrationStatus.ACTIVE;
                 const isSyncing = syncingIntegrationId === integration.id;
 
+                const isBoundCourier =
+                  integration.type === IntegrationType.COURIER &&
+                  isMarketplaceBoundCourierProvider(integration.provider);
+                const parentId = isBoundCourier
+                  ? (integration.parentIntegrationId ??
+                    (typeof integration.config[
+                      "linkedMarketplaceIntegrationId"
+                    ] === "string"
+                      ? integration.config["linkedMarketplaceIntegrationId"]
+                      : null))
+                  : null;
+                const parentIntegration = parentId
+                  ? integrationById.get(parentId)
+                  : undefined;
+
                 return (
                   <TableRow key={integration.id}>
                     <TableCell className="max-w-52 font-medium text-foreground">
                       <div className="truncate">{integration.name}</div>
+                      {parentIntegration ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] font-normal"
+                          >
+                            {t("list.linkedTo", {
+                              name: parentIntegration.name,
+                            })}
+                          </Badge>
+                          {parentIntegration.status !==
+                          IntegrationStatus.ACTIVE ? (
+                            <Badge
+                              variant="destructive"
+                              className="text-[11px] font-normal"
+                            >
+                              {t("list.parentInactive")}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">

@@ -842,4 +842,50 @@ describe("IntegrationsManager", () => {
       "integration-sender-name-error",
     );
   });
+
+  it("displays parent marketplace linkage badge and warns about cascade deactivation of dependent couriers", async () => {
+    const WZA_ID = "01900000-0000-7000-8000-000000000309";
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            makeIntegration({
+              id: INT_ALLEGRO_ID,
+              name: "Allegro Konto A",
+            }),
+            makeIntegration({
+              id: WZA_ID,
+              name: "WzA Konto A",
+              type: IntegrationType.COURIER,
+              provider: "ALLEGRO_WZA",
+              parentIntegrationId: INT_ALLEGRO_ID,
+              config: { linkedMarketplaceIntegrationId: INT_ALLEGRO_ID },
+            }),
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    expect(await screen.findByText("Linked to: Allegro Konto A")).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /deactivate allegro konto a/i,
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        /1 dependent courier integration will also be deactivated/i,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText(/will not automatically reactivate dependent couriers/i),
+    ).toBeDefined();
+  });
 });

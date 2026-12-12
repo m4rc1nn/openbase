@@ -134,6 +134,13 @@
       "when": 1796770845198,
       "tag": "0018_productive_dexter_bennett",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796839200000,
+      "tag": "0019_integration_parent_binding",
+      "breakpoints": true
     }
   ]
 }

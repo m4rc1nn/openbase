@@ -33,6 +33,7 @@ export interface PackageFieldErrors {
 
 export interface ShipmentDispatchFormProps {
   readonly isAllegroOrder: boolean;
+  readonly boundParentName?: string;
   readonly activeCouriers: readonly IntegrationSummary[];
   readonly effectiveCourierId: string;
   readonly selectedCourier: IntegrationSummary | undefined;
@@ -62,6 +63,7 @@ export interface ShipmentDispatchFormProps {
 
 export function ShipmentDispatchForm({
   isAllegroOrder,
+  boundParentName,
   activeCouriers,
   effectiveCourierId,
   selectedCourier,
@@ -147,6 +149,11 @@ export function ShipmentDispatchForm({
               ))}
             </SelectContent>
           </Select>
+          {boundParentName ? (
+            <p className="text-xs text-muted-foreground">
+              {t("boundCourierAccountHint", { channel: boundParentName })}
+            </p>
+          ) : null}
           {courierError ? (
             <p
               id="packing-courier-error"

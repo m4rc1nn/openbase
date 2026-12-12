@@ -1,4 +1,5 @@
 import {
+  CourierBindingMode,
   IntegrationStatus,
   IntegrationType,
   OrderStatus,
@@ -100,7 +101,12 @@ describe("ShipmentDispatchPanel", () => {
 
     expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
     expect(screen.queryByText(/inpost disabled/i)).toBeNull();
-    expect(screen.queryByText(/allegro store/i)).toBeNull();
+    expect(screen.queryByText("Allegro Store (ALLEGRO)")).toBeNull();
+    expect(
+      screen.getByText(
+        /no ship with allegro \(wza\) integration is configured for allegro store/i,
+      ),
+    ).toBeDefined();
 
     const weightInput = screen.getByLabelText(/package weight/i);
     fireEvent.change(weightInput, { target: { value: "0.01" } });
@@ -474,5 +480,156 @@ describe("ShipmentDispatchPanel", () => {
     expect(
       screen.getByRole("button", { name: /try creating label again/i }),
     ).toBeDefined();
+  });
+
+  it("filters WzA couriers strictly by order marketplace account and hides WzA on non-Allegro orders", async () => {
+    const ALLEGRO_A_ID = "01900000-0000-7000-8000-000000000020";
+    const ALLEGRO_B_ID = "01900000-0000-7000-8000-000000000021";
+    const SHOPIFY_ID = "01900000-0000-7000-8000-000000000022";
+    const WZA_A_ID = "01900000-0000-7000-8000-000000000031";
+    const WZA_B_ID = "01900000-0000-7000-8000-000000000032";
+
+    const MULTI_INTEGRATIONS: readonly IntegrationSummary[] = [
+      {
+        id: ALLEGRO_A_ID,
+        name: "Allegro Konto A",
+        type: IntegrationType.MARKETPLACE,
+        provider: "ALLEGRO",
+        status: IntegrationStatus.ACTIVE,
+      },
+      {
+        id: ALLEGRO_B_ID,
+        name: "Allegro Konto B",
+        type: IntegrationType.MARKETPLACE,
+        provider: "ALLEGRO",
+        status: IntegrationStatus.ACTIVE,
+      },
+      {
+        id: SHOPIFY_ID,
+        name: "Shopify EU",
+        type: IntegrationType.MARKETPLACE,
+        provider: "SHOPIFY",
+        status: IntegrationStatus.ACTIVE,
+      },
+      {
+        id: WZA_A_ID,
+        name: "WzA Konto A",
+        type: IntegrationType.COURIER,
+        provider: "ALLEGRO_WZA",
+        status: IntegrationStatus.ACTIVE,
+        parentIntegrationId: ALLEGRO_A_ID,
+        bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+      },
+      {
+        id: WZA_B_ID,
+        name: "WzA Konto B",
+        type: IntegrationType.COURIER,
+        provider: "ALLEGRO_WZA",
+        status: IntegrationStatus.ACTIVE,
+        parentIntegrationId: ALLEGRO_B_ID,
+        bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+      },
+      {
+        id: COURIER_ID,
+        name: "InPost ShipX",
+        type: IntegrationType.COURIER,
+        provider: "INPOST",
+        status: IntegrationStatus.ACTIVE,
+        parentIntegrationId: null,
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v1/integrations/summaries")) {
+        return new Response(JSON.stringify({ data: MULTI_INTEGRATIONS }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.includes("/wza/delivery-proposals")) {
+        return new Response(
+          JSON.stringify({
+            orderId: ORDER_ID,
+            wzaIntegrationId: WZA_A_ID,
+            linkedMarketplaceIntegrationId: ALLEGRO_A_ID,
+            supportsMultiPackage: false,
+            suggestedInput: {
+              deliveryMethodId: "m1",
+              credentialsId: null,
+              cashOnDelivery: null,
+              insurance: null,
+              additionalServices: [],
+              additionalProperties: {},
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "m1",
+                credentialsId: null,
+                name: "Allegro Paczkomaty",
+                carrierId: "INPOST",
+                owner: "ALLEGRO",
+                packageTypes: ["PACKAGE"],
+                additionalServices: [],
+                additionalProperties: [],
+                cashOnDeliveryLimit: null,
+                forceRequireIban: false,
+                insuranceLimit: null,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    const baseDetail = makeDetail(OrderStatus.PACKED);
+    const { unmount } = render(
+      <ShipmentDispatchPanel detail={baseDetail} soundEnabled={false} />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(await screen.findByText("WzA Konto A (ALLEGRO_WZA)")).toBeDefined();
+    expect(
+      screen.getByText(/linked to sales channel: allegro konto a/i),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("combobox", { name: /courier/i }));
+    const allegroOptions = await screen.findAllByRole("option");
+    const allegroOptionTexts = allegroOptions.map(
+      (opt) => opt.textContent ?? "",
+    );
+    expect(
+      allegroOptionTexts.some((t) => t.includes("WzA Konto A (ALLEGRO_WZA)")),
+    ).toBe(true);
+    expect(
+      allegroOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
+    ).toBe(true);
+    expect(allegroOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
+    unmount();
+
+    const shopifyDetail: OrderDetailResponse = {
+      ...baseDetail,
+      order: {
+        ...baseDetail.order,
+        integrationId: SHOPIFY_ID,
+      },
+    };
+    render(
+      <ShipmentDispatchPanel detail={shopifyDetail} soundEnabled={false} />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
+    fireEvent.click(screen.getByRole("combobox", { name: /courier/i }));
+    const shopifyOptions = await screen.findAllByRole("option");
+    const shopifyOptionTexts = shopifyOptions.map(
+      (opt) => opt.textContent ?? "",
+    );
+    expect(
+      shopifyOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
+    ).toBe(true);
+    expect(shopifyOptionTexts.some((t) => /wza konto a/i.test(t))).toBe(false);
+    expect(shopifyOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
   });
 });

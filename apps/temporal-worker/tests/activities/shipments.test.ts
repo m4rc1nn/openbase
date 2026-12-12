@@ -871,7 +871,9 @@ describe("shipments activities", () => {
                 {
                   id: "alg-int-1",
                   accountId: "acc-1",
+                  type: "MARKETPLACE",
                   provider: "ALLEGRO",
+                  status: "ACTIVE",
                   config: { sandbox: true },
                   encryptedCredentials: vault.encrypt({
                     accessToken: "alg-token",
@@ -980,7 +982,9 @@ describe("shipments activities", () => {
                 {
                   id: "alg-int-1",
                   accountId: "acc-1",
+                  type: "MARKETPLACE",
                   provider: "ALLEGRO",
+                  status: "ACTIVE",
                   config: { sandbox: true },
                   encryptedCredentials: vault.encrypt({
                     accessToken: "alg-token",
@@ -993,7 +997,9 @@ describe("shipments activities", () => {
                 {
                   id: "courier-int-1",
                   accountId: "acc-1",
+                  type: "COURIER",
                   provider: "INPOST",
+                  status: "ACTIVE",
                   config: { sandbox: true },
                   encryptedCredentials: vault.encrypt({
                     token: "inpost-token",

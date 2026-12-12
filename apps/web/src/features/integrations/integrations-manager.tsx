@@ -390,6 +390,16 @@ export function IntegrationsManager() {
 
       <DeactivateIntegrationDialog
         integration={deactivatingIntegration}
+        dependentCouriers={
+          deactivatingIntegration &&
+          deactivatingIntegration.type === IntegrationType.MARKETPLACE
+            ? (listQuery.data?.data ?? []).filter(
+                (item) =>
+                  item.status !== IntegrationStatus.INACTIVE &&
+                  item.parentIntegrationId === deactivatingIntegration.id,
+              )
+            : []
+        }
         isPending={deactivateMutation.isPending}
         error={deactivateMutation.error}
         onOpenChange={handleDeactivateOpenChange}
