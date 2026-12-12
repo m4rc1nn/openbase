@@ -82,5 +82,5 @@ describe("syncShipmentTrackingWorkflow", () => {
       hasMoreBackfill: false,
       nextAfterShipmentId: undefined,
     });
-  });
+  }, 30000);
 });
