@@ -389,7 +389,7 @@ export function ShipmentDispatchPanel({
     null;
   const hasLabel =
     Boolean(detail.shipment?.hasLabel) ||
-    Boolean(dispatchStatus?.shipment?.labelSizeBytes);
+    Boolean(dispatchStatus?.shipment?.labelFormat);
 
   return (
     <Card>

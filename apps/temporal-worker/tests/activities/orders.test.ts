@@ -482,7 +482,6 @@ describe("orders activities", () => {
       {
         db: mockDb,
         registry: {} as ActivityContext["registry"],
-        storage: {} as ActivityContext["storage"],
       },
       {
         integrationId: "int-1",
@@ -572,7 +571,6 @@ describe("orders activities", () => {
         db: mockDb,
         vault,
         registry: mockRegistry,
-        storage: {} as ActivityContext["storage"],
       },
       {
         integrationId: "int-1",

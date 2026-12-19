@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { ApplicationFailure } from "@temporalio/activity";
 import {
   AddressSchema,
@@ -46,7 +46,6 @@ import {
   isRecord,
   resolveEffectiveParentIntegrationId,
 } from "@openbase/integrations-core";
-import { buildShipmentLabelObjectKey } from "@openbase/storage";
 import { getActivityContext, type ActivityContext } from "./context";
 import {
   resolveIntegrationRuntimeCredentials,
@@ -100,9 +99,7 @@ export interface CourierShipmentResult {
   trackingNumber: string;
   trackingUrl: string;
   carrier: string;
-  labelObjectKey: string | null;
   labelFormat: LabelFormat | null;
-  labelSizeBytes: number | null;
   source: ShipmentCreationSource;
   createdByOperation: boolean;
   createdShipmentIds: readonly string[];
@@ -145,17 +142,6 @@ const LABEL_FORMATS: ReadonlySet<unknown> = new Set(Object.values(LabelFormat));
 
 function isLabelFormat(value: unknown): value is LabelFormat {
   return LABEL_FORMATS.has(value);
-}
-
-function resolveLabelContentType(format: LabelFormat): string {
-  switch (format) {
-    case LabelFormat.PDF:
-      return "application/pdf";
-    case LabelFormat.ZPL:
-      return "application/zpl";
-    case LabelFormat.EPL:
-      return "application/epl";
-  }
 }
 
 const FALLBACK_SENDER_ADDRESS: Address = {
@@ -344,7 +330,7 @@ export async function createCourierShipment(
   context: ActivityContext,
   input: CreateCourierShipmentActivityInput,
 ): Promise<CourierShipmentResult> {
-  const { db, vault, registry, storage } = context;
+  const { db, vault, registry } = context;
 
   if (!db || !vault) {
     throw ApplicationFailure.nonRetryable(
@@ -419,11 +405,9 @@ export async function createCourierShipment(
       trackingNumber: activeByIdempotency.trackingNumber,
       trackingUrl: activeByIdempotency.trackingUrl ?? "",
       carrier: activeByIdempotency.carrier,
-      labelObjectKey: activeByIdempotency.labelObjectKey,
       labelFormat: isLabelFormat(activeByIdempotency.labelFormat)
         ? activeByIdempotency.labelFormat
         : null,
-      labelSizeBytes: activeByIdempotency.labelSizeBytes,
       source: existingSource,
       createdByOperation: existingSource !== "ALLEGRO_EXISTING",
       createdShipmentIds:
@@ -462,11 +446,9 @@ export async function createCourierShipment(
       trackingNumber: existingActiveForOrder.trackingNumber,
       trackingUrl: existingActiveForOrder.trackingUrl ?? "",
       carrier: existingActiveForOrder.carrier,
-      labelObjectKey: existingActiveForOrder.labelObjectKey,
       labelFormat: isLabelFormat(existingActiveForOrder.labelFormat)
         ? existingActiveForOrder.labelFormat
         : null,
-      labelSizeBytes: existingActiveForOrder.labelSizeBytes,
       source: existingSource,
       createdByOperation: existingSource !== "ALLEGRO_EXISTING",
       createdShipmentIds:
@@ -539,8 +521,9 @@ export async function createCourierShipment(
           const externalShipmentId =
             firstExisting.id?.trim() || firstExisting.waybill.trim();
           if (!isAllegroWzaShipmentUuid(externalShipmentId)) {
-            const existingSuccessCommands = await db
+            const existingWzaCommands = await db
               .select({
+                status: shipmentCommands.status,
                 externalShipmentId: shipmentCommands.externalShipmentId,
               })
               .from(shipmentCommands)
@@ -548,52 +531,19 @@ export async function createCourierShipment(
                 and(
                   eq(shipmentCommands.accountId, order.accountId),
                   eq(shipmentCommands.orderId, order.id),
-                  eq(shipmentCommands.status, "SUCCESS"),
+                  inArray(shipmentCommands.status, ["IN_PROGRESS", "SUCCESS"]),
                 ),
               )
               .limit(5);
             if (
-              existingSuccessCommands.some(
+              existingWzaCommands.some(
                 (cmd) =>
-                  cmd.externalShipmentId &&
-                  isAllegroWzaShipmentUuid(cmd.externalShipmentId),
+                  cmd.status === "IN_PROGRESS" ||
+                  (cmd.externalShipmentId &&
+                    isAllegroWzaShipmentUuid(cmd.externalShipmentId)),
               )
             ) {
               return null;
-            }
-          }
-
-          let labelObjectKey: string | null = null;
-          let labelFormat: LabelFormat | null = null;
-          let labelSizeBytes: number | null = null;
-
-          if (isAllegroWzaShipmentUuid(externalShipmentId) && storage) {
-            try {
-              const pdfBuffer = await allegroAdapter.downloadWzaLabelA6Pdf(
-                freshAllegroCreds,
-                [externalShipmentId],
-              );
-              const objectKey = buildShipmentLabelObjectKey({
-                accountId: order.accountId,
-                orderId: order.id,
-                shipmentId: externalShipmentId,
-                labelFormat: LabelFormat.PDF,
-              });
-              const stored = await storage.putObject({
-                key: objectKey,
-                body: pdfBuffer,
-                contentType: resolveLabelContentType(LabelFormat.PDF),
-                metadata: {
-                  accountId: order.accountId,
-                  orderId: order.id,
-                  shipmentId: externalShipmentId,
-                },
-              });
-              labelObjectKey = stored.key;
-              labelFormat = LabelFormat.PDF;
-              labelSizeBytes = stored.sizeBytes;
-            } catch {
-              // Tracking sync still succeeds even if existing shipment PDF cannot be fetched via WzA.
             }
           }
 
@@ -613,9 +563,7 @@ export async function createCourierShipment(
               trackingNumber: firstExisting.waybill,
               trackingUrl: null,
               status: "CREATED",
-              labelObjectKey,
-              labelFormat,
-              labelSizeBytes,
+              labelFormat: null,
               metadata: { source: "ALLEGRO_EXISTING" },
             })
             .returning({ id: shipments.id });
@@ -626,9 +574,7 @@ export async function createCourierShipment(
             trackingNumber: firstExisting.waybill,
             trackingUrl: "",
             carrier,
-            labelObjectKey,
-            labelFormat,
-            labelSizeBytes,
+            labelFormat: null,
             source: "ALLEGRO_EXISTING",
             createdByOperation: false,
             createdShipmentIds: [],
@@ -1342,75 +1288,45 @@ export async function createCourierShipment(
             }
           }
 
-          const labelPdf = await wzaAdapter.downloadWzaLabelA6Pdf(
-            freshAllegroCreds,
-            createdShipmentIds,
-          );
           const primaryShipmentId = createdShipmentIds[0] ?? "";
-          const objectKey = buildShipmentLabelObjectKey({
-            accountId: order.accountId,
-            orderId: order.id,
-            shipmentId: `${primaryShipmentId}-${randomUUID()}`,
-            labelFormat: LabelFormat.PDF,
-          });
-          const stored = await storage.putObject({
-            key: objectKey,
-            body: labelPdf,
-            contentType: resolveLabelContentType(LabelFormat.PDF),
-            metadata: {
-              accountId: order.accountId,
-              orderId: order.id,
-              shipmentId: primaryShipmentId,
-            },
-          });
-
           const primaryWaybill =
             extractedPackages.find((p) => p.carrierWaybill)?.carrierWaybill ??
             "PENDING";
 
-          try {
-            const [inserted] = await db
-              .insert(shipments)
-              .values({
-                accountId: order.accountId,
-                orderId: order.id,
-                integrationId: wzaIntegration.id,
-                idempotencyKey: effectiveIdempotencyKey,
-                carrier: resolvedCarrierName,
-                externalShipmentId: primaryShipmentId,
-                trackingNumber: primaryWaybill,
-                trackingUrl: null,
-                status: "CREATED",
-                labelObjectKey: stored.key,
-                labelFormat: LabelFormat.PDF,
-                labelSizeBytes: stored.sizeBytes,
-                metadata: {
-                  source: "ALLEGRO_WZA",
-                  wzaIntegrationId: wzaIntegration.id,
-                  linkedMarketplaceIntegrationId: linkedMarketplace.id,
-                  createdShipmentIds,
-                  packages: extractedPackages,
-                },
-              })
-              .returning({ id: shipments.id });
-
-            return {
-              shipmentRecordId: inserted?.id ?? primaryShipmentId,
-              shipmentId: primaryShipmentId,
-              trackingNumber: primaryWaybill,
-              trackingUrl: "",
+          const [inserted] = await db
+            .insert(shipments)
+            .values({
+              accountId: order.accountId,
+              orderId: order.id,
+              integrationId: wzaIntegration.id,
+              idempotencyKey: effectiveIdempotencyKey,
               carrier: resolvedCarrierName,
-              labelObjectKey: stored.key,
+              externalShipmentId: primaryShipmentId,
+              trackingNumber: primaryWaybill,
+              trackingUrl: null,
+              status: "CREATED",
               labelFormat: LabelFormat.PDF,
-              labelSizeBytes: stored.sizeBytes,
-              source: "ALLEGRO_WZA",
-              createdByOperation: true,
-              createdShipmentIds,
-            };
-          } catch (err: unknown) {
-            await storage.deleteObject(stored.key).catch(() => undefined);
-            throw err;
-          }
+              metadata: {
+                source: "ALLEGRO_WZA",
+                wzaIntegrationId: wzaIntegration.id,
+                linkedMarketplaceIntegrationId: linkedMarketplace.id,
+                createdShipmentIds,
+                packages: extractedPackages,
+              },
+            })
+            .returning({ id: shipments.id });
+
+          return {
+            shipmentRecordId: inserted?.id ?? primaryShipmentId,
+            shipmentId: primaryShipmentId,
+            trackingNumber: primaryWaybill,
+            trackingUrl: "",
+            carrier: resolvedCarrierName,
+            labelFormat: LabelFormat.PDF,
+            source: "ALLEGRO_WZA",
+            createdByOperation: true,
+            createdShipmentIds,
+          };
         },
       );
     } catch (err: unknown) {
@@ -1511,60 +1427,24 @@ export async function createCourierShipment(
 
   const created = await adapter.createShipment(decrypted, payload);
 
-  let labelObjectKey: string | null = null;
-  let labelFormat: LabelFormat | null = null;
-  let labelSizeBytes: number | null = null;
-
-  if (created.labelBufferBase64 && created.labelBufferBase64.length > 0) {
-    const labelBuffer = Buffer.from(created.labelBufferBase64, "base64");
-    const objectKey = buildShipmentLabelObjectKey({
+  const labelFormat: LabelFormat | null = created.labelFormat ?? null;
+  const [inserted] = await db
+    .insert(shipments)
+    .values({
       accountId: order.accountId,
       orderId: order.id,
-      shipmentId: created.shipmentId,
-      labelFormat: created.labelFormat,
-    });
-    const stored = await storage.putObject({
-      key: objectKey,
-      body: labelBuffer,
-      contentType: resolveLabelContentType(created.labelFormat),
-      metadata: {
-        accountId: order.accountId,
-        orderId: order.id,
-        shipmentId: created.shipmentId,
-      },
-    });
-    labelObjectKey = stored.key;
-    labelFormat = created.labelFormat;
-    labelSizeBytes = stored.sizeBytes;
-  }
+      integrationId: courierIntegration.id,
+      idempotencyKey: effectiveIdempotencyKey,
+      carrier: provider,
+      externalShipmentId: created.shipmentId,
+      trackingNumber: created.trackingNumber,
+      trackingUrl: created.trackingUrl ?? null,
+      status: "CREATED",
+      labelFormat,
+    })
+    .returning({ id: shipments.id });
 
-  let insertedShipmentId: string;
-  try {
-    const [inserted] = await db
-      .insert(shipments)
-      .values({
-        accountId: order.accountId,
-        orderId: order.id,
-        integrationId: courierIntegration.id,
-        idempotencyKey: effectiveIdempotencyKey,
-        carrier: provider,
-        externalShipmentId: created.shipmentId,
-        trackingNumber: created.trackingNumber,
-        trackingUrl: created.trackingUrl ?? null,
-        status: "CREATED",
-        labelObjectKey,
-        labelFormat,
-        labelSizeBytes,
-      })
-      .returning({ id: shipments.id });
-
-    insertedShipmentId = inserted?.id ?? created.shipmentId;
-  } catch (err: unknown) {
-    if (labelObjectKey) {
-      await storage.deleteObject(labelObjectKey).catch(() => undefined);
-    }
-    throw err;
-  }
+  const insertedShipmentId = inserted?.id ?? created.shipmentId;
 
   return {
     shipmentRecordId: insertedShipmentId,
@@ -1572,9 +1452,7 @@ export async function createCourierShipment(
     trackingNumber: created.trackingNumber,
     trackingUrl: created.trackingUrl ?? "",
     carrier: provider,
-    labelObjectKey,
     labelFormat,
-    labelSizeBytes,
     source: "DIRECT_COURIER",
     createdByOperation: true,
     createdShipmentIds: [created.shipmentId],
@@ -1638,7 +1516,6 @@ export async function persistShipmentDetails(
         shipmentId: input.shipment.shipmentId,
         trackingNumber: input.shipment.trackingNumber,
         carrier: input.shipment.carrier,
-        labelObjectKey: input.shipment.labelObjectKey,
         labelFormat: input.shipment.labelFormat,
       },
     });

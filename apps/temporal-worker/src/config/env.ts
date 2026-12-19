@@ -15,11 +15,6 @@ export const EnvSchema = Type.Object({
   TEMPORAL_TASK_QUEUE: Type.String({ default: "openbase-main-queue" }),
   DATABASE_URL: Type.Optional(Type.String()),
   OPENBASE_SECRET_KEY: Type.Optional(Type.String({ minLength: 64 })),
-  S3_ENDPOINT: Type.Optional(Type.String()),
-  S3_REGION: Type.String({ default: "us-east-1" }),
-  S3_BUCKET: Type.String({ default: "openbase-storage" }),
-  S3_ACCESS_KEY: Type.Optional(Type.String()),
-  S3_SECRET_KEY: Type.Optional(Type.String()),
   ORDER_SYNC_INTERVAL_MINUTES: Type.Number({
     minimum: 1,
     maximum: 1440,

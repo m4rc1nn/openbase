@@ -10,7 +10,6 @@ import {
 } from "../../src/activities/shipments";
 import type { ActivityContext } from "../../src/activities/context";
 import { CredentialVault } from "@openbase/security";
-import { InMemoryObjectStorage } from "@openbase/storage";
 import {
   CoreIntegrationProvider,
   LabelFormat,
@@ -33,10 +32,7 @@ describe("shipments activities", () => {
       trackingNumber: "TRACK123",
       trackingUrl: "https://tracking/TRACK123",
       carrier: "INPOST",
-      labelObjectKey:
-        "tenants/acc-1/shipments/order-123/shipment-existing-123.pdf",
       labelFormat: LabelFormat.PDF,
-      labelSizeBytes: 128,
     };
 
     const mockDb = {
@@ -53,7 +49,6 @@ describe("shipments activities", () => {
     const context: ActivityContext = {
       db: mockDb,
       vault,
-      storage: new InMemoryObjectStorage(),
       registry: {
         getCourier: vi.fn(),
       } as unknown as ActivityContext["registry"],
@@ -76,18 +71,14 @@ describe("shipments activities", () => {
       trackingNumber: "TRACK123",
       trackingUrl: "https://tracking/TRACK123",
       carrier: "INPOST",
-      labelObjectKey:
-        "tenants/acc-1/shipments/order-123/shipment-existing-123.pdf",
       labelFormat: LabelFormat.PDF,
-      labelSizeBytes: 128,
       source: "DIRECT_COURIER",
       createdByOperation: true,
       createdShipmentIds: ["shipment-existing-123"],
     });
   });
 
-  it("uploads label binary to ObjectStorage and cleans up if DB insert fails", async () => {
-    const storage = new InMemoryObjectStorage();
+  it("propagates DB insert failure without uploading label binary to ObjectStorage", async () => {
     const mockDb = {
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
@@ -140,7 +131,6 @@ describe("shipments activities", () => {
         trackingNumber: "TRACK999",
         trackingUrl: "https://inpost.pl/TRACK999",
         labelFormat: LabelFormat.PDF,
-        labelBufferBase64: Buffer.from("%PDF-1.4").toString("base64"),
       }),
     };
 
@@ -151,7 +141,6 @@ describe("shipments activities", () => {
     const context: ActivityContext = {
       db: mockDb,
       vault,
-      storage,
       registry: mockRegistry,
     };
 
@@ -167,13 +156,9 @@ describe("shipments activities", () => {
         },
       }),
     ).rejects.toThrow("DB write failed");
-
-    // Storage object must be cleaned up when DB insert fails
-    expect(storage.size()).toBe(0);
   });
 
-  it("uploads label binary to ObjectStorage and persists shipment row on success", async () => {
-    const storage = new InMemoryObjectStorage();
+  it("persists shipment row without uploading label binary to ObjectStorage", async () => {
     const mockDbInsert = vi.fn().mockReturnValue({
       values: vi.fn().mockReturnValue({
         returning: vi.fn().mockResolvedValue([{ id: "ship-db-1" }]),
@@ -228,7 +213,6 @@ describe("shipments activities", () => {
         trackingNumber: "TRACK999",
         trackingUrl: "https://inpost.pl/TRACK999",
         labelFormat: LabelFormat.PDF,
-        labelBufferBase64: Buffer.from("%PDF-1.4").toString("base64"),
       }),
     };
 
@@ -239,7 +223,6 @@ describe("shipments activities", () => {
     const context: ActivityContext = {
       db: mockDb,
       vault,
-      storage,
       registry: mockRegistry,
     };
 
@@ -256,12 +239,7 @@ describe("shipments activities", () => {
 
     expect(result.shipmentRecordId).toBe("ship-db-1");
     expect(result.shipmentId).toBe("inpost-new-456");
-    expect(result.labelObjectKey).toBe(
-      "tenants/acc-1/shipments/order-uuid-999/inpost-new-456.pdf",
-    );
     expect(result.labelFormat).toBe(LabelFormat.PDF);
-    expect(result.labelSizeBytes).toBe(8);
-    expect(storage.has(result.labelObjectKey ?? "")).toBe(true);
     expect(mockDbInsert).toHaveBeenCalled();
     expect(mockCourierAdapter.createShipment).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -303,7 +281,6 @@ describe("shipments activities", () => {
 
     const context: ActivityContext = {
       db: mockDb,
-      storage: new InMemoryObjectStorage(),
       registry: {} as unknown as ActivityContext["registry"],
     };
 
@@ -315,9 +292,7 @@ describe("shipments activities", () => {
         trackingNumber: "TRK-1",
         trackingUrl: "https://inpost.pl/TRK-1",
         carrier: "INPOST",
-        labelObjectKey: null,
         labelFormat: null,
-        labelSizeBytes: null,
       },
     });
 
@@ -360,7 +335,6 @@ describe("shipments activities", () => {
     const context: ActivityContext = {
       db: mockDb,
       vault,
-      storage: new InMemoryObjectStorage(),
       registry: mockRegistry,
     };
 
@@ -403,7 +377,6 @@ describe("shipments activities", () => {
 
     const context: ActivityContext = {
       db: mockDb,
-      storage: new InMemoryObjectStorage(),
       registry: {
         getCourier: vi.fn(),
       } as unknown as ActivityContext["registry"],
@@ -473,7 +446,6 @@ describe("shipments activities", () => {
     const context: ActivityContext = {
       db: mockDb,
       vault,
-      storage: new InMemoryObjectStorage(),
       registry: {
         getCourier: vi.fn().mockReturnValue(mockAdapter),
       } as unknown as ActivityContext["registry"],
@@ -495,7 +467,6 @@ describe("shipments activities", () => {
   });
 
   it("passes verified COD amount to courier and blocks unverified COD or marketplace conflicts", async () => {
-    const storage = new InMemoryObjectStorage();
     const mockCourierAdapter = {
       id: "INPOST",
       createShipment: vi.fn().mockResolvedValue({
@@ -503,7 +474,6 @@ describe("shipments activities", () => {
         trackingNumber: "TRACK-COD-1",
         trackingUrl: "https://inpost.pl/TRACK-COD-1",
         labelFormat: LabelFormat.PDF,
-        labelBufferBase64: Buffer.from("%PDF-1.4").toString("base64"),
       }),
     };
 
@@ -561,7 +531,6 @@ describe("shipments activities", () => {
       {
         db: validCodDb,
         vault,
-        storage,
         registry: {
           getCourier: vi.fn().mockReturnValue(mockCourierAdapter),
         } as unknown as ActivityContext["registry"],
@@ -632,7 +601,6 @@ describe("shipments activities", () => {
         {
           db: unverifiedCodDb,
           vault,
-          storage,
           registry: {
             getCourier: vi.fn().mockReturnValue(mockCourierAdapter),
           } as unknown as ActivityContext["registry"],
@@ -699,7 +667,6 @@ describe("shipments activities", () => {
       {
         db: mockDb,
         vault,
-        storage: new InMemoryObjectStorage(),
         registry: {
           getMarketplace: vi.fn().mockReturnValue(mockMarketplaceAdapter),
         } as unknown as ActivityContext["registry"],
@@ -778,7 +745,6 @@ describe("shipments activities", () => {
 
     const ctx: ActivityContext = {
       db: mockDb,
-      storage: new InMemoryObjectStorage(),
       registry: {} as unknown as ActivityContext["registry"],
     };
 
@@ -808,7 +774,6 @@ describe("shipments activities", () => {
   });
 
   it("Priority 1: reuses existing Allegro shipment and downloads WzA A6 PDF without creating a duplicate", async () => {
-    const storage = new InMemoryObjectStorage();
     const wzaUuid = "029db5f7-34c7-4988-bc87-2a6dd755a9c5";
     const mockPdf = Buffer.from("%PDF-1.4\n%existing-allegro-a6", "utf8");
     const mockFetch = vi.fn().mockImplementation(async (url: string | URL) => {
@@ -900,7 +865,6 @@ describe("shipments activities", () => {
         {
           db: mockDb,
           vault,
-          storage,
           registry: {
             getCourier: vi.fn().mockReturnValue(mockCourierAdapter),
           } as unknown as ActivityContext["registry"],
@@ -920,7 +884,7 @@ describe("shipments activities", () => {
 
       expect(res.trackingNumber).toBe("ALG-TRACK-777");
       expect(res.carrier).toBe("InPost Paczkomat");
-      expect(res.labelFormat).toBe(LabelFormat.PDF);
+      expect(res.labelFormat).toBeNull();
       expect(mockCourierAdapter.createShipment).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -928,7 +892,6 @@ describe("shipments activities", () => {
   });
 
   it("Priority 3: falls back to direct courier connector when Allegro returns 403 for WzA scopes", async () => {
-    const storage = new InMemoryObjectStorage();
     const mockFetch = vi.fn().mockImplementation(async (url: string | URL) => {
       const urlStr = url.toString();
       if (urlStr.includes("/order/checkout-forms/cf-allegro-2/shipments")) {
@@ -1022,7 +985,6 @@ describe("shipments activities", () => {
           trackingNumber: "INPOST-FB-99",
           trackingUrl: "https://inpost.pl/INPOST-FB-99",
           labelFormat: LabelFormat.PDF,
-          labelBufferBase64: Buffer.from("%PDF-1.4").toString("base64"),
         }),
       };
 
@@ -1030,7 +992,6 @@ describe("shipments activities", () => {
         {
           db: mockDb,
           vault,
-          storage,
           registry: {
             getCourier: vi.fn().mockReturnValue(mockCourierAdapter),
           } as unknown as ActivityContext["registry"],

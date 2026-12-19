@@ -174,12 +174,11 @@ describe("OpenBase Contracts & DTOs Validation", () => {
       expect(Value.Check(CreateShipmentPayloadSchema, payload)).toBe(true);
     });
 
-    it("validates ShipmentResult with PDF label buffer", () => {
+    it("validates ShipmentResult", () => {
       const result = {
         shipmentId: "INPOST-SHIP-99123",
         trackingNumber: "628000123456789012345678",
         labelFormat: LabelFormat.PDF,
-        labelBufferBase64: "JVBERi0xLjQKJ...",
       };
 
       expect(Value.Check(ShipmentResultSchema, result)).toBe(true);

@@ -50,6 +50,11 @@ import {
 import { BadRequestError, NotFoundError } from "../lib/errors/domain-errors";
 import { mapInventoryDomainError } from "../lib/inventory/errors";
 import { assertValidOrderTransition } from "../lib/orders/status-machine";
+import {
+  findOrderIdsWithRecoverableWzaCommands,
+  hasRecoverableWzaCommandForOrder,
+  isShipmentLabelDownloadable,
+} from "./shipments/wza-commands";
 
 export interface OrdersService {
   listOrders(
@@ -557,8 +562,10 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           : [[], []];
 
       const shipmentByOrderId = new Map<string, OrderShipmentSummary>();
+      const pendingLabelOrderIds: string[] = [];
       for (const s of shipmentRows) {
         if (!shipmentByOrderId.has(s.orderId)) {
+          const hasLabel = isShipmentLabelDownloadable(s);
           shipmentByOrderId.set(s.orderId, {
             id: s.id,
             carrier: s.carrier,
@@ -566,8 +573,47 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             trackingUrl: s.trackingUrl,
             status: s.status,
             labelFormat: s.labelFormat,
-            hasLabel: Boolean(s.labelObjectKey),
+            hasLabel,
           });
+          if (!hasLabel && !s.cancelledAt) {
+            pendingLabelOrderIds.push(s.orderId);
+          }
+        }
+      }
+
+      if (pendingLabelOrderIds.length > 0) {
+        const recoverableOrderIds =
+          await findOrderIdsWithRecoverableWzaCommands(
+            db,
+            auth.accountId,
+            pendingLabelOrderIds,
+          );
+        for (const orderId of recoverableOrderIds) {
+          const summary = shipmentByOrderId.get(orderId);
+          if (summary) {
+            shipmentByOrderId.set(orderId, {
+              ...summary,
+              hasLabel: true,
+            });
+          }
+        }
+      }
+
+      if (pendingLabelOrderIds.length > 0) {
+        const recoverableOrderIds =
+          await findOrderIdsWithRecoverableWzaCommands(
+            db,
+            auth.accountId,
+            pendingLabelOrderIds,
+          );
+        for (const orderId of recoverableOrderIds) {
+          const summary = shipmentByOrderId.get(orderId);
+          if (summary) {
+            shipmentByOrderId.set(orderId, {
+              ...summary,
+              hasLabel: true,
+            });
+          }
         }
       }
 
@@ -785,6 +831,17 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       }
 
       const latestShipment = latestShipments[0];
+      let hasLabel = false;
+      if (latestShipment) {
+        hasLabel = isShipmentLabelDownloadable(latestShipment);
+        if (!hasLabel && !latestShipment.cancelledAt) {
+          hasLabel = await hasRecoverableWzaCommandForOrder(
+            db,
+            auth.accountId,
+            order.id,
+          );
+        }
+      }
       const shipmentSummary: OrderShipmentSummary | null = latestShipment
         ? {
             id: latestShipment.id,
@@ -793,7 +850,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             trackingUrl: latestShipment.trackingUrl,
             status: latestShipment.status,
             labelFormat: latestShipment.labelFormat,
-            hasLabel: Boolean(latestShipment.labelObjectKey),
+            hasLabel,
           }
         : null;
 

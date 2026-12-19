@@ -163,7 +163,6 @@ export const CreatedShipmentSummarySchema = Type.Object(
     trackingUrl: Type.Union([Type.String(), Type.Null()]),
     status: Type.String(),
     labelFormat: Type.Union([LabelFormatSchema, Type.Null()]),
-    labelSizeBytes: Type.Union([Type.Integer(), Type.Null()]),
   },
   { additionalProperties: false },
 );

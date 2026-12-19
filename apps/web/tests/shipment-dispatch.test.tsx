@@ -173,7 +173,6 @@ describe("ShipmentDispatchPanel", () => {
               trackingUrl: "https://inpost.pl/sledzenie?number=INP-TRACK-999",
               status: "CREATED",
               labelFormat: "PDF",
-              labelSizeBytes: 18432,
             },
           }),
           {

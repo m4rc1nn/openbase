@@ -12,7 +12,7 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 - Language: 100% strict TypeScript (ESNext + bundler resolution with tsup, enforced by `typescript-eslint`)
 - Database: PostgreSQL 17 + Drizzle ORM (monotonic RFC 9562 UUIDv7 primary keys, typed JSONB, relations, and migration tooling)
 - Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
-- Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
+- Cache & Locks: Redis 7 (distributed locks and rate limiting)
 - Frontend: Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Table v8 / Query v5 + Zustand + `next-themes` + `next-intl` (EN/PL)
 - Backend Services: Fastify microservices with TypeBox JSON schema validation
 
@@ -42,11 +42,10 @@ openbase/
 │   ├── integrations-core/       # Adapter interfaces, LRU ClientPool, RateLimiter, RefreshLock, Registry
 │   ├── integration-allegro/     # Allegro marketplace connector (orders, inventory, fulfillment)
 │   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
-│   ├── storage/                 # S3/MinIO object storage client, streaming downloads, and in-memory test fake
 │   ├── ui/                      # Shared design system components
 │   ├── eslint-config/           # Shared ESLint configuration
 │   └── typescript-config/       # Base TypeScript compiler configurations
-├── docker-compose.yml           # Local multi-service infrastructure (PostgreSQL, Redis, Temporal, MinIO)
+├── docker-compose.yml           # Local multi-service infrastructure (PostgreSQL, Redis, Temporal)
 ├── .agents/                     # Machine-readable architecture rules and ecosystem skills
 └── AGENTS.md                    # Core operating instructions and verification rules
 ```
@@ -63,7 +62,7 @@ openbase/
 
 ### 1. Environment Configuration & Secret Generation
 
-Generate local `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/outbox-dispatcher/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`) with strong auto-generated `OPENBASE_SECRET_KEY`, PostgreSQL, Redis, and MinIO passwords:
+Generate local `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/outbox-dispatcher/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`) with strong auto-generated `OPENBASE_SECRET_KEY`, PostgreSQL, and Redis passwords:
 
 ```bash
 pnpm run env:setup
@@ -71,7 +70,7 @@ pnpm run env:setup
 
 ### 2. Start Infrastructure & Apply Migrations
 
-Start PostgreSQL, password-protected Redis, Temporal Server, and MinIO in the background (dev ports are bound strictly to `127.0.0.1`; `docker-compose.prod.yml` publishes only the web console and zero internal infrastructure ports):
+Start PostgreSQL, password-protected Redis, and Temporal Server in the background (dev ports are bound strictly to `127.0.0.1`; `docker-compose.prod.yml` publishes only the web console and zero internal infrastructure ports):
 
 ```bash
 docker compose up -d                                                                # Local dev infrastructure (127.0.0.1 only)
@@ -111,8 +110,6 @@ Local dev service endpoints (loopback `127.0.0.1` only):
 - PostgreSQL: `127.0.0.1:5432`
 - Redis: `127.0.0.1:6379` (password-authenticated via `REDIS_PASSWORD`)
 - Temporal UI: `http://127.0.0.1:8233`
-- MinIO S3 API: `http://127.0.0.1:9000`
-- MinIO Web Console: `http://127.0.0.1:9001`
 
 To stop infrastructure:
 
@@ -269,7 +266,7 @@ Next.js 16 App Router operator console and WMS interface:
 
 ### Helper Scripts
 
-- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, auto-generates strong random `OPENBASE_SECRET_KEY`, PostgreSQL, Redis, and MinIO passwords, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/outbox-dispatcher`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
+- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, auto-generates strong random `OPENBASE_SECRET_KEY`, PostgreSQL, and Redis passwords, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/outbox-dispatcher`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
 - `pnpm run db:migrate`: Applies pending Drizzle migrations in `packages/database`.
 - `pnpm run admin:bootstrap` (`scripts/bootstrap-admin.mjs`): Optional headless CLI to create the initial administrator account before exposing the web console (permanently closing `/setup`).
 - `pnpm run admin:reset-password` (`scripts/reset-password.mjs`): Host-level password recovery CLI to set a new password directly (hidden prompt or `--password-file`) or generate a single-use 30-minute `/reset-password?token=...` link (`--link`), revoking all active sessions.

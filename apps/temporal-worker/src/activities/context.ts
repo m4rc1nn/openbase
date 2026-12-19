@@ -3,11 +3,6 @@ import type { DbClient } from "@openbase/database";
 import { createDb } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
 import {
-  InMemoryObjectStorage,
-  S3ObjectStorage,
-  type ObjectStorage,
-} from "@openbase/storage";
-import {
   type IntegrationRegistry,
   defaultRegistry,
 } from "@openbase/integrations-core";
@@ -23,7 +18,6 @@ export interface ActivityContext {
   db?: DbClient;
   vault?: CredentialVault;
   registry: IntegrationRegistry;
-  storage: ObjectStorage;
   getTemporalClient?: () => Promise<Client>;
 }
 
@@ -82,29 +76,6 @@ export function getActivityContext(): ActivityContext {
     vault = new CredentialVault(env.OPENBASE_SECRET_KEY);
   }
 
-  const s3Endpoint = env.S3_ENDPOINT;
-  const s3AccessKey = env.S3_ACCESS_KEY;
-  const s3SecretKey = env.S3_SECRET_KEY;
-  if (
-    env.NODE_ENV === "production" &&
-    (!s3Endpoint || !s3AccessKey || !s3SecretKey)
-  ) {
-    throw new Error(
-      "S3_ENDPOINT, S3_ACCESS_KEY, and S3_SECRET_KEY are required in production.",
-    );
-  }
-
-  const storage: ObjectStorage =
-    s3Endpoint && s3AccessKey && s3SecretKey
-      ? new S3ObjectStorage({
-          endpoint: s3Endpoint,
-          region: env.S3_REGION,
-          bucket: env.S3_BUCKET,
-          accessKeyId: s3AccessKey,
-          secretAccessKey: s3SecretKey,
-        })
-      : new InMemoryObjectStorage();
-
   const registry = defaultRegistry;
 
   if (!registry.getMarketplace("ALLEGRO")) {
@@ -121,7 +92,6 @@ export function getActivityContext(): ActivityContext {
     db,
     vault,
     registry,
-    storage,
     getTemporalClient: () => getSharedTemporalClient(),
   };
 

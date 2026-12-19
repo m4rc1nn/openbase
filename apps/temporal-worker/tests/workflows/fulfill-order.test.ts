@@ -26,7 +26,6 @@ describe("fulfillOrderWorkflow", () => {
     trackingUrl: "https://inpost.pl/TRACK123",
     carrier: "INPOST",
     labelFormat: LabelFormat.PDF,
-    labelBufferBase64: "base64pdf",
     source: "DIRECT_COURIER" as const,
     createdByOperation: true,
   };

@@ -12,7 +12,7 @@ The system follows a modular, event-driven architecture organized within a TypeS
 - **Standalone Outbox Dispatcher (`apps/outbox-dispatcher`):** Lightweight process polling PostgreSQL `outbox_events` with `FOR UPDATE SKIP LOCKED`, worker lease fencing, bounded concurrency, and jittered exponential backoff to dispatch idempotent workflows to Temporal. Never holds database transactions open across Temporal RPCs.
 - **Temporal Workflow Orchestration (`apps/temporal-worker`):** All long-running, asynchronous, rate-limited, and retryable operations (order synchronization, courier label creation, stock level propagation, invoice generation) MUST be implemented as Temporal Workflows and Activities. No raw ad-hoc background cron loops in HTTP services.
 - **PostgreSQL & Drizzle ORM:** PostgreSQL is the single source of truth. Drizzle ORM is used for type-safe database queries, RFC 9562 UUIDv7 primary keys, typed JSONB columns, schema definitions, and SQL-first migrations.
-- **Docker Compose First:** Core infrastructure (PostgreSQL 17, password-protected Redis 7, Temporal Server, MinIO S3-compatible blob storage) starts with `docker compose up -d` (loopback-bound on `127.0.0.1` for dev; zero host ports on internal services via `docker-compose.prod.yml`, with optional low-RAM VPS tuning in `deploy/vps/docker-compose.low-ram.yml`), and every app (`api`, `web`, `outbox-dispatcher`, `temporal-worker`) ships a multi-stage `node:24-alpine` Dockerfile using `turbo prune`.
+- **Docker Compose First:** Core infrastructure (PostgreSQL 17, password-protected Redis 7, Temporal Server) starts with `docker compose up -d` (loopback-bound on `127.0.0.1` for dev; zero host ports on internal services via `docker-compose.prod.yml`, with optional low-RAM VPS tuning in `deploy/vps/docker-compose.low-ram.yml`), and every app (`api`, `web`, `outbox-dispatcher`, `temporal-worker`) ships a multi-stage `node:24-alpine` Dockerfile using `turbo prune`.
 
 ---
 
@@ -66,4 +66,3 @@ The root `docker-compose.yml` provides local infrastructure:
 1. `postgres`: PostgreSQL 17 database.
 2. `redis`: Redis 7 cache and distributed locks.
 3. `temporal`: Temporal server container + UI (`localhost:8233`).
-4. `minio`: S3-compatible storage (`localhost:9000` / console `localhost:9001`) for shipping waybills (PDF/ZPL) and invoices.

@@ -38,7 +38,6 @@ describe("Shipments /api/v1/shipments routes", () => {
           trackingUrl: "https://inpost.pl/TRK-123",
           status: "CREATED",
           labelFormat: "PDF",
-          labelSizeBytes: 13,
         },
       }),
       getShipmentLabel: vi.fn().mockResolvedValue({

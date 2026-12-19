@@ -316,7 +316,6 @@ function buildSteps(
   generatedSecretKey,
   generatedPgPassword,
   generatedRedisPassword,
-  generatedMinioPassword,
 ) {
   const existingSecret = mergedExisting.OPENBASE_SECRET_KEY;
   const isExamplePlaceholder =
@@ -340,13 +339,6 @@ function buildSteps(
     !mergedExisting.REDIS_PASSWORD.startsWith("replace-with-")
       ? mergedExisting.REDIS_PASSWORD
       : generatedRedisPassword;
-
-  const existingMinioPassword =
-    mergedExisting.MINIO_ROOT_PASSWORD &&
-    mergedExisting.MINIO_ROOT_PASSWORD !== "openbase_minio_password" &&
-    !mergedExisting.MINIO_ROOT_PASSWORD.startsWith("replace-with-")
-      ? mergedExisting.MINIO_ROOT_PASSWORD
-      : generatedMinioPassword;
 
   return [
     // 1. Core & Security
@@ -632,89 +624,10 @@ function buildSteps(
         validatePositiveInt(val, "ORDER_SYNC_INITIAL_LOOKBACK_DAYS", 1),
     },
 
-    // 4. MinIO / S3 Storage
-    {
-      key: "minioUser",
-      section: "4. MinIO / S3 Storage",
-      type: "text",
-      label: "MINIO_ROOT_USER",
-      required: true,
-      defaultValue: (s) =>
-        s.minioUser ?? mergedExisting.MINIO_ROOT_USER ?? "openbase_minio",
-    },
-    {
-      key: "minioPassword",
-      type: "text",
-      label: "MINIO_ROOT_PASSWORD (Enter to keep/auto-generate strong password)",
-      secret: true,
-      required: true,
-      defaultValue: (s) => s.minioPassword ?? existingMinioPassword,
-    },
-    {
-      key: "minioPort",
-      type: "text",
-      label: "MINIO_PORT",
-      required: true,
-      defaultValue: (s) => s.minioPort ?? mergedExisting.MINIO_PORT ?? "9000",
-      validate: (val) => validatePort(val, "MINIO_PORT"),
-    },
-    {
-      key: "minioConsolePort",
-      type: "text",
-      label: "MINIO_CONSOLE_PORT",
-      required: true,
-      defaultValue: (s) =>
-        s.minioConsolePort ?? mergedExisting.MINIO_CONSOLE_PORT ?? "9001",
-      validate: (val) => validatePort(val, "MINIO_CONSOLE_PORT"),
-    },
-    {
-      key: "s3Endpoint",
-      type: "text",
-      label: "S3_ENDPOINT",
-      required: true,
-      defaultValue: (s) =>
-        s.s3Endpoint ??
-        mergedExisting.S3_ENDPOINT ??
-        `http://localhost:${s.minioPort}`,
-      validate: (val) => validateHttpUrl(val, "S3_ENDPOINT"),
-    },
-    {
-      key: "s3Region",
-      type: "text",
-      label: "S3_REGION",
-      required: true,
-      defaultValue: (s) => s.s3Region ?? mergedExisting.S3_REGION ?? "us-east-1",
-    },
-    {
-      key: "s3Bucket",
-      type: "text",
-      label: "S3_BUCKET",
-      required: true,
-      defaultValue: (s) =>
-        s.s3Bucket ?? mergedExisting.S3_BUCKET ?? "openbase-storage",
-    },
-    {
-      key: "s3AccessKey",
-      type: "text",
-      label: "S3_ACCESS_KEY",
-      required: true,
-      defaultValue: (s) =>
-        s.s3AccessKey ?? mergedExisting.S3_ACCESS_KEY ?? s.minioUser,
-    },
-    {
-      key: "s3SecretKey",
-      type: "text",
-      label: "S3_SECRET_KEY",
-      secret: true,
-      required: true,
-      defaultValue: (s) =>
-        s.s3SecretKey ?? mergedExisting.S3_SECRET_KEY ?? s.minioPassword,
-    },
-
-    // 5. Fastify API & Web BFF
+    // 4. Fastify API & Web BFF
     {
       key: "apiPort",
-      section: "5. Fastify API & Web BFF",
+      section: "4. Fastify API & Web BFF",
       type: "text",
       label: "PORT (API server)",
       required: true,
@@ -897,13 +810,11 @@ async function main() {
   const generatedSecretKey = randomBytes(32).toString("hex");
   const generatedPgPassword = generateStrongPassword();
   const generatedRedisPassword = generateStrongPassword();
-  const generatedMinioPassword = generateStrongPassword();
   const steps = buildSteps(
     mergedExisting,
     generatedSecretKey,
     generatedPgPassword,
     generatedRedisPassword,
-    generatedMinioPassword,
   );
   const rl = createInterface({ input, output });
 
@@ -1043,7 +954,6 @@ async function main() {
         `  POSTGRES_USER/DB:    ${state.pgUser} / ${state.pgDb} (port ${state.pgPort})`,
       );
       console.log(`  TEMPORAL_ADDRESS:    ${state.temporalAddress}`);
-      console.log(`  S3_ENDPOINT/BUCKET:  ${state.s3Endpoint} / ${state.s3Bucket}`);
       console.log(`  OPENBASE_API_URL:    ${state.openbaseApiUrl}`);
       console.log(
         `  EXTERNAL_JWT:        ${state.configureJwt ? state.jwtIssuer : "skipped"}`,
@@ -1139,20 +1049,6 @@ async function main() {
             ],
           },
           {
-            title: "MinIO / S3 Storage",
-            entries: [
-              ["MINIO_ROOT_USER", state.minioUser],
-              ["MINIO_ROOT_PASSWORD", state.minioPassword],
-              ["MINIO_PORT", state.minioPort],
-              ["MINIO_CONSOLE_PORT", state.minioConsolePort],
-              ["S3_ENDPOINT", state.s3Endpoint],
-              ["S3_REGION", state.s3Region],
-              ["S3_BUCKET", state.s3Bucket],
-              ["S3_ACCESS_KEY", state.s3AccessKey],
-              ["S3_SECRET_KEY", state.s3SecretKey],
-            ],
-          },
-          {
             title: "Operator Console BFF",
             entries: [
               ["OPENBASE_API_URL", state.openbaseApiUrl],
@@ -1219,16 +1115,6 @@ async function main() {
             ],
           },
           {
-            title: "S3 Storage",
-            entries: [
-              ["S3_ENDPOINT", state.s3Endpoint],
-              ["S3_REGION", state.s3Region],
-              ["S3_BUCKET", state.s3Bucket],
-              ["S3_ACCESS_KEY", state.s3AccessKey],
-              ["S3_SECRET_KEY", state.s3SecretKey],
-            ],
-          },
-          {
             title: "External JWT Verification",
             entries: state.configureJwt
               ? [
@@ -1272,16 +1158,6 @@ async function main() {
               ["ORDER_SYNC_INTERVAL_MINUTES", orderSyncIntervalMinutes],
               ["TRACKING_SYNC_INTERVAL_MINUTES", trackingSyncIntervalMinutes],
               ["ORDER_SYNC_INITIAL_LOOKBACK_DAYS", orderSyncLookbackDays],
-            ],
-          },
-          {
-            title: "S3 Storage",
-            entries: [
-              ["S3_ENDPOINT", state.s3Endpoint],
-              ["S3_REGION", state.s3Region],
-              ["S3_BUCKET", state.s3Bucket],
-              ["S3_ACCESS_KEY", state.s3AccessKey],
-              ["S3_SECRET_KEY", state.s3SecretKey],
             ],
           },
           {

@@ -7,7 +7,7 @@ import {
   IntegrationType,
   type Integration,
 } from "@openbase/contracts";
-import { isMarketplaceBoundCourierProvider } from "@openbase/integrations-core";
+import { isMarketplaceBoundCourierProvider } from "@openbase/integrations-core/eligibility";
 import {
   ExternalLink,
   Eye,

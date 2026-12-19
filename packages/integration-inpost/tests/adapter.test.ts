@@ -142,7 +142,6 @@ describe("InPostCourierAdapter (Fixture Replay)", () => {
     expect(result.shipmentId).toBe("100234");
     expect(result.trackingNumber).toBe("628000123456789012345678");
     expect(result.labelFormat).toBe(LabelFormat.PDF);
-    expect(result.labelBufferBase64).toBeDefined();
   });
 
   it("retrieves tracking status and maps delivered event correctly", async () => {

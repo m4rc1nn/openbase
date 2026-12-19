@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
-import { PDFDocument } from "pdf-lib";
 import {
   auditLogs,
   integrations,
@@ -13,7 +12,6 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
-import { sanitizeExtension, type ObjectStorage } from "@openbase/storage";
 import {
   defaultRegistry,
   evaluateCourierEligibilityForOrder,
@@ -54,6 +52,12 @@ import {
   extractAllegroPackageWaybills,
   isAllegroWzaShipmentUuid,
 } from "@openbase/integration-allegro";
+import {
+  getBatchShipmentLabelsStream,
+  getShipmentLabelStream,
+  type BatchShipmentLabelsStream,
+  type ShipmentLabelStream,
+} from "./shipments/label-stream";
 import { resolveWzaContextByIntegrationId } from "./shipments/wza-context";
 import {
   ConflictError,
@@ -62,17 +66,7 @@ import {
 } from "../lib/errors/domain-errors";
 import type { TemporalWorkflowInspector } from "../lib/temporal-status";
 
-export interface ShipmentLabelStream {
-  stream: Readable;
-  contentType: string;
-  contentLength?: number;
-  filename: string;
-}
-
-export interface BatchShipmentLabelsStream extends ShipmentLabelStream {
-  mergedCount: number;
-  skippedCount: number;
-}
+export type { BatchShipmentLabelsStream, ShipmentLabelStream };
 
 export interface ShipmentsService {
   dispatchShipment(
@@ -129,62 +123,9 @@ function hashDispatchRequest(input: DispatchShipmentRequest): string {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
 
-function toAsciiSlug(value: string, maxLength: number): string {
-  const normalized = value
-    .replace(/Ł/g, "L")
-    .replace(/ł/g, "l")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, maxLength);
-  return normalized.length > 0 ? normalized : "zamowienie";
-}
-
-function buildHumanLabelFilename(
-  externalOrderId: string | null | undefined,
-  customerName: string | null | undefined,
-  fallbackOrderId: string,
-  ext: string,
-): string {
-  const orderSlug = toAsciiSlug(externalOrderId ?? fallbackOrderId, 32);
-  const customerSlug = customerName ? toAsciiSlug(customerName, 24) : "";
-  return customerSlug
-    ? `etykieta-${orderSlug}-${customerSlug}.${ext}`
-    : `etykieta-${orderSlug}.${ext}`;
-}
-
-async function readStreamToBuffer(stream: Readable): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    if (Buffer.isBuffer(chunk)) {
-      chunks.push(chunk);
-    } else if (typeof chunk === "string") {
-      chunks.push(Buffer.from(chunk));
-    } else if (chunk instanceof Uint8Array) {
-      chunks.push(Buffer.from(chunk));
-    }
-  }
-  return Buffer.concat(chunks);
-}
-
-function resolveContentType(labelFormat: string | null): string {
-  switch (labelFormat) {
-    case "PDF":
-      return "application/pdf";
-    case "ZPL":
-      return "application/zpl";
-    case "EPL":
-      return "application/epl";
-    default:
-      return "application/octet-stream";
-  }
-}
-
 export function createDrizzleShipmentsService(
   db: DbClient,
   getVault: () => CredentialVault,
-  storage: ObjectStorage,
   registry: IntegrationRegistry = defaultRegistry,
   options: { readonly temporalInspector?: TemporalWorkflowInspector } = {},
 ): ShipmentsService {
@@ -614,7 +555,6 @@ export function createDrizzleShipmentsService(
               labelFormat: isLabelFormat(shipmentRow.labelFormat)
                 ? shipmentRow.labelFormat
                 : null,
-              labelSizeBytes: shipmentRow.labelSizeBytes,
             }
           : null,
       };
@@ -624,140 +564,20 @@ export function createDrizzleShipmentsService(
       auth: AuthContext,
       orderId: string,
     ): Promise<ShipmentLabelStream> {
-      const [shipmentRow] = await db
-        .select()
-        .from(shipments)
-        .where(
-          and(
-            eq(shipments.orderId, orderId),
-            eq(shipments.accountId, auth.accountId),
-            isNull(shipments.cancelledAt),
-          ),
-        )
-        .orderBy(desc(shipments.createdAt))
-        .limit(1);
-
-      if (!shipmentRow || !shipmentRow.labelObjectKey) {
-        throw new NotFoundError(
-          `No shipping label found for order '${orderId}'.`,
-        );
-      }
-
-      const [objectStream, [orderRow]] = await Promise.all([
-        storage.getObjectStream(shipmentRow.labelObjectKey),
-        db
-          .select({
-            externalOrderId: orders.externalOrderId,
-            customerName: orders.customerName,
-          })
-          .from(orders)
-          .where(
-            and(eq(orders.id, orderId), eq(orders.accountId, auth.accountId)),
-          )
-          .limit(1),
-      ]);
-      if (!objectStream) {
-        throw new NotFoundError(
-          `Shipping label object for order '${orderId}' was not found in storage.`,
-        );
-      }
-
-      const ext = sanitizeExtension(shipmentRow.labelFormat ?? "pdf");
-      const filename = buildHumanLabelFilename(
-        orderRow?.externalOrderId,
-        orderRow?.customerName,
-        orderId,
-        ext,
-      );
-
-      return {
-        stream: objectStream.stream,
-        contentType: resolveContentType(shipmentRow.labelFormat),
-        contentLength:
-          objectStream.contentLength ?? shipmentRow.labelSizeBytes ?? undefined,
-        filename,
-      };
+      return getShipmentLabelStream({ db, getVault, registry, auth, orderId });
     },
 
     async getBatchShipmentLabelsPdf(
       auth: AuthContext,
       orderIds: readonly string[],
     ): Promise<BatchShipmentLabelsStream> {
-      const shipmentRows = await db
-        .select()
-        .from(shipments)
-        .where(
-          and(
-            eq(shipments.accountId, auth.accountId),
-            inArray(shipments.orderId, [...orderIds]),
-            isNull(shipments.cancelledAt),
-          ),
-        )
-        .orderBy(desc(shipments.createdAt));
-
-      const latestByOrderId = new Map<string, typeof shipments.$inferSelect>();
-      for (const row of shipmentRows) {
-        if (!latestByOrderId.has(row.orderId)) {
-          latestByOrderId.set(row.orderId, row);
-        }
-      }
-
-      const mergedDoc = await PDFDocument.create();
-      let mergedCount = 0;
-      let skippedCount = 0;
-
-      for (const orderId of orderIds) {
-        const shipmentRow = latestByOrderId.get(orderId);
-        if (
-          !shipmentRow ||
-          !shipmentRow.labelObjectKey ||
-          (shipmentRow.labelFormat && shipmentRow.labelFormat !== "PDF")
-        ) {
-          skippedCount += 1;
-          continue;
-        }
-
-        const objectStream = await storage.getObjectStream(
-          shipmentRow.labelObjectKey,
-        );
-        if (!objectStream) {
-          skippedCount += 1;
-          continue;
-        }
-
-        const pdfBytes = await readStreamToBuffer(objectStream.stream);
-        try {
-          const sourceDoc = await PDFDocument.load(pdfBytes);
-          const pages = await mergedDoc.copyPages(
-            sourceDoc,
-            sourceDoc.getPageIndices(),
-          );
-          for (const page of pages) {
-            mergedDoc.addPage(page);
-          }
-          mergedCount += 1;
-        } catch {
-          skippedCount += 1;
-        }
-      }
-
-      if (mergedCount === 0) {
-        throw new NotFoundError(
-          "No printable PDF shipping labels were found for the selected orders.",
-        );
-      }
-
-      const mergedBytes = await mergedDoc.save();
-      const mergedBuffer = Buffer.from(mergedBytes);
-
-      return {
-        stream: Readable.from(mergedBuffer),
-        contentType: "application/pdf",
-        contentLength: mergedBuffer.byteLength,
-        filename: "etykiety-zbiorcze-100x150.pdf",
-        mergedCount,
-        skippedCount,
-      };
+      return getBatchShipmentLabelsStream({
+        db,
+        getVault,
+        registry,
+        auth,
+        orderIds,
+      });
     },
 
     async getTrackingStatus(

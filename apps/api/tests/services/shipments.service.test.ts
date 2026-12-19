@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import type { AuthContext } from "@openbase/authorization";
-import { OrderStatus, PaymentStatus } from "@openbase/contracts";
+import { LabelFormat, OrderStatus, PaymentStatus } from "@openbase/contracts";
 import type { DbClient } from "@openbase/database";
+import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import {
+  IntegrationRegistry,
+  type CourierAdapter,
+} from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
-import { InMemoryObjectStorage } from "@openbase/storage";
 import {
   ConflictError,
   UnprocessableEntityError,
@@ -139,7 +143,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     await expect(
@@ -174,7 +177,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     const res = await service.dispatchShipment(
@@ -217,7 +219,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     await expect(
@@ -248,7 +249,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service1 = createDrizzleShipmentsService(
       activeShipDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     await expect(
@@ -277,7 +277,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service2 = createDrizzleShipmentsService(
       inFlightDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     await expect(
@@ -379,7 +378,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     const res = await service.dispatchShipment(
@@ -396,28 +394,48 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
   });
 
   it("generates human-readable label filenames and merges multiple 100x150 mm PDFs in batch", async () => {
-    const storage = new InMemoryObjectStorage();
     const doc1 = await PDFDocument.create();
-    doc1.addPage([283.46, 425.2]); // 100x150 mm in points
+    doc1.addPage([283.46, 425.2]);
     const pdf1 = Buffer.from(await doc1.save());
 
     const doc2 = await PDFDocument.create();
     doc2.addPage([283.46, 425.2]);
     const pdf2 = Buffer.from(await doc2.save());
 
-    await storage.putObject({
-      key: "labels/ord-1.pdf",
-      body: pdf1,
-      contentType: "application/pdf",
+    const encryptedCredentials = VAULT.encrypt({
+      organizationId: "123",
+      token: "inpost-token",
     });
-    await storage.putObject({
-      key: "labels/ord-2.pdf",
-      body: pdf2,
-      contentType: "application/pdf",
-    });
+
+    const mockAdapter: CourierAdapter = {
+      id: "INPOST",
+      name: "InPost",
+      supportedFormats: [LabelFormat.PDF],
+      validateCredentials: vi.fn().mockResolvedValue(true),
+      searchPickupPoints: vi.fn().mockResolvedValue([]),
+      createShipment: vi.fn(),
+      cancelShipment: vi.fn(),
+      getTrackingStatus: vi.fn(),
+      downloadLabel: vi
+        .fn()
+        .mockImplementation(async (_creds, shipmentId: string) => ({
+          buffer: shipmentId === "ship-ext-1" ? pdf1 : pdf2,
+          format: LabelFormat.PDF,
+        })),
+    };
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(mockAdapter);
 
     const orderId2 = "550e8400-e29b-41d4-a716-446655440033";
     const orderIdMissing = "550e8400-e29b-41d4-a716-446655440044";
+    const integrationRow = {
+      id: COURIER_ID,
+      accountId: AUTH.accountId,
+      provider: "INPOST",
+      encryptedCredentials,
+      config: {},
+    };
 
     let selectCount = 0;
     const mockDb = {
@@ -430,10 +448,14 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
                 orderBy: vi.fn().mockReturnValue({
                   limit: vi.fn().mockResolvedValue([
                     {
+                      id: "550e8400-e29b-41d4-a716-446655440021",
+                      accountId: AUTH.accountId,
                       orderId: ORDER_ID,
-                      labelObjectKey: "labels/ord-1.pdf",
+                      integrationId: COURIER_ID,
+                      externalShipmentId: "ship-ext-1",
+                      carrier: "INPOST",
                       labelFormat: "PDF",
-                      labelSizeBytes: pdf1.byteLength,
+                      metadata: { source: "DIRECT_COURIER" },
                     },
                   ]),
                 }),
@@ -455,23 +477,40 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
             }),
           };
         }
+        if (selectCount === 4) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([
+                  {
+                    id: "550e8400-e29b-41d4-a716-446655440021",
+                    accountId: AUTH.accountId,
+                    orderId: ORDER_ID,
+                    integrationId: COURIER_ID,
+                    externalShipmentId: "ship-ext-1",
+                    carrier: "INPOST",
+                    labelFormat: "PDF",
+                    metadata: { source: "DIRECT_COURIER" },
+                  },
+                  {
+                    id: "550e8400-e29b-41d4-a716-446655440022",
+                    accountId: AUTH.accountId,
+                    orderId: orderId2,
+                    integrationId: COURIER_ID,
+                    externalShipmentId: "ship-ext-2",
+                    carrier: "INPOST",
+                    labelFormat: "PDF",
+                    metadata: { source: "DIRECT_COURIER" },
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
         return {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockResolvedValue([
-                {
-                  orderId: ORDER_ID,
-                  labelObjectKey: "labels/ord-1.pdf",
-                  labelFormat: "PDF",
-                  labelSizeBytes: pdf1.byteLength,
-                },
-                {
-                  orderId: orderId2,
-                  labelObjectKey: "labels/ord-2.pdf",
-                  labelFormat: "PDF",
-                  labelSizeBytes: pdf2.byteLength,
-                },
-              ]),
+              limit: vi.fn().mockResolvedValue([integrationRow]),
             }),
           }),
         };
@@ -481,7 +520,7 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      storage,
+      registry,
     );
 
     const singleLabel = await service.getShipmentLabel(AUTH, ORDER_ID);
@@ -581,7 +620,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
       undefined,
       { temporalInspector },
     );
@@ -652,7 +690,6 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const service = createDrizzleShipmentsService(
       mockDb as unknown as DbClient,
       () => VAULT,
-      new InMemoryObjectStorage(),
       undefined,
       { temporalInspector },
     );
@@ -757,11 +794,7 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
       provider: "ALLEGRO",
       status: "ACTIVE",
     });
-    const svc1 = createDrizzleShipmentsService(
-      crossAccount.db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-    );
+    const svc1 = createDrizzleShipmentsService(crossAccount.db, () => VAULT);
 
     await expect(
       svc1.dispatchShipment(
@@ -782,11 +815,7 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
       provider: "SHOPIFY",
       status: "ACTIVE",
     });
-    const svc2 = createDrizzleShipmentsService(
-      nonAllegro.db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-    );
+    const svc2 = createDrizzleShipmentsService(nonAllegro.db, () => VAULT);
 
     await expect(
       svc2.dispatchShipment(
@@ -800,5 +829,259 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
       ),
     ).rejects.toBeInstanceOf(UnprocessableEntityError);
     expect(nonAllegro.insertFn).not.toHaveBeenCalled();
+  });
+
+  it("streams live Allegro WzA PDF label by resolving an IN_PROGRESS shipment command", async () => {
+    const commandId = "2013ee05-25b0-4e13-a992-5e48e22f1179";
+    const resolvedWzaUuid = "550e8400-e29b-41d4-a716-446655440088";
+    const integrationId = "550e8400-e29b-41d4-a716-446655440055";
+    const doc = await PDFDocument.create();
+    doc.addPage([283.46, 425.2]);
+    const pdfBuffer = Buffer.from(await doc.save());
+
+    const encryptedCredentials = VAULT.encrypt({
+      accessToken: "allegro-oauth-token",
+      baseUrl: "https://api.allegro.mock",
+    });
+
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (
+        u.endsWith(
+          `/shipment-management/shipments/create-commands/${commandId}`,
+        )
+      ) {
+        return new Response(
+          JSON.stringify({
+            commandId,
+            status: "SUCCESS",
+            shipmentId: resolvedWzaUuid,
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.endsWith("/shipment-management/label") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { shipmentIds: string[] };
+        expect(body.shipmentIds).toEqual([resolvedWzaUuid]);
+        return new Response(pdfBuffer, {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${u}`);
+    };
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const updatePayloads: Array<Record<string, unknown>> = [];
+    let selectIdx = 0;
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectIdx += 1;
+        if (selectIdx === 1) {
+          return {
+            from: () => ({
+              where: () => ({
+                orderBy: () => ({
+                  limit: async () => [
+                    {
+                      id: "550e8400-e29b-41d4-a716-446655440021",
+                      accountId: AUTH.accountId,
+                      orderId: ORDER_ID,
+                      integrationId,
+                      externalShipmentId:
+                        "QUxMRUdSTzpBRDA0V1ZOSkRDTTM0M0NGUg==",
+                      carrier: "ALLEGRO",
+                      trackingNumber: "AD04WVNJDCM343CFR",
+                      status: "CREATED",
+                      labelFormat: null,
+                      metadata: { source: "ALLEGRO_EXISTING" },
+                      cancelledAt: null,
+                    },
+                  ],
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectIdx === 2) {
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [
+                  {
+                    externalOrderId: "ALG-LIVE-1",
+                    customerName: "Jan Kowalski",
+                  },
+                ],
+              }),
+            }),
+          };
+        }
+        if (selectIdx === 3) {
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [
+                  {
+                    id: "550e8400-e29b-41d4-a716-446655440077",
+                    commandId,
+                    status: "IN_PROGRESS",
+                    externalShipmentId: null,
+                  },
+                ],
+              }),
+            }),
+          };
+        }
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => [
+                {
+                  id: integrationId,
+                  accountId: AUTH.accountId,
+                  type: "MARKETPLACE",
+                  provider: "ALLEGRO",
+                  status: "ACTIVE",
+                  encryptedCredentials,
+                  config: {},
+                },
+              ],
+            }),
+          }),
+        };
+      }),
+      update: vi.fn().mockReturnValue({
+        set: (vals: Record<string, unknown>) => {
+          updatePayloads.push(vals);
+          return { where: async () => [] };
+        },
+      }),
+    } as unknown as DbClient;
+
+    const service = createDrizzleShipmentsService(
+      mockDb,
+      () => VAULT,
+      registry,
+    );
+
+    const res = await service.getShipmentLabel(AUTH, ORDER_ID);
+    expect(res.contentType).toBe("application/pdf");
+    expect(res.filename).toBe("etykieta-ALG-LIVE-1-Jan-Kowalski.pdf");
+    expect(
+      updatePayloads.some(
+        (p) =>
+          p.status === "SUCCESS" && p.externalShipmentId === resolvedWzaUuid,
+      ),
+    ).toBe(true);
+  });
+
+  it("streams live direct courier label via adapter.downloadLabel", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([283.46, 425.2]);
+    const pdfBuffer = Buffer.from(await doc.save());
+
+    const encryptedCredentials = VAULT.encrypt({
+      organizationId: "123",
+      token: "inpost-token",
+    });
+
+    const mockAdapter: CourierAdapter = {
+      id: "INPOST",
+      name: "InPost",
+      supportedFormats: [LabelFormat.PDF],
+      validateCredentials: vi.fn().mockResolvedValue(true),
+      searchPickupPoints: vi.fn().mockResolvedValue([]),
+      createShipment: vi.fn(),
+      cancelShipment: vi.fn(),
+      getTrackingStatus: vi.fn(),
+      downloadLabel: vi.fn().mockResolvedValue({
+        buffer: pdfBuffer,
+        format: LabelFormat.PDF,
+      }),
+    };
+
+    const registry = new IntegrationRegistry();
+    registry.registerCourier(mockAdapter);
+
+    let selectIdx = 0;
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => {
+        selectIdx += 1;
+        if (selectIdx === 1) {
+          return {
+            from: () => ({
+              where: () => ({
+                orderBy: () => ({
+                  limit: async () => [
+                    {
+                      id: "550e8400-e29b-41d4-a716-446655440022",
+                      accountId: AUTH.accountId,
+                      orderId: ORDER_ID,
+                      integrationId: COURIER_ID,
+                      externalShipmentId: "inpost-ship-1",
+                      carrier: "INPOST",
+                      trackingNumber: "6200001234",
+                      status: "CREATED",
+                      labelFormat: "PDF",
+                      metadata: { source: "DIRECT_COURIER" },
+                      cancelledAt: null,
+                    },
+                  ],
+                }),
+              }),
+            }),
+          };
+        }
+        if (selectIdx === 2) {
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [
+                  {
+                    externalOrderId: "ORD-INPOST-1",
+                    customerName: "Anna Nowak",
+                  },
+                ],
+              }),
+            }),
+          };
+        }
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => [
+                {
+                  id: COURIER_ID,
+                  accountId: AUTH.accountId,
+                  provider: "INPOST",
+                  encryptedCredentials,
+                  config: {},
+                },
+              ],
+            }),
+          }),
+        };
+      }),
+    } as unknown as DbClient;
+
+    const service = createDrizzleShipmentsService(
+      mockDb,
+      () => VAULT,
+      registry,
+    );
+
+    const res = await service.getShipmentLabel(AUTH, ORDER_ID);
+    expect(res.contentType).toBe("application/pdf");
+    expect(res.filename).toBe("etykieta-ORD-INPOST-1-Anna-Nowak.pdf");
+    expect(mockAdapter.downloadLabel).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: "123" }),
+      "inpost-ship-1",
+      LabelFormat.PDF,
+    );
   });
 });

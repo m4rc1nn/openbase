@@ -32,7 +32,6 @@
     "@openbase/integration-allegro": "workspace:*",
     "@openbase/integrations-core": "workspace:*",
     "@openbase/security": "workspace:*",
-    "@openbase/storage": "workspace:*",
     "@sinclair/typebox": "^0.34.16",
     "@temporalio/client": "^1.11.8",
     "close-with-grace": "^2.2.0",
