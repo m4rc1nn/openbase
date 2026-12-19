@@ -19,32 +19,6 @@ services:
       timeout: 5s
       retries: 5
 
-  redis:
-    image: redis:7-alpine
-    container_name: openbase-redis
-    restart: unless-stopped
-    command:
-      [
-        "redis-server",
-        "--requirepass",
-        "${REDIS_PASSWORD:?REDIS_PASSWORD is required. Run pnpm run env:setup first.}",
-      ]
-    ports:
-      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis_data:/data
-    networks:
-      - backend-net
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "REDISCLI_AUTH=\"${REDIS_PASSWORD:?REDIS_PASSWORD is required}\" redis-cli ping | grep -q PONG",
-        ]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
   temporal:
     image: temporalio/temporal:1.10.1
     container_name: openbase-temporal
@@ -80,7 +54,6 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       DATABASE_URL: postgresql://${POSTGRES_USER:-openbase}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-openbase}
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
       OPENBASE_SECRET_KEY: ${OPENBASE_SECRET_KEY:?OPENBASE_SECRET_KEY is required. Run pnpm run env:setup first.}
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
@@ -90,8 +63,6 @@ services:
       - backend-net
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
       temporal:
         condition: service_started
@@ -118,32 +89,6 @@ services:
       - frontend-net
     depends_on:
       api:
-        condition: service_started
-
-  outbox-dispatcher:
-    profiles: ["full"]
-    build:
-      context: .
-      dockerfile: apps/outbox-dispatcher/Dockerfile
-    container_name: openbase-outbox-dispatcher
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    environment:
-      NODE_ENV: ${NODE_ENV:-production}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-openbase}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-openbase}
-      TEMPORAL_ADDRESS: temporal:7233
-      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
-      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-openbase-main-queue}
-    networks:
-      - backend-net
-    depends_on:
-      postgres:
-        condition: service_healthy
-      temporal:
         condition: service_started
 
   temporal-worker:
@@ -179,5 +124,4 @@ networks:
 
 volumes:
   postgres_data:
-  redis_data:
   temporal_data:

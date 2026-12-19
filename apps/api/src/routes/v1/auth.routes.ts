@@ -8,12 +8,14 @@ import {
   ProblemDetailsSchema,
   ResetPasswordRequestSchema,
   parseFeatureFlagsFromEnv,
+  type FeatureFlags,
 } from "@openbase/contracts";
 import type { AuthService } from "../../services/auth.service";
 import { UnauthorizedError } from "../../lib/errors/domain-errors";
 
 export interface AuthRouteOptions {
   service?: AuthService;
+  getFeatureFlags?: () => FeatureFlags;
 }
 
 export const authRoutes: FastifyPluginAsyncTypebox<AuthRouteOptions> = async (
@@ -78,7 +80,10 @@ export const authRoutes: FastifyPluginAsyncTypebox<AuthRouteOptions> = async (
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       const user = await getService().getMe(request.auth);
-      return { user, features: parseFeatureFlagsFromEnv(process.env) };
+      const features = options.getFeatureFlags
+        ? options.getFeatureFlags()
+        : parseFeatureFlagsFromEnv(process.env);
+      return { user, features };
     },
   );
 

@@ -4,7 +4,7 @@ import { CalendarClock, Layers } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
 import { Badge } from "@/components/ui/badge";
-import { useInventoryLots } from "@/features/inventory/use-inventory-queries";
+import { useInventoryLots } from "./use-inventory-queries";
 import { formatTimestamp } from "@/lib/formatters";
 import { classifyExpiryDate } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";

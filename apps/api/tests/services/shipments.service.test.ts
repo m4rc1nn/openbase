@@ -627,6 +627,7 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     const status = await service.getDispatchStatus(AUTH, dispatchId);
     expect(temporalInspector.describeWorkflow).toHaveBeenCalledWith(
       workflowDedupKey,
+      "Shipment dispatch workflow",
     );
     expect(status.status).toBe("FAILED");
     expect(status.lastError).toContain("Podany punkt nie został odnaleziony");
@@ -1083,5 +1084,126 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
       "inpost-ship-1",
       LabelFormat.PDF,
     );
+  });
+
+  it("cancelShipment invokes adapter.cancelShipment for INPOST and rejects when no courier adapter is registered", async () => {
+    const integrationId = "550e8400-e29b-41d4-a716-446655440066";
+    const shipmentId = "550e8400-e29b-41d4-a716-446655440067";
+    const encryptedCredentials = VAULT.encrypt({
+      organizationId: "123",
+      token: "inpost-token",
+    });
+
+    const makeCancelDb = () => {
+      const txCalled = vi.fn();
+      let selectIdx = 0;
+      const db = {
+        select: vi.fn().mockImplementation(() => {
+          selectIdx += 1;
+          if (selectIdx === 1) {
+            return {
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ id: ORDER_ID, status: "PACKED" }],
+                }),
+              }),
+            };
+          }
+          if (selectIdx === 2) {
+            return {
+              from: () => ({
+                where: () => ({
+                  orderBy: () => ({
+                    limit: async () => [
+                      {
+                        id: shipmentId,
+                        accountId: AUTH.accountId,
+                        orderId: ORDER_ID,
+                        integrationId,
+                        externalShipmentId: "inpost-ext-1",
+                        carrier: "INPOST",
+                        trackingNumber: "TRK-INPOST-1",
+                        status: "CREATED",
+                        labelFormat: "PDF",
+                        metadata: { source: "DIRECT_COURIER" },
+                        cancelledAt: null,
+                      },
+                    ],
+                  }),
+                }),
+              }),
+            };
+          }
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [
+                  {
+                    id: integrationId,
+                    accountId: AUTH.accountId,
+                    type: "COURIER",
+                    provider: "INPOST",
+                    encryptedCredentials,
+                    config: {},
+                  },
+                ],
+              }),
+            }),
+          };
+        }),
+        transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+          txCalled();
+          return cb({
+            update: vi.fn().mockReturnValue({
+              set: vi.fn().mockReturnValue({
+                where: vi.fn().mockResolvedValue([]),
+              }),
+            }),
+            insert: vi.fn().mockReturnValue({
+              values: vi.fn().mockResolvedValue([]),
+            }),
+          });
+        }),
+      } as unknown as DbClient;
+      return { db, txCalled };
+    };
+
+    const emptyRegistry = new IntegrationRegistry();
+    const missingCtx = makeCancelDb();
+    const missingService = createDrizzleShipmentsService(
+      missingCtx.db,
+      () => VAULT,
+      emptyRegistry,
+    );
+    await expect(
+      missingService.cancelShipment(AUTH, ORDER_ID),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+    expect(missingCtx.txCalled).not.toHaveBeenCalled();
+
+    const cancelShipment = vi.fn().mockResolvedValue(undefined);
+    const inpostRegistry = new IntegrationRegistry();
+    inpostRegistry.registerCourier({
+      id: "INPOST",
+      name: "InPost",
+      supportedFormats: [LabelFormat.PDF],
+      validateCredentials: vi.fn().mockResolvedValue(true),
+      searchPickupPoints: vi.fn().mockResolvedValue([]),
+      createShipment: vi.fn(),
+      cancelShipment,
+      getTrackingStatus: vi.fn(),
+    });
+    const okCtx = makeCancelDb();
+    const okService = createDrizzleShipmentsService(
+      okCtx.db,
+      () => VAULT,
+      inpostRegistry,
+    );
+    const res = await okService.cancelShipment(AUTH, ORDER_ID);
+    expect(res.status).toBe("CANCELLED");
+    expect(cancelShipment).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: "123" }),
+      "inpost-ext-1",
+    );
+    expect(okCtx.txCalled).toHaveBeenCalledTimes(1);
   });
 });

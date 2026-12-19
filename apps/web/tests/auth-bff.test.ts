@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  handleAuthStatus,
   handleLogin,
   handleLogout,
   handleSetupComplete,
@@ -20,27 +19,6 @@ const SAMPLE_USER = {
 };
 
 describe("Web BFF auth routes", () => {
-  it("reports initialized=false when first-run setup is pending", async () => {
-    const mockFetch: typeof fetch = async () =>
-      new Response(JSON.stringify({ initialized: false }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-
-    const req = new Request("http://localhost:3000/api/auth/status");
-    const res = await handleAuthStatus(req, {
-      env: { NODE_ENV: "development" },
-      fetchImpl: mockFetch,
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      initialized: false,
-      authenticated: false,
-      user: null,
-    });
-  });
-
   it("sets HttpOnly SameSite=Lax Secure cookie on setup/login and strips raw sessionToken from JSON body", async () => {
     const mockFetch: typeof fetch = async () =>
       new Response(

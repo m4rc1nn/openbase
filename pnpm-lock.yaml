@@ -59,15 +59,15 @@ importers:
       '@openbase/integration-allegro':
         specifier: workspace:*
         version: link:../../packages/integration-allegro
+      '@openbase/integration-inpost':
+        specifier: workspace:*
+        version: link:../../packages/integration-inpost
       '@openbase/integrations-core':
         specifier: workspace:*
         version: link:../../packages/integrations-core
       '@openbase/security':
         specifier: workspace:*
         version: link:../../packages/security
-      '@openbase/storage':
-        specifier: workspace:*
-        version: link:../../packages/storage
       '@sinclair/typebox':
         specifier: ^0.34.16
         version: 0.34.52
@@ -101,89 +101,6 @@ importers:
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
-    devDependencies:
-      '@repo/eslint-config':
-        specifier: workspace:*
-        version: link:../../packages/eslint-config
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../packages/typescript-config
-      '@types/node':
-        specifier: 26.4.1
-        version: 26.4.1
-      eslint:
-        specifier: 10.9.1
-        version: 10.9.1(jiti@2.7.0)(supports-color@8.1.1)
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.0.0
-        version: 3.2.7(@types/node@26.4.1)(jiti@2.7.0)(jsdom@26.1.0(supports-color@8.1.1))(lightningcss@1.33.0)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
-
-  apps/docs:
-    dependencies:
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      next:
-        specifier: 16.3.8
-        version: 16.3.8(@babel/core@8.0.1)(@types/node@26.4.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      react:
-        specifier: 19.2.8
-        version: 19.2.8
-      react-dom:
-        specifier: 19.2.8
-        version: 19.2.8(react@19.2.8)
-    devDependencies:
-      '@repo/eslint-config':
-        specifier: workspace:*
-        version: link:../../packages/eslint-config
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../packages/typescript-config
-      '@types/node':
-        specifier: 26.4.1
-        version: 26.4.1
-      '@types/react':
-        specifier: 19.2.18
-        version: 19.2.18
-      '@types/react-dom':
-        specifier: 19.2.5
-        version: 19.2.5(@types/react@19.2.18)
-      eslint:
-        specifier: 10.9.1
-        version: 10.9.1(jiti@2.7.0)(supports-color@8.1.1)
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-
-  apps/outbox-dispatcher:
-    dependencies:
-      '@openbase/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@openbase/database':
-        specifier: workspace:*
-        version: link:../../packages/database
-      '@sinclair/typebox':
-        specifier: ^0.34.16
-        version: 0.34.52
-      '@temporalio/client':
-        specifier: ^1.11.8
-        version: 1.26.0(long@5.3.2)(protobufjs@8.8.1)
-      '@temporalio/common':
-        specifier: ^1.11.8
-        version: 1.26.0(long@5.3.2)(protobufjs@8.8.1)
-      dotenv:
-        specifier: ^16.4.7
-        version: 16.6.1
-      drizzle-orm:
-        specifier: ^0.45.1
-        version: 0.45.4(postgres@3.4.9)
-      pino:
-        specifier: ^9.6.0
-        version: 9.14.0
     devDependencies:
       '@repo/eslint-config':
         specifier: workspace:*
@@ -614,66 +531,7 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@26.4.1)(jiti@2.7.0)(jsdom@26.1.0(supports-color@8.1.1))(lightningcss@1.33.0)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
 
-  packages/storage:
-    dependencies:
-      '@aws-sdk/client-s3':
-        specifier: ^3.758.0
-        version: 3.1178.0
-      '@aws-sdk/s3-request-presigner':
-        specifier: ^3.758.0
-        version: 3.1178.0
-    devDependencies:
-      '@repo/eslint-config':
-        specifier: workspace:*
-        version: link:../eslint-config
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@types/node':
-        specifier: 26.4.1
-        version: 26.4.1
-      eslint:
-        specifier: 10.9.1
-        version: 10.9.1(jiti@2.7.0)(supports-color@8.1.1)
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.0.0
-        version: 3.2.7(@types/node@26.4.1)(jiti@2.7.0)(jsdom@26.1.0(supports-color@8.1.1))(lightningcss@1.33.0)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
-
   packages/typescript-config: {}
-
-  packages/ui:
-    dependencies:
-      react:
-        specifier: 19.2.8
-        version: 19.2.8
-      react-dom:
-        specifier: 19.2.8
-        version: 19.2.8(react@19.2.8)
-    devDependencies:
-      '@repo/eslint-config':
-        specifier: workspace:*
-        version: link:../eslint-config
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@types/node':
-        specifier: 26.4.1
-        version: 26.4.1
-      '@types/react':
-        specifier: 19.2.18
-        version: 19.2.18
-      '@types/react-dom':
-        specifier: 19.2.5
-        version: 19.2.5(@types/react@19.2.18)
-      eslint:
-        specifier: 10.9.1
-        version: 10.9.1(jiti@2.7.0)(supports-color@8.1.1)
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
 
 packages:
 

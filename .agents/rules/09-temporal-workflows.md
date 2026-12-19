@@ -130,5 +130,8 @@ To prevent race conditions where an older inventory snapshot overwrites a newer 
 2. **Workflow ID Conventions:**
    - `sync-orders:${integrationId}` with `WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY`.
    - `fulfill-order:${orderId}`.
-3. **Graceful Shutdown:**
-   - Workers must listen for `SIGTERM` and `SIGINT` to complete in-flight activities or cancel cleanly before process exit.
+3. **Embedded Outbox Dispatcher & Activity Organization:**
+   - `apps/temporal-worker/src/outbox/dispatcher.ts` runs the transactional outbox polling loop directly inside the worker process (gracefully stopped on `SIGTERM`/`SIGINT`), cascading `DEAD_LETTER` outcomes to `order_sync_runs` and `marketplace_offer_sync_runs`.
+   - Large activity modules are decomposed into focused subpackages while keeping entry points thin: `src/activities/orders/{types,status-resolution,runs,persist}.ts`, `src/activities/shipments/{types,helpers,direct-courier,persist,cancel,wza-create}.ts`, and `src/activities/offers/import-domain.ts`.
+4. **Graceful Shutdown:**
+   - Workers must listen for `SIGTERM` and `SIGINT` to stop the embedded outbox loop and complete in-flight activities or cancel cleanly before process exit.

@@ -9,6 +9,7 @@ import { AllegroAuthorizationError } from "@openbase/integration-allegro";
 import type { IntegrationRegistry } from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
+import type { AllegroOAuthClientConfig } from "./allegro-credentials";
 import { lookupWzaShipmentIds, pollPendingWzaCommands } from "./wza-commands";
 import { resolveWzaContextByIntegrationId } from "./wza-context";
 
@@ -39,8 +40,10 @@ export async function fetchLiveShipmentLabel(params: {
   readonly registry: IntegrationRegistry;
   readonly accountId: string;
   readonly shipmentRow: LiveLabelShipmentRow;
+  readonly allegroOAuth?: AllegroOAuthClientConfig;
 }): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }> {
-  const { db, getVault, registry, accountId, shipmentRow } = params;
+  const { db, getVault, registry, accountId, shipmentRow, allegroOAuth } =
+    params;
   const source = parseShipmentMetadata(shipmentRow.metadata).source;
 
   let buffer: Buffer;
@@ -63,6 +66,7 @@ export async function fetchLiveShipmentLabel(params: {
         integrationId: shipmentRow.integrationId,
         mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
         allowInactiveCourier: true,
+        allegroOAuth,
       });
 
     try {

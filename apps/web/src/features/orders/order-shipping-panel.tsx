@@ -31,7 +31,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCancelOrderShipmentMutation } from "@/features/packing/use-packing-queries";
+import { useCancelOrderShipmentMutation } from "@/hooks/use-shipment-mutations";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { toSafeExternalUrl } from "@/lib/safe-url";
 

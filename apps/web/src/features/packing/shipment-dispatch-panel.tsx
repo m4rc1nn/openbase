@@ -12,7 +12,10 @@ import {
   type DispatchPackageField,
   type OrderDetailResponse,
 } from "@openbase/contracts";
-import { resolveEligibleCouriersForOrder } from "@openbase/integrations-core/eligibility";
+import {
+  getCourierProviderDescriptor,
+  resolveEligibleCouriersForOrder,
+} from "@openbase/integrations-core/eligibility";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertOctagon, Info, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -120,12 +123,16 @@ export function ShipmentDispatchPanel({
   );
   const isBoundCourierSelected =
     selectedCourier?.bindingMode === CourierBindingMode.MARKETPLACE_BOUND;
-  const isWzaSelected =
-    selectedCourier?.provider.toUpperCase() === "ALLEGRO_WZA";
+  const selectedCourierDescriptor = selectedCourier
+    ? getCourierProviderDescriptor(selectedCourier.provider)
+    : undefined;
+  const supportsDeliveryProposals = Boolean(
+    selectedCourierDescriptor?.supportsDeliveryProposals,
+  );
   const wzaProposalsQuery = useWzaDeliveryProposalsQuery(
     detail.order.id,
     effectiveCourierId || undefined,
-    isWzaSelected &&
+    supportsDeliveryProposals &&
       detail.order.status === OrderStatus.PACKED &&
       !detail.shipment,
   );
@@ -134,10 +141,10 @@ export function ShipmentDispatchPanel({
     detail.order.metadata,
   );
   const codResolution = resolveCodAmountDue(detail.order, {
-    supportedCurrencies:
-      selectedCourier?.provider.toUpperCase() === "INPOST"
-        ? ["PLN"]
-        : undefined,
+    supportedCurrencies: selectedCourier
+      ? getCourierProviderDescriptor(selectedCourier.provider)
+          .supportedCodCurrencies
+      : undefined,
   });
   const isBlockedByConflict = Boolean(marketplaceConflict);
   const isBlockedByCod = codResolution.status === "BLOCKED";

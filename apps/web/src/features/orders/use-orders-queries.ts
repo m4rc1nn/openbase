@@ -6,8 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { BatchUpdateOrderStatus } from "@openbase/contracts";
+import { useIntegrationSummariesQuery } from "@/hooks/use-integration-queries";
 import {
-  useIntegrationSummariesQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 } from "@/hooks/use-order-queries";

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -11,13 +10,15 @@ import type {
   CreateProductListingRequest,
   CreateProductRequest,
   CreateProductVariantInput,
-  ProductListQuery,
   StartImportOffersRequest,
   TriggerInventorySyncRequest,
-  UpdateProductListingRequest,
   UpdateProductRequest,
   UpdateProductVariantRequest,
 } from "@openbase/contracts";
+import {
+  useInfiniteProducts,
+  useUpdateListingMutation,
+} from "@/hooks/use-catalog-queries";
 import {
   bulkUpdateProductStatus,
   createProduct,
@@ -29,35 +30,14 @@ import {
   duplicateProduct,
   getImportRun,
   getProductDetail,
-  listProducts,
   startImportOffers,
   triggerInventorySync,
   updateProduct,
-  updateProductListing,
   updateProductVariant,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
-const initialCursor: string | undefined = undefined;
-
-export function useInfiniteProducts(filters: ProductListQuery) {
-  return useInfiniteQuery({
-    queryKey: queryKeys.products.list(filters),
-    initialPageParam: initialCursor,
-    queryFn: ({ pageParam, signal }) =>
-      listProducts(
-        {
-          ...filters,
-          cursor: pageParam,
-        },
-        signal,
-      ),
-    getNextPageParam: (lastPage) =>
-      lastPage.pageInfo.hasMore
-        ? (lastPage.pageInfo.nextCursor ?? undefined)
-        : undefined,
-  });
-}
+export { useInfiniteProducts, useUpdateListingMutation };
 
 export function useProductDetail(productId: string | null) {
   return useQuery({
@@ -231,34 +211,6 @@ export function useCreateListingMutation(productId: string) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.detail(productId),
       });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.products.all(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.marketplaceOffers.all(),
-      });
-    },
-  });
-}
-
-export function useUpdateListingMutation(productId?: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      variantId,
-      listingId,
-      payload,
-    }: {
-      variantId: string;
-      listingId: string;
-      payload: UpdateProductListingRequest;
-    }) => updateProductListing(variantId, listingId, payload),
-    onSuccess: () => {
-      if (productId) {
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.products.detail(productId),
-        });
-      }
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
       });

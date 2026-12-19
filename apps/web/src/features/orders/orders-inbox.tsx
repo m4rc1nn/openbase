@@ -5,10 +5,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   IntegrationStatus,
   IntegrationType,
-  extractOrderOperationalSignals,
   type OrderStatus,
   type OrderSummary,
 } from "@openbase/contracts";
+import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
 import { RefreshCw, ShoppingCart } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -21,11 +21,7 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
-import {
-  fetchBatchShipmentLabelsPdf,
-  fetchWzaProtocolPdf,
-} from "@/lib/api/shipments";
-import { downloadCsv, serializeCsv } from "@/lib/csv-export";
+import { useOrdersBatchActions } from "./use-orders-batch-actions";
 import { formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { BatchStatusBar } from "./batch-status-bar";
@@ -102,7 +98,6 @@ export function OrdersInbox({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
-  const [isPrintingLabels, setIsPrintingLabels] = useState(false);
   const [wzaPickupOrderIds, setWzaPickupOrderIds] = useState<readonly string[]>(
     [],
   );
@@ -136,6 +131,24 @@ export function OrdersInbox({
   const integrations = useMemo(
     () => integrationsQuery.data?.data ?? [],
     [integrationsQuery.data],
+  );
+
+  const activeCourierDescriptors = useMemo(
+    () =>
+      integrations
+        .filter(
+          (item) =>
+            item.type === IntegrationType.COURIER &&
+            item.status === IntegrationStatus.ACTIVE,
+        )
+        .map((item) => getCourierProviderDescriptor(item.provider)),
+    [integrations],
+  );
+  const supportsProtocolPdf = activeCourierDescriptors.some(
+    (descriptor) => descriptor.supportsProtocolPdf,
+  );
+  const supportsPickupScheduling = activeCourierDescriptors.some(
+    (descriptor) => descriptor.supportsPickupScheduling,
   );
 
   const activeMarketplaceIntegrations = useMemo(
@@ -241,226 +254,17 @@ export function OrdersInbox({
     toast,
   ]);
 
-  const handlePrintBatchLabels = useCallback(async () => {
-    const printableIds = selectedOrders
-      .filter((order) => order.shipment?.hasLabel)
-      .map((order) => order.id);
-    if (printableIds.length === 0) {
-      return;
-    }
-
-    setIsPrintingLabels(true);
-    try {
-      const { blob, mergedCount, skippedCount } =
-        await fetchBatchShipmentLabelsPdf(printableIds, "inline");
-      const objectUrl = URL.createObjectURL(blob);
-      const opened = window.open(objectUrl, "_blank");
-      if (opened) {
-        opened.opener = null;
-      } else {
-        const link = document.createElement("a");
-        link.href = objectUrl;
-        link.download = "etykiety-zbiorcze-100x150.pdf";
-        link.click();
-      }
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-      if (skippedCount > 0) {
-        toast.info(
-          tOrders("toasts.batchLabelsPartialTitle"),
-          tOrders("toasts.batchLabelsPartialDescription", {
-            mergedCount,
-            skippedCount,
-          }),
-        );
-      }
-    } catch (err) {
-      toast.error(
-        tOrders("toasts.batchLabelsFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : "",
-      );
-    } finally {
-      setIsPrintingLabels(false);
-    }
-  }, [selectedOrders, tOrders, toast]);
-
-  const handleDownloadWzaProtocol = useCallback(async () => {
-    const orderIds = selectedOrders
-      .filter((order) => Boolean(order.shipment))
-      .map((order) => order.id);
-    if (orderIds.length === 0) {
-      return;
-    }
-
-    try {
-      const blob = await fetchWzaProtocolPdf(orderIds, "inline");
-      const objectUrl = URL.createObjectURL(blob);
-      const opened = window.open(objectUrl, "_blank");
-      if (opened) {
-        opened.opener = null;
-      } else {
-        const link = document.createElement("a");
-        link.href = objectUrl;
-        link.download = "protokol-nadania-wza.pdf";
-        link.click();
-      }
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-    } catch (err: unknown) {
-      toast.error(
-        tOrders("batch.wzaProtocolFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : tOrders("batch.wzaProtocolFailedFallback"),
-      );
-    }
-  }, [selectedOrders, tOrders, toast]);
-
-  const handleScheduleWzaPickup = useCallback(() => {
-    const orderIds = selectedOrders
-      .filter((order) => Boolean(order.shipment))
-      .map((order) => order.id);
-    if (orderIds.length > 0) {
-      setWzaPickupOrderIds(orderIds);
-    }
-  }, [selectedOrders]);
-
-  const handlePrintPickingList = useCallback(() => {
-    if (selectedOrders.length === 0 || typeof window === "undefined") {
-      return;
-    }
-    const escapeHtml = (raw: string): string =>
-      raw
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
-
-    const rowsHtml = selectedOrders
-      .map((order) => {
-        const productText = order.primaryItem
-          ? `${order.primaryItem.name}${
-              (order.itemsCount ?? 1) > 1
-                ? ` (+${(order.itemsCount ?? 1) - 1})`
-                : ""
-            }`
-          : order.externalOrderId;
-        const units = order.totalUnits ?? order.primaryItem?.quantity ?? 1;
-        const delivery =
-          order.deliveryMethod ??
-          extractOrderOperationalSignals(order).deliveryMethod ??
-          order.shipment?.carrier ??
-          "—";
-        return `<tr>
-          <td>${escapeHtml(order.externalOrderId)}</td>
-          <td>${escapeHtml(order.customerName)}</td>
-          <td>${escapeHtml(productText)}</td>
-          <td style="text-align:right;font-weight:700">${units}</td>
-          <td>${escapeHtml(delivery)}</td>
-        </tr>`;
-      })
-      .join("");
-
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      return;
-    }
-    printWindow.opener = null;
-    printWindow.document.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(tOrders("batch.pickingListTitle"))}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; padding: 24px; color: #111; }
-    h1 { font-size: 18px; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
-    th { background: #f4f4f5; }
-  </style>
-</head>
-<body>
-  <h1>${escapeHtml(tOrders("batch.pickingListTitle"))} (${selectedOrders.length})</h1>
-  <table>
-    <thead>
-      <tr>
-        <th>${escapeHtml(tOrders("csv.orderId"))}</th>
-        <th>${escapeHtml(tOrders("csv.customer"))}</th>
-        <th>${escapeHtml(tOrders("csv.product"))}</th>
-        <th>${escapeHtml(tOrders("csv.totalUnits"))}</th>
-        <th>${escapeHtml(tOrders("csv.deliveryMethod"))}</th>
-      </tr>
-    </thead>
-    <tbody>${rowsHtml}</tbody>
-  </table>
-</body>
-</html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
-  }, [selectedOrders, tOrders]);
-
-  const handleExportSelectedCsv = useCallback(() => {
-    if (selectedOrders.length === 0) return;
-    const csv = serializeCsv(selectedOrders, [
-      { header: tOrders("csv.orderId"), accessor: (o) => o.externalOrderId },
-      {
-        header: tOrders("csv.status"),
-        accessor: (o) => tOrders(`status.${o.status}`),
-      },
-      {
-        header: tOrders("csv.paymentStatus"),
-        accessor: (o) => tOrders(`paymentStatus.${o.paymentStatus}`),
-      },
-      { header: tOrders("csv.customer"), accessor: (o) => o.customerName },
-      {
-        header: tOrders("csv.buyerLogin"),
-        accessor: (o) =>
-          o.buyerLogin ?? extractOrderOperationalSignals(o).buyerLogin ?? "",
-      },
-      { header: tOrders("csv.email"), accessor: (o) => o.customerEmail },
-      {
-        header: tOrders("csv.product"),
-        accessor: (o) => o.primaryItem?.name ?? "",
-      },
-      {
-        header: tOrders("csv.itemsCount"),
-        accessor: (o) => o.itemsCount ?? "",
-      },
-      {
-        header: tOrders("csv.totalUnits"),
-        accessor: (o) => o.totalUnits ?? "",
-      },
-      { header: tOrders("csv.totalGross"), accessor: (o) => o.totalGross },
-      { header: tOrders("csv.currency"), accessor: (o) => o.currency },
-      {
-        header: tOrders("csv.deliveryMethod"),
-        accessor: (o) =>
-          o.deliveryMethod ??
-          extractOrderOperationalSignals(o).deliveryMethod ??
-          o.shipment?.carrier ??
-          "",
-      },
-      {
-        header: tOrders("csv.trackingNumber"),
-        accessor: (o) => o.shipment?.trackingNumber ?? "",
-      },
-      {
-        header: tOrders("csv.createdAt"),
-        accessor: (o) => o.externalCreatedAt ?? o.createdAt,
-      },
-    ]);
-    downloadCsv("openbase-zamowienia.csv", csv);
-    toast.success(
-      tOrders("toasts.exportedTitle"),
-      tOrders("toasts.exportedDescription", { count: selectedOrders.length }),
-    );
-  }, [selectedOrders, tOrders, toast]);
+  const {
+    isPrintingLabels,
+    handlePrintBatchLabels,
+    handleDownloadWzaProtocol,
+    handleScheduleWzaPickup,
+    handlePrintPickingList,
+    handleExportSelectedCsv,
+  } = useOrdersBatchActions({
+    selectedOrders,
+    onOpenWzaPickup: setWzaPickupOrderIds,
+  });
 
   const handleRequestSingleTransition = useCallback(
     (order: OrderSummary, targetStatus: OrderStatus) => {
@@ -663,10 +467,16 @@ export function OrdersInbox({
           void handlePrintBatchLabels();
         }}
         onPrintPickingList={handlePrintPickingList}
-        onDownloadWzaProtocol={() => {
-          void handleDownloadWzaProtocol();
-        }}
-        onScheduleWzaPickup={handleScheduleWzaPickup}
+        onDownloadWzaProtocol={
+          supportsProtocolPdf
+            ? () => {
+                void handleDownloadWzaProtocol();
+              }
+            : undefined
+        }
+        onScheduleWzaPickup={
+          supportsPickupScheduling ? handleScheduleWzaPickup : undefined
+        }
       />
 
       <WzaPickupDialog

@@ -55,7 +55,7 @@ Marketplaces (e.g., Allegro) and couriers (e.g., InPost) send webhooks to notify
    - All management endpoints require a valid DB session, external-IdP JWT (`RS256`/`EdDSA`), or hashed API key normalized into `request.auth`.
    - Roles (`admin`, `manager`, `warehouse_picker`) restrict access to sensitive actions (`users:read`/`users:write` are `admin`-only; `integrations:read`/`integrations:write` are excluded from `warehouse_picker`).
    - Operational views that need integration display names or active courier choices for `warehouse_picker` MUST use `GET /api/v1/integrations/summaries` (guarded by `requireAnyScope(["integrations:read", "orders:read", "shipments:create", "products:read"])`), which returns strictly `{ id, name, type, provider, status }` with zero `config` or encrypted credentials.
-   - Auth and setup endpoints enforce strict Redis-backed rate limiting (`@fastify/rate-limit` + `ioredis`) and per-user temporary lockout after repeated login failures.
+   - Auth and setup endpoints enforce strict rate limiting (`@fastify/rate-limit`) and per-user temporary lockout after repeated login failures.
    - Production startup (`NODE_ENV=production`) fails fast if `OPENBASE_SECRET_KEY` is missing or a placeholder, if `CORS_ORIGIN` is `*`, or if `DATABASE_URL` is unset.
 6. **Audit Logging:**
    - Every state change on an order, stock adjustment, integration credential change, initial setup, login success/failure, password change/reset, or user lifecycle action must produce an immutable `audit_logs` entry recording `actor_id`, `actor_type`, `action`, `resource`, `timestamp`, `ip_address`, and `changes`.

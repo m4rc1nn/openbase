@@ -7,6 +7,7 @@ import { orders, shipments, type DbClient } from "@openbase/database";
 import type { IntegrationRegistry } from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { NotFoundError } from "../../lib/errors/domain-errors";
+import type { AllegroOAuthClientConfig } from "./allegro-credentials";
 import { fetchLiveShipmentLabel } from "./fetch-live-label";
 
 export interface ShipmentLabelStream {
@@ -73,8 +74,9 @@ export async function getShipmentLabelStream(params: {
   readonly registry: IntegrationRegistry;
   readonly auth: AuthContext;
   readonly orderId: string;
+  readonly allegroOAuth?: AllegroOAuthClientConfig;
 }): Promise<ShipmentLabelStream> {
-  const { db, getVault, registry, auth, orderId } = params;
+  const { db, getVault, registry, auth, orderId, allegroOAuth } = params;
   const [shipmentRow] = await db
     .select()
     .from(shipments)
@@ -107,6 +109,7 @@ export async function getShipmentLabelStream(params: {
     registry,
     accountId: auth.accountId,
     shipmentRow,
+    allegroOAuth,
   });
 
   return {
@@ -128,8 +131,9 @@ export async function getBatchShipmentLabelsStream(params: {
   readonly registry: IntegrationRegistry;
   readonly auth: AuthContext;
   readonly orderIds: readonly string[];
+  readonly allegroOAuth?: AllegroOAuthClientConfig;
 }): Promise<BatchShipmentLabelsStream> {
-  const { db, getVault, registry, auth, orderIds } = params;
+  const { db, getVault, registry, auth, orderIds, allegroOAuth } = params;
   const shipmentRows = await db
     .select()
     .from(shipments)
@@ -168,6 +172,7 @@ export async function getBatchShipmentLabelsStream(params: {
         registry,
         accountId: auth.accountId,
         shipmentRow,
+        allegroOAuth,
       });
       if (live.format !== LabelFormat.PDF) {
         skippedCount += 1;

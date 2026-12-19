@@ -9,17 +9,16 @@ import {
 } from "@tanstack/react-query";
 import {
   OrderStatus,
-  type CancelShipmentResponse,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
 } from "@openbase/contracts";
+import { useIntegrationSummariesQuery } from "@/hooks/use-integration-queries";
 import {
-  useIntegrationSummariesQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 } from "@/hooks/use-order-queries";
+import { useCancelOrderShipmentMutation } from "@/hooks/use-shipment-mutations";
 import {
-  cancelOrderShipment,
   dispatchShipment,
   getShipmentDispatchStatus,
   getWzaDeliveryProposals,
@@ -204,21 +203,4 @@ export function useWzaDeliveryProposalsQuery(
   });
 }
 
-export function useCancelOrderShipmentMutation() {
-  const queryClient = useQueryClient();
-
-  return useMutation<CancelShipmentResponse, Error, string>({
-    mutationFn: (orderId) => cancelOrderShipment(orderId),
-    onSuccess: (_data, orderId) => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.orders.detail(orderId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.orders.all(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.shipments.all(),
-      });
-    },
-  });
-}
+export { useCancelOrderShipmentMutation };

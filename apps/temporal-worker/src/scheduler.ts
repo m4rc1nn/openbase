@@ -166,7 +166,7 @@ export async function registerOrderSyncSchedule(
     spec: buildScheduleSpec(
       intervalMinutes,
       cronExpression,
-      "TRACKING_SYNC_INTERVAL_MINUTES",
+      "ORDER_SYNC_INTERVAL_MINUTES",
     ),
     taskQueue,
   });
@@ -193,7 +193,7 @@ export async function registerOfferSyncSchedule(
     spec: buildScheduleSpec(
       intervalMinutes,
       cronExpression,
-      "TRACKING_SYNC_INTERVAL_MINUTES",
+      "ORDER_SYNC_INTERVAL_MINUTES",
     ),
     taskQueue,
   });

@@ -32,6 +32,14 @@ export const EnvSchema = Type.Object({
   }),
   ALLEGRO_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
   ALLEGRO_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
+  WORKER_ID: Type.String({ default: "temporal-worker" }),
+  OUTBOX_POLL_INTERVAL_MS: Type.Integer({ default: 1000, minimum: 100 }),
+  OUTBOX_LEASE_DURATION_MS: Type.Integer({ default: 60000, minimum: 5000 }),
+  OUTBOX_DISPATCH_TIMEOUT_MS: Type.Integer({ default: 30000, minimum: 1000 }),
+  OUTBOX_BACKOFF_BASE_MS: Type.Integer({ default: 5000, minimum: 100 }),
+  OUTBOX_BACKOFF_MAX_MS: Type.Integer({ default: 300000, minimum: 1000 }),
+  OUTBOX_BATCH_SIZE: Type.Integer({ default: 50, minimum: 1, maximum: 500 }),
+  OUTBOX_CONCURRENCY: Type.Integer({ default: 10, minimum: 1, maximum: 100 }),
   LOG_LEVEL: Type.Union(
     [
       Type.Literal("trace"),
@@ -58,33 +66,29 @@ function parseOptionalInt(value: unknown): unknown {
 }
 
 export function loadEnv(overrides: Record<string, unknown> = {}): Env {
-  const raw: Record<string, unknown> = {
-    ...process.env,
-    ...overrides,
-  };
+  const intKeys = [
+    "ORDER_SYNC_INTERVAL_MINUTES",
+    "TRACKING_SYNC_INTERVAL_MINUTES",
+    "ORDER_SYNC_INITIAL_LOOKBACK_DAYS",
+    "OUTBOX_POLL_INTERVAL_MS",
+    "OUTBOX_LEASE_DURATION_MS",
+    "OUTBOX_DISPATCH_TIMEOUT_MS",
+    "OUTBOX_BACKOFF_BASE_MS",
+    "OUTBOX_BACKOFF_MAX_MS",
+    "OUTBOX_BATCH_SIZE",
+    "OUTBOX_CONCURRENCY",
+  ] as const;
 
-  if ("ORDER_SYNC_INTERVAL_MINUTES" in raw) {
-    const parsed = parseOptionalInt(raw["ORDER_SYNC_INTERVAL_MINUTES"]);
-    if (parsed === undefined) {
-      delete raw["ORDER_SYNC_INTERVAL_MINUTES"];
+  const intKeySet: ReadonlySet<string> = new Set(intKeys);
+  const raw: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries({ ...process.env, ...overrides })) {
+    if (intKeySet.has(key)) {
+      const parsed = parseOptionalInt(value);
+      if (parsed !== undefined) {
+        raw[key] = parsed;
+      }
     } else {
-      raw["ORDER_SYNC_INTERVAL_MINUTES"] = parsed;
-    }
-  }
-  if ("TRACKING_SYNC_INTERVAL_MINUTES" in raw) {
-    const parsed = parseOptionalInt(raw["TRACKING_SYNC_INTERVAL_MINUTES"]);
-    if (parsed === undefined) {
-      delete raw["TRACKING_SYNC_INTERVAL_MINUTES"];
-    } else {
-      raw["TRACKING_SYNC_INTERVAL_MINUTES"] = parsed;
-    }
-  }
-  if ("ORDER_SYNC_INITIAL_LOOKBACK_DAYS" in raw) {
-    const parsed = parseOptionalInt(raw["ORDER_SYNC_INITIAL_LOOKBACK_DAYS"]);
-    if (parsed === undefined) {
-      delete raw["ORDER_SYNC_INITIAL_LOOKBACK_DAYS"];
-    } else {
-      raw["ORDER_SYNC_INITIAL_LOOKBACK_DAYS"] = parsed;
+      raw[key] = value;
     }
   }
 
@@ -93,6 +97,20 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
     const errors = [...Value.Errors(EnvSchema, defaulted)];
     throw new Error(
       `Invalid environment configuration: ${JSON.stringify(errors, null, 2)}`,
+    );
+  }
+
+  if (
+    defaulted.OUTBOX_DISPATCH_TIMEOUT_MS >= defaulted.OUTBOX_LEASE_DURATION_MS
+  ) {
+    throw new Error(
+      "Invalid environment configuration: OUTBOX_DISPATCH_TIMEOUT_MS must be strictly less than OUTBOX_LEASE_DURATION_MS.",
+    );
+  }
+
+  if (defaulted.OUTBOX_BACKOFF_BASE_MS > defaulted.OUTBOX_BACKOFF_MAX_MS) {
+    throw new Error(
+      "Invalid environment configuration: OUTBOX_BACKOFF_BASE_MS must be less than or equal to OUTBOX_BACKOFF_MAX_MS.",
     );
   }
 

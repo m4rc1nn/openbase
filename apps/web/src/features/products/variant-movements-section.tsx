@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
-import { useInfiniteInventoryMovements } from "@/features/inventory/use-inventory-queries";
+import { useInfiniteInventoryMovements } from "./use-inventory-queries";
 import { ProductMovementsTable } from "./product-movements-table";
 
 export interface VariantMovementsSectionProps {

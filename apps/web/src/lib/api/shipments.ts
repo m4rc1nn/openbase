@@ -12,7 +12,7 @@ import type {
   WzaPickupProposalsResponse,
 } from "@openbase/contracts";
 import { API_PROXY_BASE, apiRequest } from "./client";
-import { ApiProblemError } from "./errors";
+import { parseApiErrorResponse } from "./errors";
 
 export function dispatchShipment(
   payload: DispatchShipmentRequest,
@@ -90,16 +90,13 @@ export function getShipmentLabelUrl(
   return `${base}?disposition=${encodeURIComponent(disposition)}`;
 }
 
-export async function fetchBatchShipmentLabelsPdf(
+async function fetchPdfResponse(
+  path: string,
   orderIds: readonly string[],
-  disposition: LabelDisposition = "inline",
-): Promise<{
-  readonly blob: Blob;
-  readonly mergedCount: number;
-  readonly skippedCount: number;
-}> {
+  disposition: LabelDisposition,
+): Promise<{ readonly blob: Blob; readonly headers: Headers }> {
   const response = await fetch(
-    `${API_PROXY_BASE}/v1/shipments/labels/batch?disposition=${encodeURIComponent(disposition)}`,
+    `${API_PROXY_BASE}${path}?disposition=${encodeURIComponent(disposition)}`,
     {
       method: "POST",
       credentials: "same-origin",
@@ -112,36 +109,27 @@ export async function fetchBatchShipmentLabelsPdf(
   );
 
   if (!response.ok) {
-    let title = `Request failed (${response.status})`;
-    let detail: string | undefined;
-    try {
-      const parsed: unknown = await response.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        if ("title" in parsed && typeof parsed.title === "string") {
-          title = parsed.title;
-        }
-        if ("detail" in parsed && typeof parsed.detail === "string") {
-          detail = parsed.detail;
-        }
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new ApiProblemError({
-      type: "about:blank",
-      title,
-      status: response.status,
-      detail,
-    });
+    throw await parseApiErrorResponse(response);
   }
 
-  const blob = await response.blob();
-  const mergedCount = Number(
-    response.headers.get("X-OpenBase-Labels-Count") ?? "0",
+  return { blob: await response.blob(), headers: response.headers };
+}
+
+export async function fetchBatchShipmentLabelsPdf(
+  orderIds: readonly string[],
+  disposition: LabelDisposition = "inline",
+): Promise<{
+  readonly blob: Blob;
+  readonly mergedCount: number;
+  readonly skippedCount: number;
+}> {
+  const { blob, headers } = await fetchPdfResponse(
+    "/v1/shipments/labels/batch",
+    orderIds,
+    disposition,
   );
-  const skippedCount = Number(
-    response.headers.get("X-OpenBase-Labels-Skipped") ?? "0",
-  );
+  const mergedCount = Number(headers.get("X-OpenBase-Labels-Count") ?? "0");
+  const skippedCount = Number(headers.get("X-OpenBase-Labels-Skipped") ?? "0");
   return {
     blob,
     mergedCount: Number.isFinite(mergedCount) ? mergedCount : 0,
@@ -153,44 +141,12 @@ export async function fetchWzaProtocolPdf(
   orderIds: readonly string[],
   disposition: LabelDisposition = "inline",
 ): Promise<Blob> {
-  const response = await fetch(
-    `${API_PROXY_BASE}/v1/shipments/wza/protocol?disposition=${encodeURIComponent(disposition)}`,
-    {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/pdf, application/problem+json",
-      },
-      body: JSON.stringify({ orderIds }),
-    },
+  const { blob } = await fetchPdfResponse(
+    "/v1/shipments/wza/protocol",
+    orderIds,
+    disposition,
   );
-
-  if (!response.ok) {
-    let title = `Request failed (${response.status})`;
-    let detail: string | undefined;
-    try {
-      const parsed: unknown = await response.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        if ("title" in parsed && typeof parsed.title === "string") {
-          title = parsed.title;
-        }
-        if ("detail" in parsed && typeof parsed.detail === "string") {
-          detail = parsed.detail;
-        }
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new ApiProblemError({
-      type: "about:blank",
-      title,
-      status: response.status,
-      detail,
-    });
-  }
-
-  return response.blob();
+  return blob;
 }
 
 export function fetchWzaPickupProposals(

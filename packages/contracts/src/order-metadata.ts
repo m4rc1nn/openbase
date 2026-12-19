@@ -121,3 +121,67 @@ export function extractMarketplaceFulfillmentStatus(
     "allegroFulfillmentStatus",
   ]);
 }
+
+export interface OrderMarketplaceConflict {
+  readonly type: string;
+  readonly existingStatus: string;
+  readonly incomingStatus: string;
+  readonly detectedAt: string | null;
+}
+
+export interface OrderCompensationFailure {
+  readonly shipmentId: string;
+  readonly error: string;
+  readonly occurredAt: string | null;
+}
+
+export function parseOrderMarketplaceConflict(
+  metadata: unknown,
+): OrderMarketplaceConflict | null {
+  if (!isMetadataRecord(metadata)) {
+    return null;
+  }
+  const raw = metadata["marketplaceConflict"];
+  if (!isMetadataRecord(raw)) {
+    return null;
+  }
+  const type = typeof raw["type"] === "string" ? raw["type"] : null;
+  const existingStatus =
+    typeof raw["existingStatus"] === "string" ? raw["existingStatus"] : null;
+  const incomingStatus =
+    typeof raw["incomingStatus"] === "string" ? raw["incomingStatus"] : null;
+  if (!type || !existingStatus || !incomingStatus) {
+    return null;
+  }
+  return {
+    type,
+    existingStatus,
+    incomingStatus,
+    detectedAt:
+      typeof raw["detectedAt"] === "string" ? raw["detectedAt"] : null,
+  };
+}
+
+export function parseOrderCompensationFailure(
+  metadata: unknown,
+): OrderCompensationFailure | null {
+  if (!isMetadataRecord(metadata)) {
+    return null;
+  }
+  const raw = metadata["compensationFailure"];
+  if (!isMetadataRecord(raw)) {
+    return null;
+  }
+  const shipmentId =
+    typeof raw["shipmentId"] === "string" ? raw["shipmentId"] : null;
+  const error = typeof raw["error"] === "string" ? raw["error"] : null;
+  if (!shipmentId || !error) {
+    return null;
+  }
+  return {
+    shipmentId,
+    error,
+    occurredAt:
+      typeof raw["occurredAt"] === "string" ? raw["occurredAt"] : null,
+  };
+}

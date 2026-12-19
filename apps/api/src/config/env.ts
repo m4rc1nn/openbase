@@ -32,7 +32,6 @@ export const EnvSchema = Type.Object({
     { default: "info" },
   ),
   DATABASE_URL: Type.Optional(Type.String()),
-  REDIS_URL: Type.Optional(Type.String({ minLength: 1 })),
   OPENBASE_SECRET_KEY: Type.Optional(Type.String({ minLength: 64 })),
   TEMPORAL_ADDRESS: Type.String({ default: "localhost:7233" }),
   TEMPORAL_NAMESPACE: Type.String({ default: "default" }),
@@ -61,6 +60,8 @@ export const EnvSchema = Type.Object({
   ALLEGRO_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
   ALLEGRO_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
   ALLEGRO_REDIRECT_URI: Type.Optional(Type.String({ minLength: 1 })),
+  FEATURE_OFFER_MAX_STOCK: Type.Optional(Type.String()),
+  FEATURE_PURCHASE_COST: Type.Optional(Type.String()),
 });
 
 export type Env = Static<typeof EnvSchema>;
@@ -130,10 +131,6 @@ export function loadEnv(overrides: Record<string, unknown> = {}): Env {
       : {}),
     ...overrides,
   };
-
-  if (raw.REDIS_URL === "") {
-    delete raw.REDIS_URL;
-  }
 
   const defaulted = Value.Default(EnvSchema, raw);
 

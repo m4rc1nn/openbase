@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
 import {
-  confirmOrderDispatched,
   createCourierShipment,
   cancelCourierShipment,
   persistShipmentDetails,
@@ -687,90 +686,6 @@ describe("shipments activities", () => {
     );
     expect(mockTxUpdate).not.toHaveBeenCalled();
     expect(mockTxInsert).toHaveBeenCalledTimes(1);
-  });
-
-  it("confirmOrderDispatched transitions PACKED -> DISPATCHED atomically and is idempotent on Temporal retries", async () => {
-    let orderStatus = "PACKED";
-    const mockTxUpdate = vi.fn().mockReturnValue({
-      set: vi.fn().mockImplementation(() => {
-        orderStatus = "DISPATCHED";
-        return { where: vi.fn().mockResolvedValue([]) };
-      }),
-    });
-    const mockTxInsert = vi.fn().mockReturnValue({
-      values: vi.fn().mockResolvedValue([]),
-    });
-
-    const mockDb = {
-      transaction: vi.fn().mockImplementation(async (cb) => {
-        let selectCall = 0;
-        const tx = {
-          select: vi.fn().mockImplementation(() => {
-            selectCall += 1;
-            if (selectCall === 1) {
-              // orders row with FOR UPDATE
-              return {
-                from: vi.fn().mockReturnValue({
-                  where: vi.fn().mockReturnValue({
-                    for: vi.fn().mockReturnValue({
-                      limit: vi.fn().mockResolvedValue([
-                        {
-                          id: "order-disp-1",
-                          accountId: "acc-1",
-                          status: orderStatus,
-                        },
-                      ]),
-                    }),
-                  }),
-                }),
-              };
-            }
-            // active reservations query inside fulfillOrderInventoryInTx (empty = already fulfilled or no linked variants)
-            return {
-              from: vi.fn().mockReturnValue({
-                where: vi.fn().mockReturnValue({
-                  orderBy: vi.fn().mockReturnValue({
-                    for: vi.fn().mockResolvedValue([]),
-                  }),
-                }),
-              }),
-            };
-          }),
-          update: mockTxUpdate,
-          insert: mockTxInsert,
-        };
-        return cb(tx);
-      }),
-    } as unknown as ActivityContext["db"];
-
-    const ctx: ActivityContext = {
-      db: mockDb,
-      registry: {} as unknown as ActivityContext["registry"],
-    };
-
-    const first = await confirmOrderDispatched(ctx, {
-      orderId: "order-disp-1",
-    });
-    expect(first).toEqual({
-      orderId: "order-disp-1",
-      transitioned: true,
-      fulfilledCount: 0,
-    });
-    expect(mockTxUpdate).toHaveBeenCalledTimes(1);
-    expect(mockTxInsert).toHaveBeenCalledTimes(3); // history + audit + outbox
-
-    // Simulated Temporal retry after already transitioning to DISPATCHED
-    const retry = await confirmOrderDispatched(ctx, {
-      orderId: "order-disp-1",
-    });
-    expect(retry).toEqual({
-      orderId: "order-disp-1",
-      transitioned: false,
-      fulfilledCount: 0,
-    });
-    // Zero duplicate updates, history rows, or outbox events
-    expect(mockTxUpdate).toHaveBeenCalledTimes(1);
-    expect(mockTxInsert).toHaveBeenCalledTimes(3);
   });
 
   it("Priority 1: reuses existing Allegro shipment and downloads WzA A6 PDF without creating a duplicate", async () => {

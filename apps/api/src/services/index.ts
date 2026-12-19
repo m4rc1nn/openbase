@@ -1,5 +1,10 @@
+import { parseFeatureFlagsFromEnv } from "@openbase/contracts";
 import { defaultRegistry } from "@openbase/integrations-core";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import {
+  AllegroMarketplaceAdapter,
+  AllegroWzaCourierAdapter,
+} from "@openbase/integration-allegro";
+import { InPostCourierAdapter } from "@openbase/integration-inpost";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
 import type { Env } from "../config/env";
@@ -82,6 +87,12 @@ export function createAppServices(
   if (!defaultRegistry.getCourier("ALLEGRO_WZA")) {
     defaultRegistry.registerCourier(new AllegroWzaCourierAdapter());
   }
+  if (!defaultRegistry.getCourier("INPOST")) {
+    defaultRegistry.registerCourier(new InPostCourierAdapter());
+  }
+  if (!defaultRegistry.getMarketplace("ALLEGRO")) {
+    defaultRegistry.registerMarketplace(new AllegroMarketplaceAdapter());
+  }
 
   return {
     setup:
@@ -111,9 +122,19 @@ export function createAppServices(
       overrides.shipments ??
       createDrizzleShipmentsService(db, getVault, defaultRegistry, {
         temporalInspector: options.temporalInspector,
+        allegroClientId: env.ALLEGRO_CLIENT_ID,
+        allegroClientSecret: env.ALLEGRO_CLIENT_SECRET,
       }),
     webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
-    products: overrides.products ?? createDrizzleProductsService(db),
+    products:
+      overrides.products ??
+      createDrizzleProductsService(db, {
+        getFeatureFlags: () =>
+          parseFeatureFlagsFromEnv({
+            FEATURE_OFFER_MAX_STOCK: env.FEATURE_OFFER_MAX_STOCK,
+            FEATURE_PURCHASE_COST: env.FEATURE_PURCHASE_COST,
+          }),
+      }),
     inventory: overrides.inventory ?? createDrizzleInventoryService(db),
     importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
     marketplaceOffers:

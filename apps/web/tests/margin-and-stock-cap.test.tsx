@@ -10,7 +10,7 @@ import {
 } from "@openbase/contracts";
 import { AuthProvider } from "@/components/layout/auth-context";
 import { OfferExpandedRow } from "@/features/marketplace-offers/offer-expanded-row";
-import { ListingStockCapDialog } from "@/features/products/listing-stock-cap-dialog";
+import { ListingStockCapDialog } from "@/components/catalog/listing-stock-cap-dialog";
 import { computeVariantMargin } from "@/features/products/margin";
 import { VariantOffersList } from "@/features/products/variant-offers-list";
 import { computeOrderEstimatedMargin } from "@/features/orders/order-margin";

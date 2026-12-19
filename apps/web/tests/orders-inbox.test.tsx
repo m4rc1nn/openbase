@@ -23,7 +23,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailWorkspace } from "@/features/orders/order-detail-workspace";
 import { OrderExpandedRow } from "@/features/orders/order-expanded-row";
-import { OrderSafetyBanners } from "@/features/orders/order-safety-banners";
+import { OrderSafetyBanners } from "@/components/orders/order-safety-banners";
 import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { StatusTransitionDialog } from "@/features/orders/status-transition-dialog";

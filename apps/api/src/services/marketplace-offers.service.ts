@@ -1,8 +1,5 @@
 import {
   and,
-  autoPairMarketplaceOffersInTx,
-  bulkPairMarketplaceOffers,
-  bulkUnpairMarketplaceOffersInTx,
   desc,
   eq,
   ilike,
@@ -15,16 +12,21 @@ import {
   marketplaceOfferSyncRuns,
   or,
   outboxEvents,
-  PairingDomainError,
-  pairMarketplaceOfferInTx,
   productListings,
   products,
   productVariants,
   sql,
-  unpairMarketplaceOfferInTx,
   type DbClient,
   type SQL,
 } from "@openbase/database";
+import {
+  autoPairMarketplaceOffersInTx,
+  bulkPairMarketplaceOffers,
+  bulkUnpairMarketplaceOffersInTx,
+  PairingDomainError,
+  pairMarketplaceOfferInTx,
+  unpairMarketplaceOfferInTx,
+} from "./marketplace-offers/pairing-domain";
 import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
@@ -134,7 +136,7 @@ async function recoverStaleSyncRuns(
     .set({
       status: "FAILED",
       error:
-        "Offer sync did not start in time. Verify that outbox-dispatcher and temporal-worker are running, then retry.",
+        "Offer sync did not start in time. Verify that temporal-worker is running, then retry.",
       completedAt: now,
       updatedAt: now,
     })

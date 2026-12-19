@@ -1,4 +1,4 @@
-import { getActivityContext, type ActivityContext } from "../context";
+import { type ActivityContext } from "../context";
 import {
   reconcileAllegroFulfillmentStatuses,
   reconcileMarketplaceTracking,
@@ -56,10 +56,4 @@ export async function syncShipmentTracking(
     hasMoreBackfill: reconcileResult.hasMoreBackfill,
     nextAfterShipmentId: trackingResult.nextAfterShipmentId,
   };
-}
-
-export async function syncShipmentTrackingActivity(
-  input: SyncShipmentTrackingInput = {},
-): Promise<SyncShipmentTrackingResult> {
-  return syncShipmentTracking(getActivityContext(), input);
 }
