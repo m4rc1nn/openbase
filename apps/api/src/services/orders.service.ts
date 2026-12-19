@@ -30,6 +30,7 @@ import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
   OrderStatus,
+  parseOrderItemBundleSnapshot,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
   type ListOrdersResponse,
@@ -607,6 +608,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             unitPurchasePriceCurrency,
             purchasePriceSource,
             vatRate: item.vatRate,
+            bundleSnapshot: parseOrderItemBundleSnapshot(item.metadata),
             metadata: item.metadata,
             createdAt: item.createdAt.toISOString(),
           };

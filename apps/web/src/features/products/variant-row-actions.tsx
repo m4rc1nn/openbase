@@ -25,14 +25,18 @@ export function VariantRowActions({
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
   const tTable = useTranslations("dataTable");
-
+  const tBundles = useTranslations("bundles");
   const deleteDisabledReason = isLastVariant
     ? tExpanded("cannotDeleteLastVariant")
     : variant.totalReserved > 0
       ? tExpanded("cannotDeleteReservedVariant")
       : variant.listingsCount > 0
         ? tExpanded("cannotDeleteLinkedVariant")
-        : undefined;
+        : (variant.usedInBundlesCount ?? 0) > 0
+          ? tBundles("cannotDeleteUsedInSet", {
+              count: variant.usedInBundlesCount ?? 0,
+            })
+          : undefined;
 
   return (
     <DataTableRowActions

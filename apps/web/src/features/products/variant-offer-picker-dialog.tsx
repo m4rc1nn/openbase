@@ -34,7 +34,7 @@ import {
 import {
   useBulkPairMarketplaceOffersMutation,
   useInfiniteMarketplaceOffers,
-} from "@/features/marketplace-offers/use-marketplace-offers-queries";
+} from "@/hooks/use-catalog-queries";
 import { formatMoney } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 

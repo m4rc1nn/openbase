@@ -782,6 +782,35 @@ describe("Products and Inventory /api/v1 routes", () => {
     });
     expect(invalidDateRes.statusCode).toBe(400);
 
+    const bundleKindRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/products?kind=BUNDLE",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(bundleKindRes.statusCode).toBe(200);
+    expect(productsService.listProducts).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: "BUNDLE" }),
+    );
+
+    const standardKindRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/products?kind=STANDARD",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(standardKindRes.statusCode).toBe(200);
+    expect(productsService.listProducts).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: "STANDARD" }),
+    );
+
+    const invalidKindRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/products?kind=INVALID",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(invalidKindRes.statusCode).toBe(400);
+
     await app.close();
   });
 });

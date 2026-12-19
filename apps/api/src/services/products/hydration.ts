@@ -2,6 +2,7 @@ import {
   and,
   asc,
   eq,
+  getBundleComponentsMapInTx,
   gt,
   inArray,
   integrations,
@@ -9,23 +10,30 @@ import {
   inventoryLots,
   isNotNull,
   isNull,
+  productBundleComponents,
   productListings,
+  products,
   productVariants,
   sql,
   variantInventoryRevisions,
   type DbClient,
-  type products,
+  type RawBundleComponentRow,
 } from "@openbase/database";
 import {
+  computeBundleSellableStock,
   computeSellableStock,
   computeUnreservedStock,
   isValidIsoCalendarDate,
   ProductStatus,
+  ProductVariantKind,
   validateAndNormalizeVariantAttributes,
+  type BundleComponentSummary,
+  type BundleStockBottleneck,
   type ProductLinkedIntegrationSummary,
   type ProductListing,
   type ProductSummary,
   type ProductVariant,
+  type VariantBundleUsage,
 } from "@openbase/contracts";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
 import { resolveMarketplaceOfferUrl } from "../marketplace-offers.service";
@@ -295,19 +303,202 @@ export async function hydrateProductSummaries(
     ]),
   );
 
+  const bundleVariantIds = variantRows
+    .filter((v) => v.kind === ProductVariantKind.BUNDLE)
+    .map((v) => v.id);
+  const standardVariantIds = variantRows
+    .filter((v) => v.kind === ProductVariantKind.STANDARD)
+    .map((v) => v.id);
+
+  const bundleComponentsMap =
+    bundleVariantIds.length > 0
+      ? await getBundleComponentsMapInTx(dbOrTx, accountId, bundleVariantIds)
+      : new Map<string, RawBundleComponentRow[]>();
+
+  const componentVariantIds = Array.from(
+    new Set(
+      Array.from(bundleComponentsMap.values()).flatMap((rows) =>
+        rows.map((r) => r.componentVariantId),
+      ),
+    ),
+  );
+
+  const componentLevels =
+    componentVariantIds.length > 0
+      ? await dbOrTx
+          .select({
+            variantId: inventoryLevels.variantId,
+            onHand: inventoryLevels.onHand,
+            reserved: inventoryLevels.reserved,
+            safetyStock: inventoryLevels.safetyStock,
+          })
+          .from(inventoryLevels)
+          .where(
+            and(
+              eq(inventoryLevels.accountId, accountId),
+              inArray(inventoryLevels.variantId, componentVariantIds),
+            ),
+          )
+      : [];
+
+  const componentSellableMap = new Map<string, number>();
+  for (const lvl of componentLevels) {
+    const prev = componentSellableMap.get(lvl.variantId) ?? 0;
+    componentSellableMap.set(
+      lvl.variantId,
+      prev + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+    );
+  }
+
+  const usedInBundlesMap = new Map<string, VariantBundleUsage[]>();
+  const usedInBundlesSeen = new Map<string, Set<string>>();
+  if (standardVariantIds.length > 0) {
+    const usageRows = await dbOrTx
+      .select({
+        componentVariantId: productBundleComponents.componentVariantId,
+        bundleProductId: products.id,
+        bundleVariantId: productVariants.id,
+        bundleProductName: products.name,
+        bundleSku: productVariants.sku,
+        bundleImageUrl: productVariants.imageUrl,
+        bundleProductImageUrl: products.imageUrl,
+        bundleStatus: products.status,
+        quantity: productBundleComponents.quantity,
+      })
+      .from(productBundleComponents)
+      .innerJoin(
+        productVariants,
+        and(
+          eq(productVariants.accountId, productBundleComponents.accountId),
+          eq(productVariants.id, productBundleComponents.bundleVariantId),
+          isNull(productVariants.deletedAt),
+        ),
+      )
+      .innerJoin(
+        products,
+        and(
+          eq(products.accountId, productVariants.accountId),
+          eq(products.id, productVariants.productId),
+          isNull(products.deletedAt),
+        ),
+      )
+      .where(
+        and(
+          eq(productBundleComponents.accountId, accountId),
+          inArray(
+            productBundleComponents.componentVariantId,
+            standardVariantIds,
+          ),
+        ),
+      )
+      .orderBy(asc(products.name), asc(productVariants.sku));
+
+    for (const row of usageRows) {
+      let seen = usedInBundlesSeen.get(row.componentVariantId);
+      if (!seen) {
+        seen = new Set();
+        usedInBundlesSeen.set(row.componentVariantId, seen);
+      }
+      if (seen.has(row.bundleVariantId)) {
+        continue;
+      }
+      seen.add(row.bundleVariantId);
+
+      const list = usedInBundlesMap.get(row.componentVariantId) ?? [];
+      list.push({
+        productId: row.bundleProductId,
+        variantId: row.bundleVariantId,
+        productName: row.bundleProductName,
+        sku: row.bundleSku,
+        imageUrl: row.bundleImageUrl ?? row.bundleProductImageUrl ?? null,
+        status: toProductStatus(row.bundleStatus),
+        quantity: row.quantity,
+      });
+      usedInBundlesMap.set(row.componentVariantId, list);
+    }
+  }
+
   const variantsByProduct = new Map<string, ProductVariant[]>();
   for (const v of variantRows) {
-    const totals = totalsMap.get(v.id) ?? {
-      onHand: 0,
-      reserved: 0,
-      unreserved: 0,
-      sellable: 0,
-    };
+    const isBundle = v.kind === ProductVariantKind.BUNDLE;
     const expiry = expiryMap.get(v.id);
+
+    let totalOnHand: number;
+    let totalReserved: number;
+    let totalUnreserved: number;
+    let totalSellable: number;
+    let bundleComponents: BundleComponentSummary[] | undefined;
+    let bundleBottleneck: BundleStockBottleneck | null | undefined;
+    let usedInBundlesCount: number | undefined;
+    let usedInBundles: VariantBundleUsage[] | undefined;
+
+    if (isBundle) {
+      const rawComponents = bundleComponentsMap.get(v.id) ?? [];
+      const calcInputs = rawComponents.map((row) => ({
+        row,
+        componentVariantId: row.componentVariantId,
+        quantity: row.quantity,
+        sellableStock: componentSellableMap.get(row.componentVariantId) ?? 0,
+      }));
+      const calc = computeBundleSellableStock(calcInputs);
+      bundleComponents = calcInputs.map((item) => {
+        const safeStock = Math.max(0, Math.floor(item.sellableStock));
+        return {
+          componentVariantId: item.row.componentVariantId,
+          productId: item.row.productId,
+          productName: item.row.productName,
+          variantName: item.row.variantName,
+          sku: item.row.sku,
+          ean: item.row.ean,
+          imageUrl: item.row.imageUrl ?? item.row.productImageUrl,
+          quantity: item.row.quantity,
+          sellableStock: item.sellableStock,
+          availableSets: Math.floor(safeStock / item.row.quantity),
+          weightGrams: item.row.weightGrams,
+          purchasePriceGross: item.row.purchasePriceGross,
+          currency: item.row.currency,
+          isBottleneck:
+            calc.bottleneck?.componentVariantId === item.row.componentVariantId,
+        };
+      });
+      bundleBottleneck = calc.bottleneck
+        ? {
+            componentVariantId: calc.bottleneck.row.componentVariantId,
+            productId: calc.bottleneck.row.productId,
+            productName: calc.bottleneck.row.productName,
+            variantName: calc.bottleneck.row.variantName,
+            sku: calc.bottleneck.row.sku,
+            requiredQuantity: calc.bottleneck.row.quantity,
+            sellableStock: calc.bottleneck.sellableStock,
+            availableSets: calc.sellable,
+          }
+        : null;
+      totalOnHand = calc.sellable;
+      totalReserved = 0;
+      totalUnreserved = calc.sellable;
+      totalSellable = calc.sellable;
+    } else {
+      const totals = totalsMap.get(v.id) ?? {
+        onHand: 0,
+        reserved: 0,
+        unreserved: 0,
+        sellable: 0,
+      };
+      totalOnHand = totals.onHand;
+      totalReserved = totals.reserved;
+      totalUnreserved = totals.unreserved;
+      totalSellable = totals.sellable;
+      if (v.kind === ProductVariantKind.STANDARD) {
+        usedInBundles = usedInBundlesMap.get(v.id) ?? [];
+        usedInBundlesCount = usedInBundles.length;
+      }
+    }
+
     const dto: ProductVariant = {
       id: v.id,
       accountId: v.accountId,
       productId: v.productId,
+      kind: isBundle ? ProductVariantKind.BUNDLE : ProductVariantKind.STANDARD,
       sku: v.sku,
       ean: v.ean,
       name: v.name,
@@ -322,10 +513,13 @@ export async function hydrateProductSummaries(
       heightMm: v.heightMm,
       attributes: v.attributes,
       aggregateRevision: revMap.get(v.id) ?? 0,
-      totalOnHand: totals.onHand,
-      totalReserved: totals.reserved,
-      totalUnreserved: totals.unreserved,
-      totalSellable: totals.sellable,
+      totalOnHand,
+      totalReserved,
+      totalUnreserved,
+      totalSellable,
+      ...(isBundle ? { bundleComponents, bundleBottleneck } : {}),
+      ...(usedInBundlesCount !== undefined ? { usedInBundlesCount } : {}),
+      ...(usedInBundles !== undefined ? { usedInBundles } : {}),
       nearestExpiresAt: expiry?.nearestExpiresAt ?? null,
       nearExpiryQuantity: expiry?.nearExpiryQuantity ?? 0,
       listingsCount: listingCountMap.get(v.id) ?? 0,

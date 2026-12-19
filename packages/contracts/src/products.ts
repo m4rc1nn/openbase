@@ -1,4 +1,10 @@
 import { Type, type Static } from "@sinclair/typebox";
+import {
+  BundleComponentInputSchema,
+  BundleComponentSummarySchema,
+  BundleStockBottleneckSchema,
+  ProductVariantKindSchema,
+} from "./bundles";
 import { CursorPageInfoSchema } from "./common";
 import { IsoDateSchema } from "./inventory";
 
@@ -225,6 +231,20 @@ export function validateAndNormalizeVariantAttributes(
   return { ok: true, value: normalized };
 }
 
+export const VariantBundleUsageSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    variantId: Type.String({ format: "uuid" }),
+    productName: Type.String(),
+    sku: Type.String(),
+    imageUrl: Type.Union([Type.String(), Type.Null()]),
+    status: ProductStatusSchema,
+    quantity: Type.Integer({ minimum: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type VariantBundleUsage = Static<typeof VariantBundleUsageSchema>;
+
 export const ProductVariantSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
@@ -251,6 +271,13 @@ export const ProductVariantSchema = Type.Object(
     nearestExpiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     nearExpiryQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
     listingsCount: Type.Integer(),
+    kind: Type.Optional(ProductVariantKindSchema),
+    bundleComponents: Type.Optional(Type.Array(BundleComponentSummarySchema)),
+    bundleBottleneck: Type.Optional(
+      Type.Union([BundleStockBottleneckSchema, Type.Null()]),
+    ),
+    usedInBundlesCount: Type.Optional(Type.Integer({ minimum: 0 })),
+    usedInBundles: Type.Optional(Type.Array(VariantBundleUsageSchema)),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
   },
@@ -284,6 +311,10 @@ export const CreateProductVariantInputSchema = Type.Object(
     initialStock: Type.Optional(Type.Integer({ minimum: 0 })),
     initialStockExpiresAt: Type.Optional(
       Type.Union([IsoDateSchema, Type.Null()]),
+    ),
+    kind: Type.Optional(ProductVariantKindSchema),
+    bundleComponents: Type.Optional(
+      Type.Array(BundleComponentInputSchema, { minItems: 1, maxItems: 50 }),
     ),
   },
   { additionalProperties: false },
@@ -401,6 +432,7 @@ export const ProductListQuerySchema = Type.Object(
     nearExpiryOnly: Type.Optional(Type.Boolean()),
     stockStatus: Type.Optional(ProductStockStatusSchema),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
+    kind: Type.Optional(ProductVariantKindSchema),
   },
   { additionalProperties: false },
 );

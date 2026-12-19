@@ -1,4 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { OrderItemBundleSnapshotSchema } from "./bundles";
 
 export const AddressSchema = Type.Object(
   {
@@ -264,6 +265,9 @@ export const OrderLineItemResponseSchema = Type.Object(
     ),
     purchasePriceSource: Type.Optional(PurchasePriceSourceSchema),
     vatRate: Type.String(),
+    bundleSnapshot: Type.Optional(
+      Type.Union([OrderItemBundleSnapshotSchema, Type.Null()]),
+    ),
     metadata: Type.Record(Type.String(), Type.Unknown()),
     createdAt: Type.String({ format: "date-time" }),
   },

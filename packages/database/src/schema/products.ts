@@ -18,6 +18,9 @@ import { generateUuidV7 } from "../uuid";
 export const PRODUCT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 
+export const PRODUCT_VARIANT_KINDS = ["STANDARD", "BUNDLE"] as const;
+export type ProductVariantKind = (typeof PRODUCT_VARIANT_KINDS)[number];
+
 export const products = pgTable(
   "products",
   {
@@ -63,6 +66,9 @@ export const productVariants = pgTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
     productId: uuid("product_id").notNull(),
+    kind: text("kind", { enum: PRODUCT_VARIANT_KINDS })
+      .default("STANDARD")
+      .notNull(),
     sku: text("sku").notNull(),
     ean: text("ean"),
     name: text("name").notNull(),

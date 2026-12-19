@@ -362,6 +362,11 @@ export async function bulkEditProductsOperation(
         }
 
         if (row.stockQuantity !== undefined) {
+          if (existing.kind === "BUNDLE") {
+            throw new RowValidationError(
+              "Stock for a set is calculated automatically from its components.",
+            );
+          }
           try {
             await applyStockAdjustmentInTx(tx, {
               accountId: auth.accountId,

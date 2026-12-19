@@ -17,6 +17,7 @@ export function mapInventoryDomainError(err: unknown): never {
       case "INVALID_ADJUSTMENT_DELTA":
       case "INVALID_EXPIRY_DATE":
       case "IDEMPOTENCY_KEY_REUSED":
+      case "BUNDLE_STOCK_IS_COMPUTED":
         throw new UnprocessableEntityError(err.message);
     }
   }

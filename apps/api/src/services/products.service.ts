@@ -31,6 +31,7 @@ import {
   parseFeatureFlagsFromEnv,
   ProductStatus,
   ProductStockStatus,
+  ProductVariantKind,
   type BulkEditProductsPreviewRequest,
   type BulkEditProductsPreviewResponse,
   type BulkEditProductsRequest,
@@ -62,6 +63,10 @@ import {
   mapInventoryDomainError,
 } from "../lib/inventory/errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
+import {
+  assertVariantsNotUsedInActiveBundlesInTx,
+  validateAndReplaceBundleComponentsInTx,
+} from "./bundles/bundles.service";
 import {
   hydrateProductSummaries,
   NEAR_EXPIRY_CUTOFF_SQL,
@@ -169,6 +174,20 @@ export function createDrizzleProductsService(
 
       if (query.status) {
         conditions.push(eq(products.status, query.status));
+      }
+
+      if (query.kind) {
+        const kindProductIds = db
+          .select({ productId: productVariants.productId })
+          .from(productVariants)
+          .where(
+            and(
+              eq(productVariants.accountId, auth.accountId),
+              isNull(productVariants.deletedAt),
+              eq(productVariants.kind, query.kind),
+            ),
+          );
+        conditions.push(inArray(products.id, kindProductIds));
       }
 
       if (query.search) {
@@ -502,11 +521,32 @@ export function createDrizzleProductsService(
               variantInput.initialStock,
               variantInput.initialStockExpiresAt,
             );
+            const variantKind =
+              variantInput.kind ?? ProductVariantKind.STANDARD;
+            if (
+              variantKind === ProductVariantKind.BUNDLE &&
+              variantInput.initialStock &&
+              variantInput.initialStock > 0
+            ) {
+              throw new UnprocessableEntityError(
+                "A set cannot have manual initial stock. Stock is calculated from its components.",
+              );
+            }
+            if (
+              variantKind === ProductVariantKind.BUNDLE &&
+              (!variantInput.bundleComponents ||
+                variantInput.bundleComponents.length === 0)
+            ) {
+              throw new UnprocessableEntityError(
+                "A set must contain at least one component product.",
+              );
+            }
             const [createdVariant] = await tx
               .insert(productVariants)
               .values({
                 accountId: auth.accountId,
                 productId: createdProduct.id,
+                kind: variantKind,
                 sku: variantInput.sku,
                 ean: variantInput.ean ?? null,
                 name: variantInput.name,
@@ -551,7 +591,19 @@ export function createDrizzleProductsService(
               stockVersion: 0,
             });
 
-            if (variantInput.initialStock && variantInput.initialStock > 0) {
+            if (
+              variantKind === ProductVariantKind.BUNDLE &&
+              variantInput.bundleComponents
+            ) {
+              await validateAndReplaceBundleComponentsInTx(tx, {
+                accountId: auth.accountId,
+                bundleVariantId: createdVariant.id,
+                components: variantInput.bundleComponents,
+              });
+            } else if (
+              variantInput.initialStock &&
+              variantInput.initialStock > 0
+            ) {
               await applyStockAdjustmentInTx(tx, {
                 accountId: auth.accountId,
                 actorId: auth.actorId,
@@ -851,6 +903,12 @@ export function createDrizzleProductsService(
               "Cannot delete product with linked marketplace listings. Unlink listings or archive it instead.",
             );
           }
+
+          await assertVariantsNotUsedInActiveBundlesInTx(
+            tx,
+            auth.accountId,
+            variantIds,
+          );
         }
 
         const now = new Date();
@@ -911,11 +969,31 @@ export function createDrizzleProductsService(
             input.initialStockExpiresAt,
           );
 
+          const variantKind = input.kind ?? ProductVariantKind.STANDARD;
+          if (
+            variantKind === ProductVariantKind.BUNDLE &&
+            input.initialStock &&
+            input.initialStock > 0
+          ) {
+            throw new UnprocessableEntityError(
+              "A set cannot have manual initial stock. Stock is calculated from its components.",
+            );
+          }
+          if (
+            variantKind === ProductVariantKind.BUNDLE &&
+            (!input.bundleComponents || input.bundleComponents.length === 0)
+          ) {
+            throw new UnprocessableEntityError(
+              "A set must contain at least one component product.",
+            );
+          }
+
           const [createdVariant] = await tx
             .insert(productVariants)
             .values({
               accountId: auth.accountId,
               productId,
+              kind: variantKind,
               sku: input.sku,
               ean: input.ean ?? null,
               name: input.name,
@@ -959,7 +1037,16 @@ export function createDrizzleProductsService(
             stockVersion: 0,
           });
 
-          if (input.initialStock && input.initialStock > 0) {
+          if (
+            variantKind === ProductVariantKind.BUNDLE &&
+            input.bundleComponents
+          ) {
+            await validateAndReplaceBundleComponentsInTx(tx, {
+              accountId: auth.accountId,
+              bundleVariantId: createdVariant.id,
+              components: input.bundleComponents,
+            });
+          } else if (input.initialStock && input.initialStock > 0) {
             await applyStockAdjustmentInTx(tx, {
               accountId: auth.accountId,
               actorId: auth.actorId,
@@ -1150,6 +1237,10 @@ export function createDrizzleProductsService(
             "Cannot delete variant with linked marketplace listings.",
           );
         }
+
+        await assertVariantsNotUsedInActiveBundlesInTx(tx, auth.accountId, [
+          variantId,
+        ]);
 
         const now = new Date();
         await tx

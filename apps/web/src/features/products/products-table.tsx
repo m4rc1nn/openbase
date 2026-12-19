@@ -9,7 +9,7 @@ import {
   type RowSelectionState,
 } from "@tanstack/react-table";
 import type { ProductSummary } from "@openbase/contracts";
-import { Pencil } from "lucide-react";
+import { Layers, Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   DataTable,
@@ -54,6 +54,7 @@ export function ProductsTable({
   renderExpandedRow,
 }: ProductsTableProps) {
   const t = useTranslations("products");
+  const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
   const data = useMemo(() => [...products], [products]);
@@ -83,6 +84,21 @@ export function ProductsTable({
           const variantCount = product.variants.length;
           const channels = product.linkedIntegrations ?? [];
           const expirySummary = summarizeProductExpiry(product.variants);
+          const distinctBundleIds = new Set<string>();
+          let fallbackMaxBundles = 0;
+          for (const variant of product.variants) {
+            if (variant.usedInBundles && variant.usedInBundles.length > 0) {
+              for (const bundle of variant.usedInBundles) {
+                distinctBundleIds.add(bundle.productId);
+              }
+            } else if ((variant.usedInBundlesCount ?? 0) > fallbackMaxBundles) {
+              fallbackMaxBundles = variant.usedInBundlesCount ?? 0;
+            }
+          }
+          const setsCount =
+            distinctBundleIds.size > 0
+              ? distinctBundleIds.size
+              : fallbackMaxBundles;
 
           return (
             <div className="flex min-w-0 max-w-md items-center gap-3">
@@ -102,6 +118,17 @@ export function ProductsTable({
                   >
                     {t("table.variantCount", { count: variantCount })}
                   </Badge>
+                  {setsCount > 0 ? (
+                    <Badge
+                      variant="secondary"
+                      className="gap-1 border-violet-500/30 bg-violet-500/10 px-1.5 py-0 text-[11px] font-medium text-violet-800 dark:text-violet-200"
+                    >
+                      <Layers aria-hidden="true" className="size-3 shrink-0" />
+                      <span>
+                        {tBundles("usedInSetsLink", { count: setsCount })}
+                      </span>
+                    </Badge>
+                  ) : null}
                   {product.category ? (
                     <span className="truncate">{product.category}</span>
                   ) : null}
@@ -253,7 +280,7 @@ export function ProductsTable({
         },
       }),
     ],
-    [expandedProductId, locale, onToggleExpand, t, tTable],
+    [expandedProductId, locale, onToggleExpand, t, tBundles, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Link2 } from "lucide-react";
+import { Check, Layers, Link2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type {
-  MarketplaceOfferSummary,
-  ProductVariant,
+import {
+  ProductVariantKind,
+  type MarketplaceOfferSummary,
+  type ProductVariant,
 } from "@openbase/contracts";
 import {
   EntityPickerDialogShell,
@@ -27,6 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BundleBadge } from "@/features/bundles/bundle-stock-badge";
+import { CreateSetDialog } from "@/features/bundles/create-set-dialog";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { formatMoney } from "@/lib/formatters";
 import {
@@ -50,15 +53,18 @@ interface PairOfferBodyProps {
   readonly targetOffers: readonly MarketplaceOfferSummary[];
   readonly onClose: () => void;
   readonly onCompleted?: () => void;
+  readonly onOpenCreateSet?: (offer: MarketplaceOfferSummary) => void;
 }
 
 function PairOfferBody({
   targetOffers,
   onClose,
   onCompleted,
+  onOpenCreateSet,
 }: PairOfferBodyProps) {
   const locale = useLocale();
   const t = useTranslations("marketplaceOffers.pairDialog");
+  const tBundles = useTranslations("bundles");
   const tOffers = useTranslations("marketplaceOffers");
   const tEntityPicker = useTranslations("entityPicker");
   const tCommon = useTranslations("common");
@@ -71,6 +77,9 @@ function PairOfferBody({
     targetOffers.length === 1 ? (targetOffers[0] ?? null) : null;
 
   const [search, setSearch] = useState("");
+  const [kindFilter, setKindFilter] = useState<"ALL" | ProductVariantKind>(
+    "ALL",
+  );
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [selectedVariant, setSelectedVariant] = useState<PickerVariant | null>(
     null,
@@ -83,6 +92,7 @@ function PairOfferBody({
   );
 
   const productsQuery = useInfiniteProducts({
+    kind: kindFilter === "ALL" ? undefined : kindFilter,
     search: debouncedSearch || undefined,
     limit: 20,
   });
@@ -124,12 +134,16 @@ function PairOfferBody({
     [isBulk, targetOffers, unlinkedTargetOffers],
   );
 
+  const isSelectedBundle =
+    resolvedSelectedVariant?.kind === ProductVariantKind.BUNDLE;
   const variantHasZeroStock = Boolean(
     resolvedSelectedVariant &&
+    !isSelectedBundle &&
     resolvedSelectedVariant.totalOnHand === 0 &&
     resolvedSelectedVariant.totalReserved === 0,
   );
   const canInitializeStock = Boolean(
+    !isSelectedBundle &&
     variantHasZeroStock &&
     offersWithStock.length > 0 &&
     !isSelectedAlreadyLinkedToSingleOffer,
@@ -290,7 +304,7 @@ function PairOfferBody({
             <div className="truncate font-medium text-foreground">
               {resolvedSelectedVariant.productName}
               {resolvedSelectedVariant.name &&
-                resolvedSelectedVariant.name !==
+              resolvedSelectedVariant.name !==
                 resolvedSelectedVariant.productName
                 ? ` · ${resolvedSelectedVariant.name}`
                 : ""}
@@ -404,12 +418,46 @@ function PairOfferBody({
         </>
       }
       description={t("description")}
-      contextStrip={contextStrip}
+      contextStrip={
+        <div className="space-y-2">
+          {contextStrip}
+          <div
+            role="group"
+            aria-label={tBundles("pageTitle")}
+            className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
+          >
+            {(
+              [
+                { value: "ALL", label: tBundles("pairFilterAll") },
+                {
+                  value: ProductVariantKind.STANDARD,
+                  label: tBundles("pairFilterProducts"),
+                },
+                {
+                  value: ProductVariantKind.BUNDLE,
+                  label: tBundles("pairFilterSets"),
+                },
+              ] as const
+            ).map((option) => (
+              <Button
+                key={option.value}
+                type="button"
+                size="xs"
+                variant={kindFilter === option.value ? "secondary" : "ghost"}
+                aria-pressed={kindFilter === option.value}
+                onClick={() => setKindFilter(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      }
       searchValue={search}
       onSearchChange={setSearch}
       searchPlaceholder={t("searchPlaceholder")}
       clearSearchLabel={tEntityPicker("clearSearch")}
-      resetScrollKey={debouncedSearch}
+      resetScrollKey={`${kindFilter}:${debouncedSearch}`}
       itemCount={variants.length}
       isInitialLoading={productsQuery.isLoading}
       isInitialError={productsQuery.isError}
@@ -434,6 +482,17 @@ function PairOfferBody({
       selectionOptionsSlot={selectionOptionsSlot}
       footer={
         <>
+          {singleOffer && !singleOffer.linkedVariant && onOpenCreateSet ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="mr-auto gap-1.5"
+              onClick={() => onOpenCreateSet(singleOffer)}
+            >
+              <Layers aria-hidden="true" className="size-3.5" />
+              <span>{tBundles("createFromOfferButton")}</span>
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" onClick={onClose}>
             {tCommon("cancel")}
           </Button>
@@ -475,10 +534,11 @@ function PairOfferBody({
             leadingControl={
               <span
                 aria-hidden="true"
-                className={`flex size-4 items-center justify-center rounded-full border transition-colors ${isSelected
+                className={`flex size-4 items-center justify-center rounded-full border transition-colors ${
+                  isSelected
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-muted-foreground/50 bg-transparent dark:bg-input/30"
-                  }`}
+                }`}
               >
                 {isSelected ? <Check className="size-2.5" /> : null}
               </span>
@@ -493,6 +553,9 @@ function PairOfferBody({
             title={fullTitle}
             meta={
               <>
+                {v.kind === ProductVariantKind.BUNDLE ? (
+                  <BundleBadge className="mr-1 py-0 text-[10px]" />
+                ) : null}
                 <span translate="no" className="truncate font-mono">
                   {v.sku}
                 </span>
@@ -532,6 +595,8 @@ export function PairOfferDialog({
   onClose,
   onCompleted,
 }: PairOfferDialogProps) {
+  const [setFromOffer, setSetFromOffer] =
+    useState<MarketplaceOfferSummary | null>(null);
   const targetOffers = useMemo(
     () => (offers.length > 0 ? offers : offer ? [offer] : []),
     [offer, offers],
@@ -539,20 +604,38 @@ export function PairOfferDialog({
   const targetKey = targetOffers.map((item) => item.id).join(",");
 
   return (
-    <Dialog
-      open={targetOffers.length > 0}
-      onOpenChange={(open) => !open && onClose()}
-    >
-      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        {targetOffers.length > 0 ? (
-          <PairOfferBody
-            key={targetKey}
-            targetOffers={targetOffers}
-            onClose={onClose}
-            onCompleted={onCompleted}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog
+        open={targetOffers.length > 0 && !setFromOffer}
+        onOpenChange={(open) => !open && onClose()}
+      >
+        <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          {targetOffers.length > 0 && !setFromOffer ? (
+            <PairOfferBody
+              key={targetKey}
+              targetOffers={targetOffers}
+              onClose={onClose}
+              onCompleted={onCompleted}
+              onOpenCreateSet={(target) => setSetFromOffer(target)}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <CreateSetDialog
+        open={Boolean(setFromOffer)}
+        offer={setFromOffer}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSetFromOffer(null);
+          }
+        }}
+        onCreated={() => {
+          setSetFromOffer(null);
+          onCompleted?.();
+          onClose();
+        }}
+      />
+    </>
   );
 }

@@ -30,6 +30,10 @@ import {
   type ProductsService,
 } from "./products.service";
 import {
+  createDrizzleBundlesService,
+  type BundlesService,
+} from "./bundles/bundles.service";
+import {
   createDrizzleInventoryService,
   type InventoryService,
 } from "./inventory.service";
@@ -54,6 +58,7 @@ export interface AppServices {
   shipments?: ShipmentsService;
   webhooks?: WebhooksService;
   products?: ProductsService;
+  bundles?: BundlesService;
   inventory?: InventoryService;
   importRuns?: ImportRunsService;
   marketplaceOffers?: MarketplaceOffersService;
@@ -136,6 +141,7 @@ export function createAppServices(
           }),
       }),
     inventory: overrides.inventory ?? createDrizzleInventoryService(db),
+    bundles: overrides.bundles ?? createDrizzleBundlesService(db),
     importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
     marketplaceOffers:
       overrides.marketplaceOffers ?? createDrizzleMarketplaceOffersService(db),
@@ -151,6 +157,7 @@ export type {
   ShipmentsService,
   WebhooksService,
   ProductsService,
+  BundlesService,
   InventoryService,
   ImportRunsService,
   MarketplaceOffersService,

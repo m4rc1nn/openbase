@@ -1,0 +1,323 @@
+"use client";
+
+import { useMemo } from "react";
+import { useRouter } from "next/navigation";
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
+import { ProductStatus, type ProductSummary } from "@openbase/contracts";
+import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  DataTable,
+  DataTablePagination,
+  DataTableRowActions,
+} from "@/components/data-table";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import {
+  StatusBadge,
+  mapProductStatusTone,
+} from "@/components/openbase/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { formatMoney } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+import { BundleBottleneckHint } from "./bundle-stock-badge";
+
+const columnHelper = createColumnHelper<ProductSummary>();
+const MAX_VISIBLE_COMPONENTS = 3;
+
+export interface SetsTableProps {
+  readonly sets: readonly ProductSummary[];
+  readonly hasNextPage: boolean;
+  readonly isFetchingNextPage: boolean;
+  readonly onLoadMore: () => void;
+  readonly onToggleArchive: (setProduct: ProductSummary) => void;
+  readonly onDelete: (setProduct: ProductSummary) => void;
+}
+
+export function SetsTable({
+  sets,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+  onToggleArchive,
+  onDelete,
+}: SetsTableProps) {
+  const t = useTranslations("bundles");
+  const tProducts = useTranslations("products");
+  const tTable = useTranslations("dataTable");
+  const locale = useLocale();
+  const router = useRouter();
+  const data = useMemo(() => [...sets], [sets]);
+
+  const columns = useMemo(
+    () => [
+      columnHelper.accessor("name", {
+        header: t("columns.set"),
+        cell: ({ row }) => {
+          const product = row.original;
+          const primary = product.variants[0];
+          const channels = product.linkedIntegrations ?? [];
+
+          return (
+            <div className="flex min-w-0 max-w-sm items-center gap-3">
+              <EntityThumbnail
+                src={product.imageUrl ?? primary?.imageUrl}
+                alt={product.name}
+                size="sm"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <div className="truncate text-sm font-medium text-foreground">
+                  {product.name}
+                </div>
+                {primary?.sku ? (
+                  <div
+                    translate="no"
+                    className="truncate font-mono text-xs text-muted-foreground"
+                  >
+                    {primary.sku}
+                  </div>
+                ) : null}
+                {channels.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {channels.map((ch) => (
+                      <Badge
+                        key={ch.integrationId}
+                        variant="secondary"
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {ch.name}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "contents",
+        header: t("columns.contents"),
+        cell: ({ row }) => {
+          const components = row.original.variants[0]?.bundleComponents ?? [];
+          if (components.length === 0) {
+            return (
+              <span className="text-xs text-muted-foreground">
+                {t("emptyHint")}
+              </span>
+            );
+          }
+
+          const visible = components.slice(0, MAX_VISIBLE_COMPONENTS);
+          const overflowCount = components.length - visible.length;
+
+          return (
+            <div className="flex max-w-md flex-wrap items-center gap-1.5">
+              {visible.map((component) => {
+                const isShort = component.sellableStock < component.quantity;
+                return (
+                  <Badge
+                    key={component.componentVariantId}
+                    variant="outline"
+                    title={`${component.quantity}x ${component.productName} (${component.sku})`}
+                    className={cn(
+                      "max-w-[220px] truncate px-2 py-0.5 text-xs font-normal",
+                      isShort &&
+                        "border-destructive/50 bg-destructive/10 text-destructive",
+                    )}
+                  >
+                    <span className="font-semibold tabular-nums">
+                      {component.quantity}x
+                    </span>{" "}
+                    <span className="truncate">{component.productName}</span>
+                  </Badge>
+                );
+              })}
+              {overflowCount > 0 ? (
+                <Badge
+                  variant="secondary"
+                  className="px-1.5 py-0.5 text-[11px]"
+                >
+                  {t("moreComponents", { count: overflowCount })}
+                </Badge>
+              ) : null}
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "price",
+        header: () => (
+          <span className="block text-right">{t("columns.price")}</span>
+        ),
+        cell: ({ row }) => {
+          const primary = row.original.variants[0];
+          if (!primary) {
+            return (
+              <div className="text-right text-muted-foreground tabular-nums">
+                —
+              </div>
+            );
+          }
+          return (
+            <div className="whitespace-nowrap text-right font-medium tabular-nums">
+              {formatMoney(primary.priceGross, primary.currency, locale)}
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "available",
+        header: () => (
+          <span className="block text-right">{t("columns.available")}</span>
+        ),
+        cell: ({ row }) => {
+          const primary = row.original.variants[0];
+          const available = primary?.totalSellable ?? 0;
+
+          return (
+            <div className="text-right font-medium tabular-nums">
+              {available <= 0 ? (
+                <Badge variant="destructive" className="tabular-nums">
+                  {available}
+                </Badge>
+              ) : (
+                <span className="text-sm font-semibold">{available}</span>
+              )}
+              {primary?.bundleBottleneck ? (
+                <BundleBottleneckHint
+                  bottleneck={primary.bundleBottleneck}
+                  className="max-w-[180px] text-right"
+                />
+              ) : null}
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "offers",
+        header: () => (
+          <span className="block text-right">{t("columns.offers")}</span>
+        ),
+        cell: ({ row }) => {
+          const listingsCount = row.original.variants[0]?.listingsCount ?? 0;
+          return (
+            <div className="text-right text-xs tabular-nums">
+              {listingsCount > 0 ? (
+                <span className="font-medium text-foreground">
+                  {listingsCount}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
+            </div>
+          );
+        },
+      }),
+      columnHelper.accessor("status", {
+        header: t("columns.status"),
+        cell: ({ getValue }) => {
+          const status = getValue();
+          return (
+            <StatusBadge
+              label={tProducts(`status.${status}`)}
+              tone={mapProductStatusTone(status)}
+            />
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "actions",
+        header: () => <span className="sr-only">{t("columns.actions")}</span>,
+        cell: ({ row }) => {
+          const product = row.original;
+          const isArchived = product.status === ProductStatus.ARCHIVED;
+          const totalListings = product.variants.reduce(
+            (sum, v) => sum + v.listingsCount,
+            0,
+          );
+
+          return (
+            <DataTableRowActions
+              ariaLabel={tTable("rowActionsLabel", { label: product.name })}
+              primaryAction={{
+                id: "edit",
+                label: t("editSet"),
+                ariaLabel: t("editSetAria", { name: product.name }),
+                icon: <Pencil aria-hidden="true" className="size-4" />,
+                href: `/sets/${encodeURIComponent(product.id)}`,
+              }}
+              groups={[
+                {
+                  id: "lifecycle",
+                  items: [
+                    {
+                      id: isArchived ? "restore" : "archive",
+                      label: isArchived ? t("restoreSet") : t("archiveSet"),
+                      icon: isArchived ? (
+                        <ArchiveRestore aria-hidden="true" className="size-4" />
+                      ) : (
+                        <Archive aria-hidden="true" className="size-4" />
+                      ),
+                      onSelect: () => onToggleArchive(product),
+                    },
+                  ],
+                },
+                {
+                  id: "destructive",
+                  items: [
+                    {
+                      id: "delete",
+                      label: t("deleteSet"),
+                      icon: <Trash2 aria-hidden="true" className="size-4" />,
+                      variant: "destructive",
+                      disabled: totalListings > 0,
+                      disabledReason:
+                        totalListings > 0
+                          ? t("deleteSetBlockedLinked")
+                          : undefined,
+                      onSelect: () => onDelete(product),
+                    },
+                  ],
+                },
+              ]}
+            />
+          );
+        },
+      }),
+    ],
+    [locale, onDelete, onToggleArchive, t, tProducts, tTable],
+  );
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data,
+    columns,
+    getRowId: (row) => row.id,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  return (
+    <div className="space-y-3">
+      <DataTable
+        table={table}
+        caption={t("tableCaption")}
+        captionId="sets-table-caption"
+        getRowId={(row) => row.id}
+        onRowClick={(product) =>
+          router.push(`/sets/${encodeURIComponent(product.id)}`)
+        }
+      />
+
+      <DataTablePagination
+        loadedCount={sets.length}
+        hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
+        onLoadMore={onLoadMore}
+      />
+    </div>
+  );
+}

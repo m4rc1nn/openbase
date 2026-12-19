@@ -7,5 +7,6 @@ export * from "./integrations";
 export * from "./orders";
 export * from "./shipments";
 export * from "./products";
+export * from "./bundles";
 export * from "./inventory";
 export * from "./marketplace-offers";

@@ -257,7 +257,7 @@ export const inventoryReservations = pgTable(
       foreignColumns: [productVariants.accountId, productVariants.id],
     }).onDelete("restrict"),
     uniqueIndex("inventory_reservations_active_item_uidx")
-      .on(table.accountId, table.orderItemId)
+      .on(table.accountId, table.orderItemId, table.variantId)
       .where(sql`${table.status} = 'ACTIVE'`),
     index("inventory_reservations_account_order_status_idx").on(
       table.accountId,

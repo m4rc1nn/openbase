@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ProductStatus,
+  ProductVariantKind,
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
@@ -107,7 +108,10 @@ export function ProductsCatalog() {
   const [pendingBulkStatus, setPendingBulkStatus] =
     useState<PendingBulkStatus | null>(null);
 
-  const productsQuery = useInfiniteProducts(filters);
+  const productsQuery = useInfiniteProducts({
+    ...filters,
+    kind: ProductVariantKind.STANDARD,
+  });
   const integrationsQuery = useIntegrationsListQuery();
   const bulkStatusMutation = useBulkUpdateProductStatusMutation();
   const deleteVariantMutation = useDeleteVariantMutation(

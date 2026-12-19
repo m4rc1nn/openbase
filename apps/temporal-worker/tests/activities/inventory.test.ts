@@ -400,4 +400,124 @@ describe("inventory activities", () => {
     });
     expect(updateCalls[0]?.values).not.toHaveProperty("lastSyncedStock");
   });
+
+  it("computes bottleneck stock and applies maxPublishedStock cap for BUNDLE variants", async () => {
+    const mockDbUpdate = vi.fn().mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+    });
+
+    const selectQueue: Array<unknown[]> = [
+      [
+        {
+          id: "integration-1",
+          accountId: "acc-1",
+          status: "ACTIVE",
+          provider: "ALLEGRO",
+          encryptedCredentials: vault.encrypt({ token: "tok" }),
+          config: {},
+        },
+      ],
+      [
+        {
+          id: "listing-bundle",
+          accountId: "acc-1",
+          variantId: "bundle-1",
+          integrationId: "integration-1",
+          externalOfferId: "999000111",
+          syncStockEnabled: true,
+          maxPublishedStock: 2,
+          requestedVersion: 4,
+          lastSyncedVersion: 3,
+        },
+      ],
+      [{ revision: 4 }],
+      [{ sku: "SET-MUG-2SPOON", kind: "BUNDLE" }],
+      [
+        {
+          bundleVariantId: "bundle-1",
+          componentVariantId: "comp-mug",
+          productId: "p1",
+          productName: "Mug",
+          variantName: "White",
+          sku: "MUG",
+          ean: null,
+          imageUrl: null,
+          productImageUrl: null,
+          quantity: 1,
+          sortOrder: 0,
+          weightGrams: 250,
+          purchasePriceGross: "10.00",
+          currency: "PLN",
+        },
+        {
+          bundleVariantId: "bundle-1",
+          componentVariantId: "comp-spoon",
+          productId: "p2",
+          productName: "Spoon",
+          variantName: "Gold",
+          sku: "SPOON",
+          ean: null,
+          imageUrl: null,
+          productImageUrl: null,
+          quantity: 2,
+          sortOrder: 1,
+          weightGrams: 40,
+          purchasePriceGross: "3.00",
+          currency: "PLN",
+        },
+      ],
+      [
+        { variantId: "comp-mug", onHand: 10, reserved: 0, safetyStock: 0 },
+        { variantId: "comp-spoon", onHand: 7, reserved: 0, safetyStock: 0 },
+      ],
+    ];
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => ({
+        from: vi.fn().mockImplementation(() => ({
+          innerJoin: vi.fn().mockReturnValue({
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi
+                  .fn()
+                  .mockImplementation(() =>
+                    Promise.resolve(selectQueue.shift() ?? []),
+                  ),
+              }),
+            }),
+          }),
+          where: vi.fn().mockImplementation(() => ({
+            limit: vi
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(selectQueue.shift() ?? []),
+              ),
+            then: (onFulfilled: (val: unknown[]) => unknown) =>
+              Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled),
+          })),
+        })),
+      })),
+      update: mockDbUpdate,
+    } as unknown as ActivityContext["db"];
+
+    const mockSyncInventory = vi.fn().mockResolvedValue(undefined);
+    const mockRegistry = {
+      getMarketplace: vi.fn().mockReturnValue({
+        syncInventory: mockSyncInventory,
+      }),
+    } as unknown as ActivityContext["registry"];
+
+    const result = await syncListingStock(
+      { db: mockDb, vault, registry: mockRegistry },
+      { integrationId: "integration-1", listingId: "listing-bundle" },
+    );
+
+    expect(result.pushed).toBe(true);
+    expect(result.pushedStock).toBe(2);
+    expect(mockSyncInventory).toHaveBeenCalledWith(expect.anything(), [
+      { sku: "SET-MUG-2SPOON", externalOfferId: "999000111", stock: 2 },
+    ]);
+  });
 });

@@ -5,6 +5,7 @@ import { toSafeExternalUrl } from "@/lib/safe-url";
 import {
   computeOfferSyncStatus,
   OfferSyncStatus,
+  ProductVariantKind,
   type ProductListing,
   type ProductVariant,
 } from "@openbase/contracts";
@@ -98,6 +99,7 @@ export function VariantOffersList({
               lastSyncError: listing.lastSyncError,
             });
             const canPullOfferStock =
+              variant.kind !== ProductVariantKind.BUNDLE &&
               listing.offerAvailableStock !== null &&
               listing.offerAvailableStock !== undefined &&
               listing.offerAvailableStock !== variant.totalOnHand;
