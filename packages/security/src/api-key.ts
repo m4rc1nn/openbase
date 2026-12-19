@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { sha256Hex, verifySha256Hash } from "./sha256";
 
 export const API_KEY_DEFAULT_PREFIX = "ob_live_";
 
@@ -9,7 +10,7 @@ export interface GeneratedApiKey {
 }
 
 export function hashApiKey(plaintextKey: string): string {
-  return createHash("sha256").update(plaintextKey).digest("hex");
+  return sha256Hex(plaintextKey);
 }
 
 export function generateApiKey(
@@ -34,20 +35,5 @@ export function verifyApiKeyHash(
   plaintextKey: string,
   storedHash: string,
 ): boolean {
-  if (!plaintextKey || !storedHash) {
-    return false;
-  }
-
-  const computedHash = hashApiKey(plaintextKey);
-  const computedBuffer = Buffer.from(computedHash, "hex");
-  const storedBuffer = Buffer.from(storedHash, "hex");
-
-  if (
-    computedBuffer.length !== 32 ||
-    storedBuffer.length !== computedBuffer.length
-  ) {
-    return false;
-  }
-
-  return timingSafeEqual(computedBuffer, storedBuffer);
+  return verifySha256Hash(plaintextKey, storedHash);
 }

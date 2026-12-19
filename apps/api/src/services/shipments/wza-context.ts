@@ -8,11 +8,14 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
-  resolveIntegrationBaseUrl,
   type Address,
 } from "@openbase/contracts";
 import { Value } from "@sinclair/typebox/value";
 import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import {
+  resolveFreshAllegroCredentials,
+  type AllegroOAuthClientConfig,
+} from "./allegro-credentials";
 import {
   NotFoundError,
   UnprocessableEntityError,
@@ -49,6 +52,7 @@ export async function resolveWzaContextByIntegrationId(params: {
   readonly expectedOrderIntegrationId?: string;
   readonly allowInactiveCourier?: boolean;
   readonly preloadedIntegration?: typeof integrations.$inferSelect;
+  readonly allegroOAuth?: AllegroOAuthClientConfig;
 }): Promise<ResolvedWzaContext> {
   const {
     db,
@@ -60,6 +64,7 @@ export async function resolveWzaContextByIntegrationId(params: {
     expectedOrderIntegrationId,
     allowInactiveCourier = false,
     preloadedIntegration,
+    allegroOAuth,
   } = params;
 
   let wzaIntegration: typeof integrations.$inferSelect | undefined;
@@ -183,17 +188,12 @@ export async function resolveWzaContextByIntegrationId(params: {
     );
   }
 
-  const decryptedCredentials = getVault().decrypt(
-    linkedMarketplace.encryptedCredentials,
-  );
-  const resolvedBaseUrl = resolveIntegrationBaseUrl(
-    linkedMarketplace.provider,
-    decryptedCredentials,
-    linkedMarketplace.config,
-  );
-  if (resolvedBaseUrl) {
-    decryptedCredentials["baseUrl"] = resolvedBaseUrl;
-  }
+  const decryptedCredentials = await resolveFreshAllegroCredentials({
+    db,
+    getVault,
+    integration: linkedMarketplace,
+    oauth: allegroOAuth,
+  });
 
   let defaultPickupAddress: Address | undefined;
   let senderAddress: Address | undefined;

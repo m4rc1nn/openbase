@@ -46,4 +46,10 @@ export interface CourierAdapter {
     carrierId: string,
     waybills: readonly string[],
   ): Promise<ReadonlyMap<string, TrackingStatus>>;
+
+  downloadLabel?(
+    credentials: Record<string, unknown>,
+    shipmentId: string,
+    format?: LabelFormat,
+  ): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }>;
 }

@@ -31,7 +31,6 @@ describe("IntegrationRegistry", () => {
       shipmentId: "ship_1",
       trackingNumber: "TRK123",
       labelFormat: LabelFormat.PDF,
-      labelBufferBase64: "base64",
     }),
     cancelShipment: async () => {},
     getTrackingStatus: async () => ({

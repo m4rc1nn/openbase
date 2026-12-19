@@ -37,7 +37,7 @@ import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { resolveSafeOrdersReturnHref } from "./filters";
 import { OrderHistoryTimeline } from "./order-history-timeline";
 import { OrderItemsTable } from "./order-items-table";
-import { OrderSafetyBanners } from "./order-safety-banners";
+import { OrderSafetyBanners } from "@/components/orders/order-safety-banners";
 import { OrderShippingPanel } from "./order-shipping-panel";
 import { OrderStatusActions } from "./order-status-actions";
 import { StatusTransitionDialog } from "./status-transition-dialog";

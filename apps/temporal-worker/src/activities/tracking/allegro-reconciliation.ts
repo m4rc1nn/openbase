@@ -19,7 +19,10 @@ import {
   shipments,
   sql,
 } from "@openbase/database";
-import { AllegroMarketplaceAdapter } from "@openbase/integration-allegro";
+import {
+  AllegroMarketplaceAdapter,
+  normalizeExistingAllegroShipment,
+} from "@openbase/integration-allegro";
 import { isRecord } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "../context";
 import { withFreshIntegrationCredentials } from "../credentials";
@@ -143,25 +146,27 @@ export async function backfillMissingAllegroShipments(
 
         let insertedWaybills = 0;
         for (const s of existingShipments) {
-          const waybill = s.waybill.trim();
-          if (!waybill) {
+          const normalized = normalizeExistingAllegroShipment(s);
+          if (!normalized) {
             continue;
           }
-          const carrierId = s.carrierId.trim() || "ALLEGRO";
           await db
             .insert(shipments)
             .values({
               accountId: row.accountId,
               orderId: row.orderId,
               integrationId: row.integrationId,
-              idempotencyKey: `allegro-existing:${row.externalOrderId}:${waybill}`,
-              carrier: carrierId,
-              externalShipmentId: s.id?.trim() || waybill,
-              trackingNumber: waybill,
+              idempotencyKey: `allegro-existing:${row.externalOrderId}:${normalized.waybill}`,
+              carrier: normalized.carrier,
+              externalShipmentId: normalized.externalShipmentId,
+              trackingNumber: normalized.waybill,
               status: "IN_TRANSIT",
               metadata: {
                 source: "ALLEGRO_EXISTING",
-                allegroCarrierId: carrierId,
+                allegroCarrierId: normalized.carrier,
+                ...(normalized.wzaShipmentUuid
+                  ? { createdShipmentIds: [normalized.wzaShipmentUuid] }
+                  : {}),
               },
             })
             .onConflictDoNothing();

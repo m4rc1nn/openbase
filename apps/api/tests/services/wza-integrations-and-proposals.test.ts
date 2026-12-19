@@ -11,7 +11,6 @@ import type { DbClient } from "@openbase/database";
 import { IntegrationRegistry } from "@openbase/integrations-core";
 import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
 import { CredentialVault } from "@openbase/security";
-import { InMemoryObjectStorage } from "@openbase/storage";
 import {
   ConflictError,
   NotFoundError,
@@ -261,12 +260,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       }),
     );
 
-    const service = createDrizzleShipmentsService(
-      db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-      registry,
-    );
+    const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
     const proposals = await service.getWzaDeliveryProposals(AUTH, ORDER_ID);
     expect(proposals.supportsMultiPackage).toBe(true);
@@ -466,12 +460,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       }),
     );
 
-    const service = createDrizzleShipmentsService(
-      db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-      registry,
-    );
+    const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
     const result = await service.getTrackingStatus(AUTH, ORDER_ID);
     expect(result.carrier).toBe("DPD");
@@ -567,12 +556,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       }),
     );
 
-    const service = createDrizzleShipmentsService(
-      db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-      registry,
-    );
+    const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
     const result = await service.getTrackingStatus(AUTH, ORDER_ID);
     expect(result.tracking.trackingNumber).toBe("PENDING");
@@ -690,12 +674,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       }),
     );
 
-    const service = createDrizzleShipmentsService(
-      db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-      registry,
-    );
+    const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
     const result = await service.getTrackingStatus(AUTH, ORDER_ID);
     expect(result.carrier).toBe("DPD");
@@ -791,12 +770,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       }),
     );
 
-    const service = createDrizzleShipmentsService(
-      db,
-      () => VAULT,
-      new InMemoryObjectStorage(),
-      registry,
-    );
+    const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
     const result = await service.getTrackingStatus(AUTH, ORDER_ID);
     expect(result.tracking.trackingNumber).toBe("PENDING");
@@ -1292,7 +1266,6 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     const mismatchService = createDrizzleShipmentsService(
       mismatchDb,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     await expect(
@@ -1335,7 +1308,6 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     const missingService = createDrizzleShipmentsService(
       missingDb,
       () => VAULT,
-      new InMemoryObjectStorage(),
     );
 
     await expect(
@@ -1783,7 +1755,6 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     const batchService = createDrizzleShipmentsService(
       batchDb,
       () => VAULT,
-      new InMemoryObjectStorage(),
       registry,
     );
     const protocol = await batchService.downloadWzaProtocolPdf(AUTH, [
@@ -1819,7 +1790,6 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     const proposalService = createDrizzleShipmentsService(
       proposalDb,
       () => VAULT,
-      new InMemoryObjectStorage(),
       registry,
     );
     await expect(

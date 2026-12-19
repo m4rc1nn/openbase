@@ -57,7 +57,6 @@ export const ShipmentResultSchema = Type.Object(
     trackingNumber: Type.String(),
     trackingUrl: Type.Optional(Type.String({ format: "uri" })),
     labelFormat: LabelFormatSchema,
-    labelBufferBase64: Type.String(),
   },
   { additionalProperties: false },
 );

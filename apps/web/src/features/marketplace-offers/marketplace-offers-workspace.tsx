@@ -26,8 +26,8 @@ import {
   useEntitySelection,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
-import { ListingStockCapDialog } from "@/features/products/listing-stock-cap-dialog";
-import { useUpdateListingMutation } from "@/features/products/use-products-queries";
+import { ListingStockCapDialog } from "@/components/catalog/listing-stock-cap-dialog";
+import { useUpdateListingMutation } from "@/hooks/use-catalog-queries";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";

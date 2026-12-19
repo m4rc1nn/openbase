@@ -29,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAdjustStockMutation } from "@/features/inventory/use-inventory-queries";
+import { useAdjustStockMutation } from "./use-inventory-queries";
 import { listInventoryLevels } from "@/lib/api/inventory";
 import { queryKeys } from "@/lib/query-keys";
 

@@ -4,7 +4,6 @@ import {
   marketplaceOffers,
   marketplaceOfferSyncRuns,
 } from "@openbase/database";
-import { InMemoryObjectStorage } from "@openbase/storage";
 import type { Client } from "@temporalio/client";
 import type { ActivityContext } from "../../src/activities/context";
 import {
@@ -101,7 +100,6 @@ describe("offer sync activities", () => {
         db: mockDb,
         vault,
         registry: mockRegistry,
-        storage: new InMemoryObjectStorage(),
       },
       {
         integrationId: "int-1",
@@ -146,7 +144,6 @@ describe("offer sync activities", () => {
       {
         db: mockDb,
         registry: {} as ActivityContext["registry"],
-        storage: new InMemoryObjectStorage(),
       },
       {
         integrationId: "int-1",
@@ -169,7 +166,6 @@ describe("offer sync activities", () => {
         {
           db: {} as ActivityContext["db"],
           registry: {} as ActivityContext["registry"],
-          storage: new InMemoryObjectStorage(),
         },
         {
           integrationId: "int-1",
@@ -190,7 +186,6 @@ describe("offer sync activities", () => {
     await ensureOfferSyncSchedule(
       {
         registry: {} as ActivityContext["registry"],
-        storage: new InMemoryObjectStorage(),
         getTemporalClient: vi.fn().mockResolvedValue(mockClient),
       },
       { integrationId: "int-55" },

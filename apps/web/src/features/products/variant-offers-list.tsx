@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   useAdjustStockMutation,
   useInfiniteInventoryLevels,
-} from "@/features/inventory/use-inventory-queries";
+} from "./use-inventory-queries";
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import {
@@ -35,7 +35,7 @@ import {
   useTriggerInventorySyncMutation,
   useUpdateListingMutation,
 } from "./use-products-queries";
-import { ListingStockCapDialog } from "./listing-stock-cap-dialog";
+import { ListingStockCapDialog } from "@/components/catalog/listing-stock-cap-dialog";
 
 export interface VariantOffersListProps {
   readonly productId: string;

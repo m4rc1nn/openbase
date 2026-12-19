@@ -1,12 +1,12 @@
+import { parseFeatureFlagsFromEnv } from "@openbase/contracts";
 import { defaultRegistry } from "@openbase/integrations-core";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import {
+  AllegroMarketplaceAdapter,
+  AllegroWzaCourierAdapter,
+} from "@openbase/integration-allegro";
+import { InPostCourierAdapter } from "@openbase/integration-inpost";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
-import {
-  InMemoryObjectStorage,
-  S3ObjectStorage,
-  type ObjectStorage,
-} from "@openbase/storage";
 import type { Env } from "../config/env";
 import type { TemporalWorkflowInspector } from "../lib/temporal-status";
 import {
@@ -80,35 +80,18 @@ export function createAppServices(
     return cachedVault;
   };
 
-  const s3Endpoint = env.S3_ENDPOINT;
-  const s3AccessKey = env.S3_ACCESS_KEY;
-  const s3SecretKey = env.S3_SECRET_KEY;
-  if (
-    env.NODE_ENV === "production" &&
-    (!s3Endpoint || !s3AccessKey || !s3SecretKey)
-  ) {
-    throw new Error(
-      "S3_ENDPOINT, S3_ACCESS_KEY, and S3_SECRET_KEY are required in production.",
-    );
-  }
-
-  const storage: ObjectStorage =
-    s3Endpoint && s3AccessKey && s3SecretKey
-      ? new S3ObjectStorage({
-          endpoint: s3Endpoint,
-          region: env.S3_REGION,
-          bucket: env.S3_BUCKET,
-          accessKeyId: s3AccessKey,
-          secretAccessKey: s3SecretKey,
-        })
-      : new InMemoryObjectStorage();
-
   if (!db) {
     return { ...overrides };
   }
 
   if (!defaultRegistry.getCourier("ALLEGRO_WZA")) {
     defaultRegistry.registerCourier(new AllegroWzaCourierAdapter());
+  }
+  if (!defaultRegistry.getCourier("INPOST")) {
+    defaultRegistry.registerCourier(new InPostCourierAdapter());
+  }
+  if (!defaultRegistry.getMarketplace("ALLEGRO")) {
+    defaultRegistry.registerMarketplace(new AllegroMarketplaceAdapter());
   }
 
   return {
@@ -137,11 +120,21 @@ export function createAppServices(
     orders: overrides.orders ?? createDrizzleOrdersService(db),
     shipments:
       overrides.shipments ??
-      createDrizzleShipmentsService(db, getVault, storage, defaultRegistry, {
+      createDrizzleShipmentsService(db, getVault, defaultRegistry, {
         temporalInspector: options.temporalInspector,
+        allegroClientId: env.ALLEGRO_CLIENT_ID,
+        allegroClientSecret: env.ALLEGRO_CLIENT_SECRET,
       }),
     webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
-    products: overrides.products ?? createDrizzleProductsService(db),
+    products:
+      overrides.products ??
+      createDrizzleProductsService(db, {
+        getFeatureFlags: () =>
+          parseFeatureFlagsFromEnv({
+            FEATURE_OFFER_MAX_STOCK: env.FEATURE_OFFER_MAX_STOCK,
+            FEATURE_PURCHASE_COST: env.FEATURE_PURCHASE_COST,
+          }),
+      }),
     inventory: overrides.inventory ?? createDrizzleInventoryService(db),
     importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
     marketplaceOffers:

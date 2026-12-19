@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import {
   DEFAULT_FEATURE_FLAGS,
@@ -34,7 +35,7 @@ function isAuthUserResponse(value: unknown): value is AuthUserResponse {
   );
 }
 
-export async function getServerAuthState(): Promise<ServerAuthState> {
+async function loadServerAuthState(): Promise<ServerAuthState> {
   const config = getBffConfig();
 
   let initialized: boolean;
@@ -139,3 +140,5 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
     };
   }
 }
+
+export const getServerAuthState = cache(loadServerAuthState);

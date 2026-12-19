@@ -3,7 +3,6 @@ import {
   text,
   timestamp,
   uuid,
-  integer,
   jsonb,
   uniqueIndex,
   index,
@@ -43,9 +42,7 @@ export const shipments = pgTable(
     status: text("status", { enum: SHIPMENT_STATUSES })
       .default("CREATED")
       .notNull(),
-    labelObjectKey: text("label_object_key"),
     labelFormat: text("label_format", { enum: LABEL_FORMATS }),
-    labelSizeBytes: integer("label_size_bytes"),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
       .default({})

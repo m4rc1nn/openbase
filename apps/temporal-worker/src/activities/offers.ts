@@ -10,10 +10,12 @@ import {
   marketplaceOffers,
   marketplaceOfferSyncRuns,
   ne,
-  persistImportedOfferInTx,
-  reconcileImportRunStock,
   sql,
 } from "@openbase/database";
+import {
+  persistImportedOfferInTx,
+  reconcileImportRunStock,
+} from "./offers/import-domain";
 import { loadEnv } from "../config/env";
 import {
   registerOfferSyncSchedule,

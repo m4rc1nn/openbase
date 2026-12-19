@@ -11,6 +11,11 @@ import {
   reconcileMarketplaceSyncSchedules,
   registerTrackingSyncSchedule,
 } from "./scheduler";
+import {
+  createDrizzleOutboxStore,
+  createTemporalDispatchHandler,
+  OutboxDispatcher,
+} from "./outbox/dispatcher";
 
 export async function createWorker(): Promise<{
   worker: Worker;
@@ -44,8 +49,16 @@ export async function runWorker(): Promise<void> {
 
   const { worker, connection } = await createWorker();
 
+  let outboxRunning = true;
+  let outboxTimer: NodeJS.Timeout | undefined;
+  let activeOutboxTick: Promise<void> | undefined;
+
   const shutdown = (signal: string) => {
     logger.info({ signal }, "Shutting down Temporal worker gracefully...");
+    outboxRunning = false;
+    if (outboxTimer) {
+      clearTimeout(outboxTimer);
+    }
     worker.shutdown();
   };
 
@@ -131,6 +144,54 @@ export async function runWorker(): Promise<void> {
           "Failed to reconcile marketplace order sync schedules at startup",
         );
       }
+
+      try {
+        const temporalClient = await context.getTemporalClient();
+        const outboxDispatcher = new OutboxDispatcher({
+          store: createDrizzleOutboxStore(context.db),
+          dispatchEvent: createTemporalDispatchHandler(
+            temporalClient,
+            env.TEMPORAL_TASK_QUEUE,
+          ),
+          config: {
+            workerId: env.WORKER_ID,
+            batchSize: env.OUTBOX_BATCH_SIZE,
+            concurrency: env.OUTBOX_CONCURRENCY,
+            leaseDurationMs: env.OUTBOX_LEASE_DURATION_MS,
+            dispatchTimeoutMs: env.OUTBOX_DISPATCH_TIMEOUT_MS,
+            backoffBaseMs: env.OUTBOX_BACKOFF_BASE_MS,
+            backoffMaxMs: env.OUTBOX_BACKOFF_MAX_MS,
+            taskQueue: env.TEMPORAL_TASK_QUEUE,
+          },
+        });
+        const tickOutbox = async (): Promise<void> => {
+          if (!outboxRunning) return;
+          try {
+            await outboxDispatcher.runOnce();
+          } catch (err: unknown) {
+            logger.error({ err }, "Outbox dispatcher tick error");
+          } finally {
+            if (outboxRunning) {
+              outboxTimer = setTimeout(() => {
+                activeOutboxTick = tickOutbox();
+              }, env.OUTBOX_POLL_INTERVAL_MS);
+            }
+          }
+        };
+        activeOutboxTick = tickOutbox();
+        logger.info(
+          {
+            workerId: env.WORKER_ID,
+            pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS,
+          },
+          "Started integrated outbox dispatcher loop",
+        );
+      } catch (outboxErr) {
+        logger.warn(
+          { err: outboxErr },
+          "Failed to start integrated outbox dispatcher loop",
+        );
+      }
     }
 
     logger.info(
@@ -139,6 +200,13 @@ export async function runWorker(): Promise<void> {
     );
     await worker.run();
   } finally {
+    outboxRunning = false;
+    if (outboxTimer) {
+      clearTimeout(outboxTimer);
+    }
+    if (activeOutboxTick) {
+      await activeOutboxTick;
+    }
     await closeActivityContext();
     await connection.close().catch(() => undefined);
     logger.info("Temporal worker shut down cleanly.");

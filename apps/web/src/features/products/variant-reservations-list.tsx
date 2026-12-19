@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
 import { Badge } from "@/components/ui/badge";
-import { useInventoryReservations } from "@/features/inventory/use-inventory-queries";
+import { useInventoryReservations } from "./use-inventory-queries";
 
 export interface VariantReservationsListProps {
   readonly variantId: string;

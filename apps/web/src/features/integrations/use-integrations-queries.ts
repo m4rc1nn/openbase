@@ -14,7 +14,7 @@ import {
   type SyncIntegrationResponse,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
-import { useIntegrationsListQuery } from "@/hooks/use-order-queries";
+import { useIntegrationsListQuery } from "@/hooks/use-integration-queries";
 import {
   createIntegration,
   deactivateIntegration,

@@ -53,19 +53,6 @@ export interface ResolveCodAmountOptions {
   readonly supportedCurrencies?: readonly string[];
 }
 
-export interface OrderMarketplaceConflict {
-  readonly type: string;
-  readonly existingStatus: string;
-  readonly incomingStatus: string;
-  readonly detectedAt: string | null;
-}
-
-export interface OrderCompensationFailure {
-  readonly shipmentId: string;
-  readonly error: string;
-  readonly occurredAt: string | null;
-}
-
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -452,56 +439,5 @@ export function resolveCodAmountDue(
     currency: orderCurrency,
     reason:
       "Verified COD settlement breakdown (shipping, discounts, and partial payments) is missing for this order. Re-sync the order or verify the exact COD amount before creating a shipment.",
-  };
-}
-
-export function parseOrderMarketplaceConflict(
-  metadata: unknown,
-): OrderMarketplaceConflict | null {
-  if (!isPlainRecord(metadata)) {
-    return null;
-  }
-  const raw = metadata["marketplaceConflict"];
-  if (!isPlainRecord(raw)) {
-    return null;
-  }
-  const type = typeof raw["type"] === "string" ? raw["type"] : null;
-  const existingStatus =
-    typeof raw["existingStatus"] === "string" ? raw["existingStatus"] : null;
-  const incomingStatus =
-    typeof raw["incomingStatus"] === "string" ? raw["incomingStatus"] : null;
-  if (!type || !existingStatus || !incomingStatus) {
-    return null;
-  }
-  return {
-    type,
-    existingStatus,
-    incomingStatus,
-    detectedAt:
-      typeof raw["detectedAt"] === "string" ? raw["detectedAt"] : null,
-  };
-}
-
-export function parseOrderCompensationFailure(
-  metadata: unknown,
-): OrderCompensationFailure | null {
-  if (!isPlainRecord(metadata)) {
-    return null;
-  }
-  const raw = metadata["compensationFailure"];
-  if (!isPlainRecord(raw)) {
-    return null;
-  }
-  const shipmentId =
-    typeof raw["shipmentId"] === "string" ? raw["shipmentId"] : null;
-  const error = typeof raw["error"] === "string" ? raw["error"] : null;
-  if (!shipmentId || !error) {
-    return null;
-  }
-  return {
-    shipmentId,
-    error,
-    occurredAt:
-      typeof raw["occurredAt"] === "string" ? raw["occurredAt"] : null,
   };
 }

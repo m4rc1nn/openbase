@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { sha256Hex, verifySha256Hash } from "./sha256";
 
 export const SESSION_TOKEN_PREFIX = "ob_ses_";
 export const RESET_TOKEN_PREFIX = "ob_rst_";
@@ -9,7 +10,7 @@ export interface GeneratedOpaqueToken {
 }
 
 export function hashOpaqueToken(plaintextToken: string): string {
-  return createHash("sha256").update(plaintextToken).digest("hex");
+  return sha256Hex(plaintextToken);
 }
 
 export function generateOpaqueToken(
@@ -29,20 +30,5 @@ export function verifyOpaqueTokenHash(
   plaintextToken: string,
   storedHash: string,
 ): boolean {
-  if (!plaintextToken || !storedHash) {
-    return false;
-  }
-
-  const computedHash = hashOpaqueToken(plaintextToken);
-  const computedBuffer = Buffer.from(computedHash, "hex");
-  const storedBuffer = Buffer.from(storedHash, "hex");
-
-  if (
-    computedBuffer.length !== 32 ||
-    storedBuffer.length !== computedBuffer.length
-  ) {
-    return false;
-  }
-
-  return timingSafeEqual(computedBuffer, storedBuffer);
+  return verifySha256Hash(plaintextToken, storedHash);
 }

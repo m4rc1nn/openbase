@@ -15,6 +15,8 @@ export * from "./shipment-metadata";
 export * from "./shipments";
 export * from "./webhooks";
 export * from "./integrations";
+export * from "./providers/allegro";
+export * from "./providers/inpost";
 export * from "./outbox";
 export * from "./products";
 export * from "./inventory";

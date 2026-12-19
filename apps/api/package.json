@@ -30,9 +30,9 @@
     "@openbase/contracts": "workspace:*",
     "@openbase/database": "workspace:*",
     "@openbase/integration-allegro": "workspace:*",
+    "@openbase/integration-inpost": "workspace:*",
     "@openbase/integrations-core": "workspace:*",
     "@openbase/security": "workspace:*",
-    "@openbase/storage": "workspace:*",
     "@sinclair/typebox": "^0.34.16",
     "@temporalio/client": "^1.11.8",
     "close-with-grace": "^2.2.0",
@@ -41,7 +41,6 @@
     "fastify": "^5.2.1",
     "fastify-plugin": "^5.0.1",
     "fastify-raw-body": "^5.0.0",
-    "ioredis": "^6.1.1",
     "jose": "^6.2.18",
     "pdf-lib": "^1.17.1"
   },

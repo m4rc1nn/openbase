@@ -61,6 +61,11 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `integrations.parent_integration_id`: nullable `uuid` column serving as the single source of truth linking a `MARKETPLACE_BOUND` courier integration (e.g. `ALLEGRO_WZA`) to its parent `MARKETPLACE` integration.
   - Tenant-safe composite self-referencing FK `integrations_account_parent_fk` (`(account_id, parent_integration_id) -> integrations (account_id, id) ON DELETE RESTRICT`) and self-link check `integrations_no_self_parent_chk`.
   - Partial lookup index `integrations_account_parent_idx (account_id, parent_integration_id) WHERE parent_integration_id IS NOT NULL` and partial unique index `integrations_active_parent_courier_uidx (account_id, parent_integration_id) WHERE parent_integration_id IS NOT NULL AND type = 'COURIER' AND status = 'ACTIVE'` enforcing at most one active bound courier per parent marketplace while preserving inactive historical rows.
+- **Stateless Shipment Labels (`0020_drop_shipment_label_storage.sql`):**
+  - Dropped legacy `label_object_key` and `label_size_bytes` columns from `shipments`; PDF labels are streamed live from courier/WzA APIs without object storage persistence.
+- **Shared DB-Locked OAuth Refresh & Domain Placement:**
+  - `refreshOAuthCredentialsLocked` (`packages/database/src/integrations/oauth-refresh.ts`) serializes OAuth2 token refresh per integration via `SELECT ... FOR UPDATE` and is shared by both `apps/api` and `apps/temporal-worker`.
+  - Application-specific domain orchestration stays in the owning app rather than `@openbase/database`: `pairing-domain.ts` lives in `apps/api/src/services/marketplace-offers/`, and `import-domain.ts` lives in `apps/temporal-worker/src/activities/offers/`.
 
 ---
 

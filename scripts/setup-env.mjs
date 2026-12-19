@@ -15,7 +15,6 @@ const TARGET_FILES = {
   root: path.join(ROOT_DIR, ".env"),
   api: path.join(ROOT_DIR, "apps", "api", ".env"),
   worker: path.join(ROOT_DIR, "apps", "temporal-worker", ".env"),
-  outbox: path.join(ROOT_DIR, "apps", "outbox-dispatcher", ".env"),
   web: path.join(ROOT_DIR, "apps", "web", ".env.local"),
   database: path.join(ROOT_DIR, "packages", "database", ".env"),
 };
@@ -58,7 +57,6 @@ Generated files:
   - .env
   - apps/api/.env
   - apps/temporal-worker/.env
-  - apps/outbox-dispatcher/.env
   - apps/web/.env.local
   - packages/database/.env
 `);
@@ -311,13 +309,7 @@ function generateStrongPassword() {
   return randomBytes(24).toString("base64url");
 }
 
-function buildSteps(
-  mergedExisting,
-  generatedSecretKey,
-  generatedPgPassword,
-  generatedRedisPassword,
-  generatedMinioPassword,
-) {
+function buildSteps(mergedExisting, generatedSecretKey, generatedPgPassword) {
   const existingSecret = mergedExisting.OPENBASE_SECRET_KEY;
   const isExamplePlaceholder =
     existingSecret ===
@@ -334,19 +326,6 @@ function buildSteps(
     !mergedExisting.POSTGRES_PASSWORD.startsWith("replace-with-")
       ? mergedExisting.POSTGRES_PASSWORD
       : generatedPgPassword;
-
-  const existingRedisPassword =
-    mergedExisting.REDIS_PASSWORD &&
-    !mergedExisting.REDIS_PASSWORD.startsWith("replace-with-")
-      ? mergedExisting.REDIS_PASSWORD
-      : generatedRedisPassword;
-
-  const existingMinioPassword =
-    mergedExisting.MINIO_ROOT_PASSWORD &&
-    mergedExisting.MINIO_ROOT_PASSWORD !== "openbase_minio_password" &&
-    !mergedExisting.MINIO_ROOT_PASSWORD.startsWith("replace-with-")
-      ? mergedExisting.MINIO_ROOT_PASSWORD
-      : generatedMinioPassword;
 
   return [
     // 1. Core & Security
@@ -386,10 +365,10 @@ function buildSteps(
           : "OPENBASE_SECRET_KEY must be at least 64 characters.",
     },
 
-    // 2. PostgreSQL & Redis
+    // 2. PostgreSQL
     {
       key: "pgUser",
-      section: "2. PostgreSQL & Redis",
+      section: "2. PostgreSQL",
       type: "text",
       label: "POSTGRES_USER",
       required: true,
@@ -429,35 +408,10 @@ function buildSteps(
         mergedExisting.DATABASE_URL ??
         `postgresql://${encodeURIComponent(s.pgUser)}:${encodeURIComponent(s.pgPassword)}@localhost:${s.pgPort}/${encodeURIComponent(s.pgDb)}`,
     },
-    {
-      key: "redisHost",
-      type: "text",
-      label: "REDIS_HOST",
-      required: true,
-      defaultValue: (s) =>
-        s.redisHost ?? mergedExisting.REDIS_HOST ?? "localhost",
-    },
-    {
-      key: "redisPort",
-      type: "text",
-      label: "REDIS_PORT",
-      required: true,
-      defaultValue: (s) => s.redisPort ?? mergedExisting.REDIS_PORT ?? "6379",
-      validate: (val) => validatePort(val, "REDIS_PORT"),
-    },
-    {
-      key: "redisPassword",
-      type: "text",
-      label: "REDIS_PASSWORD (Enter to keep/auto-generate strong password)",
-      secret: true,
-      required: true,
-      defaultValue: (s) => s.redisPassword ?? existingRedisPassword,
-    },
-
-    // 3. Temporal & Outbox Dispatcher
+    // 3. Temporal & Outbox
     {
       key: "temporalPort",
-      section: "3. Temporal & Outbox Dispatcher",
+      section: "3. Temporal & Outbox",
       type: "text",
       label: "TEMPORAL_PORT",
       required: true,
@@ -632,89 +586,10 @@ function buildSteps(
         validatePositiveInt(val, "ORDER_SYNC_INITIAL_LOOKBACK_DAYS", 1),
     },
 
-    // 4. MinIO / S3 Storage
-    {
-      key: "minioUser",
-      section: "4. MinIO / S3 Storage",
-      type: "text",
-      label: "MINIO_ROOT_USER",
-      required: true,
-      defaultValue: (s) =>
-        s.minioUser ?? mergedExisting.MINIO_ROOT_USER ?? "openbase_minio",
-    },
-    {
-      key: "minioPassword",
-      type: "text",
-      label: "MINIO_ROOT_PASSWORD (Enter to keep/auto-generate strong password)",
-      secret: true,
-      required: true,
-      defaultValue: (s) => s.minioPassword ?? existingMinioPassword,
-    },
-    {
-      key: "minioPort",
-      type: "text",
-      label: "MINIO_PORT",
-      required: true,
-      defaultValue: (s) => s.minioPort ?? mergedExisting.MINIO_PORT ?? "9000",
-      validate: (val) => validatePort(val, "MINIO_PORT"),
-    },
-    {
-      key: "minioConsolePort",
-      type: "text",
-      label: "MINIO_CONSOLE_PORT",
-      required: true,
-      defaultValue: (s) =>
-        s.minioConsolePort ?? mergedExisting.MINIO_CONSOLE_PORT ?? "9001",
-      validate: (val) => validatePort(val, "MINIO_CONSOLE_PORT"),
-    },
-    {
-      key: "s3Endpoint",
-      type: "text",
-      label: "S3_ENDPOINT",
-      required: true,
-      defaultValue: (s) =>
-        s.s3Endpoint ??
-        mergedExisting.S3_ENDPOINT ??
-        `http://localhost:${s.minioPort}`,
-      validate: (val) => validateHttpUrl(val, "S3_ENDPOINT"),
-    },
-    {
-      key: "s3Region",
-      type: "text",
-      label: "S3_REGION",
-      required: true,
-      defaultValue: (s) => s.s3Region ?? mergedExisting.S3_REGION ?? "us-east-1",
-    },
-    {
-      key: "s3Bucket",
-      type: "text",
-      label: "S3_BUCKET",
-      required: true,
-      defaultValue: (s) =>
-        s.s3Bucket ?? mergedExisting.S3_BUCKET ?? "openbase-storage",
-    },
-    {
-      key: "s3AccessKey",
-      type: "text",
-      label: "S3_ACCESS_KEY",
-      required: true,
-      defaultValue: (s) =>
-        s.s3AccessKey ?? mergedExisting.S3_ACCESS_KEY ?? s.minioUser,
-    },
-    {
-      key: "s3SecretKey",
-      type: "text",
-      label: "S3_SECRET_KEY",
-      secret: true,
-      required: true,
-      defaultValue: (s) =>
-        s.s3SecretKey ?? mergedExisting.S3_SECRET_KEY ?? s.minioPassword,
-    },
-
-    // 5. Fastify API & Web BFF
+    // 4. Fastify API & Web BFF
     {
       key: "apiPort",
-      section: "5. Fastify API & Web BFF",
+      section: "4. Fastify API & Web BFF",
       type: "text",
       label: "PORT (API server)",
       required: true,
@@ -888,7 +763,6 @@ async function main() {
   const mergedExisting = {
     ...existingByTarget.database.values,
     ...existingByTarget.web.values,
-    ...existingByTarget.outbox.values,
     ...existingByTarget.worker.values,
     ...existingByTarget.api.values,
     ...existingByTarget.root.values,
@@ -896,21 +770,17 @@ async function main() {
 
   const generatedSecretKey = randomBytes(32).toString("hex");
   const generatedPgPassword = generateStrongPassword();
-  const generatedRedisPassword = generateStrongPassword();
-  const generatedMinioPassword = generateStrongPassword();
   const steps = buildSteps(
     mergedExisting,
     generatedSecretKey,
     generatedPgPassword,
-    generatedRedisPassword,
-    generatedMinioPassword,
   );
   const rl = createInterface({ input, output });
 
   try {
     console.log("OpenBase Environment Setup");
     console.log(
-      "This script configures .env files for Docker Compose, API, Worker, Outbox, Web BFF, and Database.",
+      "This script configures .env files for Docker Compose, API, Worker, Web BFF, and Database.",
     );
     if (!args.yes) {
       console.log(
@@ -977,7 +847,6 @@ async function main() {
         index += 1;
       }
 
-      const redisUrl = `redis://:${encodeURIComponent(state.redisPassword)}@${state.redisHost}:${state.redisPort}`;
       const outboxPollIntervalMs =
         state.outboxPollIntervalMs ??
         mergedExisting.OUTBOX_POLL_INTERVAL_MS ??
@@ -1043,7 +912,6 @@ async function main() {
         `  POSTGRES_USER/DB:    ${state.pgUser} / ${state.pgDb} (port ${state.pgPort})`,
       );
       console.log(`  TEMPORAL_ADDRESS:    ${state.temporalAddress}`);
-      console.log(`  S3_ENDPOINT/BUCKET:  ${state.s3Endpoint} / ${state.s3Bucket}`);
       console.log(`  OPENBASE_API_URL:    ${state.openbaseApiUrl}`);
       console.log(
         `  EXTERNAL_JWT:        ${state.configureJwt ? state.jwtIssuer : "skipped"}`,
@@ -1105,17 +973,13 @@ async function main() {
             ],
           },
           {
-            title: "PostgreSQL & Redis",
+            title: "PostgreSQL",
             entries: [
               ["POSTGRES_USER", state.pgUser],
               ["POSTGRES_PASSWORD", state.pgPassword],
               ["POSTGRES_DB", state.pgDb],
               ["POSTGRES_PORT", state.pgPort],
               ["DATABASE_URL", state.databaseUrl],
-              ["REDIS_HOST", state.redisHost],
-              ["REDIS_PORT", state.redisPort],
-              ["REDIS_PASSWORD", state.redisPassword],
-              ["REDIS_URL", redisUrl],
             ],
           },
           {
@@ -1136,20 +1000,6 @@ async function main() {
               ["ORDER_SYNC_INTERVAL_MINUTES", orderSyncIntervalMinutes],
               ["TRACKING_SYNC_INTERVAL_MINUTES", trackingSyncIntervalMinutes],
               ["ORDER_SYNC_INITIAL_LOOKBACK_DAYS", orderSyncLookbackDays],
-            ],
-          },
-          {
-            title: "MinIO / S3 Storage",
-            entries: [
-              ["MINIO_ROOT_USER", state.minioUser],
-              ["MINIO_ROOT_PASSWORD", state.minioPassword],
-              ["MINIO_PORT", state.minioPort],
-              ["MINIO_CONSOLE_PORT", state.minioConsolePort],
-              ["S3_ENDPOINT", state.s3Endpoint],
-              ["S3_REGION", state.s3Region],
-              ["S3_BUCKET", state.s3Bucket],
-              ["S3_ACCESS_KEY", state.s3AccessKey],
-              ["S3_SECRET_KEY", state.s3SecretKey],
             ],
           },
           {
@@ -1209,23 +1059,12 @@ async function main() {
             ],
           },
           {
-            title: "Database, Redis, Security & Temporal",
+            title: "Database, Security & Temporal",
             entries: [
               ["DATABASE_URL", state.databaseUrl],
-              ["REDIS_URL", redisUrl],
               ["OPENBASE_SECRET_KEY", state.openbaseSecretKey],
               ["TEMPORAL_ADDRESS", state.temporalAddress],
               ["TEMPORAL_NAMESPACE", state.temporalNamespace],
-            ],
-          },
-          {
-            title: "S3 Storage",
-            entries: [
-              ["S3_ENDPOINT", state.s3Endpoint],
-              ["S3_REGION", state.s3Region],
-              ["S3_BUCKET", state.s3Bucket],
-              ["S3_ACCESS_KEY", state.s3AccessKey],
-              ["S3_SECRET_KEY", state.s3SecretKey],
             ],
           },
           {
@@ -1272,16 +1111,13 @@ async function main() {
               ["ORDER_SYNC_INTERVAL_MINUTES", orderSyncIntervalMinutes],
               ["TRACKING_SYNC_INTERVAL_MINUTES", trackingSyncIntervalMinutes],
               ["ORDER_SYNC_INITIAL_LOOKBACK_DAYS", orderSyncLookbackDays],
-            ],
-          },
-          {
-            title: "S3 Storage",
-            entries: [
-              ["S3_ENDPOINT", state.s3Endpoint],
-              ["S3_REGION", state.s3Region],
-              ["S3_BUCKET", state.s3Bucket],
-              ["S3_ACCESS_KEY", state.s3AccessKey],
-              ["S3_SECRET_KEY", state.s3SecretKey],
+              ["OUTBOX_POLL_INTERVAL_MS", outboxPollIntervalMs],
+              ["OUTBOX_LEASE_DURATION_MS", outboxLeaseDurationMs],
+              ["OUTBOX_DISPATCH_TIMEOUT_MS", outboxDispatchTimeoutMs],
+              ["OUTBOX_BACKOFF_BASE_MS", outboxBackoffBaseMs],
+              ["OUTBOX_BACKOFF_MAX_MS", outboxBackoffMaxMs],
+              ["OUTBOX_BATCH_SIZE", outboxBatchSize],
+              ["OUTBOX_CONCURRENCY", outboxConcurrency],
             ],
           },
           {
@@ -1298,26 +1134,6 @@ async function main() {
             entries: [
               ["FEATURE_OFFER_MAX_STOCK", featureOfferMaxStock],
               ["FEATURE_PURCHASE_COST", featurePurchaseCost],
-            ],
-          },
-        ]),
-        outbox: serializeEnvSectioned([
-          {
-            title: "Outbox Dispatcher",
-            entries: [
-              ["NODE_ENV", state.nodeEnv],
-              ["LOG_LEVEL", state.logLevel],
-              ["DATABASE_URL", state.databaseUrl],
-              ["TEMPORAL_ADDRESS", state.temporalAddress],
-              ["TEMPORAL_NAMESPACE", state.temporalNamespace],
-              ["TEMPORAL_TASK_QUEUE", state.temporalTaskQueue],
-              ["OUTBOX_POLL_INTERVAL_MS", outboxPollIntervalMs],
-              ["OUTBOX_LEASE_DURATION_MS", outboxLeaseDurationMs],
-              ["OUTBOX_DISPATCH_TIMEOUT_MS", outboxDispatchTimeoutMs],
-              ["OUTBOX_BACKOFF_BASE_MS", outboxBackoffBaseMs],
-              ["OUTBOX_BACKOFF_MAX_MS", outboxBackoffMaxMs],
-              ["OUTBOX_BATCH_SIZE", outboxBatchSize],
-              ["OUTBOX_CONCURRENCY", outboxConcurrency],
             ],
           },
         ]),

@@ -1,3 +1,4 @@
+import type { FeatureFlags } from "@openbase/contracts";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { AppServices } from "../../services/index";
 import { integrationsRoutes } from "./integrations.routes";
@@ -14,6 +15,7 @@ import { usersRoutes } from "./users.routes";
 
 export interface V1RoutesOptions {
   services: AppServices;
+  getFeatureFlags?: () => FeatureFlags;
 }
 
 export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
@@ -25,6 +27,7 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
   });
   await fastify.register(authRoutes, {
     service: options.services.auth,
+    getFeatureFlags: options.getFeatureFlags,
   });
   await fastify.register(usersRoutes, {
     service: options.services.users,

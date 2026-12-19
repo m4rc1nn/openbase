@@ -3,15 +3,20 @@ import {
   resolveIntegrationBaseUrl,
   type EncryptedCredentialsDto,
 } from "@openbase/contracts";
-import { eq, integrations, type DbClient } from "@openbase/database";
 import {
+  AllegroOAuthTokenError,
   AllegroAuthenticationError,
   AllegroAuthorizationError,
-  AllegroOAuthTokenError,
   isAllegroTokenExpiringSoon,
   refreshAllegroOAuthToken,
   resolveAllegroAuthBaseUrl,
 } from "@openbase/integration-allegro";
+import {
+  eq,
+  integrations,
+  refreshOAuthCredentialsLocked,
+  type DbClient,
+} from "@openbase/database";
 import { isRecord, SchemaValidationError } from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { loadEnv } from "../config/env";
@@ -158,101 +163,62 @@ export async function resolveFreshIntegrationRuntimeCredentials(
   }
 
   try {
-    return await db.transaction(async (tx) => {
-      const [locked] = await tx
-        .select()
-        .from(integrations)
-        .where(eq(integrations.id, integration.id))
-        .for("update");
-
-      if (!locked) {
-        throw ApplicationFailure.nonRetryable(
-          `Integration '${integration.id}' not found.`,
-          "IntegrationNotFoundError",
-        );
-      }
-
-      const latestDecrypted = vault.decrypt(locked.encryptedCredentials);
-      const latestResolved = attachRuntimeFields(latestDecrypted, locked);
-      const latestExpiresAt = readTokenExpiresAt(
-        latestResolved["tokenExpiresAt"],
-      );
-
-      const initialAccessToken = readOptionalNonEmptyString(
+    const outcome = await refreshOAuthCredentialsLocked({
+      db,
+      integrationId: integration.id,
+      initialAccessToken: readOptionalNonEmptyString(
         initialResolved["accessToken"],
-      );
-      const latestAccessToken = readOptionalNonEmptyString(
-        latestResolved["accessToken"],
-      );
-      const refreshedByConcurrentWorker =
-        Boolean(options.forceRefresh) &&
-        Boolean(latestAccessToken) &&
-        latestAccessToken !== initialAccessToken;
-
-      if (
-        refreshedByConcurrentWorker ||
-        (!options.forceRefresh && !isAllegroTokenExpiringSoon(latestExpiresAt))
-      ) {
-        return latestResolved;
-      }
-
-      const refreshToken = readOptionalNonEmptyString(
-        latestResolved["refreshToken"],
-      );
-      const clientId =
-        readOptionalNonEmptyString(latestResolved["clientId"]) ??
-        options.clientId ??
-        env.ALLEGRO_CLIENT_ID;
-      const clientSecret =
-        readOptionalNonEmptyString(latestResolved["clientSecret"]) ??
-        options.clientSecret ??
-        env.ALLEGRO_CLIENT_SECRET;
-
-      if (!refreshToken || !clientId || !clientSecret) {
-        return latestResolved;
-      }
-
-      const refreshed = await refreshAllegroOAuthToken({
-        clientId,
-        clientSecret,
-        refreshToken,
-        authBaseUrl: resolveAllegroAuthBaseUrl(
-          readOptionalNonEmptyString(latestResolved["baseUrl"]),
+      ),
+      forceRefresh: options.forceRefresh,
+      decrypt: (encrypted) => vault.decrypt(encrypted),
+      encrypt: (raw) => vault.encrypt(raw),
+      isExpiringSoon: (decrypted) =>
+        isAllegroTokenExpiringSoon(
+          readTokenExpiresAt(decrypted["tokenExpiresAt"]),
         ),
-        fetcher: options.fetcher,
-      });
+      refresh: async (latestDecrypted, latestConfig) => {
+        const latestResolved = attachRuntimeFields(latestDecrypted, {
+          ...integration,
+          config: latestConfig,
+        });
+        const refreshToken = readOptionalNonEmptyString(
+          latestResolved["refreshToken"],
+        );
+        const clientId =
+          readOptionalNonEmptyString(latestResolved["clientId"]) ??
+          options.clientId ??
+          env.ALLEGRO_CLIENT_ID;
+        const clientSecret =
+          readOptionalNonEmptyString(latestResolved["clientSecret"]) ??
+          options.clientSecret ??
+          env.ALLEGRO_CLIENT_SECRET;
 
-      const updatedRaw: Record<string, unknown> = {
-        ...latestDecrypted,
-        accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken,
-        tokenExpiresAt: refreshed.expiresAt,
-      };
-      const encrypted = vault.encrypt(updatedRaw);
-      const latestConfig = isRecord(locked.config) ? { ...locked.config } : {};
-      const nextConfig: Record<string, unknown> = {
-        ...latestConfig,
-        authMode: "oauth",
-        hasRefreshToken: true,
-        tokenExpiresAt: new Date(refreshed.expiresAt).toISOString(),
-        authError: null,
-      };
+        if (!refreshToken || !clientId || !clientSecret) {
+          return null;
+        }
 
-      const now = new Date();
-      await tx
-        .update(integrations)
-        .set({
-          encryptedCredentials: encrypted,
-          status: locked.status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
-          config: nextConfig,
-          updatedAt: now,
-        })
-        .where(eq(integrations.id, locked.id));
+        return refreshAllegroOAuthToken({
+          clientId,
+          clientSecret,
+          refreshToken,
+          authBaseUrl: resolveAllegroAuthBaseUrl(
+            readOptionalNonEmptyString(latestResolved["baseUrl"]),
+          ),
+          fetcher: options.fetcher,
+        });
+      },
+    });
 
-      return attachRuntimeFields(updatedRaw, {
-        ...locked,
-        config: nextConfig,
-      });
+    if (!outcome) {
+      throw ApplicationFailure.nonRetryable(
+        `Integration '${integration.id}' not found.`,
+        "IntegrationNotFoundError",
+      );
+    }
+
+    return attachRuntimeFields(outcome.decrypted, {
+      ...integration,
+      config: outcome.config,
     });
   } catch (err: unknown) {
     if (err instanceof AllegroOAuthTokenError && err.isInvalidGrant) {

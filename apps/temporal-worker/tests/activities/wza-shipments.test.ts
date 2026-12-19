@@ -9,7 +9,6 @@ import {
 } from "@openbase/integration-allegro";
 import { IntegrationRegistry } from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
-import { InMemoryObjectStorage } from "@openbase/storage";
 import {
   cancelCourierShipment,
   createCourierShipment,
@@ -305,7 +304,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
         db,
         vault: VAULT,
         registry,
-        storage: new InMemoryObjectStorage(),
       },
       {
         orderId: ORDER_ID,
@@ -536,7 +534,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
         db,
         vault: VAULT,
         registry,
-        storage: new InMemoryObjectStorage(),
       },
       {
         orderId: ORDER_ID,
@@ -577,7 +574,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
         db: {} as DbClient,
         vault: VAULT,
         registry,
-        storage: new InMemoryObjectStorage(),
       },
       {
         orderId: ORDER_ID,
@@ -618,7 +614,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
         db,
         vault: VAULT,
         registry: new IntegrationRegistry(),
-        storage: new InMemoryObjectStorage(),
       },
       {
         orderId: ORDER_ID,
@@ -628,9 +623,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
           trackingNumber: "DPD-001",
           trackingUrl: "",
           carrier: "DPD",
-          labelObjectKey: "labels/1.pdf",
           labelFormat: "PDF" as never,
-          labelSizeBytes: 100,
           source: "ALLEGRO_WZA",
           createdByOperation: true,
           createdShipmentIds: ["wza-1"],
@@ -729,7 +722,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
           db,
           vault: VAULT,
           registry,
-          storage: new InMemoryObjectStorage(),
         },
         {
           orderId: ORDER_ID,
@@ -893,10 +885,9 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     registry.registerCourier(
       new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
     );
-    const storage = new InMemoryObjectStorage();
 
     const result = await createCourierShipment(
-      { db, vault: VAULT, registry, storage },
+      { db, vault: VAULT, registry },
       {
         orderId: ORDER_ID,
         idempotencyKey: "shipment:order-1:0",
@@ -911,15 +902,13 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     );
 
     expect(createCommandCalled).toBe(false);
-    expect(downloadedLabelIds).toEqual([[existingWzaUuid]]);
+    expect(downloadedLabelIds).toEqual([]);
     expect(result.source).toBe("ALLEGRO_WZA");
     expect(result.shipmentId).toBe(existingWzaUuid);
     expect(result.trackingNumber).toBe("3401013010715");
     expect(result.carrier).toBe("ORLEN");
-    expect(result.labelObjectKey).toBeTruthy();
-    expect(result.labelSizeBytes).toBeGreaterThan(0);
+    expect(result.labelFormat).toBe("PDF");
     expect(insertedShipments).toHaveLength(1);
-    expect(insertedShipments[0]?.labelObjectKey).toBe(result.labelObjectKey);
   });
 
   it("ignores cancelled existingByIdempotency row, derives a workflow-scoped idempotency key, and creates a new WzA shipment", async () => {
@@ -1025,9 +1014,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
                         trackingNumber: "OLD-TRACK",
                         trackingUrl: null,
                         status: "CANCELLED",
-                        labelObjectKey: null,
                         labelFormat: null,
-                        labelSizeBytes: null,
                         metadata: { source: "ALLEGRO_EXISTING" },
                         cancelledAt: new Date("2026-12-09T18:01:44.000Z"),
                       },
@@ -1112,7 +1099,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     );
 
     const result = await createCourierShipment(
-      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      { db, vault: VAULT, registry },
       {
         orderId: ORDER_ID,
         idempotencyKey: "shipment:order-1:0",
@@ -1136,7 +1123,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     );
     expect(result.shipmentId).toBe("wza-recreated-uuid");
     expect(result.trackingNumber).toBe("3401013010999");
-    expect(result.labelObjectKey).toBeTruthy();
+    expect(result.labelFormat).toBe("PDF");
   });
 
   it("rejects createCourierShipment with non-retryable CourierAccountMismatchError when WzA belongs to another Allegro account", async () => {
@@ -1188,7 +1175,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
 
     await expect(
       createCourierShipment(
-        { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+        { db, vault: VAULT, registry },
         {
           orderId: ORDER_ID,
           idempotencyKey: "shipment:order-1:0",
@@ -1386,7 +1373,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
           db: omittedDb,
           vault: VAULT,
           registry,
-          storage: new InMemoryObjectStorage(),
         },
         {
           orderId: ORDER_ID,
@@ -1466,7 +1452,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
         db: matchedDb,
         vault: VAULT,
         registry,
-        storage: new InMemoryObjectStorage(),
       },
       {
         orderId: ORDER_ID,
@@ -1513,7 +1498,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
           db: inactiveDb,
           vault: VAULT,
           registry,
-          storage: new InMemoryObjectStorage(),
         },
         {
           orderId: ORDER_ID,
@@ -1762,7 +1746,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
       // Attempt 1: stays IN_PROGRESS for all 15 polls -> throws retryable 503, leaves cmdRow.status = "IN_PROGRESS"
       await expect(
         createCourierShipment(
-          { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+          { db, vault: VAULT, registry },
           {
             orderId: ORDER_ID,
             idempotencyKey: "shipment:order-1:0",
@@ -1787,7 +1771,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
 
       // Attempt 2: resumes via GET /create-commands/{commandId} without re-POSTing
       const result = await createCourierShipment(
-        { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+        { db, vault: VAULT, registry },
         {
           orderId: ORDER_ID,
           idempotencyKey: "shipment:order-1:0",
@@ -1985,7 +1969,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     );
 
     const result = await createCourierShipment(
-      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      { db, vault: VAULT, registry },
       {
         orderId: ORDER_ID,
         idempotencyKey: "shipment:order-1:0",
@@ -2172,7 +2156,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     );
 
     const result = await createCourierShipment(
-      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      { db, vault: VAULT, registry },
       {
         orderId: ORDER_ID,
         idempotencyKey: "shipment:order-1:0",
@@ -2360,7 +2344,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     );
 
     const result = await createCourierShipment(
-      { db, vault: VAULT, registry, storage: new InMemoryObjectStorage() },
+      { db, vault: VAULT, registry },
       {
         orderId: ORDER_ID,
         idempotencyKey: "shipment:order-1:0",
@@ -2466,7 +2450,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
         db: cancelDb,
         vault: VAULT,
         registry,
-        storage: new InMemoryObjectStorage(),
       },
       {
         orderId: ORDER_ID,
@@ -2507,7 +2490,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
           db: missingDb,
           vault: VAULT,
           registry,
-          storage: new InMemoryObjectStorage(),
         },
         {
           orderId: ORDER_ID,
@@ -2523,5 +2505,305 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
       nonRetryable: true,
     });
     expect(missingUpdateSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not hijack an IN_PROGRESS WzA command as ALLEGRO_EXISTING when checkout-forms returns a base64 shipment ID on retry", async () => {
+    const timeoutSpy = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation((cb: () => void) => {
+        cb();
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      });
+
+    try {
+      let attemptNumber = 0;
+      let postedCommandId = "";
+      let postCount = 0;
+      const wzaUuid = "550e8400-e29b-41d4-a716-446655440099";
+      const labelDownloadIds: string[][] = [];
+      let cmdRow: CommandRecord | null = null;
+      const insertedShipments: Array<Record<string, unknown>> = [];
+
+      const mockFetcher: typeof fetch = async (url, init) => {
+        const u = url.toString();
+        if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+          if (attemptNumber === 1) {
+            return new Response(JSON.stringify({ shipments: [] }), {
+              status: 200,
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              shipments: [
+                {
+                  id: "QUxMRUdSTzpBRDA0V1ZOSkRDTTM0M0NGUg==",
+                  waybill: "AD04WVNJDCM343CFR",
+                  carrierId: "ALLEGRO",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+          return new Response(
+            JSON.stringify({
+              suggestedInput: {
+                deliveryMethodId: "allegro-one-box",
+                sender: {
+                  name: "Allegro Magazyn",
+                  street: "Magazynowa 5",
+                  postCode: "00-001",
+                  city: "Warszawa",
+                  countryCode: "PL",
+                },
+              },
+              deliveryOptions: [
+                {
+                  deliveryMethodId: "allegro-one-box",
+                  name: "Allegro One Box",
+                  carrierId: "ALLEGRO",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (
+          u.endsWith("/shipment-management/shipments/create-commands") &&
+          init?.method === "POST"
+        ) {
+          postCount += 1;
+          const parsed = JSON.parse(String(init.body)) as { commandId: string };
+          postedCommandId = parsed.commandId;
+          return new Response(
+            JSON.stringify({
+              commandId: parsed.commandId,
+              status: "IN_PROGRESS",
+            }),
+            { status: 201 },
+          );
+        }
+        if (u.includes("/shipment-management/shipments/create-commands/")) {
+          if (attemptNumber === 1) {
+            return new Response(
+              JSON.stringify({
+                commandId: postedCommandId,
+                status: "IN_PROGRESS",
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              commandId: postedCommandId,
+              status: "SUCCESS",
+              shipmentId: wzaUuid,
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.endsWith(`/shipment-management/shipments/${wzaUuid}`)) {
+          return new Response(
+            JSON.stringify({
+              id: wzaUuid,
+              carrier: "ALLEGRO",
+              packages: [
+                {
+                  transportingInfo: [
+                    {
+                      carrierId: "ALLEGRO",
+                      carrierWaybill: "AD04WVNJDCM343CFR",
+                    },
+                  ],
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.endsWith("/shipment-management/label")) {
+          const parsed = JSON.parse(String(init?.body)) as {
+            shipmentIds: string[];
+          };
+          labelDownloadIds.push(parsed.shipmentIds);
+          return new Response(Buffer.from("%PDF-1.4 recovered-race"), {
+            status: 200,
+            headers: { "Content-Type": "application/pdf" },
+          });
+        }
+        throw new Error(`Unexpected URL: ${u}`);
+      };
+
+      const makeDbForAttempt = () => {
+        let selectCall = 0;
+        const db = {
+          select: vi.fn().mockImplementation(() => {
+            selectCall += 1;
+            const rows =
+              attemptNumber === 1
+                ? selectCall === 1
+                  ? [makeOrder()]
+                  : selectCall === 4 || selectCall === 6
+                    ? [makeMarketplaceIntegration()]
+                    : selectCall === 5
+                      ? [
+                          {
+                            ...makeWzaIntegration(),
+                            parentIntegrationId: MARKETPLACE_ID,
+                          },
+                        ]
+                      : []
+                : selectCall === 1
+                  ? [makeOrder()]
+                  : selectCall === 4 || selectCall === 7
+                    ? [makeMarketplaceIntegration()]
+                    : selectCall === 5 || selectCall === 8
+                      ? cmdRow
+                        ? [cmdRow]
+                        : []
+                      : selectCall === 6
+                        ? [
+                            {
+                              ...makeWzaIntegration(),
+                              parentIntegrationId: MARKETPLACE_ID,
+                            },
+                          ]
+                        : [];
+            return {
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockImplementation(() =>
+                  Object.assign(Promise.resolve(rows), {
+                    limit: vi.fn().mockResolvedValue(rows),
+                  }),
+                ),
+              }),
+            };
+          }),
+          insert: vi.fn().mockImplementation(() => ({
+            values: vi
+              .fn()
+              .mockImplementation((vals: Record<string, unknown>) => {
+                if ("commandId" in vals) {
+                  cmdRow = {
+                    id: "cmd-race-1",
+                    accountId: String(vals.accountId),
+                    orderId: String(vals.orderId),
+                    integrationId: String(vals.integrationId),
+                    dispatchIdempotencyKey: String(vals.dispatchIdempotencyKey),
+                    packageIndex: Number(vals.packageIndex),
+                    commandId: String(vals.commandId),
+                    status: String(vals.status),
+                    externalShipmentId: null,
+                    carrierId: null,
+                    trackingNumbers: [],
+                    errorMessage: null,
+                  };
+                  return {
+                    onConflictDoNothing: vi.fn().mockReturnValue({
+                      returning: vi.fn().mockResolvedValue([cmdRow]),
+                    }),
+                  };
+                }
+                insertedShipments.push(vals);
+                return {
+                  returning: vi.fn().mockResolvedValue([{ id: "ship-race-1" }]),
+                };
+              }),
+          })),
+          update: vi.fn().mockImplementation(() => ({
+            set: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
+              if (cmdRow && "status" in vals) {
+                cmdRow = {
+                  ...cmdRow,
+                  status: String(vals.status),
+                  externalShipmentId:
+                    typeof vals.externalShipmentId === "string"
+                      ? vals.externalShipmentId
+                      : cmdRow.externalShipmentId,
+                };
+              }
+              return {
+                where: vi.fn().mockResolvedValue([]),
+              };
+            }),
+          })),
+          transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+            cb({
+              select: vi.fn().mockReturnValue({
+                from: vi.fn().mockReturnValue({
+                  where: vi.fn().mockReturnValue({
+                    for: vi.fn().mockReturnValue({
+                      limit: vi
+                        .fn()
+                        .mockResolvedValue([makeMarketplaceIntegration()]),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          ),
+        } as unknown as DbClient;
+        return db;
+      };
+
+      const registry = new IntegrationRegistry();
+      registry.registerMarketplace(
+        new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+      );
+      registry.registerCourier(
+        new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+      );
+
+      attemptNumber = 1;
+      await expect(
+        createCourierShipment(
+          { db: makeDbForAttempt(), vault: VAULT, registry },
+          {
+            orderId: ORDER_ID,
+            idempotencyKey: "shipment:order-race:0",
+            courierIntegrationId: WZA_ID,
+            dimensions: {
+              lengthMm: 300,
+              widthMm: 200,
+              heightMm: 100,
+              weightKg: 1,
+            },
+          },
+        ),
+      ).rejects.toMatchObject({ status: 503 });
+
+      expect(cmdRow?.status).toBe("IN_PROGRESS");
+
+      attemptNumber = 2;
+      const result = await createCourierShipment(
+        { db: makeDbForAttempt(), vault: VAULT, registry },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:order-race:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      );
+
+      expect(postCount).toBe(1);
+      expect(result.source).toBe("ALLEGRO_WZA");
+      expect(result.shipmentId).toBe(wzaUuid);
+      expect(result.trackingNumber).toBe("AD04WVNJDCM343CFR");
+      expect(result.labelFormat).toBe("PDF");
+      expect(labelDownloadIds).toEqual([]);
+      expect(insertedShipments).toHaveLength(1);
+      expect(insertedShipments[0]?.metadata).toMatchObject({
+        source: "ALLEGRO_WZA",
+        createdShipmentIds: [wzaUuid],
+      });
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 });

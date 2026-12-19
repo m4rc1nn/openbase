@@ -1,6 +1,5 @@
 import type {
   AuthMessageResponse,
-  AuthStatusResponse,
   AuthUserResponse,
   ChangePasswordRequest,
   CompleteSetupRequest,
@@ -35,10 +34,6 @@ async function authFetch<T>(
 
   const parsed: T = await response.json();
   return parsed;
-}
-
-export function getAuthStatus(): Promise<AuthStatusResponse> {
-  return authFetch<AuthStatusResponse>("/api/auth/status", { method: "GET" });
 }
 
 export function completeSetup(

@@ -6,6 +6,7 @@ import type {
   IntegrationSummary,
   WzaDeliveryProposalsResponse,
 } from "@openbase/contracts";
+import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
 import { Loader2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -84,8 +85,11 @@ export function ShipmentDispatchForm({
   onSubmit,
 }: ShipmentDispatchFormProps) {
   const t = useTranslations("packing.dispatch");
-  const isWzaSelected =
-    selectedCourier?.provider.toUpperCase() === "ALLEGRO_WZA";
+  const isWzaSelected = Boolean(
+    selectedCourier &&
+    getCourierProviderDescriptor(selectedCourier.provider)
+      .supportsDeliveryProposals,
+  );
   const hasAnyPackageError = packageErrors.some(
     (err) => err.weight || err.width || err.height || err.length,
   );

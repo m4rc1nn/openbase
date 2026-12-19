@@ -12,7 +12,10 @@ export type TemporalExecutionState =
   | { readonly kind: "UNAVAILABLE" };
 
 export interface TemporalWorkflowInspector {
-  describeWorkflow(workflowId: string): Promise<TemporalExecutionState>;
+  describeWorkflow(
+    workflowId: string,
+    workflowLabel?: string,
+  ): Promise<TemporalExecutionState>;
   close(): Promise<void>;
 }
 
@@ -71,6 +74,7 @@ export function createTemporalWorkflowInspector(options: {
   return {
     async describeWorkflow(
       workflowId: string,
+      workflowLabel = "Order synchronization workflow",
     ): Promise<TemporalExecutionState> {
       try {
         const temporalClient = await getClient();
@@ -89,26 +93,25 @@ export function createTemporalWorkflowInspector(options: {
             return {
               kind: "FAILED",
               errorCode: "WORKFLOW_FAILED",
-              errorMessage: "Order synchronization workflow failed.",
+              errorMessage: `${workflowLabel} failed.`,
             };
           case "TERMINATED":
             return {
               kind: "FAILED",
               errorCode: "WORKFLOW_TERMINATED",
-              errorMessage:
-                "Order synchronization workflow was terminated unexpectedly.",
+              errorMessage: `${workflowLabel} was terminated unexpectedly.`,
             };
           case "TIMED_OUT":
             return {
               kind: "FAILED",
               errorCode: "WORKFLOW_TIMED_OUT",
-              errorMessage: "Order synchronization workflow timed out.",
+              errorMessage: `${workflowLabel} timed out.`,
             };
           case "CANCELLED":
             return {
               kind: "FAILED",
               errorCode: "WORKFLOW_CANCELLED",
-              errorMessage: "Order synchronization workflow was cancelled.",
+              errorMessage: `${workflowLabel} was cancelled.`,
             };
           default:
             return { kind: "UNAVAILABLE" };

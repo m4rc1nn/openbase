@@ -1,4 +1,3 @@
-export * from "./example";
 export * from "./orders";
 export * from "./shipments";
 export * from "./inventory";

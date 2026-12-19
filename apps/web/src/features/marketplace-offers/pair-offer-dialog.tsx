@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useInfiniteProducts } from "@/features/products/use-products-queries";
+import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { formatMoney } from "@/lib/formatters";
 import {
   useBulkPairMarketplaceOffersMutation,

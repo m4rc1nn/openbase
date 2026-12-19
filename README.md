@@ -11,9 +11,8 @@ It connects marketplaces (Allegro, Amazon, eBay, Shopify), couriers (InPost, DPD
 - Monorepo: Turborepo + pnpm workspace
 - Language: 100% strict TypeScript (ESNext + bundler resolution with tsup, enforced by `typescript-eslint`)
 - Database: PostgreSQL 17 + Drizzle ORM (monotonic RFC 9562 UUIDv7 primary keys, typed JSONB, relations, and migration tooling)
-- Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks)
-- Storage & Cache: MinIO (S3-compatible document storage) and Redis 7 (distributed locks and rate limiting)
-- Frontend: Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Table v8 / Query v5 + Zustand + `next-themes` + `next-intl` (EN/PL)
+- Workflow Engine: Temporal (resilient retries, deterministic orchestration, saga rollbacks, embedded outbox dispatcher)
+- Frontend: Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Table v8 / Query v5 + `next-themes` + `next-intl` (EN/PL)
 - Backend Services: Fastify microservices with TypeBox JSON schema validation
 
 ---
@@ -30,23 +29,19 @@ Mermaid architecture diagrams (system and runtime topology, order lifecycle, ful
 openbase/
 ├── apps/
 │   ├── api/                     # Fastify REST API gateway, auth, and webhook ingestion
-│   ├── outbox-dispatcher/       # Standalone PostgreSQL transactional outbox -> Temporal dispatcher
-│   ├── temporal-worker/         # Temporal worker executing deterministic workflows & activities
-│   ├── web/                     # Next.js 16 operator console and WMS interface
-│   └── docs/                    # Technical and API documentation portal
+│   ├── temporal-worker/         # Temporal worker + embedded transactional outbox dispatcher
+│   └── web/                     # Next.js 16 operator console and WMS interface
 ├── packages/
 │   ├── authorization/           # Roles, permission scopes, and normalized AuthContext helpers
-│   ├── contracts/               # Shared TypeBox DTOs, request/response contracts, and formats
-│   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, and migrations
-│   ├── security/                # CredentialVault (AES-256-GCM), API key hashing, and HMAC webhook verification
-│   ├── integrations-core/       # Adapter interfaces, LRU ClientPool, RateLimiter, RefreshLock, Registry
-│   ├── integration-allegro/     # Allegro marketplace connector (orders, inventory, fulfillment)
+│   ├── contracts/               # Shared TypeBox DTOs, provider contracts, request/response schemas
+│   ├── database/                # Drizzle ORM schemas, relations, PostgreSQL client, OAuth refresh lock, migrations
+│   ├── security/                # CredentialVault (AES-256-GCM), SHA-256 hashing, HMAC webhooks, error sanitization
+│   ├── integrations-core/       # Adapter interfaces, courier capabilities, LRU ClientPool, RateLimiter, Registry
+│   ├── integration-allegro/     # Allegro marketplace & WzA courier connector (orders, inventory, fulfillment)
 │   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
-│   ├── storage/                 # S3/MinIO object storage client, streaming downloads, and in-memory test fake
-│   ├── ui/                      # Shared design system components
 │   ├── eslint-config/           # Shared ESLint configuration
 │   └── typescript-config/       # Base TypeScript compiler configurations
-├── docker-compose.yml           # Local multi-service infrastructure (PostgreSQL, Redis, Temporal, MinIO)
+├── docker-compose.yml           # Local multi-service infrastructure (PostgreSQL, Temporal)
 ├── .agents/                     # Machine-readable architecture rules and ecosystem skills
 └── AGENTS.md                    # Core operating instructions and verification rules
 ```
@@ -63,7 +58,7 @@ openbase/
 
 ### 1. Environment Configuration & Secret Generation
 
-Generate local `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/outbox-dispatcher/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`) with strong auto-generated `OPENBASE_SECRET_KEY`, PostgreSQL, Redis, and MinIO passwords:
+Generate local `.env` files across all workspace apps (`apps/api/.env`, `apps/temporal-worker/.env`, `apps/web/.env.local`, `packages/database/.env`, and root `.env`) with strong auto-generated `OPENBASE_SECRET_KEY` and PostgreSQL passwords:
 
 ```bash
 pnpm run env:setup
@@ -71,11 +66,11 @@ pnpm run env:setup
 
 ### 2. Start Infrastructure & Apply Migrations
 
-Start PostgreSQL, password-protected Redis, Temporal Server, and MinIO in the background (dev ports are bound strictly to `127.0.0.1`; `docker-compose.prod.yml` publishes only the web console and zero internal infrastructure ports):
+Start PostgreSQL and Temporal Server in the background (dev ports are bound strictly to `127.0.0.1`; `docker-compose.prod.yml` publishes only the web console and zero internal infrastructure ports):
 
 ```bash
 docker compose up -d                                                                # Local dev infrastructure (127.0.0.1 only)
-docker compose --profile full up -d --build                                         # Infrastructure + API, Web, outbox-dispatcher, temporal-worker
+docker compose --profile full up -d --build                                         # Infrastructure + API, Web, temporal-worker (5 services)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d --build  # Hardened production stack
 ```
 
@@ -109,10 +104,7 @@ On a fresh installation with zero users, OpenBase boots fail-closed: every conso
 Local dev service endpoints (loopback `127.0.0.1` only):
 
 - PostgreSQL: `127.0.0.1:5432`
-- Redis: `127.0.0.1:6379` (password-authenticated via `REDIS_PASSWORD`)
 - Temporal UI: `http://127.0.0.1:8233`
-- MinIO S3 API: `http://127.0.0.1:9000`
-- MinIO Web Console: `http://127.0.0.1:9001`
 
 To stop infrastructure:
 
@@ -153,7 +145,7 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `order_status_history` - Audit trail of order status transitions with previous/new status, actor tracking, and correlation IDs
 - `order_sync_runs` - Durable order synchronization run history (`PENDING`, `RUNNING`, `COMPLETED`, `FAILED`) with partial unique active-run protection, outbox/Temporal correlation, progress counters, and sanitized error diagnostics
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
-- `shipments` - Courier and Allegro WzA shipment records (`shipment_id`, `tracking_number`, `label_storage_key`, `dispatch_confirmed_at`, `cancelled_at`)
+- `shipments` - Courier and Allegro WzA shipment records (`external_shipment_id`, `tracking_number`, `label_format`, `dispatch_confirmed_at`, `cancelled_at`; labels streamed live without object storage)
 - `products`, `product_variants` - Product catalog with partial unique SKU indexes and composite tenant foreign keys
 - `variant_inventory_revisions`, `inventory_levels`, `inventory_lots`, `inventory_movements`, `inventory_reservations`, `marketplace_offers`, `product_listings` - Single-warehouse (`MAIN`) per-account inventory engine with versioned stock levels, FIFO/lot records, immutable movement ledger, order reservations, and marketplace offer/listing sync tracking (no multi-warehouse transfers or full WMS)
 
@@ -220,7 +212,7 @@ Fastify backend REST API gateway microservice:
 
 - 100% TypeBox schema validation with `@fastify/type-provider-typebox`
 - Multi-mode authentication: opaque SHA-256 DB-backed user sessions (`x-openbase-session` / cookie), stateless external-IdP JWT verification (`RS256` / `EdDSA` via JWKS or public key), and SHA-256 hashed machine-to-machine API keys normalized into `request.auth`
-- Redis-backed distributed rate limiting (`@fastify/rate-limit` + `ioredis`) with strict auth/setup limits and production startup fail-closed env validation
+- In-process rate limiting (`@fastify/rate-limit`) with strict auth/setup limits and production startup fail-closed env validation
 - First-install setup (`/api/v1/setup/*`), interactive auth & recovery (`/api/v1/auth/*`), and admin-only team user management (`/api/v1/users/*`) endpoints with immutable audit logging
 - Explicit scope-based RBAC authorization (`fastify.requireScopes`)
 - Raw request body preservation (`fastify-raw-body`) for webhook HMAC verification
@@ -230,13 +222,13 @@ Fastify backend REST API gateway microservice:
 - Graceful shutdown lifecycle management via `close-with-grace`
 - Multi-stage production container build with non-root security context
 
-### `@openbase/outbox-dispatcher`
+### Embedded Outbox Dispatcher (`apps/temporal-worker/src/outbox/dispatcher.ts`)
 
-Standalone transactional outbox dispatcher process:
+Runs inside `@openbase/temporal-worker`:
 
 - Claims pending and expired-lease events from `outbox_events` using PostgreSQL `FOR UPDATE SKIP LOCKED`
 - Commits DB claims immediately before dispatching to Temporal (never holds DB transactions open across RPCs)
-- Bounded concurrency, dispatch timeouts, lease recovery, and jittered exponential backoff retries
+- Bounded concurrency, dispatch timeouts, lease recovery, jittered exponential backoff retries, and `DEAD_LETTER` cascade to `order_sync_runs` / `marketplace_offer_sync_runs`
 - Idempotent Temporal workflow dispatching with deterministic workflow IDs and already-started reconciliation
 
 ### `@openbase/security` & `@openbase/authorization`
@@ -258,7 +250,7 @@ Next.js 16 App Router operator console and WMS interface:
 - Fail-closed first-installation `/setup` gate (email + password only), `/login` with self-hosted recovery guidance, `/reset-password` for one-time invite/reset tokens, `/change-password` for temporary passwords, and admin-only **Users & Access** (`/settings/users`) workspace for onboarding managers and warehouse pickers
 - Typed API client built on `@openbase/contracts` with structured RFC 9457 `ApiProblemError` normalization and centralized TanStack Query v5 key factory
 - Design system built on Tailwind CSS v4, `shadcn/ui` primitives, `next-themes` color-scheme theming, and OpenBase-specific status/readiness components
-- Persistent client UI preferences via Zustand (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
+- Persistent client UI preferences via zero-dependency `useSyncExternalStore` (`openbase:ui:v1`) and responsive `AppShell` with live API, PostgreSQL, and Temporal readiness monitoring
 - Standardized operational data tables (`components/data-table/` with TanStack Table v8, entity-ID selection across pages, sticky bulk action bars, inline primary/secondary row action buttons alongside right-edge Operations menus, URL-driven filters, and formula-safe CSV export) plus accessible Base UI `ToastProvider` notifications
 - Orders Inbox & Detail Workspace (`/orders`, `/orders/[id]`) with URL-driven filters (including `createdFrom`/`createdTo` date range), `useInfiniteQuery` cursor pagination ("Load more"), compact 125%-scaling-friendly columns (Order, Product thumbnail/name/qty, Customer, Delivery, Payment & verified COD, Shipment & 100x150 mm PDF Label, Actions), cross-page row selection, atomic batch status transitions, batch merged 100x150 mm PDF label printing (`POST /api/proxy/v1/shipments/labels/batch`), single-row inline expansion (`OrderExpandedRow` with lazy-loaded `Items` | `Shipping & Customer` | `History` tabs), and dedicated `/orders/[id]` workspace with persistent Order Identity Header, URL-synced `Overview` | `Items` | `Shipping & Customer` | `History` tabs, reservation-backed product variant deep links, and manual return-inspection reminders (no automatic restock on `RETURNED`)
 - Packing Station (`/packing`) with cursor-paginated packable order queue (`PAID` / `PACKED`) sorted by closest Allegro `dispatchDeadline` then FIFO, `?orderId=` deep-linking, manual UUID/external ID lookup, source channel badge, large line-item thumbnails and `> 1` quantity highlights, Web Audio acoustic feedback, order-scoped courier eligibility (preventing cross-account Allegro WzA selection while allowing independent direct courier fallback), dispatch status polling, 100x150 mm inline print/download, and printable picking lists
@@ -269,7 +261,7 @@ Next.js 16 App Router operator console and WMS interface:
 
 ### Helper Scripts
 
-- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, auto-generates strong random `OPENBASE_SECRET_KEY`, PostgreSQL, Redis, and MinIO passwords, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/outbox-dispatcher`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
+- `pnpm run env:setup` (`scripts/setup-env.mjs`): Interactive environment configuration wizard that validates inputs, auto-generates strong random `OPENBASE_SECRET_KEY` and PostgreSQL passwords, writes `.env` files for root Docker Compose, `apps/api`, `apps/temporal-worker`, `apps/web`, and `packages/database` with `0600` permissions, and optionally runs `db:migrate`. Supports `--yes` (non-interactive defaults) and `--dry-run`.
 - `pnpm run db:migrate`: Applies pending Drizzle migrations in `packages/database`.
 - `pnpm run admin:bootstrap` (`scripts/bootstrap-admin.mjs`): Optional headless CLI to create the initial administrator account before exposing the web console (permanently closing `/setup`).
 - `pnpm run admin:reset-password` (`scripts/reset-password.mjs`): Host-level password recovery CLI to set a new password directly (hidden prompt or `--password-file`) or generate a single-use 30-minute `/reset-password?token=...` link (`--link`), revoking all active sessions.

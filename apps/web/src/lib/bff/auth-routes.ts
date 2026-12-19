@@ -1,12 +1,8 @@
-import { randomUUID } from "node:crypto";
 import {
   PROBLEM_TYPES,
-  createProblemDetails,
   resolveProblemType,
   type AuthSessionApiResponse,
-  type AuthStatusResponse,
   type AuthUserResponse,
-  type SetupStatusResponse,
 } from "@openbase/contracts";
 import { getBffConfig, type BffConfig } from "./config";
 import {
@@ -16,6 +12,7 @@ import {
   readSessionCookie,
 } from "./cookies";
 import { validateCsrfRequest } from "./csrf";
+import { createProblemResponse, resolveCorrelationId } from "./problem";
 
 export interface AuthBffOptions {
   readonly config?: BffConfig;
@@ -59,38 +56,6 @@ async function readBoundedAuthBody(
     };
   }
   return { ok: true, body: new TextDecoder().decode(rawBuffer) };
-}
-
-function resolveCorrelationId(request: Request): string {
-  const incoming = request.headers.get("x-request-id")?.trim();
-  if (incoming && incoming.length > 0 && incoming.length <= 128) {
-    return incoming;
-  }
-  return randomUUID();
-}
-
-function createProblemResponse(params: {
-  status: number;
-  type?: string;
-  title: string;
-  detail: string;
-  correlationId: string;
-}): Response {
-  const problem = createProblemDetails({
-    status: params.status,
-    type: params.type,
-    title: params.title,
-    detail: params.detail,
-    correlationId: params.correlationId,
-  });
-  return new Response(JSON.stringify(problem), {
-    status: params.status,
-    headers: {
-      "content-type": "application/problem+json; charset=utf-8",
-      "x-request-id": params.correlationId,
-      "cache-control": "no-store",
-    },
-  });
 }
 
 function createJsonResponse(
@@ -175,129 +140,6 @@ function isAuthSessionResponse(
     typeof value.user === "object" &&
     value.user !== null
   );
-}
-
-function isSetupStatusResponse(value: unknown): value is SetupStatusResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "initialized" in value &&
-    typeof value.initialized === "boolean"
-  );
-}
-
-function isAuthUserResponse(value: unknown): value is AuthUserResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "user" in value &&
-    typeof value.user === "object" &&
-    value.user !== null
-  );
-}
-
-export async function handleAuthStatus(
-  request: Request,
-  options: AuthBffOptions = {},
-): Promise<Response> {
-  const correlationId = resolveCorrelationId(request);
-  const config = options.config ?? getBffConfig(options.env);
-  const fetchImpl = options.fetchImpl ?? fetch;
-
-  let setupRes: Response;
-  try {
-    setupRes = await fetchImpl(`${config.apiBaseUrl}/api/v1/setup/status`, {
-      method: "GET",
-      headers: buildUpstreamHeaders(request, correlationId),
-      cache: "no-store",
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-  } catch {
-    return createProblemResponse({
-      status: 502,
-      type: PROBLEM_TYPES.BAD_GATEWAY,
-      title: "Upstream API unavailable",
-      detail: "Unable to reach the OpenBase API server.",
-      correlationId,
-    });
-  }
-
-  if (!setupRes.ok) {
-    return forwardUpstreamError(setupRes, correlationId);
-  }
-
-  const setupJson: unknown = await setupRes.json();
-  if (!isSetupStatusResponse(setupJson)) {
-    return createProblemResponse({
-      status: 502,
-      type: PROBLEM_TYPES.BAD_GATEWAY,
-      title: "Invalid setup status response",
-      detail: "Unexpected setup status payload from OpenBase API.",
-      correlationId,
-    });
-  }
-
-  if (!setupJson.initialized) {
-    const payload: AuthStatusResponse = {
-      initialized: false,
-      authenticated: false,
-      user: null,
-    };
-    return createJsonResponse(payload, 200, correlationId);
-  }
-
-  const sessionToken = readSessionCookie(request, config.sessionCookieName);
-  if (!sessionToken) {
-    const payload: AuthStatusResponse = {
-      initialized: true,
-      authenticated: false,
-      user: null,
-    };
-    return createJsonResponse(payload, 200, correlationId);
-  }
-
-  try {
-    const meRes = await fetchImpl(`${config.apiBaseUrl}/api/v1/auth/me`, {
-      method: "GET",
-      headers: buildUpstreamHeaders(request, correlationId, sessionToken),
-      cache: "no-store",
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-
-    if (!meRes.ok) {
-      const payload: AuthStatusResponse = {
-        initialized: true,
-        authenticated: false,
-        user: null,
-      };
-      return createJsonResponse(payload, 200, correlationId);
-    }
-
-    const meJson: unknown = await meRes.json();
-    if (!isAuthUserResponse(meJson)) {
-      const payload: AuthStatusResponse = {
-        initialized: true,
-        authenticated: false,
-        user: null,
-      };
-      return createJsonResponse(payload, 200, correlationId);
-    }
-
-    const payload: AuthStatusResponse = {
-      initialized: true,
-      authenticated: true,
-      user: meJson.user,
-    };
-    return createJsonResponse(payload, 200, correlationId);
-  } catch {
-    return createProblemResponse({
-      status: 502,
-      type: PROBLEM_TYPES.BAD_GATEWAY,
-      title: "Upstream API unavailable",
-      detail: "Unable to reach the OpenBase API server.",
-      correlationId,
-    });
-  }
 }
 
 async function handleSessionIssuingPost(

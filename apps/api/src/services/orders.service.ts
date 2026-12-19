@@ -15,7 +15,6 @@ import {
   auditLogs,
   fulfillOrderInventoryInTx,
   inventoryReservations,
-  marketplaceOffers,
   orderItems,
   orders,
   orderStatusHistory,
@@ -30,26 +29,24 @@ import {
 import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
-  extractOrderItemImageUrl,
-  extractOrderItemOfferId,
-  extractOrderOperationalSignals,
   OrderStatus,
-  OrderStatusGroup,
-  PaymentStatus,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
   type ListOrdersResponse,
   type OrderDetailResponse,
   type OrderListQuery,
-  type OrderPrimaryItemPreview,
   type OrderShipmentSummary,
   type OrderSummary,
-  type OrderTabCounts,
   type UpdateOrderStatusRequest,
 } from "@openbase/contracts";
-import { BadRequestError, NotFoundError } from "../lib/errors/domain-errors";
+import { NotFoundError } from "../lib/errors/domain-errors";
 import { mapInventoryDomainError } from "../lib/inventory/errors";
 import { assertValidOrderTransition } from "../lib/orders/status-machine";
+import {
+  findOrderIdsWithRecoverableWzaCommands,
+  hasRecoverableWzaCommandForOrder,
+  isShipmentLabelDownloadable,
+} from "./shipments/wza-commands";
 
 export interface OrdersService {
   listOrders(
@@ -70,363 +67,31 @@ export interface OrdersService {
   ): Promise<BatchUpdateOrderStatusResponse>;
 }
 
+import {
+  resolveMissingOrderItemImages,
+  type OrderItemImageInput,
+  type OrderItemPreviewSummary,
+} from "./orders/item-images";
+import {
+  buildStatusGroupCondition,
+  computeOrderTabCounts,
+  decodeOrdersCursor,
+  effectiveOrderCreatedAtSql,
+  encodeOrdersCursor,
+  ORDER_STATUS_MAP,
+  parseDateBoundary,
+  resolveOrderEffectiveCreatedAt,
+  toOrderSummary,
+} from "./orders/queries-and-mappers";
+
+export {
+  decodeOrdersCursor,
+  encodeOrdersCursor,
+  resolveOrderEffectiveCreatedAt,
+};
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
-  NEW: OrderStatus.NEW,
-  PAID: OrderStatus.PAID,
-  PACKED: OrderStatus.PACKED,
-  DISPATCHED: OrderStatus.DISPATCHED,
-  DELIVERED: OrderStatus.DELIVERED,
-  CANCELLED: OrderStatus.CANCELLED,
-  RETURNED: OrderStatus.RETURNED,
-};
-
-const PAYMENT_STATUS_MAP: Readonly<Record<string, PaymentStatus>> = {
-  UNPAID: PaymentStatus.UNPAID,
-  PAID: PaymentStatus.PAID,
-  CASH_ON_DELIVERY: PaymentStatus.CASH_ON_DELIVERY,
-  REFUNDED: PaymentStatus.REFUNDED,
-  PARTIALLY_REFUNDED: PaymentStatus.PARTIALLY_REFUNDED,
-};
-
-interface DecodedCursor {
-  createdAt: Date;
-  id: string;
-}
-
-export function resolveOrderEffectiveCreatedAt(order: {
-  readonly externalCreatedAt: Date | null;
-  readonly createdAt: Date;
-}): Date {
-  return order.externalCreatedAt ?? order.createdAt;
-}
-
-const effectiveOrderCreatedAtSql = sql<Date>`COALESCE(${orders.externalCreatedAt}, ${orders.createdAt})`;
-
-export function encodeOrdersCursor(createdAt: Date, id: string): string {
-  return Buffer.from(
-    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
-    "utf8",
-  ).toString("base64url");
-}
-
-export function decodeOrdersCursor(cursor: string): DecodedCursor {
-  try {
-    const raw = Buffer.from(cursor, "base64url").toString("utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      Array.isArray(parsed) ||
-      !("createdAt" in parsed) ||
-      !("id" in parsed) ||
-      typeof parsed.createdAt !== "string" ||
-      typeof parsed.id !== "string" ||
-      !UUID_REGEX.test(parsed.id)
-    ) {
-      throw new BadRequestError("Invalid pagination cursor format.");
-    }
-
-    const createdAt = new Date(parsed.createdAt);
-    if (Number.isNaN(createdAt.getTime())) {
-      throw new BadRequestError("Invalid pagination cursor timestamp.");
-    }
-
-    return { createdAt, id: parsed.id };
-  } catch (err) {
-    if (err instanceof BadRequestError) {
-      throw err;
-    }
-    throw new BadRequestError("Invalid pagination cursor.");
-  }
-}
-
-interface OrderItemPreviewSummary {
-  readonly itemsCount: number;
-  readonly totalUnits: number;
-  readonly primaryItem: OrderPrimaryItemPreview | null;
-}
-
-interface OrderItemImageInput {
-  readonly integrationId: string | null;
-  readonly sku: string;
-  readonly imageUrl: string | null;
-  readonly metadata: unknown;
-}
-
-function nonEmptyTrimmed(value: unknown): string | null {
-  if (typeof value !== "string") {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-async function resolveMissingOrderItemImages(
-  db: DbClient,
-  accountId: string,
-  items: readonly OrderItemImageInput[],
-): Promise<(item: OrderItemImageInput) => string | null> {
-  const missingItems = items.filter(
-    (item) => nonEmptyTrimmed(item.imageUrl) === null,
-  );
-  if (missingItems.length === 0) {
-    return (item) => nonEmptyTrimmed(item.imageUrl);
-  }
-
-  const offerIds = new Set<string>();
-  const integrationIds = new Set<string>();
-  const skus = new Set<string>();
-
-  for (const item of missingItems) {
-    if (extractOrderItemImageUrl(item.metadata) !== null) {
-      continue;
-    }
-    const offerId = extractOrderItemOfferId(item.metadata);
-    if (offerId !== null) {
-      offerIds.add(offerId);
-      const integrationId = nonEmptyTrimmed(item.integrationId);
-      if (integrationId !== null) {
-        integrationIds.add(integrationId);
-      }
-    }
-    const sku = nonEmptyTrimmed(item.sku);
-    if (sku !== null) {
-      skus.add(sku);
-    }
-  }
-
-  const [offerRows, variantRows] = await Promise.all([
-    offerIds.size > 0
-      ? db
-          .select({
-            integrationId: marketplaceOffers.integrationId,
-            externalOfferId: marketplaceOffers.externalOfferId,
-            imageUrl: marketplaceOffers.imageUrl,
-          })
-          .from(marketplaceOffers)
-          .where(
-            and(
-              eq(marketplaceOffers.accountId, accountId),
-              ...(integrationIds.size > 0
-                ? [
-                    inArray(marketplaceOffers.integrationId, [
-                      ...integrationIds,
-                    ]),
-                  ]
-                : []),
-              inArray(marketplaceOffers.externalOfferId, [...offerIds]),
-            ),
-          )
-      : Promise.resolve([]),
-    skus.size > 0
-      ? db
-          .select({
-            sku: productVariants.sku,
-            variantImageUrl: productVariants.imageUrl,
-            productImageUrl: products.imageUrl,
-          })
-          .from(productVariants)
-          .innerJoin(
-            products,
-            and(
-              eq(products.id, productVariants.productId),
-              eq(products.accountId, productVariants.accountId),
-              isNull(products.deletedAt),
-            ),
-          )
-          .where(
-            and(
-              eq(productVariants.accountId, accountId),
-              isNull(productVariants.deletedAt),
-              inArray(productVariants.sku, [...skus]),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-
-  const offerImageByScopedKey = new Map<string, string>();
-  const offerImageByExternalId = new Map<string, string>();
-  for (const row of offerRows) {
-    const img = nonEmptyTrimmed(row.imageUrl);
-    if (img === null) {
-      continue;
-    }
-    offerImageByScopedKey.set(
-      `${row.integrationId}:${row.externalOfferId}`,
-      img,
-    );
-    if (!offerImageByExternalId.has(row.externalOfferId)) {
-      offerImageByExternalId.set(row.externalOfferId, img);
-    }
-  }
-
-  const variantImageBySku = new Map<string, string>();
-  for (const row of variantRows) {
-    const img =
-      nonEmptyTrimmed(row.variantImageUrl) ??
-      nonEmptyTrimmed(row.productImageUrl);
-    if (img !== null && !variantImageBySku.has(row.sku)) {
-      variantImageBySku.set(row.sku, img);
-    }
-  }
-
-  return (item: OrderItemImageInput): string | null => {
-    const direct = nonEmptyTrimmed(item.imageUrl);
-    if (direct !== null) {
-      return direct;
-    }
-    const metaImg = extractOrderItemImageUrl(item.metadata);
-    if (metaImg !== null) {
-      return metaImg;
-    }
-    const offerId = extractOrderItemOfferId(item.metadata);
-    if (offerId !== null) {
-      if (item.integrationId !== null) {
-        const scoped = offerImageByScopedKey.get(
-          `${item.integrationId}:${offerId}`,
-        );
-        if (scoped !== undefined) {
-          return scoped;
-        }
-      }
-      const unscoped = offerImageByExternalId.get(offerId);
-      if (unscoped !== undefined) {
-        return unscoped;
-      }
-    }
-    const sku = nonEmptyTrimmed(item.sku);
-    if (sku !== null) {
-      const variantImg = variantImageBySku.get(sku);
-      if (variantImg !== undefined) {
-        return variantImg;
-      }
-    }
-    return null;
-  };
-}
-
-function toOrderSummary(
-  row: typeof orders.$inferSelect,
-  shipment: OrderShipmentSummary | null = null,
-  itemTotals?: OrderItemPreviewSummary,
-): OrderSummary {
-  const signals = extractOrderOperationalSignals({
-    invoiceAddress: row.invoiceAddress,
-    metadata: row.metadata,
-  });
-
-  return {
-    id: row.id,
-    accountId: row.accountId,
-    integrationId: row.integrationId,
-    externalOrderId: row.externalOrderId,
-    status: ORDER_STATUS_MAP[row.status] ?? OrderStatus.NEW,
-    paymentStatus:
-      PAYMENT_STATUS_MAP[row.paymentStatus] ?? PaymentStatus.UNPAID,
-    customerName: row.customerName,
-    customerEmail: row.customerEmail,
-    customerPhone: row.customerPhone,
-    deliveryAddress: row.deliveryAddress,
-    invoiceAddress: row.invoiceAddress,
-    pickupPointId: row.pickupPointId,
-    totalGross: row.totalGross,
-    currency: row.currency,
-    ...(itemTotals
-      ? {
-          itemsCount: itemTotals.itemsCount,
-          totalUnits: itemTotals.totalUnits,
-          primaryItem: itemTotals.primaryItem,
-        }
-      : {}),
-    buyerLogin: signals.buyerLogin,
-    deliveryMethod: signals.deliveryMethod,
-    hasInvoiceRequest: signals.hasInvoiceRequest,
-    hasBuyerMessage: signals.hasBuyerMessage,
-    buyerMessage: signals.buyerMessage,
-    dispatchDeadline: signals.dispatchDeadline,
-    metadata: row.metadata,
-    externalCreatedAt: row.externalCreatedAt
-      ? row.externalCreatedAt.toISOString()
-      : null,
-    shipment,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
-
-function buildStatusGroupCondition(group: OrderStatusGroup): SQL {
-  switch (group) {
-    case OrderStatusGroup.TO_SHIP:
-      return inArray(orders.status, [OrderStatus.PAID, OrderStatus.PACKED]);
-    case OrderStatusGroup.UNPAID:
-      return eq(orders.status, OrderStatus.NEW);
-    case OrderStatusGroup.DISPATCHED:
-      return eq(orders.status, OrderStatus.DISPATCHED);
-    case OrderStatusGroup.DELIVERED:
-      return eq(orders.status, OrderStatus.DELIVERED);
-    case OrderStatusGroup.CANCELLED_RETURNED:
-      return inArray(orders.status, [
-        OrderStatus.CANCELLED,
-        OrderStatus.RETURNED,
-      ]);
-  }
-}
-
-function computeOrderTabCounts(
-  rows: readonly { readonly status: string; readonly count: number }[],
-): OrderTabCounts {
-  let all = 0;
-  let toShip = 0;
-  let unpaid = 0;
-  let dispatched = 0;
-  let delivered = 0;
-  let cancelledReturned = 0;
-
-  for (const row of rows) {
-    const count = Number(row.count) || 0;
-    all += count;
-    if (row.status === OrderStatus.PAID || row.status === OrderStatus.PACKED) {
-      toShip += count;
-    } else if (row.status === OrderStatus.NEW) {
-      unpaid += count;
-    } else if (row.status === OrderStatus.DISPATCHED) {
-      dispatched += count;
-    } else if (row.status === OrderStatus.DELIVERED) {
-      delivered += count;
-    } else if (
-      row.status === OrderStatus.CANCELLED ||
-      row.status === OrderStatus.RETURNED
-    ) {
-      cancelledReturned += count;
-    }
-  }
-
-  return {
-    all,
-    toShip,
-    unpaid,
-    dispatched,
-    delivered,
-    cancelledReturned,
-  };
-}
-
-function parseDateBoundary(value: string, boundary: "start" | "end"): Date {
-  const iso =
-    /^\d{4}-\d{2}-\d{2}$/.test(value) && boundary === "end"
-      ? `${value}T23:59:59.999Z`
-      : /^\d{4}-\d{2}-\d{2}$/.test(value) && boundary === "start"
-        ? `${value}T00:00:00.000Z`
-        : value;
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new BadRequestError(`Invalid date filter '${value}'.`);
-  }
-  return parsed;
-}
 
 export function createDrizzleOrdersService(db: DbClient): OrdersService {
   return {
@@ -557,8 +222,10 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           : [[], []];
 
       const shipmentByOrderId = new Map<string, OrderShipmentSummary>();
+      const pendingLabelOrderIds: string[] = [];
       for (const s of shipmentRows) {
         if (!shipmentByOrderId.has(s.orderId)) {
+          const hasLabel = isShipmentLabelDownloadable(s);
           shipmentByOrderId.set(s.orderId, {
             id: s.id,
             carrier: s.carrier,
@@ -566,8 +233,29 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             trackingUrl: s.trackingUrl,
             status: s.status,
             labelFormat: s.labelFormat,
-            hasLabel: Boolean(s.labelObjectKey),
+            hasLabel,
           });
+          if (!hasLabel && !s.cancelledAt) {
+            pendingLabelOrderIds.push(s.orderId);
+          }
+        }
+      }
+
+      if (pendingLabelOrderIds.length > 0) {
+        const recoverableOrderIds =
+          await findOrderIdsWithRecoverableWzaCommands(
+            db,
+            auth.accountId,
+            pendingLabelOrderIds,
+          );
+        for (const orderId of recoverableOrderIds) {
+          const summary = shipmentByOrderId.get(orderId);
+          if (summary) {
+            shipmentByOrderId.set(orderId, {
+              ...summary,
+              hasLabel: true,
+            });
+          }
         }
       }
 
@@ -785,6 +473,17 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       }
 
       const latestShipment = latestShipments[0];
+      let hasLabel = false;
+      if (latestShipment) {
+        hasLabel = isShipmentLabelDownloadable(latestShipment);
+        if (!hasLabel && !latestShipment.cancelledAt) {
+          hasLabel = await hasRecoverableWzaCommandForOrder(
+            db,
+            auth.accountId,
+            order.id,
+          );
+        }
+      }
       const shipmentSummary: OrderShipmentSummary | null = latestShipment
         ? {
             id: latestShipment.id,
@@ -793,7 +492,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             trackingUrl: latestShipment.trackingUrl,
             status: latestShipment.status,
             labelFormat: latestShipment.labelFormat,
-            hasLabel: Boolean(latestShipment.labelObjectKey),
+            hasLabel,
           }
         : null;
 

@@ -135,6 +135,17 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
     return client.shipments.downloadLabelA6Pdf(shipmentIds);
   }
 
+  async downloadLabel(
+    credentials: Record<string, unknown>,
+    shipmentId: string,
+  ): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }> {
+    const buffer = await this.downloadWzaLabelA6Pdf(credentials, [shipmentId]);
+    return {
+      buffer,
+      format: LabelFormat.PDF,
+    };
+  }
+
   async cancelWzaShipment(
     credentials: Record<string, unknown>,
     shipmentId: string,
@@ -348,15 +359,11 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
     );
     const extracted = extractAllegroPackageWaybills(details);
     const trackingNumber = extracted[0]?.carrierWaybill ?? "";
-    const labelPdf = await client.shipments.downloadLabelA6Pdf([
-      commandStatus.shipmentId,
-    ]);
 
     return {
       shipmentId: commandStatus.shipmentId,
       trackingNumber,
       labelFormat: LabelFormat.PDF,
-      labelBufferBase64: labelPdf.toString("base64"),
     };
   }
 

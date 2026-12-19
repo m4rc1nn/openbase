@@ -6,26 +6,49 @@ import {
   type CourierProviderDescriptor,
 } from "@openbase/contracts";
 
+const DESCRIPTOR_MAP = new Map<string, CourierProviderDescriptor>([
+  [
+    CoreIntegrationProvider.ALLEGRO_WZA,
+    {
+      provider: CoreIntegrationProvider.ALLEGRO_WZA,
+      bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+      requiredParentProvider: CoreIntegrationProvider.ALLEGRO,
+      inheritsParentCredentials: true,
+      maxActivePerParent: 1,
+      supportsDeliveryProposals: true,
+      supportsProtocolPdf: true,
+      supportsPickupScheduling: true,
+    },
+  ],
+  [
+    CoreIntegrationProvider.INPOST,
+    {
+      provider: CoreIntegrationProvider.INPOST,
+      bindingMode: CourierBindingMode.INDEPENDENT,
+      inheritsParentCredentials: false,
+      maxActivePerParent: null,
+      supportedCodCurrencies: ["PLN"],
+    },
+  ],
+]);
+
 /**
  * Declarative courier binding capabilities keyed by normalized provider ID.
  */
 export const COURIER_PROVIDER_DESCRIPTORS: Readonly<
   Record<string, CourierProviderDescriptor>
-> = {
-  [CoreIntegrationProvider.ALLEGRO_WZA]: {
-    provider: CoreIntegrationProvider.ALLEGRO_WZA,
-    bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
-    requiredParentProvider: CoreIntegrationProvider.ALLEGRO,
-    inheritsParentCredentials: true,
-    maxActivePerParent: 1,
-  },
-  [CoreIntegrationProvider.INPOST]: {
-    provider: CoreIntegrationProvider.INPOST,
-    bindingMode: CourierBindingMode.INDEPENDENT,
-    inheritsParentCredentials: false,
-    maxActivePerParent: null,
-  },
-};
+> = Object.fromEntries(DESCRIPTOR_MAP.entries());
+
+/**
+ * Registers or overrides a courier provider's declarative capability descriptor
+ * so new courier connectors do not require editing core eligibility tables.
+ */
+export function registerCourierProviderDescriptor(
+  descriptor: CourierProviderDescriptor,
+): void {
+  const normalized = descriptor.provider.trim().toUpperCase();
+  DESCRIPTOR_MAP.set(normalized, { ...descriptor, provider: normalized });
+}
 
 /**
  * Resolves the binding capability descriptor for any courier provider.
@@ -35,7 +58,7 @@ export function getCourierProviderDescriptor(
   provider: string,
 ): CourierProviderDescriptor {
   const normalized = provider.trim().toUpperCase();
-  const known = COURIER_PROVIDER_DESCRIPTORS[normalized];
+  const known = DESCRIPTOR_MAP.get(normalized);
   if (known) {
     return known;
   }
@@ -77,7 +100,7 @@ export function getBoundCourierDescriptorsForMarketplace(
   marketplaceProvider: string,
 ): readonly CourierProviderDescriptor[] {
   const normalized = marketplaceProvider.trim().toUpperCase();
-  return Object.values(COURIER_PROVIDER_DESCRIPTORS).filter(
+  return Array.from(DESCRIPTOR_MAP.values()).filter(
     (descriptor) =>
       descriptor.bindingMode === CourierBindingMode.MARKETPLACE_BOUND &&
       descriptor.requiredParentProvider?.toUpperCase() === normalized,

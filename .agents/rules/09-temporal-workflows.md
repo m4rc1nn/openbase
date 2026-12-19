@@ -38,10 +38,10 @@ Temporal workflows run inside a deterministic execution sandbox. A workflow func
 Temporal persists all Workflow inputs, outputs, signals, and event histories in its database and displays them in the Temporal Web UI.
 
 1. **Never Pass Decrypted Credentials or Binaries to Workflows:**
-   - Workflow inputs and results must ONLY carry entity identifiers and object-storage keys (`{ integrationId }`, `{ webhookEventId }`, `labelObjectKey`).
+   - Workflow inputs and results must ONLY carry entity identifiers and sanitized metadata (`{ integrationId }`, `{ webhookEventId }`, `{ shipmentId, trackingNumber }`).
    - Workflows and activities must never pass raw PDF/ZPL binaries or raw webhook payloads through Temporal history.
-2. **Activity-Level Decryption & Storage Offloading:**
-   - The Activity is responsible for reading encrypted credentials from PostgreSQL, decrypting them in-memory via `CredentialVault`, uploading binary waybills to `@openbase/storage`, and returning sanitized metadata.
+2. **Activity-Level Decryption:**
+   - The Activity is responsible for reading encrypted credentials from PostgreSQL, decrypting them in-memory via `CredentialVault`, calling external APIs, and returning sanitized metadata. Shipping labels are fetched on demand directly from the Allegro WzA or courier API by `apps/api` when downloaded.
 
 ---
 
@@ -130,5 +130,8 @@ To prevent race conditions where an older inventory snapshot overwrites a newer 
 2. **Workflow ID Conventions:**
    - `sync-orders:${integrationId}` with `WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY`.
    - `fulfill-order:${orderId}`.
-3. **Graceful Shutdown:**
-   - Workers must listen for `SIGTERM` and `SIGINT` to complete in-flight activities or cancel cleanly before process exit.
+3. **Embedded Outbox Dispatcher & Activity Organization:**
+   - `apps/temporal-worker/src/outbox/dispatcher.ts` runs the transactional outbox polling loop directly inside the worker process (gracefully stopped on `SIGTERM`/`SIGINT`), cascading `DEAD_LETTER` outcomes to `order_sync_runs` and `marketplace_offer_sync_runs`.
+   - Large activity modules are decomposed into focused subpackages while keeping entry points thin: `src/activities/orders/{types,status-resolution,runs,persist}.ts`, `src/activities/shipments/{types,helpers,direct-courier,persist,cancel,wza-create}.ts`, and `src/activities/offers/import-domain.ts`.
+4. **Graceful Shutdown:**
+   - Workers must listen for `SIGTERM` and `SIGINT` to stop the embedded outbox loop and complete in-flight activities or cancel cleanly before process exit.

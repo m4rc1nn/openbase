@@ -1,7 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { LabelFormatSchema, TrackingStatusSchema } from "./couriers";
-import { AddressSchema } from "./orders";
 
 export const ShipmentPackageTypeSchema = Type.Union([
   Type.Literal("PACKAGE"),
@@ -163,7 +162,6 @@ export const CreatedShipmentSummarySchema = Type.Object(
     trackingUrl: Type.Union([Type.String(), Type.Null()]),
     status: Type.String(),
     labelFormat: Type.Union([LabelFormatSchema, Type.Null()]),
-    labelSizeBytes: Type.Union([Type.Integer(), Type.Null()]),
   },
   { additionalProperties: false },
 );
@@ -243,88 +241,6 @@ export function validateDispatchShipmentPackage(
   return { valid: false, errors };
 }
 
-export const WzaDeliveryProposalsQuerySchema = Type.Object(
-  {
-    courierIntegrationId: Type.Optional(Type.String({ format: "uuid" })),
-  },
-  { additionalProperties: false },
-);
-export type WzaDeliveryProposalsQuery = Static<
-  typeof WzaDeliveryProposalsQuerySchema
->;
-
-export const WzaMoneyAmountSchema = Type.Object(
-  {
-    amount: Type.String(),
-    currency: Type.String(),
-  },
-  { additionalProperties: false },
-);
-export type WzaMoneyAmount = Static<typeof WzaMoneyAmountSchema>;
-
-export const WzaDeliveryOptionSchema = Type.Object(
-  {
-    deliveryMethodId: Type.Union([Type.String(), Type.Null()]),
-    credentialsId: Type.Union([Type.String(), Type.Null()]),
-    name: Type.Union([Type.String(), Type.Null()]),
-    carrierId: Type.Union([Type.String(), Type.Null()]),
-    owner: Type.Union([Type.String(), Type.Null()]),
-    packageTypes: Type.Array(Type.String()),
-    additionalServices: Type.Array(
-      Type.Object(
-        {
-          id: Type.String(),
-          name: Type.Union([Type.String(), Type.Null()]),
-          description: Type.Union([Type.String(), Type.Null()]),
-        },
-        { additionalProperties: false },
-      ),
-    ),
-    additionalProperties: Type.Array(
-      Type.Object(
-        {
-          id: Type.String(),
-          name: Type.Union([Type.String(), Type.Null()]),
-          description: Type.Union([Type.String(), Type.Null()]),
-          required: Type.Boolean(),
-          options: Type.Array(Type.String()),
-        },
-        { additionalProperties: false },
-      ),
-    ),
-    cashOnDeliveryLimit: Type.Union([WzaMoneyAmountSchema, Type.Null()]),
-    forceRequireIban: Type.Boolean(),
-    insuranceLimit: Type.Union([WzaMoneyAmountSchema, Type.Null()]),
-  },
-  { additionalProperties: false },
-);
-export type WzaDeliveryOption = Static<typeof WzaDeliveryOptionSchema>;
-
-export const WzaDeliveryProposalsResponseSchema = Type.Object(
-  {
-    orderId: Type.String({ format: "uuid" }),
-    wzaIntegrationId: Type.String({ format: "uuid" }),
-    linkedMarketplaceIntegrationId: Type.String({ format: "uuid" }),
-    supportsMultiPackage: Type.Boolean(),
-    suggestedInput: Type.Object(
-      {
-        deliveryMethodId: Type.Union([Type.String(), Type.Null()]),
-        credentialsId: Type.Union([Type.String(), Type.Null()]),
-        cashOnDelivery: Type.Union([WzaMoneyAmountSchema, Type.Null()]),
-        insurance: Type.Union([WzaMoneyAmountSchema, Type.Null()]),
-        additionalServices: Type.Array(Type.String()),
-        additionalProperties: Type.Record(Type.String(), Type.String()),
-      },
-      { additionalProperties: false },
-    ),
-    deliveryOptions: Type.Array(WzaDeliveryOptionSchema),
-  },
-  { additionalProperties: false },
-);
-export type WzaDeliveryProposalsResponse = Static<
-  typeof WzaDeliveryProposalsResponseSchema
->;
-
 export const CancelShipmentResponseSchema = Type.Object(
   {
     orderId: Type.String({ format: "uuid" }),
@@ -335,88 +251,4 @@ export const CancelShipmentResponseSchema = Type.Object(
 );
 export type CancelShipmentResponse = Static<
   typeof CancelShipmentResponseSchema
->;
-
-export const WzaProtocolRequestSchema = Type.Object(
-  {
-    orderIds: Type.Array(Type.String({ format: "uuid" }), {
-      minItems: 1,
-      maxItems: 100,
-      uniqueItems: true,
-    }),
-  },
-  { additionalProperties: false },
-);
-export type WzaProtocolRequest = Static<typeof WzaProtocolRequestSchema>;
-
-export const WzaPickupTimeSchema = Type.Object(
-  {
-    date: Type.String({ minLength: 1 }),
-    minTime: Type.Optional(Type.String()),
-    maxTime: Type.Optional(Type.String()),
-  },
-  { additionalProperties: false },
-);
-export type WzaPickupTime = Static<typeof WzaPickupTimeSchema>;
-
-export const WzaPickupProposalsRequestSchema = Type.Object(
-  {
-    orderIds: Type.Array(Type.String({ format: "uuid" }), {
-      minItems: 1,
-      maxItems: 100,
-      uniqueItems: true,
-    }),
-    address: Type.Optional(AddressSchema),
-    readyDate: Type.Optional(Type.String({ minLength: 10, maxLength: 10 })),
-  },
-  { additionalProperties: false },
-);
-export type WzaPickupProposalsRequest = Static<
-  typeof WzaPickupProposalsRequestSchema
->;
-
-export const WzaPickupProposalsResponseSchema = Type.Object(
-  {
-    pickupTimes: Type.Array(WzaPickupTimeSchema),
-    address: AddressSchema,
-    carrierId: Type.Optional(Type.String()),
-  },
-  { additionalProperties: false },
-);
-export type WzaPickupProposalsResponse = Static<
-  typeof WzaPickupProposalsResponseSchema
->;
-
-export const WzaCreatePickupRequestSchema = Type.Object(
-  {
-    orderIds: Type.Array(Type.String({ format: "uuid" }), {
-      minItems: 1,
-      maxItems: 100,
-      uniqueItems: true,
-    }),
-    address: Type.Optional(AddressSchema),
-    pickupTime: WzaPickupTimeSchema,
-  },
-  { additionalProperties: false },
-);
-export type WzaCreatePickupRequest = Static<
-  typeof WzaCreatePickupRequestSchema
->;
-
-export const WzaCreatePickupResponseSchema = Type.Object(
-  {
-    commandId: Type.String(),
-    pickupId: Type.Union([Type.String(), Type.Null()]),
-    status: Type.Union([
-      Type.Literal("IN_PROGRESS"),
-      Type.Literal("SUCCESS"),
-      Type.Literal("ERROR"),
-    ]),
-    pickupTime: WzaPickupTimeSchema,
-    address: AddressSchema,
-  },
-  { additionalProperties: false },
-);
-export type WzaCreatePickupResponse = Static<
-  typeof WzaCreatePickupResponseSchema
 >;

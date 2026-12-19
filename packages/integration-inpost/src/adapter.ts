@@ -85,17 +85,11 @@ export class InPostCourierAdapter implements CourierAdapter {
     const shipmentResponse =
       await client.shipments.createShipment(inpostRequest);
 
-    const labelBufferBase64 = await client.shipments.getLabelBase64(
-      shipmentResponse.id.toString(),
-      "pdf",
-    );
-
     return {
       shipmentId: shipmentResponse.id.toString(),
       trackingNumber: shipmentResponse.tracking_number,
       trackingUrl: `https://inpost.pl/sledzenie-przesylek?number=${shipmentResponse.tracking_number}`,
       labelFormat: LabelFormat.PDF,
-      labelBufferBase64,
     };
   }
 
@@ -122,6 +116,35 @@ export class InPostCourierAdapter implements CourierAdapter {
     const client = this.pool.get(validated);
     const response = await client.tracking.getTracking(trackingNumber);
     return mapInPostTrackingToStatus(response);
+  }
+
+  async downloadLabel(
+    credentials: Record<string, unknown>,
+    shipmentId: string,
+    format: LabelFormat = LabelFormat.PDF,
+  ): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }> {
+    const validated = inPostCredentialsValidator.parse(
+      credentials,
+      "InPost credentials",
+    );
+    const client = this.pool.get(validated);
+    let apiFormat: "pdf" | "zpl" | "epl";
+    switch (format) {
+      case LabelFormat.ZPL:
+        apiFormat = "zpl";
+        break;
+      case LabelFormat.EPL:
+        apiFormat = "epl";
+        break;
+      default:
+        apiFormat = "pdf";
+        break;
+    }
+    const base64 = await client.shipments.getLabelBase64(shipmentId, apiFormat);
+    return {
+      buffer: Buffer.from(base64, "base64"),
+      format,
+    };
   }
 
   destroy(): void {
