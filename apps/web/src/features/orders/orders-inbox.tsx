@@ -24,6 +24,7 @@ import { isApiProblemError } from "@/lib/api/errors";
 import { useOrdersBatchActions } from "./use-orders-batch-actions";
 import { formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui-store";
 import { BatchStatusBar } from "./batch-status-bar";
 import {
   buildOrderDetailHref,
@@ -34,6 +35,7 @@ import {
   type OrdersUrlPatch,
 } from "./filters";
 import { OrderExpandedRow } from "./order-expanded-row";
+import { OrdersBlockList } from "./orders-block-list";
 import { OrdersTable } from "./orders-table";
 import { OrdersToolbar } from "./orders-toolbar";
 import { StatusTransitionDialog } from "./status-transition-dialog";
@@ -95,6 +97,8 @@ export function OrdersInbox({
 
   const { rowSelection, onRowSelectionChange, clearSelection } =
     useEntitySelection(filtersKey);
+  const ordersViewMode = useUiStore((state) => state.ordersViewMode);
+  const setOrdersViewMode = useUiStore((state) => state.setOrdersViewMode);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
@@ -391,6 +395,8 @@ export function OrdersInbox({
         integrations={integrations}
         integrationsError={integrationsQuery.error}
         actions={!showHeader ? syncControl : undefined}
+        viewMode={ordersViewMode}
+        onViewModeChange={setOrdersViewMode}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -435,6 +441,23 @@ export function OrdersInbox({
           filteredTitle={tOrders("empty.filteredTitle")}
           filteredDescription={tOrders("empty.filteredDescription")}
           onClearFilters={handleClearFilters}
+        />
+      ) : ordersViewMode === "blocks" ? (
+        <OrdersBlockList
+          orders={loadedOrders}
+          integrationNames={integrationNames}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          hasNextPage={Boolean(ordersQuery.hasNextPage)}
+          isFetchingNextPage={ordersQuery.isFetchingNextPage}
+          onLoadMore={() => {
+            void ordersQuery.fetchNextPage();
+          }}
+          expandedOrderId={expandedOrderId}
+          onToggleExpand={handleToggleExpand}
+          getDetailHref={getDetailHref}
+          renderExpandedRow={(order) => <OrderExpandedRow order={order} />}
+          onRequestStatusTransition={handleRequestSingleTransition}
         />
       ) : (
         <OrdersTable

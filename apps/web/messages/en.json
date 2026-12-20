@@ -186,7 +186,25 @@
       "createdToAriaLabel": "Order date to",
       "clearFilters": "Clear filters",
       "timesInZone": "Local time: {timeZone}",
-      "integrationsUnavailable": "Channel filter is temporarily unavailable: {reason}"
+      "integrationsUnavailable": "Channel filter is temporarily unavailable: {reason}",
+      "viewModeAria": "Orders view mode",
+      "viewMode": {
+        "table": "Table",
+        "blocks": "Blocks"
+      }
+    },
+    "blocks": {
+      "selectAllVisible": "Select all visible ({count})",
+      "itemsHeading": "Items",
+      "customerHeading": "Customer",
+      "addressNotesHeading": "Address & notes",
+      "orderRef": "Ref: {ref}",
+      "deliveryHeading": "Delivery",
+      "noShipmentYet": "No shipment yet",
+      "noItems": "No items loaded",
+      "showDetails": "Show items, shipping & history",
+      "hideDetails": "Hide details",
+      "quantityShort": "{qty}x"
     },
     "table": {
       "caption": "Orders list",

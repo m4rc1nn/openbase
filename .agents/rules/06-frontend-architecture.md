@@ -67,7 +67,7 @@ The acceptance criteria are enforced by tests in `apps/web/tests/orders-inbox.te
 
 ### Local Client State (`useSyncExternalStore`):
 
-- Lightweight zero-dependency persisted store (`src/stores/ui-store.ts`, key `openbase:ui:v1`) strictly for client UI preferences (sidebar collapsed state, sound feedback toggle) and future workstation session state (active picker session, selected row IDs, USB barcode buffer).
+- Lightweight zero-dependency persisted store (`src/stores/ui-store.ts`, key `openbase:ui:v1`) strictly for client UI preferences (sidebar collapsed state, sound feedback toggle, `ordersViewMode` defaulting to `"blocks"` with `"table"` toggle) and future workstation session state (active picker session, selected row IDs, USB barcode buffer).
 
 ### Frontend Module Boundaries & Capability-Driven UI:
 

@@ -264,79 +264,58 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         pageRows.map((row) => [row.id, row.integrationId ?? null]),
       );
 
-      const primaryItemByOrderId = new Map<
+      const allImageInputs: OrderItemImageInput[] = itemRows.map((item) => ({
+        integrationId: integrationIdByOrderId.get(item.orderId) ?? null,
+        sku: item.sku,
+        imageUrl: item.imageUrl ?? null,
+        metadata: item.metadata,
+      }));
+
+      const resolveItemImage =
+        allImageInputs.length > 0
+          ? await resolveMissingOrderItemImages(
+              db,
+              auth.accountId,
+              allImageInputs,
+            )
+          : null;
+
+      const itemsByOrderId = new Map<
         string,
-        {
-          orderId: string;
+        Array<{
+          name: string;
           sku: string;
+          quantity: number;
           imageUrl: string | null;
-          metadata: unknown;
-        }
+        }>
       >();
-      const itemTotalsByOrderId = new Map<string, OrderItemPreviewSummary>();
       for (const item of itemRows) {
-        const current = itemTotalsByOrderId.get(item.orderId);
-        if (!current) {
-          primaryItemByOrderId.set(item.orderId, {
-            orderId: item.orderId,
-            sku: item.sku,
-            imageUrl: item.imageUrl ?? null,
-            metadata: item.metadata,
-          });
-          itemTotalsByOrderId.set(item.orderId, {
-            itemsCount: 1,
-            totalUnits: item.quantity,
-            primaryItem: {
-              name: item.name,
+        const resolvedImageUrl = resolveItemImage
+          ? resolveItemImage({
+              integrationId: integrationIdByOrderId.get(item.orderId) ?? null,
               sku: item.sku,
-              quantity: item.quantity,
               imageUrl: item.imageUrl ?? null,
-            },
-          });
-        } else {
-          itemTotalsByOrderId.set(item.orderId, {
-            itemsCount: current.itemsCount + 1,
-            totalUnits: current.totalUnits + item.quantity,
-            primaryItem: current.primaryItem,
-          });
-        }
-      }
-
-      const primaryImageInputs: OrderItemImageInput[] = [];
-      for (const primary of primaryItemByOrderId.values()) {
-        primaryImageInputs.push({
-          integrationId: integrationIdByOrderId.get(primary.orderId) ?? null,
-          sku: primary.sku,
-          imageUrl: primary.imageUrl,
-          metadata: primary.metadata,
+              metadata: item.metadata,
+            })
+          : (item.imageUrl ?? null);
+        const list = itemsByOrderId.get(item.orderId) ?? [];
+        list.push({
+          name: item.name,
+          sku: item.sku,
+          quantity: item.quantity,
+          imageUrl: resolvedImageUrl,
         });
+        itemsByOrderId.set(item.orderId, list);
       }
 
-      if (primaryImageInputs.length > 0) {
-        const resolvePrimaryImage = await resolveMissingOrderItemImages(
-          db,
-          auth.accountId,
-          primaryImageInputs,
-        );
-        for (const primary of primaryItemByOrderId.values()) {
-          const summary = itemTotalsByOrderId.get(primary.orderId);
-          if (summary?.primaryItem) {
-            const resolvedImageUrl = resolvePrimaryImage({
-              integrationId:
-                integrationIdByOrderId.get(primary.orderId) ?? null,
-              sku: primary.sku,
-              imageUrl: primary.imageUrl,
-              metadata: primary.metadata,
-            });
-            itemTotalsByOrderId.set(primary.orderId, {
-              ...summary,
-              primaryItem: {
-                ...summary.primaryItem,
-                imageUrl: resolvedImageUrl,
-              },
-            });
-          }
-        }
+      const itemTotalsByOrderId = new Map<string, OrderItemPreviewSummary>();
+      for (const [orderId, items] of itemsByOrderId.entries()) {
+        itemTotalsByOrderId.set(orderId, {
+          itemsCount: items.length,
+          totalUnits: items.reduce((sum, it) => sum + it.quantity, 0),
+          primaryItem: items[0] ?? null,
+          itemsPreview: items,
+        });
       }
 
       return {
@@ -348,6 +327,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               itemsCount: 0,
               totalUnits: 0,
               primaryItem: null,
+              itemsPreview: [],
             },
           ),
         ),

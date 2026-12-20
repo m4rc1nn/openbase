@@ -1,0 +1,456 @@
+"use client";
+
+import type { ReactNode } from "react";
+import {
+  extractOrderOperationalSignals,
+  OrderStatus,
+  parseOrderCompensationFailure,
+  parseOrderMarketplaceConflict,
+  resolveCodAmountDue,
+  type Address,
+  type OrderSummary,
+} from "@openbase/contracts";
+import {
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  FileText,
+  MapPin,
+  MessageSquare,
+} from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import {
+  StatusBadge,
+  isKnownShipmentStatus,
+  mapOrderStatusTone,
+  mapPaymentStatusTone,
+  mapShipmentStatusTone,
+} from "@/components/openbase/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+import { OrderRowActions } from "./order-row-actions";
+
+const ACTIVE_DISPATCH_STATUSES = new Set<OrderStatus>([
+  OrderStatus.NEW,
+  OrderStatus.PAID,
+  OrderStatus.PACKED,
+]);
+
+function isDispatchOverdue(dispatchDeadline: string): boolean {
+  return Date.parse(dispatchDeadline) < Date.now();
+}
+
+function formatAddressLine(address: Address): string | null {
+  const streetPart = [
+    address.street.trim(),
+    [address.buildingNumber.trim(), address.apartmentNumber?.trim()]
+      .filter((part): part is string => Boolean(part))
+      .join("/"),
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  const cityPart = [address.postalCode.trim(), address.city.trim()]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  const full = [streetPart, cityPart]
+    .filter((part) => part.length > 0)
+    .join(", ");
+  return full.length > 0 ? full : null;
+}
+
+export interface OrderBlockCardProps {
+  readonly order: OrderSummary;
+  readonly integrationName?: string;
+  readonly showChannelBadge: boolean;
+  readonly isSelected: boolean;
+  readonly onToggleSelect: (checked: boolean) => void;
+  readonly isExpanded: boolean;
+  readonly onToggleExpand: () => void;
+  readonly detailHref?: string;
+  readonly renderExpandedRow?: (order: OrderSummary) => ReactNode;
+  readonly onRequestStatusTransition: (
+    order: OrderSummary,
+    nextStatus: OrderStatus,
+  ) => void;
+}
+
+export function OrderBlockCard({
+  order,
+  integrationName,
+  showChannelBadge,
+  isSelected,
+  onToggleSelect,
+  isExpanded,
+  onToggleExpand,
+  detailHref,
+  renderExpandedRow,
+  onRequestStatusTransition,
+}: OrderBlockCardProps) {
+  const t = useTranslations("orders");
+  const locale = useLocale();
+
+  const signals = extractOrderOperationalSignals(order);
+  const buyerLogin = order.buyerLogin ?? signals.buyerLogin;
+  const hasInvoice = order.hasInvoiceRequest ?? signals.hasInvoiceRequest;
+  const hasMessage = order.hasBuyerMessage ?? signals.hasBuyerMessage;
+  const buyerMessage = order.buyerMessage ?? signals.buyerMessage;
+  const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;
+  const dispatchDeadline = order.dispatchDeadline ?? signals.dispatchDeadline;
+  const conflict = parseOrderMarketplaceConflict(order.metadata);
+  const compensationFailure = parseOrderCompensationFailure(order.metadata);
+  const cod = resolveCodAmountDue(order);
+  const shipment = order.shipment;
+
+  const showDeadline =
+    Boolean(dispatchDeadline) && ACTIVE_DISPATCH_STATUSES.has(order.status);
+  const isOverdue =
+    showDeadline &&
+    dispatchDeadline !== null &&
+    isDispatchOverdue(dispatchDeadline);
+
+  const items =
+    order.itemsPreview && order.itemsPreview.length > 0
+      ? order.itemsPreview
+      : order.primaryItem
+        ? [order.primaryItem]
+        : [];
+  const totalUnits =
+    order.totalUnits ?? items.reduce((sum, item) => sum + item.quantity, 0);
+
+  const addressLine = formatAddressLine(order.deliveryAddress);
+  const buyerHandle = buyerLogin ? `@${buyerLogin}` : order.customerEmail;
+  const customerPhone = order.customerPhone?.trim() || null;
+  const shortOrderRef =
+    order.externalOrderId.length > 16
+      ? `${order.externalOrderId.slice(0, 8)}…`
+      : order.externalOrderId;
+
+  const effectiveCreatedAt = order.externalCreatedAt ?? order.createdAt;
+  const detailsPanelId = `order-details-${order.id}`;
+
+  return (
+    <article
+      className={cn(
+        "overflow-hidden rounded-xl border bg-card transition-colors",
+        isSelected
+          ? "border-primary/70 ring-1 ring-primary/25"
+          : "border-border",
+      )}
+    >
+      {/* Header strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/70 bg-muted/25 px-4 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Checkbox
+            checked={isSelected}
+            onCheckedChange={(checked) => onToggleSelect(checked === true)}
+            aria-label={t("table.selectOrder", {
+              externalOrderId: order.externalOrderId,
+            })}
+          />
+          <span className="text-sm font-semibold text-foreground">
+            {order.customerName}
+          </span>
+          {buyerHandle ? (
+            <span className="text-xs text-muted-foreground">{buyerHandle}</span>
+          ) : null}
+          {showChannelBadge && integrationName ? (
+            <Badge variant="secondary" className="px-2 py-0 text-xs">
+              {integrationName}
+            </Badge>
+          ) : null}
+          <StatusBadge
+            label={t(`status.${order.status}`)}
+            tone={mapOrderStatusTone(order.status)}
+          />
+          {showDeadline && dispatchDeadline ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs tabular-nums",
+                isOverdue
+                  ? "bg-red-500/10 font-semibold text-red-700 dark:text-red-300"
+                  : "bg-amber-500/15 font-medium text-amber-900 dark:text-amber-200",
+              )}
+            >
+              <Clock aria-hidden="true" className="size-3 shrink-0" />
+              <span>
+                {t("table.dispatchBy", {
+                  timestamp: formatTimestamp(dispatchDeadline, locale),
+                })}
+              </span>
+            </span>
+          ) : null}
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {formatTimestamp(effectiveCreatedAt, locale)}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
+              {formatMoney(order.totalGross, order.currency, locale)}
+            </span>
+            {cod.isCod && cod.status === "RESOLVED" ? (
+              <StatusBadge
+                label={t("table.codAmountBadge", {
+                  amount: formatMoney(cod.amount, cod.currency, locale),
+                })}
+                tone="warning"
+                showDot={false}
+                className="px-1.5 py-0 text-xs font-semibold"
+              />
+            ) : cod.isCod && cod.status === "BLOCKED" ? (
+              <StatusBadge
+                label={t("table.codBlockedBadge")}
+                tone="danger"
+                showDot={false}
+                className="px-1.5 py-0 text-xs font-semibold"
+              />
+            ) : (
+              <StatusBadge
+                label={t(`paymentStatus.${order.paymentStatus}`)}
+                tone={mapPaymentStatusTone(order.paymentStatus)}
+                showDot={false}
+                className="px-1.5 py-0 text-xs"
+              />
+            )}
+          </div>
+          <OrderRowActions
+            order={order}
+            detailHref={detailHref}
+            onRequestStatusTransition={onRequestStatusTransition}
+          />
+        </div>
+      </div>
+
+      {/* 3-column body */}
+      <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+        {/* Column 1: Items */}
+        <div className="min-w-0 space-y-2 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+              {t("blocks.itemsHeading")}
+            </span>
+            {totalUnits > 0 ? (
+              <Badge
+                variant="secondary"
+                className={cn(
+                  "px-1.5 py-0 text-xs tabular-nums",
+                  totalUnits > 1 &&
+                    "border border-amber-500/40 bg-amber-500/15 font-semibold text-amber-900 dark:text-amber-200",
+                )}
+              >
+                {totalUnits > 1
+                  ? t("table.unitsHighlight", { units: totalUnits })
+                  : t("table.unitsShort", { units: totalUnits })}
+              </Badge>
+            ) : null}
+          </div>
+
+          {items.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {t("blocks.noItems")}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {items.map((item, idx) => (
+                <li
+                  key={`${item.sku}-${idx}`}
+                  className="flex items-start gap-2.5"
+                >
+                  <EntityThumbnail
+                    src={item.imageUrl}
+                    alt={item.name}
+                    size="sm"
+                    className="mt-0.5 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm leading-snug font-medium break-words text-foreground">
+                      {item.name}
+                    </div>
+                    {item.sku ? (
+                      <div
+                        translate="no"
+                        className="truncate font-mono text-xs text-muted-foreground"
+                      >
+                        {item.sku}
+                      </div>
+                    ) : null}
+                  </div>
+                  <Badge
+                    variant={item.quantity > 1 ? "secondary" : "outline"}
+                    className={cn(
+                      "mt-0.5 shrink-0 px-2 py-0.5 text-xs tabular-nums",
+                      item.quantity > 1 &&
+                        "border border-amber-500/40 bg-amber-500/15 font-semibold text-amber-900 dark:text-amber-200",
+                    )}
+                  >
+                    {t("blocks.quantityShort", { qty: item.quantity })}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Column 2: Address & Alerts */}
+        <div className="min-w-0 space-y-2 lg:col-span-4 lg:border-l lg:border-border/70 lg:pl-4">
+          <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            {t("blocks.addressNotesHeading")}
+          </div>
+          {addressLine || customerPhone ? (
+            <div className="space-y-0.5">
+              {addressLine ? (
+                <div className="text-xs break-words text-foreground">
+                  {addressLine}
+                </div>
+              ) : null}
+              {customerPhone ? (
+                <div className="text-xs text-muted-foreground tabular-nums">
+                  {customerPhone}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {hasInvoice || conflict || compensationFailure ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {hasInvoice ? (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-blue-500/30 bg-blue-500/10 px-1.5 py-0 text-xs font-medium text-blue-700 dark:text-blue-300"
+                >
+                  <FileText aria-hidden="true" className="size-3" />
+                  <span>{t("table.invoiceBadge")}</span>
+                </Badge>
+              ) : null}
+              {conflict ? (
+                <StatusBadge
+                  label={t("table.conflictBadge")}
+                  tone="danger"
+                  showDot={false}
+                  className="px-1.5 py-0 text-xs font-semibold"
+                />
+              ) : null}
+              {compensationFailure ? (
+                <StatusBadge
+                  label={t("table.compensationBadge")}
+                  tone="danger"
+                  showDot={false}
+                  className="px-1.5 py-0 text-xs font-semibold"
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {hasMessage && buyerMessage ? (
+            <div
+              role="note"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-950 dark:text-amber-100"
+            >
+              <MessageSquare
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0 text-amber-700 dark:text-amber-300"
+              />
+              <div className="min-w-0 break-words">
+                <span className="font-semibold">
+                  {t("detail.buyerMessageHeading")}:{" "}
+                </span>
+                <span>{buyerMessage}</span>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Column 3: Delivery & Shipment */}
+        <div className="min-w-0 space-y-2 lg:col-span-3 lg:border-l lg:border-border/70 lg:pl-4">
+          <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            {t("blocks.deliveryHeading")}
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-sm break-words text-foreground">
+              {deliveryMethod ??
+                shipment?.carrier ??
+                t("table.noDeliveryMethod")}
+            </div>
+            {order.pickupPointId ? (
+              <div className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                <MapPin aria-hidden="true" className="size-3 shrink-0" />
+                <span translate="no">{order.pickupPointId}</span>
+              </div>
+            ) : null}
+            <div>
+              {shipment ? (
+                <StatusBadge
+                  label={
+                    shipment.status === "CREATED" && shipment.hasLabel
+                      ? t("table.labelReadyBadge")
+                      : isKnownShipmentStatus(shipment.status)
+                        ? t(`detail.shipmentStatus.${shipment.status}`)
+                        : shipment.status
+                  }
+                  tone={mapShipmentStatusTone(shipment.status)}
+                  showDot={false}
+                  className="px-1.5 py-0 text-xs"
+                />
+              ) : (
+                <span className="inline-flex items-center rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
+                  {t("blocks.noShipmentYet")}
+                </span>
+              )}
+            </div>
+            {shipment?.trackingNumber ? (
+              <div
+                translate="no"
+                className="font-mono text-xs break-all text-muted-foreground"
+              >
+                {shipment.trackingNumber}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom footer bar: expand toggle + subtle order reference */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/15 px-4 py-1.5">
+        {renderExpandedRow ? (
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            aria-controls={detailsPanelId}
+            onClick={onToggleExpand}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {isExpanded ? (
+              <ChevronUp aria-hidden="true" className="size-3.5" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            )}
+            <span>
+              {isExpanded ? t("blocks.hideDetails") : t("blocks.showDetails")}
+            </span>
+          </button>
+        ) : (
+          <span />
+        )}
+        <span
+          translate="no"
+          title={order.externalOrderId}
+          className="font-mono text-[11px] text-muted-foreground/80"
+        >
+          {t("blocks.orderRef", { ref: shortOrderRef })}
+        </span>
+      </div>
+      {renderExpandedRow && isExpanded ? (
+        <div
+          id={detailsPanelId}
+          className="border-t border-border/70 bg-background/50"
+        >
+          {renderExpandedRow(order)}
+        </div>
+      ) : null}
+    </article>
+  );
+}
