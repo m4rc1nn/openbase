@@ -15,7 +15,12 @@ import {
 import enMessages from "../messages/en.json";
 import { AuthProvider } from "../src/components/layout/auth-context";
 import { ToastProvider } from "../src/components/openbase/toast-provider";
+import { SetThumbnail } from "../src/components/openbase/set-thumbnail";
 import { BundleComponentsEditor } from "../src/features/bundles/bundle-components-editor";
+import {
+  CreateSetDialog,
+  generateSetSkuFromName,
+} from "../src/features/bundles/create-set-dialog";
 import { SetEditor } from "../src/features/bundles/set-editor";
 import { SetsTable } from "../src/features/bundles/sets-table";
 import { OrderItemsTable } from "../src/features/orders/order-items-table";
@@ -263,6 +268,24 @@ describe("product sets UI", () => {
     expect(screen.getByText("Weight: 400 g")).toBeTruthy();
   });
 
+  it("queries only ACTIVE standard products in BundleComponentsEditor", async () => {
+    const api = await import("@/lib/api");
+    const listProductsMock = vi.mocked(api.listProducts);
+    listProductsMock.mockClear();
+
+    renderWithProviders(
+      <BundleComponentsEditor value={[]} onChange={vi.fn()} />,
+    );
+
+    expect(listProductsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: ProductStatus.ACTIVE,
+        kind: ProductVariantKind.STANDARD,
+      }),
+      expect.anything(),
+    );
+  });
+
   it("renders expanded physical pick checklist in PackingWorkspace for set items", () => {
     const detail: OrderDetailResponse = {
       order: {
@@ -345,8 +368,10 @@ describe("product sets UI", () => {
     expect(screen.getByText("Mug")).toBeTruthy();
     expect(screen.getByText("2x")).toBeTruthy();
     expect(screen.getByText("Spoon")).toBeTruthy();
-    expect(screen.getByText("3")).toBeTruthy();
-    expect(screen.getByText("Limited by: Spoon (7 pcs)")).toBeTruthy();
+    expect(screen.getByText("3").getAttribute("title")).toBe(
+      "Limited by: Spoon (7 pcs)",
+    );
+    expect(screen.queryByText(/Limited by:/)).toBeNull();
 
     const editLink = screen.getByRole("link", {
       name: "Edit set Breakfast Gift Set",
@@ -399,5 +424,339 @@ describe("product sets UI", () => {
         ],
       },
     );
+  });
+
+  it("disables Save for blank priceGross while allowing explicit 0 in SetEditor", async () => {
+    renderWithProviders(<SetEditor setId={sampleSetProduct.id} />);
+
+    const priceInput = await screen.findByLabelText("Gross price");
+    const saveButton = screen.getByRole("button", { name: "Save changes" });
+
+    fireEvent.change(priceInput, { target: { value: "   " } });
+    expect((saveButton as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(priceInput, { target: { value: "0" } });
+    expect((saveButton as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("retains failed component draft and shows error when SetEditor save partially fails", async () => {
+    mockUpdateProduct.mockResolvedValueOnce({
+      ...sampleSetProduct,
+      name: "Renamed Set",
+    });
+    mockUpdateVariant.mockResolvedValueOnce({
+      ...sampleSetProduct.variants[0],
+      name: "Renamed Set",
+    });
+    mockUpdateComponents.mockRejectedValueOnce(
+      new Error("Components conflict"),
+    );
+
+    renderWithProviders(<SetEditor setId={sampleSetProduct.id} />);
+
+    const nameInput = await screen.findByLabelText("Set name");
+    fireEvent.change(nameInput, { target: { value: "Renamed Set" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Increase quantity of Spoon" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Components conflict")).toBeTruthy();
+    const spoonInput = screen.getByLabelText(
+      "Quantity of Spoon per set",
+    ) as HTMLInputElement;
+    expect(spoonInput.value).toBe("3");
+  });
+
+  it("enforces the 50-component limit in BundleComponentsEditor", () => {
+    const fifty = Array.from({ length: 50 }, (_, index) => ({
+      componentVariantId: `v-${index}`,
+      productId: `p-${index}`,
+      productName: `Product ${index}`,
+      variantName: "Default",
+      sku: `SKU-${index}`,
+      imageUrl: null,
+      quantity: 1,
+      sellableStock: 10,
+      weightGrams: null,
+      purchasePriceGross: null,
+      currency: "PLN",
+    }));
+
+    renderWithProviders(
+      <BundleComponentsEditor value={fifty} onChange={vi.fn()} />,
+    );
+
+    expect(
+      screen.getByText(
+        "Maximum of 50 products per set reached. Remove an item to add another.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("hides Limiting for healthy single-item and tied sets, shows Out of stock when 0", () => {
+    const { rerender } = renderWithProviders(
+      <BundleComponentsEditor
+        value={[
+          {
+            componentVariantId: "v-single",
+            productId: "p-single",
+            productName: "Socks",
+            variantName: "Black",
+            sku: "SOCKS-BLK",
+            imageUrl: null,
+            quantity: 3,
+            sellableStock: 12,
+            weightGrams: null,
+            purchasePriceGross: null,
+            currency: "PLN",
+          },
+        ]}
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Available sets: 4")).toBeTruthy();
+    expect(screen.queryByText("Limiting")).toBeNull();
+    expect(screen.queryByText(/Limited by:/)).toBeNull();
+
+    // Zero stock on single-item set -> show destructive Out of stock alert
+    rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <AuthProvider user={null}>
+            <ToastProvider>
+              <BundleComponentsEditor
+                value={[
+                  {
+                    componentVariantId: "v-single",
+                    productId: "p-single",
+                    productName: "Socks",
+                    variantName: "Black",
+                    sku: "SOCKS-BLK",
+                    imageUrl: null,
+                    quantity: 3,
+                    sellableStock: 2,
+                    weightGrams: null,
+                    purchasePriceGross: null,
+                    currency: "PLN",
+                  },
+                ]}
+                onChange={vi.fn()}
+              />
+            </ToastProvider>
+          </AuthProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("Available sets: 0")).toBeTruthy();
+    expect(screen.getByText("Out of stock")).toBeTruthy();
+    expect(screen.getByText("Out of stock: Socks (2 pcs)")).toBeTruthy();
+
+    // Tied 2-item set with stock > 0 -> no Limiting badge
+    rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <AuthProvider user={null}>
+            <ToastProvider>
+              <BundleComponentsEditor
+                value={[
+                  {
+                    componentVariantId: "v-a",
+                    productId: "p-a",
+                    productName: "Cup",
+                    variantName: "White",
+                    sku: "CUP",
+                    imageUrl: null,
+                    quantity: 1,
+                    sellableStock: 5,
+                    weightGrams: null,
+                    purchasePriceGross: null,
+                    currency: "PLN",
+                  },
+                  {
+                    componentVariantId: "v-b",
+                    productId: "p-b",
+                    productName: "Saucer",
+                    variantName: "White",
+                    sku: "SAUCER",
+                    imageUrl: null,
+                    quantity: 1,
+                    sellableStock: 5,
+                    weightGrams: null,
+                    purchasePriceGross: null,
+                    currency: "PLN",
+                  },
+                ]}
+                onChange={vi.fn()}
+              />
+            </ToastProvider>
+          </AuthProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("Available sets: 5")).toBeTruthy();
+    expect(screen.queryByText("Limiting")).toBeNull();
+    expect(screen.queryByText(/Limited by:/)).toBeNull();
+  });
+
+  it("auto-generates SKU from Polish set name until manually edited", () => {
+    expect(generateSetSkuFromName("Zestaw Kubek + 2 łyżeczki")).toBe(
+      "SET-KUBEK-2-LYZECZKI",
+    );
+    expect(generateSetSkuFromName("SET-Holiday Box")).toBe("SET-HOLIDAY-BOX");
+    expect(generateSetSkuFromName("   ")).toBe("");
+
+    renderWithProviders(<CreateSetDialog open onOpenChange={vi.fn()} />);
+
+    const nameInput = screen.getByLabelText("Set name") as HTMLInputElement;
+    const skuInput = screen.getByLabelText("Set SKU") as HTMLInputElement;
+
+    fireEvent.change(nameInput, {
+      target: { value: "Zestaw Świąteczny Kubek" },
+    });
+    expect(skuInput.value).toBe("SET-SWIATECZNY-KUBEK");
+
+    fireEvent.change(skuInput, { target: { value: "CUSTOM-XMAS" } });
+    fireEvent.change(nameInput, { target: { value: "Zestaw Zimowy" } });
+    expect(skuInput.value).toBe("CUSTOM-XMAS");
+
+    fireEvent.change(skuInput, { target: { value: "" } });
+    fireEvent.change(nameInput, { target: { value: "Zestaw Wiosenny" } });
+    expect(skuInput.value).toBe("SET-WIOSENNY");
+  });
+
+  it("renders component collage images and +N overflow in SetThumbnail", () => {
+    const { container } = renderWithProviders(
+      <SetThumbnail
+        alt="Gift Set"
+        images={[
+          "https://example.com/1.jpg",
+          "https://example.com/2.jpg",
+          "https://example.com/3.jpg",
+          "https://example.com/4.jpg",
+          "https://example.com/5.jpg",
+        ]}
+      />,
+    );
+
+    expect(container.querySelectorAll("img").length).toBe(3);
+    expect(screen.getByText("+2")).toBeTruthy();
+  });
+
+  it("invalidates packing checklist item when required pick quantity changes", () => {
+    const baseDetail: OrderDetailResponse = {
+      order: {
+        id: "01950000-0000-7000-8000-000000000100",
+        accountId: "01950000-0000-7000-8000-000000000001",
+        integrationId: "01950000-0000-7000-8000-000000000002",
+        externalOrderId: "EXT-1",
+        status: OrderStatus.PAID,
+        paymentStatus: PaymentStatus.PAID,
+        customerName: "Jan Kowalski",
+        customerEmail: "jan@example.com",
+        customerPhone: null,
+        deliveryAddress: {
+          name: "Jan Kowalski",
+          street: "Testowa",
+          buildingNumber: "1",
+          postalCode: "00-001",
+          city: "Warszawa",
+          countryCode: "PL",
+        },
+        invoiceAddress: null,
+        pickupPointId: null,
+        totalGross: "179.98",
+        currency: "PLN",
+        metadata: {},
+        externalCreatedAt: "2026-12-19T12:00:00.000Z",
+        createdAt: "2026-12-19T12:00:00.000Z",
+        updatedAt: "2026-12-19T12:00:00.000Z",
+      },
+      items: [sampleBundleItem],
+      statusHistory: [],
+    };
+
+    const { rerender } = renderWithProviders(
+      <PackingWorkspace
+        detail={baseDetail}
+        isMarkingPacked={false}
+        markPackedError={null}
+        onMarkAsPacked={vi.fn()}
+      />,
+    );
+
+    const mugCheckbox = screen.getByRole("checkbox", {
+      name: "Picked 2 of Mug · White",
+    });
+    fireEvent.click(mugCheckbox);
+    expect(mugCheckbox.getAttribute("aria-checked")).toBe("true");
+
+    // Re-render with unchanged pick quantity -> check stays intact
+    rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <AuthProvider user={null}>
+            <ToastProvider>
+              <PackingWorkspace
+                detail={{ ...baseDetail }}
+                isMarkingPacked={false}
+                markPackedError={null}
+                onMarkAsPacked={vi.fn()}
+              />
+            </ToastProvider>
+          </AuthProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Picked 2 of Mug · White" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+
+    // Re-render with updated quantity (3 sets -> 3 mugs) -> check is invalidated
+    rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <AuthProvider user={null}>
+            <ToastProvider>
+              <PackingWorkspace
+                detail={{
+                  ...baseDetail,
+                  items: [{ ...sampleBundleItem, quantity: 3 }],
+                }}
+                isMarkingPacked={false}
+                markPackedError={null}
+                onMarkAsPacked={vi.fn()}
+              />
+            </ToastProvider>
+          </AuthProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Picked 3 of Mug · White" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
   });
 });

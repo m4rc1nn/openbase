@@ -252,7 +252,8 @@ export function PackingWorkspace({
                         {bundleSnapshot.components.map((comp) => {
                           const pickQty = comp.quantityPerSet * item.quantity;
                           const isCompMulti = pickQty > 1;
-                          const checkKey = `${item.id}:${comp.variantId}`;
+                          const rowKey = `${item.id}:${comp.variantId}`;
+                          const checkKey = `${rowKey}:${pickQty}`;
                           const checked = Boolean(checkedKeys[checkKey]);
                           const displayName =
                             comp.productName && comp.name !== comp.productName
@@ -261,7 +262,7 @@ export function PackingWorkspace({
 
                           return (
                             <li
-                              key={checkKey}
+                              key={rowKey}
                               className={
                                 checked
                                   ? "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-2 opacity-70"

@@ -39,6 +39,15 @@ import {
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney } from "@/lib/formatters";
+import { OFFER_PUBLICATION_STATUSES } from "./filters";
+
+type KnownPublicationStatus = (typeof OFFER_PUBLICATION_STATUSES)[number];
+
+function isKnownPublicationStatus(
+  value: string,
+): value is KnownPublicationStatus {
+  return OFFER_PUBLICATION_STATUSES.some((status) => status === value);
+}
 
 const columnHelper = createColumnHelper<MarketplaceOfferSummary>();
 
@@ -161,7 +170,9 @@ export function MarketplaceOffersTable({
                 />
               ) : null}
               <Badge variant="outline" className="text-[11px]">
-                {offer.publicationStatus}
+                {isKnownPublicationStatus(offer.publicationStatus)
+                  ? t(`publicationStatus.${offer.publicationStatus}`)
+                  : offer.publicationStatus}
               </Badge>
             </div>
           );
@@ -250,14 +261,17 @@ export function MarketplaceOffersTable({
         cell: ({ row }) => {
           const offer = row.original;
           const linked = offer.linkedVariant;
+          const isArchived = offer.publicationStatus === "ARCHIVED";
           const canSyncStock = Boolean(
-            linked && linked.syncStockEnabled && !isSyncingStock,
+            linked && linked.syncStockEnabled && !isSyncingStock && !isArchived,
           );
-          const syncDisabledReason = !linked
-            ? t("actions.disabledNotLinked")
-            : !linked.syncStockEnabled
-              ? t("actions.disabledSyncOff")
-              : undefined;
+          const syncDisabledReason = isArchived
+            ? t("actions.disabledArchived")
+            : !linked
+              ? t("actions.disabledNotLinked")
+              : !linked.syncStockEnabled
+                ? t("actions.disabledSyncOff")
+                : undefined;
 
           return (
             <DataTableRowActions
@@ -278,6 +292,10 @@ export function MarketplaceOffersTable({
                       id: "inline-pair",
                       label: t("pairButton"),
                       icon: <Link2 aria-hidden="true" className="size-4" />,
+                      disabled: isArchived,
+                      disabledReason: isArchived
+                        ? t("actions.disabledArchived")
+                        : undefined,
                       onSelect: () => onPairOffer(offer),
                     }
               }
@@ -299,6 +317,10 @@ export function MarketplaceOffersTable({
                         ? t("actions.changeLinkedProduct")
                         : t("actions.linkToProduct"),
                       icon: <Link2 aria-hidden="true" className="size-4" />,
+                      disabled: isArchived,
+                      disabledReason: isArchived
+                        ? t("actions.disabledArchived")
+                        : undefined,
                       onSelect: () => onPairOffer(offer),
                     },
                     ...(linked && onToggleSyncStock
@@ -314,7 +336,10 @@ export function MarketplaceOffersTable({
                                 className="size-4"
                               />
                             ),
-                            disabled: isTogglingSyncStock,
+                            disabled: isTogglingSyncStock || isArchived,
+                            disabledReason: isArchived
+                              ? t("actions.disabledArchived")
+                              : undefined,
                             onSelect: () => onToggleSyncStock(offer),
                           },
                         ]
@@ -336,10 +361,12 @@ export function MarketplaceOffersTable({
                                 className="size-4"
                               />
                             ),
-                            disabled: !linked,
-                            disabledReason: !linked
-                              ? t("actions.disabledNotLinked")
-                              : undefined,
+                            disabled: !linked || isArchived,
+                            disabledReason: isArchived
+                              ? t("actions.disabledArchived")
+                              : !linked
+                                ? t("actions.disabledNotLinked")
+                                : undefined,
                             onSelect: () => onSetStockCap(offer),
                           },
                         ]

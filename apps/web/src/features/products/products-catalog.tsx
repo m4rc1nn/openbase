@@ -119,7 +119,15 @@ export function ProductsCatalog() {
   );
 
   const loadedProducts = useMemo(
-    () => productsQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    () =>
+      (productsQuery.data?.pages.flatMap((p) => p.data) ?? [])
+        .map((product) => ({
+          ...product,
+          variants: product.variants.filter(
+            (v) => v.kind !== ProductVariantKind.BUNDLE,
+          ),
+        }))
+        .filter((product) => product.variants.length > 0),
     [productsQuery.data],
   );
   const catalogSummary = productsQuery.data?.pages[0]?.summary;

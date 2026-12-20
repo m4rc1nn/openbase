@@ -16,6 +16,7 @@ import {
   lt,
   marketplaceOffers,
   or,
+  productBundleComponents,
   productListings,
   products,
   productVariants,
@@ -242,36 +243,67 @@ export function createDrizzleProductsService(
         (query.hasLowStock ? ProductStockStatus.LOW_STOCK : undefined);
 
       if (effectiveStockStatus) {
-        const levelConditions: SQL[] = [
-          eq(productVariants.accountId, auth.accountId),
-          isNull(productVariants.deletedAt),
-        ];
+        const bundleSellableSql = sql`COALESCE((
+          SELECT MIN(
+            FLOOR(
+              GREATEST(0, COALESCE(comp_il.on_hand - comp_il.reserved - comp_il.safety_stock, 0))
+              / pbc.quantity
+            )
+          )
+          FROM product_bundle_components pbc
+          INNER JOIN product_variants comp_v
+            ON comp_v.account_id = pbc.account_id
+            AND comp_v.id = pbc.component_variant_id
+            AND comp_v.deleted_at IS NULL
+          LEFT JOIN inventory_levels comp_il
+            ON comp_il.account_id = comp_v.account_id
+            AND comp_il.variant_id = comp_v.id
+          WHERE pbc.account_id = ${productVariants.accountId}
+            AND pbc.bundle_variant_id = ${productVariants.id}
+        ), 0)`;
+
+        let standardStockPred: SQL;
+        let bundleStockPred: SQL;
 
         if (effectiveStockStatus === ProductStockStatus.IN_STOCK) {
-          levelConditions.push(
-            sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) > 0`,
-          );
+          standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) > 0`;
+          bundleStockPred = sql`${bundleSellableSql} > 0`;
         } else if (effectiveStockStatus === ProductStockStatus.LOW_STOCK) {
-          levelConditions.push(
-            sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0`,
-          );
-        } else if (effectiveStockStatus === ProductStockStatus.OUT_OF_STOCK) {
-          levelConditions.push(
-            sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved}) <= 0`,
-          );
+          standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0`;
+          bundleStockPred = sql`${bundleSellableSql} <= 0`;
+        } else {
+          standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved}) <= 0`;
+          bundleStockPred = sql`${bundleSellableSql} <= 0`;
         }
+
+        const kindStockPred = or(
+          and(
+            eq(productVariants.kind, ProductVariantKind.STANDARD),
+            standardStockPred,
+          ),
+          and(
+            eq(productVariants.kind, ProductVariantKind.BUNDLE),
+            bundleStockPred,
+          ),
+        );
 
         const stockProductIds = db
           .select({ productId: productVariants.productId })
           .from(productVariants)
-          .innerJoin(
+          .leftJoin(
             inventoryLevels,
             and(
               eq(inventoryLevels.variantId, productVariants.id),
               eq(inventoryLevels.accountId, productVariants.accountId),
             ),
           )
-          .where(and(...levelConditions));
+          .where(
+            and(
+              eq(productVariants.accountId, auth.accountId),
+              isNull(productVariants.deletedAt),
+              kindStockPred,
+            ),
+          );
         conditions.push(inArray(products.id, stockProductIds));
       }
 
@@ -779,6 +811,7 @@ export function createDrizzleProductsService(
                 .values({
                   accountId: auth.accountId,
                   productId: createdProduct.id,
+                  kind: srcVariant.kind,
                   sku: candidateSku,
                   ean: null,
                   name: srcVariant.name,
@@ -813,6 +846,37 @@ export function createDrizzleProductsService(
                 safetyStock: 0,
                 stockVersion: 0,
               });
+
+              if (srcVariant.kind === ProductVariantKind.BUNDLE) {
+                const srcComponents = await tx
+                  .select({
+                    componentVariantId:
+                      productBundleComponents.componentVariantId,
+                    quantity: productBundleComponents.quantity,
+                  })
+                  .from(productBundleComponents)
+                  .where(
+                    and(
+                      eq(productBundleComponents.accountId, auth.accountId),
+                      eq(
+                        productBundleComponents.bundleVariantId,
+                        srcVariant.id,
+                      ),
+                    ),
+                  )
+                  .orderBy(
+                    asc(productBundleComponents.sortOrder),
+                    asc(productBundleComponents.id),
+                  );
+
+                if (srcComponents.length > 0) {
+                  await validateAndReplaceBundleComponentsInTx(tx, {
+                    accountId: auth.accountId,
+                    bundleVariantId: createdVariant.id,
+                    components: srcComponents,
+                  });
+                }
+              }
             }
 
             return createdProduct.id;
@@ -865,7 +929,9 @@ export function createDrizzleProductsService(
               eq(productVariants.productId, id),
               isNull(productVariants.deletedAt),
             ),
-          );
+          )
+          .orderBy(asc(productVariants.id))
+          .for("update");
 
         const variantIds = variantRows.map((v) => v.id);
         if (variantIds.length > 0) {
@@ -907,6 +973,7 @@ export function createDrizzleProductsService(
           await assertVariantsNotUsedInActiveBundlesInTx(
             tx,
             auth.accountId,
+            variantIds,
             variantIds,
           );
         }

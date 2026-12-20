@@ -99,15 +99,38 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const [pendingDeleteVariant, setPendingDeleteVariant] =
     useState<ProductVariant | null>(null);
 
+  const urlVariantId = searchParams.get("variantId");
+  const activeTab = parseTabParam(searchParams.get("tab"));
+
   const product = detailQuery.data?.product;
-  const isBundleProduct =
-    product?.variants[0]?.kind === ProductVariantKind.BUNDLE;
+  const standardVariants = useMemo(
+    () =>
+      (product?.variants ?? []).filter(
+        (v) => v.kind !== ProductVariantKind.BUNDLE,
+      ),
+    [product?.variants],
+  );
+  const requestedVariant = useMemo(() => {
+    if (!product || !urlVariantId) {
+      return null;
+    }
+    return product.variants.find((v) => v.id === urlVariantId) ?? null;
+  }, [product, urlVariantId]);
+  const isBundleProduct = Boolean(
+    product &&
+    ((product.variants.length > 0 && standardVariants.length === 0) ||
+      requestedVariant?.kind === ProductVariantKind.BUNDLE),
+  );
 
   useEffect(() => {
     if (product && isBundleProduct) {
-      router.replace(`/sets/${encodeURIComponent(product.id)}`);
+      const target =
+        requestedVariant?.kind === ProductVariantKind.BUNDLE
+          ? `/sets/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(requestedVariant.id)}`
+          : `/sets/${encodeURIComponent(product.id)}`;
+      router.replace(target);
     }
-  }, [isBundleProduct, product, router]);
+  }, [isBundleProduct, product, requestedVariant, router]);
 
   const listings = useMemo(
     () => detailQuery.data?.listings ?? [],
@@ -121,17 +144,14 @@ export function ProductEditor({ productId }: ProductEditorProps) {
     [integrationsQuery.data],
   );
 
-  const urlVariantId = searchParams.get("variantId");
-  const activeTab = parseTabParam(searchParams.get("tab"));
-
   const activeVariant = useMemo(() => {
-    if (!product || product.variants.length === 0) return null;
+    if (standardVariants.length === 0) return null;
     if (urlVariantId) {
-      const matched = product.variants.find((v) => v.id === urlVariantId);
+      const matched = standardVariants.find((v) => v.id === urlVariantId);
       if (matched) return matched;
     }
-    return product.variants[0] ?? null;
-  }, [product, urlVariantId]);
+    return standardVariants[0] ?? null;
+  }, [standardVariants, urlVariantId]);
 
   const activeVariantListings = useMemo(() => {
     if (!activeVariant) return [];
@@ -327,7 +347,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         <Card className="h-fit lg:col-span-4 xl:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
             <CardTitle className="text-base">
-              {t("variants")} ({product.variants.length})
+              {t("variants")} ({standardVariants.length})
             </CardTitle>
             <Button
               type="button"
@@ -340,7 +360,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
           </CardHeader>
 
           <CardContent className="space-y-1.5">
-            {product.variants.map((variant) => {
+            {standardVariants.map((variant) => {
               const isSelected = activeVariant?.id === variant.id;
               return (
                 <button

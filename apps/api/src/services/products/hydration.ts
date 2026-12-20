@@ -416,6 +416,40 @@ export async function hydrateProductSummaries(
       });
       usedInBundlesMap.set(row.componentVariantId, list);
     }
+
+    const referencedBundleVariantIds = Array.from(
+      new Set(
+        Array.from(usedInBundlesMap.values()).flatMap((list) =>
+          list.map((entry) => entry.variantId),
+        ),
+      ),
+    );
+    if (referencedBundleVariantIds.length > 0) {
+      const refComponentsMap = await getBundleComponentsMapInTx(
+        dbOrTx,
+        accountId,
+        referencedBundleVariantIds,
+      );
+      for (const [componentId, list] of usedInBundlesMap.entries()) {
+        usedInBundlesMap.set(
+          componentId,
+          list.map((entry) => {
+            const rows = refComponentsMap.get(entry.variantId) ?? [];
+            const componentImageUrls: string[] = [];
+            for (const comp of rows) {
+              const url = comp.imageUrl ?? comp.productImageUrl;
+              if (url && componentImageUrls.length < 4) {
+                componentImageUrls.push(url);
+              }
+            }
+            return {
+              ...entry,
+              componentImageUrls,
+            };
+          }),
+        );
+      }
+    }
   }
 
   const variantsByProduct = new Map<string, ProductVariant[]>();

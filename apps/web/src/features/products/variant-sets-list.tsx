@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import type { ProductVariant } from "@openbase/contracts";
-import { ArrowUpRight, Layers } from "lucide-react";
+import { ArrowUpRight, Layers, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { DataTableRowActions } from "@/components/data-table";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
+import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import {
   StatusBadge,
   mapProductStatusTone,
@@ -25,6 +26,7 @@ export function VariantSetsList({
 }: VariantSetsListProps) {
   const t = useTranslations("products.setsTab");
   const tProducts = useTranslations("products");
+  const tTable = useTranslations("dataTable");
   const sets = variant.usedInBundles ?? [];
 
   if (isLoading) {
@@ -59,6 +61,7 @@ export function VariantSetsList({
           const supportedSets = Math.floor(
             safeSellable / Math.max(1, bundle.quantity),
           );
+          const editHref = `/sets/${encodeURIComponent(bundle.productId)}?variantId=${encodeURIComponent(bundle.variantId)}`;
 
           return (
             <li
@@ -66,16 +69,16 @@ export function VariantSetsList({
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm"
             >
               <div className="flex min-w-[220px] flex-1 items-center gap-3">
-                <EntityThumbnail
-                  src={bundle.imageUrl}
+                <SetThumbnail
+                  images={bundle.componentImageUrls ?? []}
+                  fallbackSrc={bundle.imageUrl}
                   alt={bundle.productName}
                   size="sm"
-                  className="shrink-0"
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Link
-                      href={`/sets/${encodeURIComponent(bundle.productId)}`}
+                      href={editHref}
                       title={bundle.productName}
                       className="truncate text-sm font-medium text-foreground underline-offset-2 hover:underline"
                     >
@@ -95,7 +98,7 @@ export function VariantSetsList({
                 </div>
               </div>
 
-              <div className="ml-auto flex flex-wrap items-center gap-2.5 text-xs tabular-nums">
+              <div className="ml-auto flex shrink-0 items-center gap-2 text-xs tabular-nums">
                 <Badge variant="outline" className="whitespace-nowrap">
                   {t("qtyPerSet", { count: bundle.quantity })}
                 </Badge>
@@ -109,16 +112,19 @@ export function VariantSetsList({
                     : t("supportsSets", { count: supportedSets })}
                 </Badge>
 
-                <Link
-                  href={`/sets/${encodeURIComponent(bundle.productId)}`}
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "sm" }),
-                    "whitespace-nowrap",
-                  )}
-                >
-                  <span>{t("editSet")}</span>
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                </Link>
+                <DataTableRowActions
+                  ariaLabel={tTable("rowActionsLabel", {
+                    label: bundle.productName,
+                  })}
+                  groups={[]}
+                  primaryAction={{
+                    id: "edit",
+                    label: t("editSet"),
+                    ariaLabel: t("editSetAria", { name: bundle.productName }),
+                    icon: <Pencil aria-hidden="true" className="size-4" />,
+                    href: editHref,
+                  }}
+                />
               </div>
             </li>
           );

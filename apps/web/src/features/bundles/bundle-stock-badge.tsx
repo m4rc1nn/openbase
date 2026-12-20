@@ -2,9 +2,79 @@
 
 import { Layers } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { BundleStockBottleneck } from "@openbase/contracts";
+import {
+  computeBundleSellableStock,
+  type BundleStockComponentInput,
+} from "@openbase/contracts";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+
+export interface BundleAvailabilityAnalysis<
+  T extends BundleStockComponentInput = BundleStockComponentInput,
+> {
+  readonly sellable: number;
+  readonly isOutOfStock: boolean;
+  readonly hasStrictBottleneck: boolean;
+  readonly limitingVariantIds: ReadonlySet<string>;
+  readonly bottleneck: T | null;
+}
+
+export function analyzeBundleAvailability<T extends BundleStockComponentInput>(
+  components: readonly T[],
+): BundleAvailabilityAnalysis<T> {
+  if (components.length === 0) {
+    return {
+      sellable: 0,
+      isOutOfStock: false,
+      hasStrictBottleneck: false,
+      limitingVariantIds: new Set<string>(),
+      bottleneck: null,
+    };
+  }
+
+  const base = computeBundleSellableStock(components);
+  const perComponentSets = components.map((component) => {
+    const safeStock = Math.max(0, Math.floor(component.sellableStock));
+    const sets =
+      component.quantity <= 0 ? 0 : Math.floor(safeStock / component.quantity);
+    return { component, sets };
+  });
+
+  const minSets = base.sellable;
+  let maxSets = 0;
+  for (const entry of perComponentSets) {
+    if (entry.sets > maxSets) {
+      maxSets = entry.sets;
+    }
+  }
+
+  const isOutOfStock = minSets === 0;
+  const hasStrictBottleneck =
+    !isOutOfStock && components.length >= 2 && minSets < maxSets;
+
+  const limitingVariantIds = new Set<string>();
+  if (isOutOfStock) {
+    for (const entry of perComponentSets) {
+      if (entry.sets === 0) {
+        limitingVariantIds.add(entry.component.componentVariantId);
+      }
+    }
+  } else if (hasStrictBottleneck) {
+    for (const entry of perComponentSets) {
+      if (entry.sets === minSets) {
+        limitingVariantIds.add(entry.component.componentVariantId);
+      }
+    }
+  }
+
+  return {
+    sellable: minSets,
+    isOutOfStock,
+    hasStrictBottleneck,
+    limitingVariantIds,
+    bottleneck: isOutOfStock || hasStrictBottleneck ? base.bottleneck : null,
+  };
+}
 
 export interface BundleBadgeProps {
   readonly componentCount?: number;
@@ -28,39 +98,5 @@ export function BundleBadge({ componentCount, className }: BundleBadgeProps) {
           : t("badge")}
       </span>
     </Badge>
-  );
-}
-
-export interface BundleBottleneckHintProps {
-  readonly bottleneck: BundleStockBottleneck | null | undefined;
-  readonly className?: string;
-}
-
-export function BundleBottleneckHint({
-  bottleneck,
-  className,
-}: BundleBottleneckHintProps) {
-  const t = useTranslations("bundles");
-  if (!bottleneck) {
-    return null;
-  }
-
-  return (
-    <span
-      className={cn(
-        "block truncate text-[11px] font-normal text-muted-foreground",
-        bottleneck.availableSets === 0 && "text-destructive",
-        className,
-      )}
-      title={t("limitedBy", {
-        name: bottleneck.productName,
-        stock: bottleneck.sellableStock,
-      })}
-    >
-      {t("limitedBy", {
-        name: bottleneck.productName,
-        stock: bottleneck.sellableStock,
-      })}
-    </span>
   );
 }

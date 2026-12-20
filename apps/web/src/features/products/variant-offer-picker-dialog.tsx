@@ -126,7 +126,10 @@ function VariantOfferPickerBody({
   });
 
   const offers = useMemo(
-    () => dedupeById(offersQuery.data?.pages.flatMap((p) => p.data) ?? []),
+    () =>
+      dedupeById(offersQuery.data?.pages.flatMap((p) => p.data) ?? []).filter(
+        (offer) => offer.publicationStatus !== "ARCHIVED",
+      ),
     [offersQuery.data],
   );
   const offersById = useMemo(
@@ -145,6 +148,7 @@ function VariantOfferPickerBody({
 
   const isOfferEligible = (offer: MarketplaceOfferSummary): boolean =>
     !offer.linkedVariant &&
+    offer.publicationStatus !== "ARCHIVED" &&
     (showInactive || offer.publicationStatus === "ACTIVE");
 
   const eligibleSelectedOffers = useMemo(

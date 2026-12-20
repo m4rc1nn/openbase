@@ -9,6 +9,7 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  check,
   foreignKey,
 } from "drizzle-orm/pg-core";
 import type { BulkEditProductsResponse } from "@openbase/contracts";
@@ -115,6 +116,10 @@ export const productVariants = pgTable(
       .on(table.accountId, table.ean)
       .where(sql`${table.deletedAt} IS NULL`),
     index("product_variants_product_idx").on(table.productId),
+    check(
+      "product_variants_kind_chk",
+      sql`${table.kind} IN ('STANDARD', 'BUNDLE')`,
+    ),
   ],
 );
 

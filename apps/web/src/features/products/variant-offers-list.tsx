@@ -37,6 +37,26 @@ import {
   useUpdateListingMutation,
 } from "./use-products-queries";
 import { ListingStockCapDialog } from "@/components/catalog/listing-stock-cap-dialog";
+import { cn } from "@/lib/utils";
+
+function resolveOfferPublicationStatusKey(status: string) {
+  switch (status.trim().toUpperCase()) {
+    case "ACTIVE":
+      return "offerPicker.publicationStatus.ACTIVE" as const;
+    case "ENDED":
+      return "offerPicker.publicationStatus.ENDED" as const;
+    case "ACTIVATING":
+      return "offerPicker.publicationStatus.ACTIVATING" as const;
+    case "DRAFT":
+      return "offerPicker.publicationStatus.DRAFT" as const;
+    case "ARCHIVED":
+      return "offerPicker.publicationStatus.ARCHIVED" as const;
+    case "INACTIVE":
+      return "offerPicker.publicationStatus.INACTIVE" as const;
+    default:
+      return null;
+  }
+}
 
 export interface VariantOffersListProps {
   readonly productId: string;
@@ -98,7 +118,13 @@ export function VariantOffersList({
               lastSyncedVersion: listing.lastSyncedVersion,
               lastSyncError: listing.lastSyncError,
             });
+            const isArchivedOffer =
+              listing.offerPublicationStatus === "ARCHIVED";
+            const publicationStatusKey = listing.offerPublicationStatus
+              ? resolveOfferPublicationStatusKey(listing.offerPublicationStatus)
+              : null;
             const canPullOfferStock =
+              !isArchivedOffer &&
               variant.kind !== ProductVariantKind.BUNDLE &&
               listing.offerAvailableStock !== null &&
               listing.offerAvailableStock !== undefined &&
@@ -107,7 +133,10 @@ export function VariantOffersList({
             return (
               <div
                 key={listing.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm"
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm",
+                  isArchivedOffer && "opacity-75",
+                )}
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <EntityThumbnail
@@ -156,9 +185,10 @@ export function VariantOffersList({
                               ? "secondary"
                               : "outline"
                           }
-                          translate="no"
                         >
-                          {listing.offerPublicationStatus}
+                          {publicationStatusKey
+                            ? tProducts(publicationStatusKey)
+                            : listing.offerPublicationStatus}
                         </Badge>
                       ) : null}
                       <Badge
@@ -234,10 +264,14 @@ export function VariantOffersList({
                           <RefreshCw aria-hidden="true" className="size-4" />
                         ),
                         disabled:
-                          !listing.syncStockEnabled || syncMutation.isPending,
-                        disabledReason: !listing.syncStockEnabled
-                          ? t("syncDisabledHint")
-                          : undefined,
+                          isArchivedOffer ||
+                          !listing.syncStockEnabled ||
+                          syncMutation.isPending,
+                        disabledReason: isArchivedOffer
+                          ? t("archivedOfferSyncDisabled")
+                          : !listing.syncStockEnabled
+                            ? t("syncDisabledHint")
+                            : undefined,
                         onSelect: () =>
                           syncMutation.mutate(
                             {
@@ -287,7 +321,12 @@ export function VariantOffersList({
                               icon: (
                                 <Power aria-hidden="true" className="size-4" />
                               ),
-                              disabled: updateListingMutation.isPending,
+                              disabled:
+                                isArchivedOffer ||
+                                updateListingMutation.isPending,
+                              disabledReason: isArchivedOffer
+                                ? t("archivedOfferSyncDisabled")
+                                : undefined,
                               onSelect: () => {
                                 const nextEnabled = !listing.syncStockEnabled;
                                 updateListingMutation.mutate(
@@ -365,6 +404,10 @@ export function VariantOffersList({
                                 />
                               ),
                               hidden: !offerMaxStockEnabled,
+                              disabled: isArchivedOffer,
+                              disabledReason: isArchivedOffer
+                                ? t("archivedOfferSyncDisabled")
+                                : undefined,
                               onSelect: () =>
                                 setEditingStockCapListing(listing),
                             },

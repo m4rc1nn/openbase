@@ -238,6 +238,7 @@ export const VariantBundleUsageSchema = Type.Object(
     productName: Type.String(),
     sku: Type.String(),
     imageUrl: Type.Union([Type.String(), Type.Null()]),
+    componentImageUrls: Type.Optional(Type.Array(Type.String())),
     status: ProductStatusSchema,
     quantity: Type.Integer({ minimum: 1 }),
   },

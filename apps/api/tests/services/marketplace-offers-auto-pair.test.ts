@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { autoPairMarketplaceOffersInTx } from "../../src/services/marketplace-offers/pairing-domain";
+import { createDrizzleMarketplaceOffersService } from "../../src/services/marketplace-offers.service";
 import {
   inventoryLevels,
   inventoryLots,
@@ -205,5 +207,84 @@ describe("autoPairMarketplaceOffersInTx", () => {
     expect(state.insertedListings[0]?.lastSyncedStock).toBeNull();
     expect(state.insertedListings[0]?.lastSyncedVersion).toBe(-1);
     expect(state.insertedOutboxEvents).toHaveLength(0);
+  });
+
+  it("filters out ARCHIVED offers in autoPairMarketplaceOffersInTx and listOffers by default", async () => {
+    const dialect = new PgDialect();
+    const capturedAutoPairSql: string[] = [];
+    const autoPairTx = {
+      select: () => ({
+        from: () => ({
+          where: (condition: unknown) => {
+            if (condition) {
+              capturedAutoPairSql.push(
+                dialect.sqlToQuery(condition as never).sql,
+              );
+            }
+            return Promise.resolve([]);
+          },
+        }),
+      }),
+    };
+
+    await autoPairMarketplaceOffersInTx(autoPairTx as never, {
+      accountId: "acc-1",
+      input: { matchBySku: true },
+    });
+    expect(capturedAutoPairSql[0]).toContain("publication_status");
+    expect(capturedAutoPairSql[0]).toContain("<>");
+
+    const capturedListSql: Array<{ sql: string; params: unknown[] }> = [];
+    const makeListDb = () => ({
+      select: () => ({
+        from: () => {
+          const chain = {
+            leftJoin: () => chain,
+            innerJoin: () => chain,
+            where: (condition: unknown) => {
+              if (condition) {
+                capturedListSql.push(dialect.sqlToQuery(condition as never));
+              }
+              return {
+                orderBy: () => ({
+                  limit: async () => [],
+                }),
+                then: (resolve: (value: unknown[]) => void) =>
+                  resolve([
+                    { total: 0, linked: 0, syncFailed: 0, syncPending: 0 },
+                  ]),
+              };
+            },
+          };
+          return chain;
+        },
+      }),
+    });
+
+    const service = createDrizzleMarketplaceOffersService(
+      makeListDb() as never,
+    );
+    const auth = {
+      accountId: "acc-1",
+      subjectId: "user-1",
+      subjectType: "USER",
+      scopes: [],
+    } as never;
+
+    await service.listOffers(auth, {});
+    expect(capturedListSql[0]?.sql).toContain("publication_status");
+    expect(capturedListSql[0]?.sql).toContain("<>");
+    expect(capturedListSql[0]?.params).toContain("ARCHIVED");
+
+    capturedListSql.length = 0;
+    await service.listOffers(auth, { publicationStatus: "ENDED" });
+    expect(capturedListSql[0]?.sql).toContain("<>");
+    expect(capturedListSql[0]?.params).toContain("ARCHIVED");
+    expect(capturedListSql[1]?.params).toContain("ENDED");
+
+    capturedListSql.length = 0;
+    await service.listOffers(auth, { publicationStatus: "ARCHIVED" });
+    expect(capturedListSql[0]?.sql).not.toContain("<>");
+    expect(capturedListSql[1]?.params).toContain("ARCHIVED");
   });
 });

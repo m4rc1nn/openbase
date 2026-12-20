@@ -7,10 +7,11 @@ import {
   getCoreRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import type {
-  ProductListing,
-  ProductSummary,
-  ProductVariant,
+import {
+  ProductVariantKind,
+  type ProductListing,
+  type ProductSummary,
+  type ProductVariant,
 } from "@openbase/contracts";
 import { ArrowUpRight, Layers, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -75,7 +76,10 @@ export function ProductExpandedRow({
 
   const detailQuery = useProductDetail(product.id);
   const variants = useMemo(
-    () => [...(detailQuery.data?.product.variants ?? product.variants)],
+    () =>
+      (detailQuery.data?.product.variants ?? product.variants).filter(
+        (v) => v.kind !== ProductVariantKind.BUNDLE,
+      ),
     [detailQuery.data?.product.variants, product.variants],
   );
   const listingsByVariant = useMemo(() => {

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, Layers, Link2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  ProductStatus,
   ProductVariantKind,
   type MarketplaceOfferSummary,
   type ProductVariant,
@@ -92,6 +93,7 @@ function PairOfferBody({
   );
 
   const productsQuery = useInfiniteProducts({
+    status: ProductStatus.ACTIVE,
     kind: kindFilter === "ALL" ? undefined : kindFilter,
     search: debouncedSearch || undefined,
     limit: 20,
@@ -101,14 +103,20 @@ function PairOfferBody({
     () =>
       dedupeById(
         (productsQuery.data?.pages.flatMap((p) => p.data) ?? []).flatMap((p) =>
-          p.variants.map((v) => ({
-            ...v,
-            productName: p.name,
-            productImageUrl: v.imageUrl ?? p.imageUrl ?? null,
-          })),
+          p.variants
+            .filter((v) =>
+              kindFilter === "ALL"
+                ? true
+                : (v.kind ?? ProductVariantKind.STANDARD) === kindFilter,
+            )
+            .map((v) => ({
+              ...v,
+              productName: p.name,
+              productImageUrl: v.imageUrl ?? p.imageUrl ?? null,
+            })),
         ),
       ),
-    [productsQuery.data],
+    [kindFilter, productsQuery.data],
   );
 
   const resolvedSelectedVariant = useMemo(() => {

@@ -2,22 +2,17 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  Layers,
-  Minus,
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { Layers, Minus, Plus, Search, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  computeBundleSellableStock,
+  ProductStatus,
   ProductVariantKind,
   type BundleComponentSummary,
 } from "@openbase/contracts";
+import { analyzeBundleAvailability } from "./bundle-stock-badge";
 import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +20,8 @@ import { useDebouncedValue } from "@/components/openbase/entity-picker-dialog";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+
+export const MAX_BUNDLE_COMPONENTS = 50;
 
 export interface BundleComponentDraft {
   readonly componentVariantId: string;
@@ -74,13 +71,16 @@ export function BundleComponentsEditor({
   hideSummary = false,
 }: BundleComponentsEditorProps) {
   const t = useTranslations("bundles");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
   const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
+  const isAtComponentLimit = value.length >= MAX_BUNDLE_COMPONENTS;
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
   const productsQuery = useInfiniteProducts({
+    status: ProductStatus.ACTIVE,
     kind: ProductVariantKind.STANDARD,
     search: debouncedSearch || undefined,
     limit: 15,
@@ -127,7 +127,7 @@ export function BundleComponentsEditor({
     return results;
   }, [excludeVariantId, productsQuery.data, selectedIds]);
 
-  const calculation = useMemo(() => computeBundleSellableStock(value), [value]);
+  const analysis = useMemo(() => analyzeBundleAvailability(value), [value]);
 
   const totalWeightGrams = useMemo(() => {
     let total = 0;
@@ -170,6 +170,9 @@ export function BundleComponentsEditor({
   }, [purchaseCostEnabled, value]);
 
   const handleAdd = (candidate: BundleComponentDraft) => {
+    if (value.length >= MAX_BUNDLE_COMPONENTS) {
+      return;
+    }
     onChange([...value, candidate]);
     setSearch("");
   };
@@ -210,7 +213,7 @@ export function BundleComponentsEditor({
             "flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3",
             value.length === 0
               ? "border-dashed bg-muted/20"
-              : calculation.sellable === 0
+              : analysis.isOutOfStock
                 ? "border-destructive/40 bg-destructive/5"
                 : "border-violet-500/30 bg-violet-500/5",
           )}
@@ -220,27 +223,34 @@ export function BundleComponentsEditor({
               aria-hidden="true"
               className={cn(
                 "size-4 shrink-0",
-                calculation.sellable === 0 && value.length > 0
+                analysis.isOutOfStock
                   ? "text-destructive"
                   : "text-violet-700 dark:text-violet-300",
               )}
             />
             <div>
               <p className="text-sm font-semibold text-foreground tabular-nums">
-                {t("summaryAvailable", { count: calculation.sellable })}
+                {t("summaryAvailable", { count: analysis.sellable })}
               </p>
-              {calculation.bottleneck ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("limitedBy", {
-                    name: calculation.bottleneck.productName,
-                    stock: calculation.bottleneck.sellableStock,
-                  })}
-                </p>
-              ) : (
+              {value.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   {t("emptyHint")}
                 </p>
-              )}
+              ) : analysis.isOutOfStock && analysis.bottleneck ? (
+                <p className="text-xs text-destructive">
+                  {t("outOfStockHint", {
+                    name: analysis.bottleneck.productName,
+                    stock: analysis.bottleneck.sellableStock,
+                  })}
+                </p>
+              ) : analysis.hasStrictBottleneck && analysis.bottleneck ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("limitedBy", {
+                    name: analysis.bottleneck.productName,
+                    stock: analysis.bottleneck.sellableStock,
+                  })}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -268,18 +278,19 @@ export function BundleComponentsEditor({
       {value.length > 0 ? (
         <ul className="space-y-2">
           {value.map((item) => {
-            const isBottleneck =
-              calculation.bottleneck?.componentVariantId ===
-              item.componentVariantId;
             const availableSets = Math.floor(
               Math.max(0, item.sellableStock) / Math.max(1, item.quantity),
             );
+            const isZeroStockRow = availableSets === 0;
+            const isStrictLimitingRow =
+              analysis.hasStrictBottleneck &&
+              analysis.limitingVariantIds.has(item.componentVariantId);
             return (
               <li
                 key={item.componentVariantId}
                 className={cn(
                   "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3",
-                  isBottleneck && "border-amber-500/50 bg-amber-500/5",
+                  isZeroStockRow && "border-destructive/40 bg-destructive/5",
                 )}
               >
                 <div className="flex min-w-[240px] flex-1 items-center gap-3">
@@ -314,15 +325,18 @@ export function BundleComponentsEditor({
                           sets: availableSets,
                         })}
                       </span>
-                      {isBottleneck ? (
+                      {isZeroStockRow ? (
                         <Badge
-                          variant="outline"
-                          className="shrink-0 gap-1 whitespace-nowrap border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-800 dark:text-amber-200"
+                          variant="destructive"
+                          className="shrink-0 whitespace-nowrap text-[10px]"
                         >
-                          <AlertTriangle
-                            aria-hidden="true"
-                            className="size-2.5"
-                          />
+                          {t("outOfStockBadge")}
+                        </Badge>
+                      ) : isStrictLimitingRow ? (
+                        <Badge
+                          variant="secondary"
+                          className="shrink-0 whitespace-nowrap text-[10px]"
+                        >
                           {t("bottleneckBadge")}
                         </Badge>
                       ) : null}
@@ -413,52 +427,111 @@ export function BundleComponentsEditor({
           />
         </div>
 
+        {isAtComponentLimit ? (
+          <p
+            role="status"
+            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200"
+          >
+            {t("maxComponentsReached")}
+          </p>
+        ) : null}
+
         {productsQuery.isLoading ? (
           <p className="text-xs text-muted-foreground">
             {t("loadingProducts")}
           </p>
+        ) : productsQuery.isError && !productsQuery.isFetchNextPageError ? (
+          <ProblemAlert
+            title={t("loadComponentsErrorTitle")}
+            error={productsQuery.error}
+            action={
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => void productsQuery.refetch()}
+              >
+                {tCommon("retry")}
+              </Button>
+            }
+          />
         ) : availableCandidates.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             {t("noMatchingComponents")}
           </p>
         ) : (
-          <ul className="max-h-52 space-y-1 overflow-y-auto pr-1">
-            {availableCandidates.map((candidate) => (
-              <li key={candidate.componentVariantId}>
-                <button
-                  type="button"
-                  onClick={() => handleAdd(candidate)}
-                  className="flex w-full items-center justify-between gap-3 rounded-md border border-transparent px-2.5 py-2 text-left text-xs transition-colors hover:border-border hover:bg-background"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <EntityThumbnail
-                      src={candidate.imageUrl}
-                      alt={candidate.productName}
-                      size="sm"
-                      className="shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        title={candidate.productName}
-                        className="truncate font-medium text-foreground"
-                      >
-                        {candidate.productName}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-muted-foreground">
-                        {candidate.sku}
-                      </p>
+          <div className="space-y-2">
+            <ul className="max-h-52 space-y-1 overflow-y-auto pr-1">
+              {availableCandidates.map((candidate) => (
+                <li key={candidate.componentVariantId}>
+                  <button
+                    type="button"
+                    disabled={isAtComponentLimit}
+                    onClick={() => handleAdd(candidate)}
+                    className="flex w-full items-center justify-between gap-3 rounded-md border border-transparent px-2.5 py-2 text-left text-xs transition-colors hover:border-border hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <EntityThumbnail
+                        src={candidate.imageUrl}
+                        alt={candidate.productName}
+                        size="sm"
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          title={candidate.productName}
+                          className="truncate font-medium text-foreground"
+                        >
+                          {candidate.productName}
+                        </p>
+                        <p className="truncate font-mono text-[11px] text-muted-foreground">
+                          {candidate.sku}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2 whitespace-nowrap tabular-nums">
-                    <span className="text-muted-foreground">
-                      {t("stockShort", { count: candidate.sellableStock })}
-                    </span>
-                    <Plus aria-hidden="true" className="size-3.5" />
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <div className="flex shrink-0 items-center gap-2 whitespace-nowrap tabular-nums">
+                      <span className="text-muted-foreground">
+                        {t("stockShort", { count: candidate.sellableStock })}
+                      </span>
+                      <Plus aria-hidden="true" className="size-3.5" />
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {productsQuery.isFetchNextPageError ? (
+              <ProblemAlert
+                title={t("loadComponentsErrorTitle")}
+                error={productsQuery.error}
+                action={
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => void productsQuery.fetchNextPage()}
+                  >
+                    {tCommon("retry")}
+                  </Button>
+                }
+              />
+            ) : null}
+
+            {productsQuery.hasNextPage ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full"
+                disabled={productsQuery.isFetchingNextPage}
+                onClick={() => void productsQuery.fetchNextPage()}
+              >
+                {productsQuery.isFetchingNextPage
+                  ? t("loadingMoreComponents")
+                  : t("loadMoreComponents")}
+              </Button>
+            ) : null}
+          </div>
         )}
       </div>
 

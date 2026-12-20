@@ -964,29 +964,9 @@ export async function reserveOrderInventoryInTx(
     return { warnings };
   }
 
-  const uniqueVariantIds = [
+  const targetVariantIds = [
     ...new Set(reservationTargets.map((m) => m.variantId)),
   ].sort();
-
-  // Ensure level & revision exist for every matched variant
-  for (const variantId of uniqueVariantIds) {
-    await tx
-      .insert(variantInventoryRevisions)
-      .values({ accountId, variantId, revision: 0 })
-      .onConflictDoNothing();
-
-    await tx
-      .insert(inventoryLevels)
-      .values({
-        accountId,
-        variantId,
-        onHand: 0,
-        reserved: 0,
-        safetyStock: 0,
-        stockVersion: 0,
-      })
-      .onConflictDoNothing();
-  }
 
   // Lock reservations FIRST in deterministic order (matching releaseOrderInventoryInTx
   // and fulfillOrderInventoryInTx) to prevent AB-BA deadlocks across concurrent order updates.
@@ -1008,6 +988,40 @@ export async function reserveOrderInventoryInTx(
       asc(inventoryReservations.id),
     )
     .for("update");
+
+  const targetKeys = new Set(
+    reservationTargets.map((m) => `${m.item.orderItemId}:${m.variantId}`),
+  );
+  const obsoleteReservations = lockedReservations.filter(
+    (row) => !targetKeys.has(`${row.orderItemId}:${row.variantId}`),
+  );
+
+  const uniqueVariantIds = [
+    ...new Set([
+      ...targetVariantIds,
+      ...obsoleteReservations.map((row) => row.variantId),
+    ]),
+  ].sort();
+
+  // Ensure level & revision exist for every target variant
+  for (const variantId of targetVariantIds) {
+    await tx
+      .insert(variantInventoryRevisions)
+      .values({ accountId, variantId, revision: 0 })
+      .onConflictDoNothing();
+
+    await tx
+      .insert(inventoryLevels)
+      .values({
+        accountId,
+        variantId,
+        onHand: 0,
+        reserved: 0,
+        safetyStock: 0,
+        stockVersion: 0,
+      })
+      .onConflictDoNothing();
+  }
 
   const reservationsByOrderItemVariant = new Map<
     string,
@@ -1053,6 +1067,65 @@ export async function reserveOrderInventoryInTx(
 
   const mutatedVariants = new Set<string>();
   const now = new Date();
+
+  // Release any obsolete ACTIVE reservations whose (orderItemId, variantId)
+  // is no longer part of the replacement target set (e.g. variant reassignment).
+  for (const obsoleteRow of obsoleteReservations) {
+    const lvl = levelMap.get(obsoleteRow.variantId);
+    if (lvl) {
+      const newReserved = Math.max(0, lvl.reserved - obsoleteRow.quantity);
+      const newStockVersion = lvl.stockVersion + 1;
+
+      const [updatedLvl] = await tx
+        .update(inventoryLevels)
+        .set({
+          reserved: newReserved,
+          stockVersion: newStockVersion,
+          updatedAt: now,
+        })
+        .where(eq(inventoryLevels.id, lvl.id))
+        .returning();
+
+      if (updatedLvl) {
+        levelMap.set(obsoleteRow.variantId, updatedLvl);
+      }
+
+      const [revRow] = await tx
+        .select({ revision: variantInventoryRevisions.revision })
+        .from(variantInventoryRevisions)
+        .where(
+          and(
+            eq(variantInventoryRevisions.accountId, accountId),
+            eq(variantInventoryRevisions.variantId, obsoleteRow.variantId),
+          ),
+        )
+        .limit(1);
+
+      await tx.insert(inventoryMovements).values({
+        accountId,
+        variantId: obsoleteRow.variantId,
+        type: InventoryMovementType.RELEASE,
+        deltaOnHand: 0,
+        deltaReserved: -obsoleteRow.quantity,
+        resultingOnHand: lvl.onHand,
+        resultingReserved: newReserved,
+        resultingStockVersion: newStockVersion,
+        resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
+        reason: `Order item variant reassignment (${orderId})`,
+        referenceType: InventoryReferenceType.ORDER,
+        referenceId: orderId,
+        actorId,
+        actorType,
+      });
+
+      mutatedVariants.add(obsoleteRow.variantId);
+    }
+
+    await tx
+      .update(inventoryReservations)
+      .set({ status: "RELEASED", updatedAt: now })
+      .where(eq(inventoryReservations.id, obsoleteRow.id));
+  }
 
   for (const {
     item,

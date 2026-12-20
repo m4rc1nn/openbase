@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   ProductStatus,
   type AutoPairConflict,
@@ -29,6 +29,7 @@ import {
 
 export type PairingDomainErrorCode =
   | "OFFER_NOT_FOUND"
+  | "OFFER_ARCHIVED"
   | "VARIANT_NOT_FOUND"
   | "LISTING_NOT_FOUND"
   | "INTEGRATION_NOT_ACTIVE"
@@ -91,6 +92,13 @@ export async function pairMarketplaceOfferInTx(
     throw new PairingDomainError(
       "OFFER_NOT_FOUND",
       `Marketplace offer '${offerId}' not found.`,
+    );
+  }
+
+  if (offer.publicationStatus === "ARCHIVED") {
+    throw new PairingDomainError(
+      "OFFER_ARCHIVED",
+      "Archived marketplace offers cannot be paired.",
     );
   }
 
@@ -480,7 +488,10 @@ export async function autoPairMarketplaceOffersInTx(
   const initializeLocalStock = input.initializeLocalStock ?? true;
   const syncStockEnabled = input.syncStockEnabled ?? true;
 
-  const offerConditions: SQL[] = [eq(marketplaceOffers.accountId, accountId)];
+  const offerConditions: SQL[] = [
+    eq(marketplaceOffers.accountId, accountId),
+    ne(marketplaceOffers.publicationStatus, "ARCHIVED"),
+  ];
   if (input.integrationId) {
     offerConditions.push(
       eq(marketplaceOffers.integrationId, input.integrationId),
@@ -925,6 +936,7 @@ export async function bulkPairMarketplaceOffers(
         externalOfferId: marketplaceOffers.externalOfferId,
         externalSku: marketplaceOffers.externalSku,
         availableStock: marketplaceOffers.availableStock,
+        publicationStatus: marketplaceOffers.publicationStatus,
       })
       .from(marketplaceOffers)
       .where(
@@ -985,6 +997,16 @@ export async function bulkPairMarketplaceOffers(
           offerId,
           status: "failed",
           reason: "Offer not found.",
+        });
+        continue;
+      }
+
+      if (offer.publicationStatus === "ARCHIVED") {
+        failedCount += 1;
+        results.push({
+          offerId,
+          status: "failed",
+          reason: "Archived marketplace offers cannot be paired.",
         });
         continue;
       }

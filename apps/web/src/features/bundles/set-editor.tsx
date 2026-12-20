@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  computeBundleSellableStock,
   ProductStatus,
   ProductVariantKind,
   type Integration,
@@ -24,7 +23,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useFeatureFlags } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
-import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
   QueryErrorCard,
@@ -62,7 +61,7 @@ import {
   bundleSummaryToDraft,
   type BundleComponentDraft,
 } from "./bundle-components-editor";
-import { BundleBadge } from "./bundle-stock-badge";
+import { BundleBadge, analyzeBundleAvailability } from "./bundle-stock-badge";
 import { useUpdateBundleComponentsMutation } from "./use-bundles-queries";
 
 export interface SetEditorProps {
@@ -86,14 +85,25 @@ function formatPriceInput(raw: string): string {
   return Number.isFinite(num) ? num.toFixed(2) : raw;
 }
 
+interface SetBaseline {
+  readonly name: string;
+  readonly sku: string;
+  readonly ean: string | null;
+  readonly priceGross: string;
+  readonly currency: string;
+  readonly componentsSignature: string;
+}
+
 function SetEditorBody({
   product,
   primaryVariant,
+  bundleVariants,
   listings,
   marketplaceIntegrations,
 }: {
   readonly product: ProductSummary;
   readonly primaryVariant: ProductVariant;
+  readonly bundleVariants: readonly ProductVariant[];
   readonly listings: readonly ProductListing[];
   readonly marketplaceIntegrations: readonly Integration[];
 }) {
@@ -112,13 +122,21 @@ function SetEditorBody({
   const bulkStatusMutation = useBulkUpdateProductStatusMutation();
   const deleteProductMutation = useDeleteProductMutation();
 
-  const [name, setName] = useState(product.name);
-  const [sku, setSku] = useState(primaryVariant.sku);
-  const [ean, setEan] = useState(primaryVariant.ean ?? "");
-  const [priceGross, setPriceGross] = useState(
-    formatPriceInput(primaryVariant.priceGross),
-  );
-  const [currency, setCurrency] = useState(primaryVariant.currency);
+  const [baseline, setBaseline] = useState<SetBaseline>(() => ({
+    name: product.name,
+    sku: primaryVariant.sku,
+    ean: primaryVariant.ean ?? null,
+    priceGross: formatPriceInput(primaryVariant.priceGross),
+    currency: primaryVariant.currency.toUpperCase(),
+    componentsSignature: serializeComponentsSignature(
+      primaryVariant.bundleComponents ?? [],
+    ),
+  }));
+  const [name, setName] = useState(baseline.name);
+  const [sku, setSku] = useState(baseline.sku);
+  const [ean, setEan] = useState(baseline.ean ?? "");
+  const [priceGross, setPriceGross] = useState(baseline.priceGross);
+  const [currency, setCurrency] = useState(baseline.currency);
   const [componentsDraft, setComponentsDraft] = useState<
     readonly BundleComponentDraft[]
   >(() => (primaryVariant.bundleComponents ?? []).map(bundleSummaryToDraft));
@@ -128,34 +146,36 @@ function SetEditorBody({
   const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const initialComponentsSignature = useMemo(
-    () => serializeComponentsSignature(primaryVariant.bundleComponents ?? []),
-    [primaryVariant.bundleComponents],
-  );
   const currentComponentsSignature = useMemo(
     () => serializeComponentsSignature(componentsDraft),
     [componentsDraft],
   );
 
-  const parsedPrice = Number(priceGross.replace(",", "."));
+  const trimmedPrice = priceGross.trim();
+  const parsedPrice =
+    trimmedPrice.length > 0
+      ? Number(trimmedPrice.replace(",", "."))
+      : Number.NaN;
+  const isPriceValid =
+    trimmedPrice.length > 0 && Number.isFinite(parsedPrice) && parsedPrice >= 0;
   const normalizedName = name.trim();
   const normalizedSku = sku.trim();
   const normalizedEan = ean.trim();
   const normalizedCurrency = currency.trim().toUpperCase();
 
-  const productChanged = normalizedName !== product.name;
+  const productChanged = normalizedName !== baseline.name;
   const variantChanged =
-    normalizedSku !== primaryVariant.sku ||
-    (normalizedEan || null) !== (primaryVariant.ean ?? null) ||
-    (Number.isFinite(parsedPrice) &&
-      Math.abs(parsedPrice - Number(primaryVariant.priceGross)) > 0.0001) ||
-    normalizedCurrency !== primaryVariant.currency.toUpperCase();
+    normalizedSku !== baseline.sku ||
+    (normalizedEan || null) !== baseline.ean ||
+    (isPriceValid &&
+      Math.abs(parsedPrice - Number(baseline.priceGross)) > 0.0001) ||
+    normalizedCurrency !== baseline.currency;
   const componentsChanged =
-    currentComponentsSignature !== initialComponentsSignature;
+    currentComponentsSignature !== baseline.componentsSignature;
   const isDirty = productChanged || variantChanged || componentsChanged;
 
-  const calculation = useMemo(
-    () => computeBundleSellableStock(componentsDraft),
+  const analysis = useMemo(
+    () => analyzeBundleAvailability(componentsDraft),
     [componentsDraft],
   );
 
@@ -209,14 +229,14 @@ function SetEditorBody({
     () => listings.filter((listing) => listing.variantId === primaryVariant.id),
     [listings, primaryVariant.id],
   );
-  const canDelete = primaryVariantListings.length === 0;
+  const canDelete = listings.length === 0;
 
   const handleSaveAll = async () => {
     if (!normalizedName || !normalizedSku) {
       setValidationError(t("nameAndSkuRequired"));
       return;
     }
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+    if (!isPriceValid) {
       setValidationError(t("invalidPrice"));
       return;
     }
@@ -227,49 +247,111 @@ function SetEditorBody({
     setValidationError(null);
     setSaveError(null);
 
-    try {
-      const promises: Promise<unknown>[] = [];
-      if (productChanged) {
-        promises.push(
-          updateProductMutation.mutateAsync({
-            name: normalizedName,
+    const shouldUpdateProduct = productChanged;
+    const shouldUpdateVariant = variantChanged || productChanged;
+    const shouldUpdateComponents = componentsChanged;
+    const nextCurrency = normalizedCurrency || "PLN";
+    const nextEan = normalizedEan || null;
+    const submittedComponents = componentsDraft.map((item) => ({
+      componentVariantId: item.componentVariantId,
+      quantity: item.quantity,
+    }));
+
+    let firstError: Error | null = null;
+    const tasks: Promise<void>[] = [];
+
+    if (shouldUpdateProduct) {
+      tasks.push(
+        updateProductMutation
+          .mutateAsync({ name: normalizedName })
+          .then((savedProduct) => {
+            setBaseline((prev) => ({ ...prev, name: savedProduct.name }));
+            setName(savedProduct.name);
+          })
+          .catch((err) => {
+            if (!firstError) {
+              firstError =
+                err instanceof Error ? err : new Error(t("saveAllErrorTitle"));
+            }
           }),
-        );
-      }
-      if (variantChanged || productChanged) {
-        promises.push(
-          updateVariantMutation.mutateAsync({
+      );
+    }
+
+    if (shouldUpdateVariant) {
+      tasks.push(
+        updateVariantMutation
+          .mutateAsync({
             variantId: primaryVariant.id,
             payload: {
               name: normalizedName,
               sku: normalizedSku,
-              ean: normalizedEan || null,
+              ean: nextEan,
               priceGross: parsedPrice,
-              currency: normalizedCurrency || "PLN",
+              currency: nextCurrency,
             },
+          })
+          .then((savedVariant) => {
+            const formattedPrice = formatPriceInput(savedVariant.priceGross);
+            const upperCurrency = savedVariant.currency.toUpperCase();
+            setBaseline((prev) => ({
+              ...prev,
+              sku: savedVariant.sku,
+              ean: savedVariant.ean ?? null,
+              priceGross: formattedPrice,
+              currency: upperCurrency,
+            }));
+            setSku(savedVariant.sku);
+            setEan(savedVariant.ean ?? "");
+            setPriceGross(formattedPrice);
+            setCurrency(upperCurrency);
+          })
+          .catch((err) => {
+            if (!firstError) {
+              firstError =
+                err instanceof Error ? err : new Error(t("saveAllErrorTitle"));
+            }
           }),
-        );
-      }
-      if (componentsChanged) {
-        promises.push(
-          updateComponentsMutation.mutateAsync({
-            variantId: primaryVariant.id,
-            payload: {
-              components: componentsDraft.map((item) => ({
-                componentVariantId: item.componentVariantId,
-                quantity: item.quantity,
-              })),
-            },
-          }),
-        );
-      }
-      await Promise.all(promises);
-      toast.success(t("allSavedTitle"), t("allSavedDescription"));
-    } catch (err) {
-      setSaveError(
-        err instanceof Error ? err : new Error(t("saveAllErrorTitle")),
       );
     }
+
+    if (shouldUpdateComponents) {
+      tasks.push(
+        updateComponentsMutation
+          .mutateAsync({
+            variantId: primaryVariant.id,
+            payload: {
+              components: submittedComponents,
+            },
+          })
+          .then((savedVariant) => {
+            const savedComponents = savedVariant.bundleComponents ?? [];
+            const savedSignature =
+              serializeComponentsSignature(savedComponents);
+            setBaseline((prev) => ({
+              ...prev,
+              componentsSignature: savedSignature,
+            }));
+            if (savedComponents.length > 0) {
+              setComponentsDraft(savedComponents.map(bundleSummaryToDraft));
+            }
+          })
+          .catch((err) => {
+            if (!firstError) {
+              firstError =
+                err instanceof Error ? err : new Error(t("saveAllErrorTitle"));
+            }
+          }),
+      );
+    }
+
+    await Promise.all(tasks);
+
+    if (firstError) {
+      setSaveError(firstError);
+      return;
+    }
+
+    toast.success(t("allSavedTitle"), t("allSavedDescription"));
   };
 
   const handleConfirmArchive = () => {
@@ -310,8 +392,9 @@ function SetEditorBody({
           </Link>
 
           <div className="flex items-center gap-3">
-            <EntityThumbnail
-              src={product.imageUrl ?? primaryVariant.imageUrl}
+            <SetThumbnail
+              images={componentsDraft.map((c) => c.imageUrl)}
+              fallbackSrc={product.imageUrl ?? primaryVariant.imageUrl}
               alt={product.name}
               size="md"
             />
@@ -342,7 +425,14 @@ function SetEditorBody({
 
           <Button
             type="button"
-            disabled={isSaving || !isDirty || componentsDraft.length === 0}
+            disabled={
+              isSaving ||
+              !isDirty ||
+              !isPriceValid ||
+              !normalizedName ||
+              !normalizedSku ||
+              componentsDraft.length === 0
+            }
             onClick={() => void handleSaveAll()}
           >
             <Save aria-hidden="true" className="size-4" />
@@ -386,6 +476,34 @@ function SetEditorBody({
         </div>
       </div>
 
+      {bundleVariants.length > 1 ? (
+        <div
+          role="navigation"
+          aria-label={t("pageTitle")}
+          className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-2"
+        >
+          {bundleVariants.map((variant) => {
+            const isSelected = variant.id === primaryVariant.id;
+            return (
+              <Link
+                key={variant.id}
+                href={`/sets/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`}
+                aria-current={isSelected ? "page" : undefined}
+                className={cn(
+                  buttonVariants({
+                    variant: isSelected ? "default" : "outline",
+                    size: "sm",
+                  }),
+                  "font-mono text-xs",
+                )}
+              >
+                {variant.sku}
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+
       {saveError ? (
         <ProblemAlert title={t("saveAllErrorTitle")} error={saveError} />
       ) : null}
@@ -395,7 +513,7 @@ function SetEditorBody({
           "flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4",
           componentsDraft.length === 0
             ? "border-dashed bg-muted/20"
-            : calculation.sellable === 0
+            : analysis.isOutOfStock
               ? "border-destructive/40 bg-destructive/5"
               : "border-violet-500/30 bg-violet-500/5",
         )}
@@ -404,7 +522,7 @@ function SetEditorBody({
           <div
             className={cn(
               "flex size-10 shrink-0 items-center justify-center rounded-lg",
-              calculation.sellable === 0 && componentsDraft.length > 0
+              analysis.isOutOfStock
                 ? "bg-destructive/15 text-destructive"
                 : "bg-violet-500/15 text-violet-700 dark:text-violet-300",
             )}
@@ -413,16 +531,25 @@ function SetEditorBody({
           </div>
           <div>
             <p className="text-lg font-semibold text-foreground tabular-nums">
-              {t("summaryAvailable", { count: calculation.sellable })}
+              {t("summaryAvailable", { count: analysis.sellable })}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {calculation.bottleneck
-                ? t("bottleneckBanner", {
-                    name: calculation.bottleneck.productName,
-                    stock: calculation.bottleneck.sellableStock,
-                  })
-                : t("emptyHint")}
-            </p>
+            {componentsDraft.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("emptyHint")}</p>
+            ) : analysis.isOutOfStock && analysis.bottleneck ? (
+              <p className="text-sm text-destructive">
+                {t("outOfStockBanner", {
+                  name: analysis.bottleneck.productName,
+                  stock: analysis.bottleneck.sellableStock,
+                })}
+              </p>
+            ) : analysis.hasStrictBottleneck && analysis.bottleneck ? (
+              <p className="text-sm text-muted-foreground">
+                {t("bottleneckBanner", {
+                  name: analysis.bottleneck.productName,
+                  stock: analysis.bottleneck.sellableStock,
+                })}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -629,20 +756,63 @@ function SetEditorBody({
 export function SetEditor({ setId }: SetEditorProps) {
   const t = useTranslations("bundles");
   const router = useRouter();
+  const searchParams = useSearchParams();
   const detailQuery = useProductDetail(setId);
   const integrationsQuery = useIntegrationsListQuery();
 
+  const urlVariantId = searchParams.get("variantId");
   const product = detailQuery.data?.product;
-  const primaryVariant = product?.variants[0] ?? null;
-  const isStandardProduct =
-    primaryVariant !== null &&
-    primaryVariant.kind !== ProductVariantKind.BUNDLE;
+
+  const bundleVariants = useMemo(
+    () =>
+      (product?.variants ?? []).filter(
+        (v) => v.kind === ProductVariantKind.BUNDLE,
+      ),
+    [product?.variants],
+  );
+
+  const requestedVariant = useMemo(() => {
+    if (!product || !urlVariantId) {
+      return null;
+    }
+    return product.variants.find((v) => v.id === urlVariantId) ?? null;
+  }, [product, urlVariantId]);
+
+  const shouldRedirectToProducts = Boolean(
+    product &&
+    (bundleVariants.length === 0 ||
+      (requestedVariant !== null &&
+        requestedVariant.kind !== ProductVariantKind.BUNDLE)),
+  );
+
+  const activeBundleVariant = useMemo(() => {
+    if (bundleVariants.length === 0) {
+      return null;
+    }
+    if (
+      requestedVariant &&
+      requestedVariant.kind === ProductVariantKind.BUNDLE
+    ) {
+      return requestedVariant;
+    }
+    return bundleVariants[0] ?? null;
+  }, [bundleVariants, requestedVariant]);
 
   useEffect(() => {
-    if (product && isStandardProduct) {
-      router.replace(`/products/${encodeURIComponent(product.id)}`);
+    if (!product || !shouldRedirectToProducts) {
+      return;
     }
-  }, [isStandardProduct, product, router]);
+    if (
+      requestedVariant &&
+      requestedVariant.kind !== ProductVariantKind.BUNDLE
+    ) {
+      router.replace(
+        `/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(requestedVariant.id)}`,
+      );
+      return;
+    }
+    router.replace(`/products/${encodeURIComponent(product.id)}`);
+  }, [product, requestedVariant, router, shouldRedirectToProducts]);
 
   const marketplaceIntegrations = useMemo(
     () =>
@@ -652,11 +822,11 @@ export function SetEditor({ setId }: SetEditorProps) {
     [integrationsQuery.data],
   );
 
-  if (detailQuery.isLoading || isStandardProduct) {
+  if (detailQuery.isLoading || shouldRedirectToProducts) {
     return <QueryLoadingCard loadingLabel={t("pageTitle")} />;
   }
 
-  if (detailQuery.isError || !product || !primaryVariant) {
+  if (detailQuery.isError || !product || !activeBundleVariant) {
     return (
       <div className="space-y-4">
         <Link
@@ -677,9 +847,10 @@ export function SetEditor({ setId }: SetEditorProps) {
 
   return (
     <SetEditorBody
-      key={`${product.id}:${product.updatedAt}:${primaryVariant.updatedAt}`}
+      key={`${product.id}:${activeBundleVariant.id}`}
       product={product}
-      primaryVariant={primaryVariant}
+      primaryVariant={activeBundleVariant}
+      bundleVariants={bundleVariants}
       listings={detailQuery.data?.listings ?? []}
       marketplaceIntegrations={marketplaceIntegrations}
     />

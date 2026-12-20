@@ -1,5 +1,7 @@
+import { notInArray } from "drizzle-orm";
 import {
   and,
+  asc,
   auditLogs,
   eq,
   inArray,
@@ -84,7 +86,7 @@ export async function validateAndReplaceBundleComponentsInTx(
     seenIds.add(comp.componentVariantId);
   }
 
-  const componentIds = [...seenIds];
+  const componentIds = [...seenIds].sort();
   const componentRows = await tx
     .select({
       id: productVariants.id,
@@ -98,7 +100,9 @@ export async function validateAndReplaceBundleComponentsInTx(
         inArray(productVariants.id, componentIds),
         isNull(productVariants.deletedAt),
       ),
-    );
+    )
+    .orderBy(asc(productVariants.id))
+    .for("update");
 
   if (componentRows.length !== componentIds.length) {
     throw new UnprocessableEntityError(
@@ -140,9 +144,22 @@ export async function assertVariantsNotUsedInActiveBundlesInTx(
   tx: DbExecutor,
   accountId: string,
   variantIds: readonly string[],
+  excludedBundleVariantIds?: readonly string[],
 ): Promise<void> {
   if (variantIds.length === 0) {
     return;
+  }
+
+  const conditions = [
+    eq(productBundleComponents.accountId, accountId),
+    inArray(productBundleComponents.componentVariantId, [...variantIds]),
+  ];
+  if (excludedBundleVariantIds && excludedBundleVariantIds.length > 0) {
+    conditions.push(
+      notInArray(productBundleComponents.bundleVariantId, [
+        ...excludedBundleVariantIds,
+      ]),
+    );
   }
 
   const refs = await tx
@@ -167,12 +184,7 @@ export async function assertVariantsNotUsedInActiveBundlesInTx(
         isNull(products.deletedAt),
       ),
     )
-    .where(
-      and(
-        eq(productBundleComponents.accountId, accountId),
-        inArray(productBundleComponents.componentVariantId, [...variantIds]),
-      ),
-    )
+    .where(and(...conditions))
     .limit(5);
 
   if (refs.length > 0) {
@@ -193,7 +205,16 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
       components: readonly BundleComponentInput[],
     ): Promise<ProductVariant> {
       const productId = await db.transaction(async (tx) => {
-        const [variant] = await tx
+        // Lock the bundle variant and all referenced component variants together
+        // in deterministic ascending ID order to avoid AB-BA deadlocks with
+        // deleteVariant/deleteProduct.
+        const variantIdsToLock = [
+          ...new Set([
+            bundleVariantId,
+            ...components.map((c) => c.componentVariantId),
+          ]),
+        ].sort();
+        const lockedVariants = await tx
           .select({
             id: productVariants.id,
             productId: productVariants.productId,
@@ -204,11 +225,14 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
           .where(
             and(
               eq(productVariants.accountId, auth.accountId),
-              eq(productVariants.id, bundleVariantId),
+              inArray(productVariants.id, variantIdsToLock),
               isNull(productVariants.deletedAt),
             ),
           )
+          .orderBy(asc(productVariants.id))
           .for("update");
+
+        const variant = lockedVariants.find((v) => v.id === bundleVariantId);
 
         if (!variant) {
           throw new NotFoundError(`Variant '${bundleVariantId}' not found.`);
@@ -322,6 +346,12 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
             );
           }
 
+          if (offer.publicationStatus === "ARCHIVED") {
+            throw new UnprocessableEntityError(
+              "Archived marketplace offers cannot be used to create a set.",
+            );
+          }
+
           const [existingListing] = await tx
             .select({ id: productListings.id })
             .from(productListings)
@@ -425,6 +455,7 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
             throw new Error("Failed to create product listing for set.");
           }
 
+          let listingRow = createdListing;
           if (input.syncStockEnabled ?? true) {
             await incrementVariantRevisionAndEnqueueSyncInTx(
               tx,
@@ -432,6 +463,14 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
               createdVariant.id,
               { propagateToBundles: false },
             );
+            const [refreshedListing] = await tx
+              .select()
+              .from(productListings)
+              .where(eq(productListings.id, createdListing.id))
+              .limit(1);
+            if (refreshedListing) {
+              listingRow = refreshedListing;
+            }
           }
 
           await tx.insert(auditLogs).values({
@@ -450,7 +489,7 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
 
           return {
             productRow: createdProduct,
-            listingRow: createdListing,
+            listingRow,
           };
         });
 

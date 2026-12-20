@@ -7,7 +7,12 @@ import {
   getCoreRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { ProductStatus, type ProductSummary } from "@openbase/contracts";
+import {
+  ProductStatus,
+  ProductVariantKind,
+  type ProductSummary,
+  type ProductVariant,
+} from "@openbase/contracts";
 import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -15,7 +20,7 @@ import {
   DataTablePagination,
   DataTableRowActions,
 } from "@/components/data-table";
-import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import {
   StatusBadge,
   mapProductStatusTone,
@@ -23,10 +28,26 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
-import { BundleBottleneckHint } from "./bundle-stock-badge";
+import { analyzeBundleAvailability } from "./bundle-stock-badge";
 
-const columnHelper = createColumnHelper<ProductSummary>();
+interface SetVariantRow {
+  readonly product: ProductSummary;
+  readonly variant: ProductVariant;
+}
+
+const columnHelper = createColumnHelper<SetVariantRow>();
 const MAX_VISIBLE_COMPONENTS = 3;
+
+function buildSetHref(
+  product: ProductSummary,
+  variant: ProductVariant,
+): string {
+  const base = `/sets/${encodeURIComponent(product.id)}`;
+  if (product.variants.length > 1) {
+    return `${base}?variantId=${encodeURIComponent(variant.id)}`;
+  }
+  return base;
+}
 
 export interface SetsTableProps {
   readonly sets: readonly ProductSummary[];
@@ -50,36 +71,53 @@ export function SetsTable({
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
   const router = useRouter();
-  const data = useMemo(() => [...sets], [sets]);
+
+  const data = useMemo<SetVariantRow[]>(() => {
+    const rows: SetVariantRow[] = [];
+    for (const product of sets) {
+      for (const variant of product.variants) {
+        if (variant.kind === ProductVariantKind.BUNDLE) {
+          rows.push({ product, variant });
+        }
+      }
+    }
+    return rows;
+  }, [sets]);
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor("name", {
+      columnHelper.accessor((row) => row.product.name, {
+        id: "name",
         header: t("columns.set"),
         cell: ({ row }) => {
-          const product = row.original;
-          const primary = product.variants[0];
+          const { product, variant } = row.original;
           const channels = product.linkedIntegrations ?? [];
+          const hasDistinctVariantName =
+            variant.name && variant.name !== product.name;
 
           return (
             <div className="flex min-w-0 max-w-sm items-center gap-3">
-              <EntityThumbnail
-                src={product.imageUrl ?? primary?.imageUrl}
+              <SetThumbnail
+                images={(variant.bundleComponents ?? []).map((c) => c.imageUrl)}
+                fallbackSrc={variant.imageUrl ?? product.imageUrl}
                 alt={product.name}
                 size="sm"
               />
               <div className="min-w-0 space-y-0.5">
                 <div className="truncate text-sm font-medium text-foreground">
                   {product.name}
+                  {hasDistinctVariantName ? (
+                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                      · {variant.name}
+                    </span>
+                  ) : null}
                 </div>
-                {primary?.sku ? (
-                  <div
-                    translate="no"
-                    className="truncate font-mono text-xs text-muted-foreground"
-                  >
-                    {primary.sku}
-                  </div>
-                ) : null}
+                <div
+                  translate="no"
+                  className="truncate font-mono text-xs text-muted-foreground"
+                >
+                  {variant.sku}
+                </div>
                 {channels.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1 pt-0.5">
                     {channels.map((ch) => (
@@ -102,7 +140,7 @@ export function SetsTable({
         id: "contents",
         header: t("columns.contents"),
         cell: ({ row }) => {
-          const components = row.original.variants[0]?.bundleComponents ?? [];
+          const components = row.original.variant.bundleComponents ?? [];
           if (components.length === 0) {
             return (
               <span className="text-xs text-muted-foreground">
@@ -154,17 +192,10 @@ export function SetsTable({
           <span className="block text-right">{t("columns.price")}</span>
         ),
         cell: ({ row }) => {
-          const primary = row.original.variants[0];
-          if (!primary) {
-            return (
-              <div className="text-right text-muted-foreground tabular-nums">
-                —
-              </div>
-            );
-          }
+          const { variant } = row.original;
           return (
             <div className="whitespace-nowrap text-right font-medium tabular-nums">
-              {formatMoney(primary.priceGross, primary.currency, locale)}
+              {formatMoney(variant.priceGross, variant.currency, locale)}
             </div>
           );
         },
@@ -175,24 +206,45 @@ export function SetsTable({
           <span className="block text-right">{t("columns.available")}</span>
         ),
         cell: ({ row }) => {
-          const primary = row.original.variants[0];
-          const available = primary?.totalSellable ?? 0;
+          const { variant } = row.original;
+          const available = variant.totalSellable;
+          const bottleneck = variant.bundleBottleneck;
+          let availabilityTooltip: string | undefined;
+          if (bottleneck && bottleneck.availableSets === 0) {
+            availabilityTooltip = t("outOfStockHint", {
+              name: bottleneck.productName,
+              stock: bottleneck.sellableStock,
+            });
+          } else if (
+            bottleneck &&
+            variant.bundleComponents &&
+            analyzeBundleAvailability(variant.bundleComponents)
+              .hasStrictBottleneck
+          ) {
+            availabilityTooltip = t("limitedBy", {
+              name: bottleneck.productName,
+              stock: bottleneck.sellableStock,
+            });
+          }
 
           return (
             <div className="text-right font-medium tabular-nums">
               {available <= 0 ? (
-                <Badge variant="destructive" className="tabular-nums">
+                <Badge
+                  variant="destructive"
+                  className="tabular-nums"
+                  title={availabilityTooltip}
+                >
                   {available}
                 </Badge>
               ) : (
-                <span className="text-sm font-semibold">{available}</span>
+                <span
+                  className="text-sm font-semibold"
+                  title={availabilityTooltip}
+                >
+                  {available}
+                </span>
               )}
-              {primary?.bundleBottleneck ? (
-                <BundleBottleneckHint
-                  bottleneck={primary.bundleBottleneck}
-                  className="max-w-[180px] text-right"
-                />
-              ) : null}
             </div>
           );
         },
@@ -203,7 +255,7 @@ export function SetsTable({
           <span className="block text-right">{t("columns.offers")}</span>
         ),
         cell: ({ row }) => {
-          const listingsCount = row.original.variants[0]?.listingsCount ?? 0;
+          const listingsCount = row.original.variant.listingsCount;
           return (
             <div className="text-right text-xs tabular-nums">
               {listingsCount > 0 ? (
@@ -217,7 +269,8 @@ export function SetsTable({
           );
         },
       }),
-      columnHelper.accessor("status", {
+      columnHelper.accessor((row) => row.product.status, {
+        id: "status",
         header: t("columns.status"),
         cell: ({ getValue }) => {
           const status = getValue();
@@ -233,12 +286,13 @@ export function SetsTable({
         id: "actions",
         header: () => <span className="sr-only">{t("columns.actions")}</span>,
         cell: ({ row }) => {
-          const product = row.original;
+          const { product, variant } = row.original;
           const isArchived = product.status === ProductStatus.ARCHIVED;
           const totalListings = product.variants.reduce(
             (sum, v) => sum + v.listingsCount,
             0,
           );
+          const editHref = buildSetHref(product, variant);
 
           return (
             <DataTableRowActions
@@ -248,7 +302,7 @@ export function SetsTable({
                 label: t("editSet"),
                 ariaLabel: t("editSetAria", { name: product.name }),
                 icon: <Pencil aria-hidden="true" className="size-4" />,
-                href: `/sets/${encodeURIComponent(product.id)}`,
+                href: editHref,
               }}
               groups={[
                 {
@@ -296,7 +350,7 @@ export function SetsTable({
   const table = useReactTable({
     data,
     columns,
-    getRowId: (row) => row.id,
+    getRowId: (row) => row.variant.id,
     getCoreRowModel: getCoreRowModel(),
   });
 
@@ -306,9 +360,9 @@ export function SetsTable({
         table={table}
         caption={t("tableCaption")}
         captionId="sets-table-caption"
-        getRowId={(row) => row.id}
-        onRowClick={(product) =>
-          router.push(`/sets/${encodeURIComponent(product.id)}`)
+        getRowId={(row) => row.variant.id}
+        onRowClick={(row) =>
+          router.push(buildSetHref(row.product, row.variant))
         }
       />
 

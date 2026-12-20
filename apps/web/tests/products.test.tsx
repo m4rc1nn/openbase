@@ -4,7 +4,7 @@ import {
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildProductsUrl,
@@ -379,7 +379,11 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     );
 
     // Deduplicated across variants in ProductsTable (2 distinct sets, not 3)
-    expect(screen.getAllByText("In 2 set(s)").length).toBeGreaterThanOrEqual(1);
+    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
+    expect(productRow).toBeTruthy();
+    if (productRow) {
+      expect(within(productRow).getByText("In 2 set(s)")).toBeDefined();
+    }
 
     // Clicking the variant badge expands that variant directly to the Sets tab
     fireEvent.click(screen.getByRole("button", { name: "In 2 set(s)" }));
@@ -391,9 +395,11 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(screen.getByText("3-Pack Bundle")).toBeDefined();
     expect(screen.getByText("Up to 3 sets")).toBeDefined();
 
-    const editLinks = screen.getAllByRole("link", { name: "Edit set" });
-    expect(editLinks[0]?.getAttribute("href")).toBe(
-      `/sets/${sharedSet.productId}`,
+    const giftEditLink = screen.getByRole("link", {
+      name: "Edit set Gift Box Set",
+    });
+    expect(giftEditLink.getAttribute("href")).toBe(
+      `/sets/${sharedSet.productId}?variantId=${sharedSet.variantId}`,
     );
   });
 });

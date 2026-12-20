@@ -26,6 +26,53 @@ import {
 } from "./bundle-components-editor";
 import { useCreateSetFromOfferMutation } from "./use-bundles-queries";
 
+const POLISH_CHAR_MAP: Readonly<Record<string, string>> = {
+  ą: "A",
+  Ą: "A",
+  ć: "C",
+  Ć: "C",
+  ę: "E",
+  Ę: "E",
+  ł: "L",
+  Ł: "L",
+  ń: "N",
+  Ń: "N",
+  ó: "O",
+  Ó: "O",
+  ś: "S",
+  Ś: "S",
+  ź: "Z",
+  Ź: "Z",
+  ż: "Z",
+  Ż: "Z",
+};
+
+export function generateSetSkuFromName(name: string): string {
+  const transliterated = [...name]
+    .map((ch) => POLISH_CHAR_MAP[ch] ?? ch)
+    .join("")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  if (transliterated.length === 0) {
+    return "";
+  }
+
+  const withoutPrefix = transliterated
+    .replace(/^(?:SET|ZESTAW)-+(.+)$/, "$1")
+    .slice(0, 32)
+    .replace(/-+$/g, "");
+
+  if (withoutPrefix.length === 0) {
+    return "";
+  }
+
+  return `SET-${withoutPrefix}`;
+}
+
 export interface CreateSetDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -51,6 +98,9 @@ function CreateSetDialogBody({
   const [name, setName] = useState(offer?.name ?? "");
   const [sku, setSku] = useState(
     offer?.externalSku?.trim() || (offer ? `SET-${offer.externalOfferId}` : ""),
+  );
+  const [skuManuallyEdited, setSkuManuallyEdited] = useState(() =>
+    Boolean(offer),
   );
   const [priceGross, setPriceGross] = useState(offer?.priceGross ?? "0.00");
   const [currency, setCurrency] = useState(offer?.currency ?? "PLN");
@@ -106,7 +156,9 @@ function CreateSetDialogBody({
           onSuccess: (created) => {
             toast.success(
               t("createdFromOfferTitle"),
-              t("createdFromOfferDescription"),
+              syncStockEnabled
+                ? t("createdFromOfferDescription")
+                : t("createdFromOfferDescriptionNoSync"),
             );
             onCreated?.(created.product.id);
             onClose();
@@ -174,7 +226,13 @@ function CreateSetDialogBody({
             <Input
               id="set-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setName(nextName);
+                if (!skuManuallyEdited) {
+                  setSku(generateSetSkuFromName(nextName));
+                }
+              }}
               placeholder={t("fieldNamePlaceholder")}
               required
             />
@@ -190,7 +248,11 @@ function CreateSetDialogBody({
             <Input
               id="set-sku"
               value={sku}
-              onChange={(e) => setSku(e.target.value)}
+              onChange={(e) => {
+                const nextSku = e.target.value;
+                setSku(nextSku);
+                setSkuManuallyEdited(nextSku.trim().length > 0);
+              }}
               placeholder="SET-001"
               className="font-mono"
               required
