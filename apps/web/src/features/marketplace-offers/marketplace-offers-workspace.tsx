@@ -26,6 +26,7 @@ import {
   useEntitySelection,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { PageHeader } from "@/components/openbase/page-header";
 import { ListingStockCapDialog } from "@/components/catalog/listing-stock-cap-dialog";
 import { useUpdateListingMutation } from "@/hooks/use-catalog-queries";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -499,8 +500,51 @@ export function MarketplaceOffersWorkspace() {
       ? bulkUnpairMutation.error
       : unpairMutation.error;
 
+  const syncBusy = syncMutation.isPending || isSyncRunning;
+
   return (
-    <div className={cn("space-y-4", selection.selectedCount > 0 && "pb-20")}>
+    <div className={cn("space-y-6", selection.selectedCount > 0 && "pb-20")}>
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageSubtitle")}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!activeSyncIntegration || syncBusy}
+              title={
+                !activeSyncIntegration
+                  ? t("toolbar.noActiveMarketplaceHint")
+                  : undefined
+              }
+              onClick={handleTriggerSync}
+              className="bg-card"
+            >
+              {syncBusy ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+              )}
+              <span>{syncBusy ? t("fetching") : t("fetchButton")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={summary.unlinked === 0}
+              onClick={() =>
+                setAutoPairMode({ open: true, defaultCreateMissing: false })
+              }
+            >
+              <Wand2 aria-hidden="true" className="size-3.5" />
+              <span>{t("autoPairButton")}</span>
+            </Button>
+          </>
+        }
+      />
+
       {currentSyncRun &&
       (currentSyncRun.status === MarketplaceOfferSyncRunStatus.PENDING ||
         currentSyncRun.status === MarketplaceOfferSyncRunStatus.RUNNING ||
@@ -578,15 +622,8 @@ export function MarketplaceOffersWorkspace() {
         filters={filters}
         summary={summary}
         marketplaceIntegrations={marketplaceIntegrations}
-        activeSyncIntegration={activeSyncIntegration}
-        isSyncRunning={isSyncRunning}
-        isTriggeringSync={syncMutation.isPending}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
-        onTriggerSync={handleTriggerSync}
-        onOpenAutoPairAll={() =>
-          setAutoPairMode({ open: true, defaultCreateMissing: false })
-        }
       />
 
       {offersQuery.isPending ? (

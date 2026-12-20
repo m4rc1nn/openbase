@@ -11,31 +11,25 @@ import {
 } from "@openbase/contracts";
 import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { DataTableToolbar } from "@/components/data-table";
+import {
+  DataTableToolbar,
+  FilterChip,
+  FilterOptionButton,
+} from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { isApiProblemError } from "@/lib/api/errors";
 import { getOperatorTimeZone } from "@/lib/formatters";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
   formatLocalCalendarDate,
-  parsePaymentStatusParam,
   type OrdersUrlFilters,
   type OrdersUrlPatch,
 } from "./filters";
 import { OrdersViewToggle } from "./orders-view-toggle";
 
-const ALL_VALUE = "__all__";
 const emptySubscribe = (): (() => void) => () => {};
 
 function useOperatorTimeZone(): string | null {
@@ -43,8 +37,8 @@ function useOperatorTimeZone(): string | null {
 }
 
 const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
-  PaymentStatus.UNPAID,
   PaymentStatus.PAID,
+  PaymentStatus.UNPAID,
   PaymentStatus.CASH_ON_DELIVERY,
   PaymentStatus.PARTIALLY_REFUNDED,
   PaymentStatus.REFUNDED,
@@ -135,6 +129,7 @@ export function OrdersToolbar({
   onClearFilters,
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
+  const tTable = useTranslations("dataTable");
 
   const isIntegrationsForbidden =
     isApiProblemError(integrationsError) &&
@@ -187,18 +182,65 @@ export function OrdersToolbar({
     ] as const;
   }, []);
 
-  const toolbarActions =
+  const hasDateFilter = Boolean(filters.createdFrom || filters.createdTo);
+  const panelFilterCount =
+    (filters.paymentStatus ? 1 : 0) +
+    (filters.integrationId ? 1 : 0) +
+    (hasDateFilter ? 1 : 0);
+
+  const matchingPreset = datePresets.find(
+    (preset) =>
+      filters.createdFrom === preset.from && filters.createdTo === preset.to,
+  );
+  const dateChipLabel = matchingPreset
+    ? t(`toolbar.datePresets.${matchingPreset.id}`)
+    : `${filters.createdFrom ?? "…"} – ${filters.createdTo ?? "…"}`;
+
+  const activeFilterChips =
+    panelFilterCount > 0 ? (
+      <>
+        {filters.paymentStatus ? (
+          <FilterChip
+            label={t("toolbar.paymentLabel")}
+            value={paymentStatusLabel}
+            removeAriaLabel={tTable("removeFilter", {
+              label: paymentStatusLabel,
+            })}
+            onRemove={() => onFilterChange({ paymentStatus: null }, "push")}
+          />
+        ) : null}
+
+        {filters.integrationId ? (
+          <FilterChip
+            label={t("toolbar.channelLabel")}
+            value={integrationLabel}
+            removeAriaLabel={tTable("removeFilter", {
+              label: integrationLabel,
+            })}
+            onRemove={() => onFilterChange({ integrationId: null }, "push")}
+          />
+        ) : null}
+
+        {hasDateFilter ? (
+          <FilterChip
+            label={t("toolbar.dateRangeLabel")}
+            value={dateChipLabel}
+            removeAriaLabel={tTable("removeFilter", { label: dateChipLabel })}
+            onRemove={() =>
+              onFilterChange({ createdFrom: null, createdTo: null }, "push")
+            }
+          />
+        ) : null}
+      </>
+    ) : undefined;
+
+  const viewToggle =
     viewMode && onViewModeChange ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {actions}
-        <OrdersViewToggle value={viewMode} onChange={onViewModeChange} />
-      </div>
-    ) : (
-      actions
-    );
+      <OrdersViewToggle value={viewMode} onChange={onViewModeChange} />
+    ) : null;
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <DataTableToolbar
         searchValue={filters.search ?? ""}
         onSearchChange={(value) =>
@@ -208,7 +250,7 @@ export function OrdersToolbar({
         searchAriaLabel={t("toolbar.searchAriaLabel")}
         activeFilterCount={activeFilterCount}
         onClearFilters={onClearFilters}
-        actions={toolbarActions}
+        actions={actions}
         pills={
           <UnderlineTabBar
             ariaLabel={t("toolbar.taskTabsAria")}
@@ -232,140 +274,172 @@ export function OrdersToolbar({
             }
           />
         }
-        filters={
-          <>
-            <Select
-              value={filters.paymentStatus ?? ALL_VALUE}
-              onValueChange={(value) => {
-                const parsed =
-                  value === null || value === ALL_VALUE
-                    ? null
-                    : (parsePaymentStatusParam(value) ?? null);
-                onFilterChange({ paymentStatus: parsed }, "push");
-              }}
-            >
-              <SelectTrigger
-                aria-label={t("toolbar.paymentAriaLabel")}
-                className="w-44"
-              >
-                <SelectValue>{paymentStatusLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_VALUE}>
-                  {t("toolbar.allPayments")}
-                </SelectItem>
-                {PAYMENT_STATUS_OPTIONS.map((paymentStatus) => (
-                  <SelectItem key={paymentStatus} value={paymentStatus}>
-                    {t(`paymentStatus.${paymentStatus}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {marketplaceIntegrations.length > 0 ? (
-              <Select
-                value={filters.integrationId ?? ALL_VALUE}
-                onValueChange={(value) => {
-                  const nextValue =
-                    value === null || value === ALL_VALUE ? null : value;
-                  onFilterChange({ integrationId: nextValue }, "push");
-                }}
-              >
-                <SelectTrigger
-                  aria-label={t("toolbar.integrationAriaLabel")}
-                  className="w-44"
-                >
-                  <SelectValue>{integrationLabel}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_VALUE}>
-                    {t("toolbar.allIntegrations")}
-                  </SelectItem>
-                  {marketplaceIntegrations.map((integration) => (
-                    <SelectItem key={integration.id} value={integration.id}>
-                      {integration.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {datePresets.map((preset) => {
-                const isSelected =
-                  filters.createdFrom === preset.from &&
-                  filters.createdTo === preset.to;
-                return (
-                  <Button
-                    key={preset.id}
-                    type="button"
-                    size="sm"
-                    variant={isSelected ? "secondary" : "outline"}
-                    onClick={() =>
+        filterPanelActiveCount={panelFilterCount}
+        activeFilterChips={activeFilterChips}
+        filterPanel={
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-foreground">
+                {t("toolbar.dateRangeLabel")}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {datePresets.map((preset) => {
+                  const isSelected =
+                    filters.createdFrom === preset.from &&
+                    filters.createdTo === preset.to;
+                  return (
+                    <FilterOptionButton
+                      key={preset.id}
+                      label={t(`toolbar.datePresets.${preset.id}`)}
+                      selected={isSelected}
+                      onClick={() =>
+                        onFilterChange(
+                          isSelected
+                            ? { createdFrom: null, createdTo: null }
+                            : {
+                                createdFrom: preset.from,
+                                createdTo: preset.to,
+                              },
+                          "push",
+                        )
+                      }
+                    />
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="orders-filter-created-from"
+                    className="block text-[11px] font-medium text-muted-foreground"
+                  >
+                    {t("toolbar.dateFromLabel")}
+                  </label>
+                  <Input
+                    id="orders-filter-created-from"
+                    type="date"
+                    aria-label={t("toolbar.createdFromAriaLabel")}
+                    value={filters.createdFrom ?? ""}
+                    onChange={(event) =>
                       onFilterChange(
-                        isSelected
-                          ? { createdFrom: null, createdTo: null }
-                          : { createdFrom: preset.from, createdTo: preset.to },
+                        { createdFrom: event.target.value || null },
                         "push",
                       )
                     }
+                    className="h-8 w-full text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="orders-filter-created-to"
+                    className="block text-[11px] font-medium text-muted-foreground"
                   >
-                    {t(`toolbar.datePresets.${preset.id}`)}
-                  </Button>
-                );
-              })}
-
-              <div className="flex items-center gap-1.5">
-                <label
-                  htmlFor="orders-filter-created-from"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  {t("toolbar.dateFromLabel")}
-                </label>
-                <Input
-                  id="orders-filter-created-from"
-                  type="date"
-                  aria-label={t("toolbar.createdFromAriaLabel")}
-                  value={filters.createdFrom ?? ""}
-                  onChange={(event) =>
-                    onFilterChange(
-                      { createdFrom: event.target.value || null },
-                      "push",
-                    )
-                  }
-                  className="h-9 w-36 text-xs"
-                />
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <label
-                  htmlFor="orders-filter-created-to"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  {t("toolbar.dateToLabel")}
-                </label>
-                <Input
-                  id="orders-filter-created-to"
-                  type="date"
-                  aria-label={t("toolbar.createdToAriaLabel")}
-                  value={filters.createdTo ?? ""}
-                  onChange={(event) =>
-                    onFilterChange(
-                      { createdTo: event.target.value || null },
-                      "push",
-                    )
-                  }
-                  className="h-9 w-36 text-xs"
-                />
+                    {t("toolbar.dateToLabel")}
+                  </label>
+                  <Input
+                    id="orders-filter-created-to"
+                    type="date"
+                    aria-label={t("toolbar.createdToAriaLabel")}
+                    value={filters.createdTo ?? ""}
+                    onChange={(event) =>
+                      onFilterChange(
+                        { createdTo: event.target.value || null },
+                        "push",
+                      )
+                    }
+                    className="h-8 w-full text-xs"
+                  />
+                </div>
               </div>
             </div>
-          </>
+
+            <div className="space-y-2 border-t pt-3.5">
+              <span className="block text-xs font-semibold text-foreground">
+                {t("toolbar.paymentLabel")}
+              </span>
+              <div
+                role="group"
+                aria-label={t("toolbar.paymentAriaLabel")}
+                className="flex flex-wrap gap-1.5"
+              >
+                <FilterOptionButton
+                  label={t("toolbar.allPayments")}
+                  selected={!filters.paymentStatus}
+                  onClick={() =>
+                    onFilterChange({ paymentStatus: null }, "push")
+                  }
+                />
+                {PAYMENT_STATUS_OPTIONS.map((paymentStatus) => (
+                  <FilterOptionButton
+                    key={paymentStatus}
+                    label={t(`paymentStatus.${paymentStatus}`)}
+                    selected={filters.paymentStatus === paymentStatus}
+                    onClick={() =>
+                      onFilterChange(
+                        {
+                          paymentStatus:
+                            filters.paymentStatus === paymentStatus
+                              ? null
+                              : paymentStatus,
+                        },
+                        "push",
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+
+            {marketplaceIntegrations.length > 0 ? (
+              <div className="space-y-2 border-t pt-3.5">
+                <span className="block text-xs font-semibold text-foreground">
+                  {t("toolbar.channelLabel")}
+                </span>
+                <div
+                  role="group"
+                  aria-label={t("toolbar.integrationAriaLabel")}
+                  className="flex flex-wrap gap-1.5"
+                >
+                  <FilterOptionButton
+                    label={t("toolbar.allIntegrations")}
+                    selected={!filters.integrationId}
+                    onClick={() =>
+                      onFilterChange({ integrationId: null }, "push")
+                    }
+                  />
+                  {marketplaceIntegrations.map((integration) => (
+                    <FilterOptionButton
+                      key={integration.id}
+                      label={integration.name}
+                      selected={filters.integrationId === integration.id}
+                      onClick={() =>
+                        onFilterChange(
+                          {
+                            integrationId:
+                              filters.integrationId === integration.id
+                                ? null
+                                : integration.id,
+                          },
+                          "push",
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
         }
         trailingMeta={
-          timeZone ? (
-            <span className="text-xs text-muted-foreground">
-              {t("toolbar.timesInZone", { timeZone })}
-            </span>
+          viewToggle || timeZone ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {timeZone ? (
+                <span className="text-xs text-muted-foreground">
+                  {t("toolbar.timesInZone", { timeZone })}
+                </span>
+              ) : null}
+              {viewToggle}
+            </div>
           ) : null
         }
       />

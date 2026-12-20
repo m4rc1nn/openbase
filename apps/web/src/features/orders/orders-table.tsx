@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -21,7 +21,6 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
-  createExpandColumn,
   createSelectionColumn,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -52,10 +51,7 @@ export interface OrdersTableProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
-  readonly expandedOrderId: string | null;
-  readonly onToggleExpand: (orderId: string) => void;
   readonly getDetailHref?: (order: OrderSummary) => string;
-  readonly renderExpandedRow?: (order: OrderSummary) => ReactNode;
   readonly onRequestStatusTransition: (
     order: OrderSummary,
     nextStatus: OrderStatus,
@@ -70,10 +66,7 @@ export function OrdersTable({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
-  expandedOrderId,
-  onToggleExpand,
   getDetailHref,
-  renderExpandedRow,
   onRequestStatusTransition,
 }: OrdersTableProps) {
   const t = useTranslations("orders");
@@ -87,20 +80,6 @@ export function OrdersTable({
         selectAllAriaLabel: t("table.selectAll"),
         getRowAriaLabel: (order) =>
           t("table.selectOrder", { externalOrderId: order.externalOrderId }),
-      }),
-      createExpandColumn<OrderSummary>({
-        headerLabel: t("table.expandColumn"),
-        isRowExpanded: (order) => expandedOrderId === order.id,
-        onToggleExpand: (order) => onToggleExpand(order.id),
-        getControlsId: (order) => `order-details-${order.id}`,
-        getAriaLabel: (order, expanded) =>
-          expanded
-            ? t("table.collapseOrder", {
-                externalOrderId: order.externalOrderId,
-              })
-            : t("table.expandOrder", {
-                externalOrderId: order.externalOrderId,
-              }),
       }),
       columnHelper.accessor("externalOrderId", {
         header: t("table.columns.productOrder"),
@@ -382,12 +361,10 @@ export function OrdersTable({
       }),
     ],
     [
-      expandedOrderId,
       getDetailHref,
       integrationNames,
       locale,
       onRequestStatusTransition,
-      onToggleExpand,
       showChannelBadge,
       t,
     ],
@@ -412,11 +389,7 @@ export function OrdersTable({
         table={table}
         caption={t("table.caption")}
         captionId="orders-table-caption"
-        expandedRowId={expandedOrderId}
         getRowId={(row) => row.id}
-        getExpandedPanelId={(rowId) => `order-details-${rowId}`}
-        onRowClick={(order) => onToggleExpand(order.id)}
-        renderExpandedRow={renderExpandedRow}
       />
 
       <DataTablePagination

@@ -125,6 +125,7 @@ describe("createDrizzleOrdersService enrichment", () => {
                     name: "Kubek termiczny",
                     sku: "SKU-KUBEK",
                     quantity: 2,
+                    unitPriceGross: "39.90",
                     imageUrl: "https://cdn.example.test/kubek.jpg",
                   },
                   {
@@ -132,6 +133,7 @@ describe("createDrizzleOrdersService enrichment", () => {
                     name: "Podkładka pod mysz",
                     sku: "SKU-MAT",
                     quantity: 3,
+                    unitPriceGross: "23.40",
                     imageUrl: null,
                   },
                 ]),
@@ -166,6 +168,7 @@ describe("createDrizzleOrdersService enrichment", () => {
       name: "Kubek termiczny",
       sku: "SKU-KUBEK",
       quantity: 2,
+      unitPriceGross: "39.90",
       imageUrl: "https://cdn.example.test/kubek.jpg",
     });
     expect(result.data[0]?.itemsPreview).toEqual([
@@ -173,12 +176,14 @@ describe("createDrizzleOrdersService enrichment", () => {
         name: "Kubek termiczny",
         sku: "SKU-KUBEK",
         quantity: 2,
+        unitPriceGross: "39.90",
         imageUrl: "https://cdn.example.test/kubek.jpg",
       },
       {
         name: "Podkładka pod mysz",
         sku: "SKU-MAT",
         quantity: 3,
+        unitPriceGross: "23.40",
         imageUrl: "https://cdn.example.test/mat.jpg",
       },
     ]);

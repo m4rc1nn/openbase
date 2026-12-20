@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-table";
 import type { ProductSummary } from "@openbase/contracts";
 import { Layers, Pencil } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
@@ -26,7 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
-import { summarizeProductPrices, summarizeProductStock } from "./price-summary";
+import { summarizeProductStock } from "./price-summary";
 
 const columnHelper = createColumnHelper<ProductSummary>();
 
@@ -56,7 +56,6 @@ export function ProductsTable({
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
-  const locale = useLocale();
   const data = useMemo(() => [...products], [products]);
 
   const columns = useMemo(
@@ -160,35 +159,6 @@ export function ProductsTable({
         },
       }),
       columnHelper.display({
-        id: "price",
-        header: () => (
-          <span className="block text-right">{t("columns.price")}</span>
-        ),
-        cell: ({ row }) => {
-          const summaries = summarizeProductPrices(
-            row.original.variants,
-            locale,
-          );
-          if (summaries.length === 0) {
-            return (
-              <div className="text-right text-muted-foreground tabular-nums">
-                —
-              </div>
-            );
-          }
-
-          return (
-            <div className="space-y-0.5 text-right font-medium tabular-nums">
-              {summaries.map((item) => (
-                <div key={item.currency} className="whitespace-nowrap">
-                  {item.formatted}
-                </div>
-              ))}
-            </div>
-          );
-        },
-      }),
-      columnHelper.display({
         id: "onHand",
         header: () => (
           <span className="block text-right">{t("columns.onHand")}</span>
@@ -280,7 +250,7 @@ export function ProductsTable({
         },
       }),
     ],
-    [expandedProductId, locale, onToggleExpand, t, tBundles, tTable],
+    [expandedProductId, onToggleExpand, t, tBundles, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

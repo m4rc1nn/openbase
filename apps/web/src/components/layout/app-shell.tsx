@@ -67,7 +67,7 @@ import { useUiStore } from "@/stores/ui-store";
 import { useAuth } from "./auth-context";
 import {
   filterNavGroupsByScopes,
-  resolveActiveNavItem,
+  resolveActiveNavContext,
   type NavIconName,
 } from "./navigation";
 
@@ -149,7 +149,8 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   const visibleGroups = filterNavGroupsByScopes(user?.scopes);
-  const activeItem = resolveActiveNavItem(pathname);
+  const activeContext = resolveActiveNavContext(pathname);
+  const activeItem = activeContext.item;
 
   const handleSignOut = async (allDevices: boolean) => {
     setSigningOut(true);
@@ -191,22 +192,22 @@ export function AppShell({ children }: AppShellProps) {
       </a>
 
       <Sidebar collapsible="icon">
-        <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
+        <SidebarHeader className="flex h-14 flex-row items-center border-b border-sidebar-border px-3 py-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <Link
             href="/"
-            className="flex items-center gap-2.5 rounded-md px-1 py-0.5 text-sidebar-foreground transition-colors hover:text-sidebar-accent-foreground"
+            className="flex items-center gap-2.5 rounded-lg px-1 py-1 text-sidebar-foreground transition-colors hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:px-0"
           >
             <span
               aria-hidden="true"
-              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
             >
-              <Boxes className="size-4" />
+              <Boxes className="size-5" />
             </span>
             <span className="flex flex-col leading-none group-data-[collapsible=icon]:hidden">
               <span className="text-sm font-semibold tracking-tight">
                 OpenBase
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-sidebar-foreground/70">
                 {tCommon("consoleSubtitle")}
               </span>
             </span>
@@ -215,11 +216,19 @@ export function AppShell({ children }: AppShellProps) {
 
         <SidebarContent>
           <nav aria-label={tCommon("primaryNavigation")}>
-            {visibleGroups.map((group) => (
+            {visibleGroups.map((group, index) => (
               <SidebarGroup key={group.key}>
-                <SidebarGroupLabel>
-                  {tCommon(`navGroups.${group.key}`)}
-                </SidebarGroupLabel>
+                {index > 0 ? (
+                  <div
+                    aria-hidden="true"
+                    className="mx-auto my-0.5 hidden h-px w-6 bg-sidebar-border group-data-[collapsible=icon]:block"
+                  />
+                ) : null}
+                {group.key !== "overview" ? (
+                  <SidebarGroupLabel>
+                    {tCommon(`navGroups.${group.key}`)}
+                  </SidebarGroupLabel>
+                ) : null}
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {group.items.map((item) => {
@@ -243,7 +252,9 @@ export function AppShell({ children }: AppShellProps) {
                             }
                           >
                             {renderNavIcon(item.icon)}
-                            <span>{label}</span>
+                            <span className="group-data-[collapsible=icon]:hidden">
+                              {label}
+                            </span>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       );
@@ -255,7 +266,7 @@ export function AppShell({ children }: AppShellProps) {
           </nav>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-sidebar-border p-2">
+        <SidebarFooter className="border-t border-sidebar-border p-2 group-data-[collapsible=icon]:px-0">
           {user ? (
             <SidebarMenu>
               <SidebarMenuItem>
@@ -271,7 +282,7 @@ export function AppShell({ children }: AppShellProps) {
                   >
                     <span
                       aria-hidden="true"
-                      className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent text-sidebar-accent-foreground group-data-[collapsible=icon]:size-9"
                     >
                       <UserIcon className="size-4" />
                     </span>
@@ -279,13 +290,13 @@ export function AppShell({ children }: AppShellProps) {
                       <span className="truncate font-medium text-sidebar-foreground">
                         {user.name ?? user.email}
                       </span>
-                      <span className="truncate text-[11px] text-muted-foreground">
+                      <span className="truncate text-[11px] text-sidebar-foreground/70">
                         {tAuth(`roles.${user.role}`)}
                       </span>
                     </div>
                     <ChevronsUpDown
                       aria-hidden="true"
-                      className="ml-auto size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
+                      className="ml-auto size-4 shrink-0 text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden"
                     />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
@@ -417,13 +428,31 @@ export function AppShell({ children }: AppShellProps) {
       </Sidebar>
 
       <div className="relative flex min-h-svh min-w-0 flex-1 flex-col bg-background">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-4">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/85 sm:gap-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarTrigger className="min-h-8 min-w-8 shrink-0" />
-            <Separator orientation="vertical" className="h-5" />
-            <span className="truncate text-sm font-medium text-foreground">
-              {tNav(`${activeItem.key}.label`)}
-            </span>
+            <Separator orientation="vertical" className="h-4" />
+            <nav
+              aria-label={tCommon("breadcrumbAria")}
+              className="flex min-w-0 items-center gap-1.5 text-sm"
+            >
+              {activeContext.groupKey !== "overview" ? (
+                <>
+                  <span className="hidden truncate text-muted-foreground sm:inline">
+                    {tCommon(`navGroups.${activeContext.groupKey}`)}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="hidden text-muted-foreground/60 sm:inline"
+                  >
+                    /
+                  </span>
+                </>
+              ) : null}
+              <span className="truncate font-medium text-foreground">
+                {tNav(`${activeItem.key}.label`)}
+              </span>
+            </nav>
           </div>
           <HealthIndicator />
         </header>
@@ -431,7 +460,7 @@ export function AppShell({ children }: AppShellProps) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="w-full max-w-none flex-1 px-4 py-4 outline-none md:px-6 md:py-5"
+          className="w-full max-w-none flex-1 px-6 py-6 outline-none md:px-9 md:py-8"
         >
           {children}
         </main>

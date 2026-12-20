@@ -118,8 +118,21 @@ export function DeliveriesCatalog() {
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
+    <div className="space-y-6">
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageDescription")}
+        actions={
+          <Button
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/deliveries/new" />}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            <span>{t("newDelivery")}</span>
+          </Button>
+        }
+      />
 
       <DataTableToolbar
         searchValue={search}
@@ -158,16 +171,6 @@ export function DeliveriesCatalog() {
               },
             ]}
           />
-        }
-        actions={
-          <Button
-            size="sm"
-            nativeButton={false}
-            render={<Link href="/deliveries/new" />}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            <span>{t("newDelivery")}</span>
-          </Button>
         }
       />
 

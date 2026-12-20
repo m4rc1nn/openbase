@@ -1,7 +1,4 @@
-import {
-  ProductStatus,
-  ProductStockStatus,
-} from "@openbase/contracts";
+import { ProductStatus, ProductStockStatus } from "@openbase/contracts";
 
 export interface ProductsUrlFilters {
   readonly status?: ProductStatus;

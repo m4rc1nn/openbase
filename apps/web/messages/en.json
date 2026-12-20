@@ -14,6 +14,7 @@
   "common": {
     "skipToMainContent": "Skip to main content",
     "primaryNavigation": "Primary",
+    "breadcrumbAria": "Current location",
     "toggleSidebar": "Toggle Sidebar",
     "consoleSubtitle": "Operator Console",
     "footerTagline": "Self-Hosted OMS & WMS",
@@ -104,18 +105,34 @@
     "tooltipDetails": "PostgreSQL: {database} | Temporal: {temporal}"
   },
   "overview": {
-    "heading": "Operations Overview",
-    "subtitle": "Monitor OpenBase core infrastructure readiness and navigate to operator workspaces.",
-    "readinessHeading": "System Readiness",
-    "readinessDescription": "Live status polled through the server-side BFF proxy",
+    "heading": "Daily Overview",
+    "subtitle": "Pending fulfillment tasks and operational alerts.",
+    "readinessHeading": "Technical status",
+    "readinessDescription": "Live status of OpenBase services",
     "lastChecked": "Last checked: {value}",
     "notYetChecked": "Not yet checked",
     "refreshStatus": "Refresh status",
     "workspacesHeading": "Operator Workspaces",
+    "readyToShip": "Ready to Ship",
+    "readyToShipDescription": "Paid orders waiting for packing",
+    "dueToday": "{count} due today",
+    "openOrders": "Open Orders",
+    "packingStation": "Packing Station",
+    "packingStationDescriptionFallback": "Warehouse packing queue",
+    "packingBreakdown": "{awaitingLabel} awaiting label · {packed} packed",
+    "startPacking": "Start Packing",
+    "needsAttention": "Needs Attention",
+    "unpaidOrders": "Unpaid orders",
+    "unlinkedOffers": "Unlinked marketplace offers",
+    "nearExpiryProducts": "Products near expiry",
+    "allCaughtUp": "All caught up — no pending alerts.",
+    "catalogSectionHeading": "Catalog & Stock",
+    "technicalChecking": "Checking...",
+    "allServicesOperational": "All services operational",
     "services": {
-      "api": "Fastify API",
-      "database": "PostgreSQL",
-      "temporal": "Temporal Engine"
+      "api": "API Service",
+      "database": "Database",
+      "temporal": "Background Jobs"
     },
     "status": {
       "ready": "Ready",
@@ -127,12 +144,12 @@
       "unconfigured": "Unconfigured",
       "unknown": "Unknown"
     },
-    "apiHealthyDescription": "Core REST API and BFF proxy transport are responding.",
+    "apiHealthyDescription": "Core API and session proxy are responding normally.",
     "latency": "Latency: {value}",
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Not reported",
     "apiNotRespondingTitle": "OpenBase API is not responding",
-    "apiNotRespondingHint": "Verify that apps/api is running and that OPENBASE_API_URL points to its internal address."
+    "apiNotRespondingHint": "Verify that the API service is running and reachable."
   },
   "orders": {
     "pageTitle": "Orders",
@@ -178,12 +195,18 @@
       "lastSync": "Last sync: {timestamp}",
       "statusAriaLabel": "Filter by order status",
       "allStatuses": "All statuses",
+      "paymentLabel": "Payment status",
       "paymentAriaLabel": "Filter by payment status",
       "allPayments": "All payments",
+      "channelLabel": "Sales channel",
       "integrationAriaLabel": "Filter by sales channel",
       "allIntegrations": "All channels",
+      "dateRangeLabel": "Order date",
       "createdFromAriaLabel": "Order date from",
       "createdToAriaLabel": "Order date to",
+      "customDates": "Custom dates",
+      "customDatesAria": "Select custom date range",
+      "clearDates": "Clear dates",
       "clearFilters": "Clear filters",
       "timesInZone": "Local time: {timeZone}",
       "integrationsUnavailable": "Channel filter is temporarily unavailable: {reason}",
@@ -202,17 +225,12 @@
       "deliveryHeading": "Delivery",
       "noShipmentYet": "No shipment yet",
       "noItems": "No items loaded",
-      "showDetails": "Show items, shipping & history",
-      "hideDetails": "Hide details",
       "quantityShort": "{qty}x"
     },
     "table": {
       "caption": "Orders list",
       "selectAll": "Select all loaded orders",
       "selectOrder": "Select order {externalOrderId}",
-      "expandColumn": "Expand order",
-      "expandOrder": "Expand order {externalOrderId}",
-      "collapseOrder": "Collapse order {externalOrderId}",
       "itemsUnitsBadge": "{items, plural, one {# item} other {# items}} · {units} pcs",
       "itemsBadge": "{items, plural, one {# item} other {# items}}",
       "unitsHighlight": "{units} pcs",
@@ -257,18 +275,6 @@
       "loadMore": "Load more orders",
       "loadingMore": "Loading more…",
       "endOfResults": "End of results"
-    },
-    "expandedRow": {
-      "tabsAria": "Order detail sections",
-      "tabs": {
-        "items": "Items",
-        "itemsCount": "Items ({count})",
-        "shipping": "Shipping & Customer",
-        "history": "History",
-        "historyCount": "History ({count})"
-      },
-      "openOrderDetails": "Open order details",
-      "loading": "Loading order details…"
     },
     "batch": {
       "regionLabel": "Batch order actions",
@@ -342,6 +348,7 @@
       "openToPrintLabel": "Open to print (100x150 mm)",
       "downloadLabel": "Download PDF",
       "labelNotAvailable": "Label not available",
+      "labelExternalOnly": "Label is only available in the system where the shipment was created.",
       "cancelShipmentAction": "Cancel shipment",
       "cancelShipmentDialogTitle": "Cancel shipment?",
       "cancelShipmentDialogDescription": "This will cancel shipment ({trackingNumber}) with the carrier / Ship with Allegro. This action cannot be undone.",
@@ -829,8 +836,10 @@
       "allWarehouses": "All warehouses",
       "allChannels": "All channels",
       "statusAriaLabel": "Filter by product status",
+      "stockLabel": "Stock availability",
       "stockStatusAriaLabel": "Filter by stock availability",
       "warehouseAriaLabel": "Filter by warehouse",
+      "channelLabel": "Sales channel",
       "channelAriaLabel": "Filter by marketplace channel"
     },
     "table": {
@@ -1336,10 +1345,12 @@
       "linkedVariant": "OpenBase Product"
     },
     "toolbar": {
+      "channelLabel": "Sales channel",
       "allIntegrations": "All integrations",
       "integrationAriaLabel": "Filter by integration",
       "allSyncStatuses": "All sync statuses",
       "syncStatusAriaLabel": "Filter by sync status",
+      "publicationStatusLabel": "Offer status",
       "allPublicationStatuses": "All publication statuses",
       "publicationStatusAriaLabel": "Filter by publication status",
       "syncPendingPill": "Sync pending",
@@ -1504,6 +1515,11 @@
     "bulkRegionLabel": "Bulk operations for selected rows",
     "operations": "Operations",
     "rowActionsLabel": "Operations for {label}",
+    "filters": "Filters",
+    "filtersDone": "Done",
+    "resetAll": "Reset all",
+    "noActiveFilters": "No active filters",
+    "removeFilter": "Remove {label}",
     "clearFilters": "Clear filters",
     "activeFiltersCount": "{count, plural, one {# active filter} other {# active filters}}",
     "clearSearch": "Clear search",

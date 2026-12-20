@@ -213,6 +213,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
                   name: orderItems.name,
                   sku: orderItems.sku,
                   quantity: orderItems.quantity,
+                  unitPriceGross: orderItems.unitPriceGross,
                   imageUrl: orderItems.imageUrl,
                   metadata: orderItems.metadata,
                 })
@@ -286,6 +287,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           name: string;
           sku: string;
           quantity: number;
+          unitPriceGross?: string;
           imageUrl: string | null;
         }>
       >();
@@ -303,6 +305,9 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           name: item.name,
           sku: item.sku,
           quantity: item.quantity,
+          ...(item.unitPriceGross !== undefined
+            ? { unitPriceGross: item.unitPriceGross }
+            : {}),
           imageUrl: resolvedImageUrl,
         });
         itemsByOrderId.set(item.orderId, list);

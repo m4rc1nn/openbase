@@ -7,24 +7,19 @@ import {
 } from "@openbase/contracts";
 import { Loader2, RefreshCw, Wand2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { DataTableToolbar } from "@/components/data-table";
+import {
+  DataTableToolbar,
+  FilterChip,
+  FilterOptionButton,
+} from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   OFFER_PUBLICATION_STATUSES,
   countActiveOfferFilters,
   type MarketplaceOffersUrlFilters,
   type MarketplaceOffersUrlPatch,
 } from "./filters";
-
-const ALL_VALUE = "__all__";
 
 type KnownPublicationStatus = (typeof OFFER_PUBLICATION_STATUSES)[number];
 
@@ -46,16 +41,16 @@ export interface MarketplaceOffersToolbarProps {
   readonly filters: MarketplaceOffersUrlFilters;
   readonly summary: MarketplaceOffersSummaryCounts;
   readonly marketplaceIntegrations: readonly Integration[];
-  readonly activeSyncIntegration: Integration | undefined;
-  readonly isSyncRunning: boolean;
-  readonly isTriggeringSync: boolean;
+  readonly activeSyncIntegration?: Integration | undefined;
+  readonly isSyncRunning?: boolean;
+  readonly isTriggeringSync?: boolean;
   readonly onFilterChange: (
     patch: MarketplaceOffersUrlPatch,
     mode: "push" | "replace",
   ) => void;
   readonly onClearFilters: () => void;
-  readonly onTriggerSync: () => void;
-  readonly onOpenAutoPairAll: () => void;
+  readonly onTriggerSync?: () => void;
+  readonly onOpenAutoPairAll?: () => void;
 }
 
 export function MarketplaceOffersToolbar({
@@ -71,6 +66,7 @@ export function MarketplaceOffersToolbar({
   onOpenAutoPairAll,
 }: MarketplaceOffersToolbarProps) {
   const t = useTranslations("marketplaceOffers");
+  const tTable = useTranslations("dataTable");
 
   const activeFilterCount = countActiveOfferFilters(filters);
   const selectedIntegration = filters.integrationId
@@ -93,6 +89,35 @@ export function MarketplaceOffersToolbar({
   const isSyncFailedActive = filters.syncStatus === OfferSyncStatus.FAILED;
 
   const syncBusy = isTriggeringSync || isSyncRunning;
+  const panelFilterCount =
+    (filters.integrationId ? 1 : 0) + (filters.publicationStatus ? 1 : 0);
+
+  const activeFilterChips =
+    panelFilterCount > 0 ? (
+      <>
+        {filters.integrationId ? (
+          <FilterChip
+            label={t("toolbar.channelLabel")}
+            value={integrationLabel}
+            removeAriaLabel={tTable("removeFilter", {
+              label: integrationLabel,
+            })}
+            onRemove={() => onFilterChange({ integrationId: null }, "push")}
+          />
+        ) : null}
+
+        {filters.publicationStatus ? (
+          <FilterChip
+            label={t("toolbar.publicationStatusLabel")}
+            value={publicationStatusLabel}
+            removeAriaLabel={tTable("removeFilter", {
+              label: publicationStatusLabel,
+            })}
+            onRemove={() => onFilterChange({ publicationStatus: null }, "push")}
+          />
+        ) : null}
+      </>
+    ) : undefined;
 
   return (
     <DataTableToolbar
@@ -157,93 +182,127 @@ export function MarketplaceOffersToolbar({
         />
       }
       actions={
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!activeSyncIntegration || syncBusy}
-            title={
-              !activeSyncIntegration
-                ? t("toolbar.noActiveMarketplaceHint")
-                : undefined
-            }
-            onClick={onTriggerSync}
-          >
-            {syncBusy ? (
-              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-            ) : (
-              <RefreshCw aria-hidden="true" className="size-3.5" />
-            )}
-            <span>{syncBusy ? t("fetching") : t("fetchButton")}</span>
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            disabled={summary.unlinked === 0}
-            onClick={onOpenAutoPairAll}
-          >
-            <Wand2 aria-hidden="true" className="size-3.5" />
-            <span>{t("autoPairButton")}</span>
-          </Button>
-        </>
-      }
-      filters={
-        <>
-          {marketplaceIntegrations.length > 0 ? (
-            <Select
-              value={filters.integrationId ?? ALL_VALUE}
-              onValueChange={(value) => {
-                const next =
-                  value === null || value === ALL_VALUE ? null : value;
-                onFilterChange({ integrationId: next }, "push");
-              }}
-            >
-              <SelectTrigger
-                aria-label={t("toolbar.integrationAriaLabel")}
-                className="w-48"
+        onTriggerSync || onOpenAutoPairAll ? (
+          <>
+            {onTriggerSync ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!activeSyncIntegration || syncBusy}
+                title={
+                  !activeSyncIntegration
+                    ? t("toolbar.noActiveMarketplaceHint")
+                    : undefined
+                }
+                onClick={onTriggerSync}
               >
-                <SelectValue>{integrationLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_VALUE}>
-                  {t("toolbar.allIntegrations")}
-                </SelectItem>
-                {marketplaceIntegrations.map((integration) => (
-                  <SelectItem key={integration.id} value={integration.id}>
-                    {integration.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
+                {syncBusy ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin"
+                  />
+                ) : (
+                  <RefreshCw aria-hidden="true" className="size-3.5" />
+                )}
+                <span>{syncBusy ? t("fetching") : t("fetchButton")}</span>
+              </Button>
+            ) : null}
 
-          <Select
-            value={filters.publicationStatus ?? ALL_VALUE}
-            onValueChange={(value) => {
-              const next = value === null || value === ALL_VALUE ? null : value;
-              onFilterChange({ publicationStatus: next }, "push");
-            }}
-          >
-            <SelectTrigger
+            {onOpenAutoPairAll ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={summary.unlinked === 0}
+                onClick={onOpenAutoPairAll}
+              >
+                <Wand2 aria-hidden="true" className="size-3.5" />
+                <span>{t("autoPairButton")}</span>
+              </Button>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      filterPanelActiveCount={panelFilterCount}
+      activeFilterChips={activeFilterChips}
+      filterPanel={
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-foreground">
+              {t("toolbar.publicationStatusLabel")}
+            </span>
+            <div
+              role="group"
               aria-label={t("toolbar.publicationStatusAriaLabel")}
-              className="w-44"
+              className="flex flex-wrap gap-1.5"
             >
-              <SelectValue>{publicationStatusLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>
-                {t("toolbar.allPublicationStatuses")}
-              </SelectItem>
+              <FilterOptionButton
+                label={t("toolbar.allPublicationStatuses")}
+                selected={!filters.publicationStatus}
+                onClick={() =>
+                  onFilterChange({ publicationStatus: null }, "push")
+                }
+              />
               {OFFER_PUBLICATION_STATUSES.map((pubStatus) => (
-                <SelectItem key={pubStatus} value={pubStatus}>
-                  {t(`publicationStatus.${pubStatus}`)}
-                </SelectItem>
+                <FilterOptionButton
+                  key={pubStatus}
+                  label={t(`publicationStatus.${pubStatus}`)}
+                  selected={filters.publicationStatus === pubStatus}
+                  onClick={() =>
+                    onFilterChange(
+                      {
+                        publicationStatus:
+                          filters.publicationStatus === pubStatus
+                            ? null
+                            : pubStatus,
+                      },
+                      "push",
+                    )
+                  }
+                />
               ))}
-            </SelectContent>
-          </Select>
-        </>
+            </div>
+          </div>
+
+          {marketplaceIntegrations.length > 0 ? (
+            <div className="space-y-2 border-t pt-3.5">
+              <span className="block text-xs font-semibold text-foreground">
+                {t("toolbar.channelLabel")}
+              </span>
+              <div
+                role="group"
+                aria-label={t("toolbar.integrationAriaLabel")}
+                className="flex flex-wrap gap-1.5"
+              >
+                <FilterOptionButton
+                  label={t("toolbar.allIntegrations")}
+                  selected={!filters.integrationId}
+                  onClick={() =>
+                    onFilterChange({ integrationId: null }, "push")
+                  }
+                />
+                {marketplaceIntegrations.map((integration) => (
+                  <FilterOptionButton
+                    key={integration.id}
+                    label={integration.name}
+                    selected={filters.integrationId === integration.id}
+                    onClick={() =>
+                      onFilterChange(
+                        {
+                          integrationId:
+                            filters.integrationId === integration.id
+                              ? null
+                              : integration.id,
+                        },
+                        "push",
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       }
     />
   );

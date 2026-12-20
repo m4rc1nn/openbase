@@ -13,19 +13,15 @@ import {
   DataTableEmptyState,
   DataTableSkeleton,
   DataTableToolbar,
+  FilterChip,
+  FilterOptionButton,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import {
   useBulkUpdateProductStatusMutation,
@@ -35,8 +31,6 @@ import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { isApiProblemError } from "@/lib/api/errors";
 import { CreateSetDialog } from "./create-set-dialog";
 import { SetsTable } from "./sets-table";
-
-const ALL_VALUE = "__all__";
 
 interface SetsUrlPatch {
   readonly status?: ProductStatus | null;
@@ -74,6 +68,7 @@ function buildSetsUrl(
 export function SetsCatalog() {
   const t = useTranslations("bundles");
   const tCommon = useTranslations("common");
+  const tTable = useTranslations("dataTable");
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname() ?? "/sets";
@@ -182,7 +177,18 @@ export function SetsCatalog() {
   const isArchivingPending = pendingArchive?.status !== ProductStatus.ARCHIVED;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageSubtitle")}
+        actions={
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>{t("newSetButton")}</span>
+          </Button>
+        }
+      />
+
       <DataTableToolbar
         searchValue={search ?? ""}
         onSearchChange={(value) =>
@@ -222,34 +228,57 @@ export function SetsCatalog() {
             ]}
           />
         }
-        actions={
-          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus aria-hidden="true" className="size-3.5" />
-            <span>{t("newSetButton")}</span>
-          </Button>
+        filterPanelActiveCount={integrationId ? 1 : 0}
+        activeFilterChips={
+          integrationId ? (
+            <FilterChip
+              label={t("allChannels")}
+              value={integrationLabel}
+              removeAriaLabel={tTable("removeFilter", {
+                label: integrationLabel,
+              })}
+              onRemove={() =>
+                handleFilterChange({ integrationId: null }, "push")
+              }
+            />
+          ) : undefined
         }
-        filters={
+        filterPanel={
           marketplaceIntegrations.length > 0 ? (
-            <Select
-              value={integrationId ?? ALL_VALUE}
-              onValueChange={(value) => {
-                const next =
-                  value === null || value === ALL_VALUE ? null : value;
-                handleFilterChange({ integrationId: next }, "push");
-              }}
-            >
-              <SelectTrigger aria-label={t("allChannels")} className="w-44">
-                <SelectValue>{integrationLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_VALUE}>{t("allChannels")}</SelectItem>
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-foreground">
+                {t("allChannels")}
+              </span>
+              <div
+                role="group"
+                aria-label={t("allChannels")}
+                className="flex flex-wrap gap-1.5"
+              >
+                <FilterOptionButton
+                  label={t("allChannels")}
+                  selected={!integrationId}
+                  onClick={() =>
+                    handleFilterChange({ integrationId: null }, "push")
+                  }
+                />
                 {marketplaceIntegrations.map((int) => (
-                  <SelectItem key={int.id} value={int.id}>
-                    {int.name}
-                  </SelectItem>
+                  <FilterOptionButton
+                    key={int.id}
+                    label={int.name}
+                    selected={integrationId === int.id}
+                    onClick={() =>
+                      handleFilterChange(
+                        {
+                          integrationId:
+                            integrationId === int.id ? null : int.id,
+                        },
+                        "push",
+                      )
+                    }
+                  />
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            </div>
           ) : undefined
         }
       />

@@ -448,6 +448,51 @@ describe("DataTableToolbar, DataTablePagination, and DataTableEmptyState", () =>
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
+  it("toggles floating filterPanel popover, keeps inline chips clickable, and closes via Done", () => {
+    const onRemoveChip = vi.fn();
+    const onClearFilters = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DataTableToolbar
+        searchValue=""
+        onSearchChange={vi.fn()}
+        filterPanelActiveCount={1}
+        onClearFilters={onClearFilters}
+        activeFilterChips={
+          <button type="button" onClick={onRemoveChip}>
+            Status: Paid
+          </button>
+        }
+        filterPanel={<div>Filter controls inside panel</div>}
+      />,
+      { wrapper },
+    );
+
+    const toggle = screen.getByRole("button", { name: /filters/i });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("1")).toBeDefined();
+    expect(screen.queryByText("Filter controls inside panel")).toBeNull();
+
+    // Active chip is visible inline beside the Filters button
+    fireEvent.click(screen.getByRole("button", { name: "Status: Paid" }));
+    expect(onRemoveChip).toHaveBeenCalledTimes(1);
+
+    // Open floating popover
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Filter controls inside panel")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Status: Paid" })).toBeDefined();
+
+    // Reset all inside popover triggers onClearFilters
+    fireEvent.click(screen.getByRole("button", { name: /reset all/i }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+
+    // Close via Done
+    fireEvent.click(screen.getByRole("button", { name: /^done$/i }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("renders pagination counts and Load more trigger", () => {
     const onLoadMore = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });

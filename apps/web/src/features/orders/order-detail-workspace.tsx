@@ -187,7 +187,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
       </div>
 
       {/* Persistent Order Identity Header */}
-      <Card>
+      <Card className="p-0">
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 space-y-2">

@@ -131,21 +131,38 @@ export function filterNavGroupsByScopes(
   })).filter((group) => group.items.length > 0);
 }
 
-export function resolveActiveNavItem(pathname: string): NavItem {
-  const exact = PRIMARY_NAV_ITEMS.find((item) => item.href === pathname);
-  if (exact) {
-    return exact;
+export interface ActiveNavContext {
+  readonly groupKey: NavGroupKey;
+  readonly item: NavItem;
+}
+
+export function resolveActiveNavContext(pathname: string): ActiveNavContext {
+  for (const group of NAV_GROUPS) {
+    const exact = group.items.find((item) => item.href === pathname);
+    if (exact) {
+      return { groupKey: group.key, item: exact };
+    }
   }
 
-  const prefix = PRIMARY_NAV_ITEMS.find(
-    (item) => item.href !== "/" && pathname.startsWith(`${item.href}/`),
-  );
-  return (
-    prefix ??
-    PRIMARY_NAV_ITEMS[0] ?? {
+  for (const group of NAV_GROUPS) {
+    const prefix = group.items.find(
+      (item) => item.href !== "/" && pathname.startsWith(`${item.href}/`),
+    );
+    if (prefix) {
+      return { groupKey: group.key, item: prefix };
+    }
+  }
+
+  return {
+    groupKey: "overview",
+    item: PRIMARY_NAV_ITEMS[0] ?? {
       key: "overview",
       href: "/",
       icon: "overview",
-    }
-  );
+    },
+  };
+}
+
+export function resolveActiveNavItem(pathname: string): NavItem {
+  return resolveActiveNavContext(pathname).item;
 }

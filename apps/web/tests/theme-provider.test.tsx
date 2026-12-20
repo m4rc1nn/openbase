@@ -11,7 +11,7 @@ describe("ThemeToggle with next-themes provider", () => {
     document.documentElement.className = "";
   });
 
-  it("renders accessible toggle and switches between dark override and system default", () => {
+  it("defaults to light mode and switches between dark and light themes", () => {
     render(
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <AppProviders>
@@ -19,6 +19,8 @@ describe("ThemeToggle with next-themes provider", () => {
         </AppProviders>
       </NextIntlClientProvider>,
     );
+
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     const button = screen.getByRole("button", {
       name: /switch to dark theme/i,

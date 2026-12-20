@@ -6,6 +6,7 @@ import { OrderStatus } from "@openbase/contracts";
 import { PackageCheck, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@/components/openbase/empty-state";
+import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,29 +80,34 @@ export function PackingStation() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-pressed={soundEnabled}
-          aria-label={t("toggleSound")}
-          onClick={toggleSoundEnabled}
-        >
-          {soundEnabled ? (
-            <Volume2 aria-hidden="true" className="size-4" />
-          ) : (
-            <VolumeX
-              aria-hidden="true"
-              className="size-4 text-muted-foreground"
-            />
-          )}
-          <span>{soundEnabled ? t("soundOn") : t("soundOff")}</span>
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageSubtitle")}
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={soundEnabled}
+            aria-label={t("toggleSound")}
+            onClick={toggleSoundEnabled}
+            className="bg-card"
+          >
+            {soundEnabled ? (
+              <Volume2 aria-hidden="true" className="size-4" />
+            ) : (
+              <VolumeX
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+            )}
+            <span>{soundEnabled ? t("soundOn") : t("soundOff")}</span>
+          </Button>
+        }
+      />
 
-      <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]">
         <PackingQueue
           selectedOrderId={activeOrderId}
           onSelectOrder={handleSelectOrder}

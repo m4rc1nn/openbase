@@ -38,5 +38,9 @@ export {
 } from "./data-table-selection";
 export {
   DataTableToolbar,
+  FilterChip,
+  FilterOptionButton,
   type DataTableToolbarProps,
+  type FilterChipProps,
+  type FilterOptionButtonProps,
 } from "./data-table-toolbar";
