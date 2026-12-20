@@ -2,6 +2,7 @@ import type {
   BulkStockAdjustmentRequest,
   BulkStockAdjustmentResponse,
   InventoryLevelsQuery,
+  InventoryLot,
   InventoryLotsQuery,
   InventoryMovementsQuery,
   InventoryReservationsQuery,
@@ -13,6 +14,7 @@ import type {
   StockAdjustmentResponse,
   TriggerInventorySyncRequest,
   TriggerInventorySyncResponse,
+  UpdateInventoryLotRequest,
 } from "@openbase/contracts";
 import { apiRequest } from "./client";
 
@@ -103,10 +105,24 @@ export function listInventoryLots(
     query: {
       variantId: query.variantId,
       activeOnly: query.activeOnly,
+      depletedOnly: query.depletedOnly,
       limit: query.limit,
     },
     signal,
   });
+}
+
+export function updateInventoryLot(
+  lotId: string,
+  payload: UpdateInventoryLotRequest,
+): Promise<InventoryLot> {
+  return apiRequest<InventoryLot>(
+    `/v1/inventory/lots/${encodeURIComponent(lotId)}`,
+    {
+      method: "PATCH",
+      body: payload,
+    },
+  );
 }
 
 export function triggerInventorySync(

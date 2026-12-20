@@ -155,6 +155,13 @@
       "when": 1797716000000,
       "tag": "0021_product_bundles",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797768000000,
+      "tag": "0022_deliveries",
+      "breakpoints": true
     }
   ]
 }

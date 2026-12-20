@@ -1,0 +1,116 @@
+import { sql } from "drizzle-orm";
+import {
+  pgTable,
+  text,
+  timestamp,
+  date,
+  uuid,
+  integer,
+  numeric,
+  index,
+  uniqueIndex,
+  foreignKey,
+  check,
+} from "drizzle-orm/pg-core";
+import { accounts } from "./accounts";
+import { productVariants } from "./products";
+import { inventoryLots } from "./inventory";
+import { generateUuidV7 } from "../uuid";
+
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    number: text("number").notNull(),
+    supplierName: text("supplier_name"),
+    externalDocumentNumber: text("external_document_number"),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    notes: text("notes"),
+    createdByUserId: text("created_by_user_id"),
+    idempotencyKey: text("idempotency_key"),
+    requestHash: text("request_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("deliveries_account_id_uidx").on(table.accountId, table.id),
+    uniqueIndex("deliveries_account_number_active_uidx")
+      .on(table.accountId, table.number)
+      .where(sql`${table.deletedAt} IS NULL`),
+    uniqueIndex("deliveries_account_idempotency_uidx")
+      .on(table.accountId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} IS NOT NULL`),
+    index("deliveries_account_received_idx")
+      .on(table.accountId, table.receivedAt.desc(), table.id.desc())
+      .where(sql`${table.deletedAt} IS NULL`),
+    index("deliveries_account_supplier_idx")
+      .on(table.accountId, table.supplierName)
+      .where(
+        sql`${table.deletedAt} IS NULL AND ${table.supplierName} IS NOT NULL`,
+      ),
+  ],
+);
+
+export const deliveryItems = pgTable(
+  "delivery_items",
+  {
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    deliveryId: uuid("delivery_id").notNull(),
+    variantId: uuid("variant_id").notNull(),
+    lotId: uuid("lot_id").references(() => inventoryLots.id, {
+      onDelete: "set null",
+    }),
+    quantity: integer("quantity").notNull(),
+    expiresAt: date("expires_at"),
+    unitPurchasePriceGross: numeric("unit_purchase_price_gross", {
+      precision: 12,
+      scale: 2,
+    }),
+    currency: text("currency").default("PLN").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "delivery_items_delivery_fk",
+      columns: [table.accountId, table.deliveryId],
+      foreignColumns: [deliveries.accountId, deliveries.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "delivery_items_variant_fk",
+      columns: [table.accountId, table.variantId],
+      foreignColumns: [productVariants.accountId, productVariants.id],
+    }).onDelete("restrict"),
+    check("delivery_items_quantity_pos_chk", sql`${table.quantity} > 0`),
+    index("delivery_items_delivery_sort_idx").on(
+      table.accountId,
+      table.deliveryId,
+      table.sortOrder,
+    ),
+    index("delivery_items_account_variant_idx").on(
+      table.accountId,
+      table.variantId,
+    ),
+    uniqueIndex("delivery_items_account_lot_uidx")
+      .on(table.accountId, table.lotId)
+      .where(sql`${table.lotId} IS NOT NULL`),
+  ],
+);

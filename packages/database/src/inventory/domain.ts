@@ -267,6 +267,8 @@ function toReferenceType(value: string): InventoryReferenceType {
       return InventoryReferenceType.ORDER;
     case "IMPORT":
       return InventoryReferenceType.IMPORT;
+    case "DELIVERY":
+      return InventoryReferenceType.DELIVERY;
     default:
       return InventoryReferenceType.MANUAL;
   }
@@ -300,12 +302,26 @@ function toInventoryMovementDto(
 
 export function toInventoryLotDto(
   row: typeof inventoryLots.$inferSelect,
+  deliveryMeta?: {
+    deliveryId?: string | null;
+    deliveryItemId?: string | null;
+    deliveryNumber?: string | null;
+  },
 ): InventoryLot {
   return {
     id: row.id,
     accountId: row.accountId,
     variantId: row.variantId,
     sourceMovementId: row.sourceMovementId,
+    ...(deliveryMeta?.deliveryId !== undefined
+      ? { deliveryId: deliveryMeta.deliveryId }
+      : {}),
+    ...(deliveryMeta?.deliveryItemId !== undefined
+      ? { deliveryItemId: deliveryMeta.deliveryItemId }
+      : {}),
+    ...(deliveryMeta?.deliveryNumber !== undefined
+      ? { deliveryNumber: deliveryMeta.deliveryNumber }
+      : {}),
     isInherited: row.sourceMovementId === null,
     receivedAt: row.receivedAt.toISOString(),
     expiresAt: row.expiresAt ?? null,

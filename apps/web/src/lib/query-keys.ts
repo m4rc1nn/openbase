@@ -1,4 +1,6 @@
 import type {
+  DeliveriesQuery,
+  DeliveryPrefillQuery,
   InventoryLevelsQuery,
   InventoryLotsQuery,
   InventoryMovementsQuery,
@@ -153,6 +155,32 @@ export const queryKeys = {
       "inventory",
       "lots",
       filters,
+    ],
+  },
+  deliveries: {
+    all: (): readonly ["deliveries"] => ["deliveries"],
+    list: (
+      filters: DeliveriesQuery = {},
+    ): readonly ["deliveries", "list", DeliveriesQuery] => [
+      "deliveries",
+      "list",
+      filters,
+    ],
+    suppliers: (): readonly ["deliveries", "suppliers"] => [
+      "deliveries",
+      "suppliers",
+    ],
+    prefill: (
+      query: DeliveryPrefillQuery,
+    ): readonly ["deliveries", "prefill", DeliveryPrefillQuery] => [
+      "deliveries",
+      "prefill",
+      query,
+    ],
+    detail: (deliveryId: string): readonly ["deliveries", "detail", string] => [
+      "deliveries",
+      "detail",
+      deliveryId,
     ],
   },
   marketplaceOffers: {

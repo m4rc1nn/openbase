@@ -1,13 +1,21 @@
 "use client";
 
-import { CalendarClock, Layers } from "lucide-react";
+import { useState } from "react";
+import Link from "next/link";
+import type { InventoryLot } from "@openbase/contracts";
+import { CalendarClock, Layers, Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useAuth } from "@/components/layout/auth-context";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { useInventoryLots } from "./use-inventory-queries";
 import { formatTimestamp } from "@/lib/formatters";
 import { classifyExpiryDate } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
+import { VariantLotEditDialog } from "./variant-lot-edit-dialog";
 
 export interface VariantLotsListProps {
   readonly variantId: string;
@@ -16,18 +24,42 @@ export interface VariantLotsListProps {
 export function VariantLotsList({ variantId }: VariantLotsListProps) {
   const t = useTranslations("products.expiry");
   const locale = useLocale();
+  const { user } = useAuth();
+  const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
 
-  const lotsQuery = useInventoryLots({
+  const [showDepleted, setShowDepleted] = useState(false);
+  const [editingLot, setEditingLot] = useState<InventoryLot | null>(null);
+
+  const activeLotsQuery = useInventoryLots({
     variantId,
     activeOnly: true,
     limit: 50,
   });
+  const depletedLotsQuery = useInventoryLots(
+    {
+      variantId,
+      activeOnly: false,
+      depletedOnly: true,
+      limit: 50,
+    },
+    showDepleted,
+  );
 
-  const lots = lotsQuery.data?.data ?? [];
+  const activeLots = activeLotsQuery.data?.data ?? [];
+  const activeLotIds = new Set(activeLots.map((lot) => lot.id));
+  const depletedLots = showDepleted
+    ? (depletedLotsQuery.data?.data ?? []).filter(
+        (lot) => !activeLotIds.has(lot.id),
+      )
+    : [];
+  const lots = [...activeLots, ...depletedLots];
   const dispatchRankByLotId = new Map<string, number>();
   let nextRank = 1;
-  for (const lot of lots) {
-    if (classifyExpiryDate(lot.expiresAt) !== "expired") {
+  for (const lot of activeLots) {
+    if (
+      lot.remainingQuantity > 0 &&
+      classifyExpiryDate(lot.expiresAt) !== "expired"
+    ) {
       dispatchRankByLotId.set(lot.id, nextRank);
       nextRank += 1;
     }
@@ -40,28 +72,48 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
           <Layers aria-hidden="true" className="size-3.5" />
           <span>{t("lotsHeading")}</span>
         </span>
-        <span className="text-[11px] font-normal">{t("fefoOrderHint")}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[11px] font-normal">{t("fefoOrderHint")}</span>
+          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-normal text-foreground">
+            <Checkbox
+              checked={showDepleted}
+              onCheckedChange={(checked) => setShowDepleted(checked === true)}
+            />
+            <span>{t("showDepleted")}</span>
+          </label>
+        </div>
       </div>
 
-      {lotsQuery.isLoading ? (
+      {activeLotsQuery.isLoading ? (
         <QueryLoadingCard loadingLabel={t("lotsHeading")} rows={2} />
-      ) : lots.length === 0 ? (
+      ) : lots.length === 0 &&
+        !(showDepleted && depletedLotsQuery.isLoading) ? (
         <p className="text-xs text-muted-foreground">{t("noActiveLots")}</p>
       ) : (
         <div className="space-y-1.5">
           {lots.map((lot) => {
+            const isDepleted = lot.remainingQuantity === 0;
             const dispatchRank = dispatchRankByLotId.get(lot.id) ?? null;
-            const isExpired = dispatchRank === null;
             const isNextOnDispatch = dispatchRank === 1;
 
             return (
               <div
                 key={lot.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-2 text-xs"
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-2 text-xs",
+                  isDepleted && "opacity-75",
+                )}
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {isExpired ? (
+                    {isDepleted ? (
+                      <Badge
+                        variant="outline"
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {t("depletedBadge")}
+                      </Badge>
+                    ) : dispatchRank === null ? (
                       <Badge
                         variant="destructive"
                         className="px-1.5 py-0 text-[10px]"
@@ -89,6 +141,16 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
                         })}
                       </span>
                     )}
+                    {lot.deliveryId && lot.deliveryNumber ? (
+                      <Link
+                        href={`/deliveries/${encodeURIComponent(lot.deliveryId)}`}
+                        className="inline-flex items-center rounded border border-border bg-muted/50 px-1.5 py-0 font-mono text-[10px] font-medium text-foreground hover:bg-muted"
+                      >
+                        {t("fromDeliveryBadge", {
+                          number: lot.deliveryNumber,
+                        })}
+                      </Link>
+                    ) : null}
                   </div>
                   {lot.isInherited ? (
                     <p className="text-[11px] text-muted-foreground">
@@ -117,12 +179,30 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
                       initial: lot.initialQuantity,
                     })}
                   </Badge>
+                  {canWriteInventory ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-muted-foreground hover:text-foreground"
+                      title={t("editLotAria")}
+                      aria-label={t("editLotAria")}
+                      onClick={() => setEditingLot(lot)}
+                    >
+                      <Pencil aria-hidden="true" className="size-3.5" />
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <VariantLotEditDialog
+        lot={editingLot}
+        onClose={() => setEditingLot(null)}
+      />
     </div>
   );
 }

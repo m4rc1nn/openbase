@@ -3,6 +3,8 @@ import {
   and,
   applyStockAdjustmentInTx,
   asc,
+  deliveries,
+  deliveryItems,
   desc,
   eq,
   gt,
@@ -36,12 +38,14 @@ import {
   computeUnreservedStock,
   InventoryMovementType,
   InventoryReferenceType,
+  isValidIsoCalendarDate,
   OUTBOX_WORKFLOW_MAP,
   type BulkStockAdjustmentItemResult,
   type BulkStockAdjustmentRequest,
   type BulkStockAdjustmentResponse,
   type InventoryLevel,
   type InventoryLevelsQuery,
+  type InventoryLot,
   type InventoryLotsQuery,
   type InventoryMovement,
   type InventoryMovementsQuery,
@@ -55,6 +59,7 @@ import {
   type StockAdjustmentResponse,
   type TriggerInventorySyncRequest,
   type TriggerInventorySyncResponse,
+  type UpdateInventoryLotRequest,
 } from "@openbase/contracts";
 import {
   NotFoundError,
@@ -93,6 +98,11 @@ export interface InventoryService {
     auth: AuthContext,
     query: InventoryLotsQuery,
   ): Promise<ListInventoryLotsResponse>;
+  updateInventoryLot(
+    auth: AuthContext,
+    lotId: string,
+    input: UpdateInventoryLotRequest,
+  ): Promise<InventoryLot>;
   triggerInventorySync(
     auth: AuthContext,
     input: TriggerInventorySyncRequest,
@@ -128,6 +138,8 @@ function toReferenceType(value: string): InventoryReferenceType {
       return InventoryReferenceType.ORDER;
     case "IMPORT":
       return InventoryReferenceType.IMPORT;
+    case "DELIVERY":
+      return InventoryReferenceType.DELIVERY;
     default:
       return InventoryReferenceType.MANUAL;
   }
@@ -565,24 +577,171 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       if (query.variantId) {
         conditions.push(eq(inventoryLots.variantId, query.variantId));
       }
-      if (query.activeOnly !== false) {
+      if (query.depletedOnly === true) {
+        conditions.push(eq(inventoryLots.remainingQuantity, 0));
+      } else if (query.activeOnly !== false) {
         conditions.push(gt(inventoryLots.remainingQuantity, 0));
       }
 
+      const orderClauses =
+        query.depletedOnly === true
+          ? [desc(inventoryLots.receivedAt), desc(inventoryLots.id)]
+          : [
+              sql`${inventoryLots.expiresAt} ASC NULLS LAST`,
+              asc(inventoryLots.receivedAt),
+              asc(inventoryLots.id),
+            ];
+
       const rows = await db
-        .select()
+        .select({
+          lot: inventoryLots,
+          deliveryId: deliveries.id,
+          deliveryItemId: deliveryItems.id,
+          deliveryNumber: deliveries.number,
+        })
         .from(inventoryLots)
-        .where(and(...conditions))
-        .orderBy(
-          sql`${inventoryLots.expiresAt} ASC NULLS LAST`,
-          asc(inventoryLots.receivedAt),
-          asc(inventoryLots.id),
+        .leftJoin(
+          deliveryItems,
+          and(
+            eq(deliveryItems.accountId, inventoryLots.accountId),
+            eq(deliveryItems.lotId, inventoryLots.id),
+          ),
         )
+        .leftJoin(
+          deliveries,
+          and(
+            eq(deliveries.accountId, deliveryItems.accountId),
+            eq(deliveries.id, deliveryItems.deliveryId),
+            isNull(deliveries.deletedAt),
+          ),
+        )
+        .where(and(...conditions))
+        .orderBy(...orderClauses)
         .limit(limit);
 
       return {
-        data: rows.map((row) => toInventoryLotDto(row)),
+        data: rows.map((row) =>
+          toInventoryLotDto(row.lot, {
+            deliveryId: row.deliveryId ?? null,
+            deliveryItemId: row.deliveryId
+              ? (row.deliveryItemId ?? null)
+              : null,
+            deliveryNumber: row.deliveryNumber ?? null,
+          }),
+        ),
       };
+    },
+
+    async updateInventoryLot(
+      auth: AuthContext,
+      lotId: string,
+      input: UpdateInventoryLotRequest,
+    ): Promise<InventoryLot> {
+      const normalizedExpiresAt =
+        input.expiresAt !== null ? input.expiresAt.trim() : null;
+      if (
+        normalizedExpiresAt !== null &&
+        !isValidIsoCalendarDate(normalizedExpiresAt)
+      ) {
+        throw new UnprocessableEntityError(
+          `Invalid expiry date '${normalizedExpiresAt}'. Expected YYYY-MM-DD.`,
+        );
+      }
+
+      return db.transaction(async (tx) => {
+        // Lock the linked active delivery before locking the lot to match
+        // updateDelivery/deleteDelivery lock order.
+        const [linkedDelivery] = await tx
+          .select({
+            deliveryItemId: deliveryItems.id,
+            deliveryId: deliveries.id,
+            deliveryNumber: deliveries.number,
+          })
+          .from(deliveryItems)
+          .innerJoin(
+            deliveries,
+            and(
+              eq(deliveries.accountId, deliveryItems.accountId),
+              eq(deliveries.id, deliveryItems.deliveryId),
+              isNull(deliveries.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(deliveryItems.accountId, auth.accountId),
+              eq(deliveryItems.lotId, lotId),
+            ),
+          )
+          .limit(1)
+          .for("update", { of: deliveries });
+
+        const [existingLot] = await tx
+          .select()
+          .from(inventoryLots)
+          .where(
+            and(
+              eq(inventoryLots.accountId, auth.accountId),
+              eq(inventoryLots.id, lotId),
+            ),
+          )
+          .for("update");
+
+        if (!existingLot) {
+          throw new NotFoundError(`Inventory lot '${lotId}' not found.`);
+        }
+
+        const now = new Date();
+        const [updatedLot] = await tx
+          .update(inventoryLots)
+          .set({
+            expiresAt: normalizedExpiresAt,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(inventoryLots.accountId, auth.accountId),
+              eq(inventoryLots.id, lotId),
+            ),
+          )
+          .returning();
+
+        if (!updatedLot) {
+          throw new Error("Failed to update inventory lot.");
+        }
+
+        if (linkedDelivery) {
+          await tx
+            .update(deliveryItems)
+            .set({
+              expiresAt: normalizedExpiresAt,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(deliveryItems.accountId, auth.accountId),
+                eq(deliveryItems.id, linkedDelivery.deliveryItemId),
+              ),
+            );
+
+          await tx
+            .update(deliveries)
+            .set({
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(deliveries.accountId, auth.accountId),
+                eq(deliveries.id, linkedDelivery.deliveryId),
+              ),
+            );
+        }
+
+        return toInventoryLotDto(updatedLot, {
+          deliveryId: linkedDelivery?.deliveryId ?? null,
+          deliveryItemId: linkedDelivery?.deliveryItemId ?? null,
+          deliveryNumber: linkedDelivery?.deliveryNumber ?? null,
+        });
+      });
     },
 
     async triggerInventorySync(
