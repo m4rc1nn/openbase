@@ -28,7 +28,6 @@ cd "$ROOT_DIR"
 echo "Building ${TARGET_PLATFORM} production images locally (tag: ${IMAGE_TAG})..."
 docker buildx build --platform "$TARGET_PLATFORM" --load -f apps/api/Dockerfile -t "openbase-api:${IMAGE_TAG}" .
 docker buildx build --platform "$TARGET_PLATFORM" --load -f apps/web/Dockerfile -t "openbase-web:${IMAGE_TAG}" .
-docker buildx build --platform "$TARGET_PLATFORM" --load -f apps/outbox-dispatcher/Dockerfile -t "openbase-outbox-dispatcher:${IMAGE_TAG}" .
 docker buildx build --platform "$TARGET_PLATFORM" --load -f apps/temporal-worker/Dockerfile -t "openbase-temporal-worker:${IMAGE_TAG}" .
 
 echo "Preparing remote directory $REMOTE_DIR on $DEPLOY_HOST..."
@@ -46,7 +45,6 @@ echo "Streaming compressed images to $DEPLOY_HOST (this may take a few minutes).
 docker save \
   "openbase-api:${IMAGE_TAG}" \
   "openbase-web:${IMAGE_TAG}" \
-  "openbase-outbox-dispatcher:${IMAGE_TAG}" \
   "openbase-temporal-worker:${IMAGE_TAG}" \
   | gzip \
   | ssh -p "$DEPLOY_PORT" "$DEPLOY_HOST" "gunzip | docker load"

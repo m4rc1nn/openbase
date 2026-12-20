@@ -21,29 +21,8 @@ services:
         "max_connections=30",
       ]
 
-  redis:
-    mem_limit: 80m
-    command:
-      [
-        "redis-server",
-        "--requirepass",
-        "${REDIS_PASSWORD:?REDIS_PASSWORD is required}",
-        "--maxmemory",
-        "64mb",
-        "--maxmemory-policy",
-        "allkeys-lru",
-        "--save",
-        "",
-      ]
-
   temporal:
-    mem_limit: 224m
-
-  minio:
-    mem_limit: 128m
-    command: ["server", "/data"]
-    environment:
-      MINIO_BROWSER: "off"
+    mem_limit: 512m
 
   api:
     image: openbase-api:${IMAGE_TAG:-prod}
@@ -58,13 +37,6 @@ services:
     mem_limit: 224m
     environment:
       NODE_OPTIONS: "--max-old-space-size=192"
-
-  outbox-dispatcher:
-    image: openbase-outbox-dispatcher:${IMAGE_TAG:-prod}
-    pull_policy: never
-    mem_limit: 128m
-    environment:
-      NODE_OPTIONS: "--max-old-space-size=96"
 
   temporal-worker:
     image: openbase-temporal-worker:${IMAGE_TAG:-prod}
