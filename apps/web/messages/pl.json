@@ -186,7 +186,25 @@
       "createdToAriaLabel": "Data zamówienia do",
       "clearFilters": "Wyczyść filtry",
       "timesInZone": "Czas lokalny: {timeZone}",
-      "integrationsUnavailable": "Filtr kanałów jest tymczasowo niedostępny: {reason}"
+      "integrationsUnavailable": "Filtr kanałów jest tymczasowo niedostępny: {reason}",
+      "viewModeAria": "Tryb widoku zamówień",
+      "viewMode": {
+        "table": "Tabela",
+        "blocks": "Bloki"
+      }
+    },
+    "blocks": {
+      "selectAllVisible": "Zaznacz widoczne ({count})",
+      "itemsHeading": "Produkty",
+      "customerHeading": "Klient",
+      "addressNotesHeading": "Adres i uwagi",
+      "orderRef": "Nr: {ref}",
+      "deliveryHeading": "Dostawa",
+      "noShipmentYet": "Brak przesyłki",
+      "noItems": "Brak pozycji",
+      "showDetails": "Pokaż szczegóły, dostawę i historię",
+      "hideDetails": "Ukryj szczegóły",
+      "quantityShort": "{qty}x"
     },
     "table": {
       "caption": "Lista zamówień",

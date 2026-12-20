@@ -2,24 +2,30 @@ import { useSyncExternalStore } from "react";
 
 export const UI_STORE_STORAGE_KEY = "openbase:ui:v1";
 
+export type OrdersViewMode = "blocks" | "table";
+
 export interface UiPreferencesState {
   readonly sidebarCollapsed: boolean;
   readonly soundEnabled: boolean;
+  readonly ordersViewMode: OrdersViewMode;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly toggleSidebarCollapsed: () => void;
   readonly setSoundEnabled: (enabled: boolean) => void;
   readonly toggleSoundEnabled: () => void;
+  readonly setOrdersViewMode: (mode: OrdersViewMode) => void;
   readonly resetUiPreferences: () => void;
 }
 
 interface StoredUiPreferences {
   readonly sidebarCollapsed: boolean;
   readonly soundEnabled: boolean;
+  readonly ordersViewMode: OrdersViewMode;
 }
 
 const DEFAULT_PREFERENCES: StoredUiPreferences = {
   sidebarCollapsed: false,
   soundEnabled: true,
+  ordersViewMode: "blocks",
 };
 
 function readPersistedPreferences(): StoredUiPreferences {
@@ -50,6 +56,12 @@ function readPersistedPreferences(): StoredUiPreferences {
           "soundEnabled" in inner && typeof inner.soundEnabled === "boolean"
             ? inner.soundEnabled
             : DEFAULT_PREFERENCES.soundEnabled,
+        ordersViewMode:
+          "ordersViewMode" in inner &&
+          (inner.ordersViewMode === "blocks" ||
+            inner.ordersViewMode === "table")
+            ? inner.ordersViewMode
+            : DEFAULT_PREFERENCES.ordersViewMode,
       };
     }
   } catch {
@@ -105,6 +117,7 @@ let state: UiPreferencesState = {
   setSoundEnabled: (enabled) => updatePrefs({ soundEnabled: enabled }),
   toggleSoundEnabled: () =>
     updatePrefs({ soundEnabled: !currentPrefs.soundEnabled }),
+  setOrdersViewMode: (mode) => updatePrefs({ ordersViewMode: mode }),
   resetUiPreferences: () => updatePrefs({ ...DEFAULT_PREFERENCES }),
 };
 
@@ -114,6 +127,7 @@ const SERVER_STATE: UiPreferencesState = {
   toggleSidebarCollapsed: state.toggleSidebarCollapsed,
   setSoundEnabled: state.setSoundEnabled,
   toggleSoundEnabled: state.toggleSoundEnabled,
+  setOrdersViewMode: state.setOrdersViewMode,
   resetUiPreferences: state.resetUiPreferences,
 };
 

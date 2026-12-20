@@ -24,6 +24,7 @@ import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailWorkspace } from "@/features/orders/order-detail-workspace";
 import { OrderExpandedRow } from "@/features/orders/order-expanded-row";
 import { OrderSafetyBanners } from "@/components/orders/order-safety-banners";
+import { OrdersBlockList } from "@/features/orders/orders-block-list";
 import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { StatusTransitionDialog } from "@/features/orders/status-transition-dialog";
@@ -1009,5 +1010,154 @@ describe("Stage 1 UI safety guards", () => {
     expect(
       screen.getByText(/inventory stock will not be restored automatically/i),
     ).toBeDefined();
+  });
+});
+
+describe("OrdersBlockList and view toggle", () => {
+  it("renders all items from itemsPreview inline, shows alerts, toggles selection, and expands details", () => {
+    const onRowSelectionChange = vi.fn();
+    const onToggleExpand = vi.fn();
+    const order: OrderSummary = {
+      ...makeOrder(
+        "ord-block-1",
+        OrderStatus.PAID,
+        "0d90da50-f3f5-11f1-b824-356a0a55628e",
+      ),
+      customerName: "Anna Kowalska",
+      itemsCount: 3,
+      totalUnits: 4,
+      buyerLogin: "anna_k92",
+      deliveryMethod: "Allegro One Box",
+      hasInvoiceRequest: true,
+      hasBuyerMessage: true,
+      buyerMessage: "Please pack as a gift.",
+      dispatchDeadline: "2026-12-25T15:00:00.000Z",
+      primaryItem: {
+        name: "Chocolate Cream 300g",
+        sku: "CREAM-300",
+        quantity: 2,
+        imageUrl: null,
+      },
+      itemsPreview: [
+        {
+          name: "Chocolate Cream 300g",
+          sku: "CREAM-300",
+          quantity: 2,
+          imageUrl: null,
+        },
+        {
+          name: "Vegan Bar 100g",
+          sku: "VEG-100",
+          quantity: 1,
+          imageUrl: null,
+        },
+        {
+          name: "Gift Mug Set",
+          sku: "SET-MUG",
+          quantity: 1,
+          imageUrl: null,
+        },
+      ],
+      metadata: {
+        allegroTotalToPayAmount: "149.90",
+        allegroTotalToPayCurrency: "PLN",
+        allegroPaidAmount: "0.00",
+        allegroPaidCurrency: "PLN",
+      },
+    };
+
+    const { rerender } = render(
+      <OrdersBlockList
+        orders={[order]}
+        integrationNames={new Map([["int-1", "Allegro PL"]])}
+        rowSelection={{}}
+        onRowSelectionChange={onRowSelectionChange}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedOrderId={null}
+        onToggleExpand={onToggleExpand}
+        renderExpandedRow={(o) => <div>Drawer for {o.externalOrderId}</div>}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(screen.getByText("Anna Kowalska")).toBeDefined();
+    expect(screen.getByText("@anna_k92")).toBeDefined();
+    const orderRef = screen.getByText("Ref: 0d90da50…");
+    expect(orderRef.getAttribute("title")).toBe(
+      "0d90da50-f3f5-11f1-b824-356a0a55628e",
+    );
+    expect(screen.getByText("Address & notes")).toBeDefined();
+    expect(screen.getByText("Chocolate Cream 300g")).toBeDefined();
+    expect(screen.getByText("Vegan Bar 100g")).toBeDefined();
+    expect(screen.getByText("Gift Mug Set")).toBeDefined();
+    expect(screen.getByText("2x")).toBeDefined();
+    expect(screen.getByText("VAT Invoice")).toBeDefined();
+    expect(screen.getByText(/please pack as a gift/i)).toBeDefined();
+    expect(screen.getByText("No shipment yet")).toBeDefined();
+    expect(screen.getByText("Allegro One Box")).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select all loaded orders" }),
+    );
+    expect(onRowSelectionChange).toHaveBeenCalledWith({ "ord-block-1": true });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /show items, shipping & history/i }),
+    );
+    expect(onToggleExpand).toHaveBeenCalledWith("ord-block-1");
+    expect(
+      screen.queryByText("Drawer for 0d90da50-f3f5-11f1-b824-356a0a55628e"),
+    ).toBeNull();
+
+    rerender(
+      <OrdersBlockList
+        orders={[order]}
+        integrationNames={new Map([["int-1", "Allegro PL"]])}
+        rowSelection={{ "ord-block-1": true }}
+        onRowSelectionChange={onRowSelectionChange}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedOrderId="ord-block-1"
+        onToggleExpand={onToggleExpand}
+        renderExpandedRow={(o) => <div>Drawer for {o.externalOrderId}</div>}
+        onRequestStatusTransition={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText("Drawer for 0d90da50-f3f5-11f1-b824-356a0a55628e"),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: /hide details/i })).toBeDefined();
+  });
+
+  it("renders Table / Blocks view toggle in OrdersToolbar and emits changes", () => {
+    const onViewModeChange = vi.fn();
+
+    render(
+      <OrdersToolbar
+        filters={{
+          statusGroup: OrderStatusGroup.TO_SHIP,
+        }}
+        integrations={[]}
+        integrationsError={null}
+        viewMode="blocks"
+        onViewModeChange={onViewModeChange}
+        onFilterChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const blocksBtn = screen.getByRole("button", { name: /^blocks$/i });
+    const tableBtn = screen.getByRole("button", { name: /^table$/i });
+    expect(blocksBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(tableBtn.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(tableBtn);
+    expect(onViewModeChange).toHaveBeenCalledWith("table");
   });
 });

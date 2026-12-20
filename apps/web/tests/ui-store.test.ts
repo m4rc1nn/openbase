@@ -10,12 +10,15 @@ describe("Zustand UI preferences store", () => {
   it("initializes with expected defaults and persists updates under openbase:ui:v1", () => {
     expect(useUiStore.getState().sidebarCollapsed).toBe(false);
     expect(useUiStore.getState().soundEnabled).toBe(true);
+    expect(useUiStore.getState().ordersViewMode).toBe("blocks");
 
     useUiStore.getState().toggleSidebarCollapsed();
     useUiStore.getState().setSoundEnabled(false);
+    useUiStore.getState().setOrdersViewMode("table");
 
     expect(useUiStore.getState().sidebarCollapsed).toBe(true);
     expect(useUiStore.getState().soundEnabled).toBe(false);
+    expect(useUiStore.getState().ordersViewMode).toBe("table");
 
     const persistedRaw = localStorage.getItem(UI_STORE_STORAGE_KEY);
     expect(persistedRaw).not.toBeNull();
@@ -28,6 +31,7 @@ describe("Zustand UI preferences store", () => {
     expect(persisted.state).toEqual({
       sidebarCollapsed: true,
       soundEnabled: false,
+      ordersViewMode: "table",
     });
     expect(persisted.state["theme"]).toBeUndefined();
   });
@@ -35,10 +39,12 @@ describe("Zustand UI preferences store", () => {
   it("resets preferences cleanly", () => {
     useUiStore.getState().setSidebarCollapsed(true);
     useUiStore.getState().toggleSoundEnabled();
+    useUiStore.getState().setOrdersViewMode("table");
 
     useUiStore.getState().resetUiPreferences();
 
     expect(useUiStore.getState().sidebarCollapsed).toBe(false);
     expect(useUiStore.getState().soundEnabled).toBe(true);
+    expect(useUiStore.getState().ordersViewMode).toBe("blocks");
   });
 });

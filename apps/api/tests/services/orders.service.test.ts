@@ -115,23 +115,38 @@ describe("createDrizzleOrdersService enrichment", () => {
             }),
           };
         }
+        if (selectCall === 4) {
+          return {
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                orderBy: vi.fn().mockResolvedValue([
+                  {
+                    orderId: ORDER_ID,
+                    name: "Kubek termiczny",
+                    sku: "SKU-KUBEK",
+                    quantity: 2,
+                    imageUrl: "https://cdn.example.test/kubek.jpg",
+                  },
+                  {
+                    orderId: ORDER_ID,
+                    name: "Podkładka pod mysz",
+                    sku: "SKU-MAT",
+                    quantity: 3,
+                    imageUrl: null,
+                  },
+                ]),
+              }),
+            }),
+          };
+        }
         return {
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockResolvedValue([
+            innerJoin: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([
                 {
-                  orderId: ORDER_ID,
-                  name: "Kubek termiczny",
-                  sku: "SKU-KUBEK",
-                  quantity: 2,
-                  imageUrl: "https://cdn.example.test/kubek.jpg",
-                },
-                {
-                  orderId: ORDER_ID,
-                  name: "Podkładka pod mysz",
                   sku: "SKU-MAT",
-                  quantity: 3,
-                  imageUrl: null,
+                  variantImageUrl: "https://cdn.example.test/mat.jpg",
+                  productImageUrl: null,
                 },
               ]),
             }),
@@ -143,7 +158,7 @@ describe("createDrizzleOrdersService enrichment", () => {
     const service = createDrizzleOrdersService(mockDb as unknown as DbClient);
     const result = await service.listOrders(AUTH, { limit: 50 });
 
-    expect(mockDb.select).toHaveBeenCalledTimes(4);
+    expect(mockDb.select).toHaveBeenCalledTimes(5);
     expect(result.data).toHaveLength(1);
     expect(result.data[0]?.itemsCount).toBe(2);
     expect(result.data[0]?.totalUnits).toBe(5);
@@ -153,6 +168,20 @@ describe("createDrizzleOrdersService enrichment", () => {
       quantity: 2,
       imageUrl: "https://cdn.example.test/kubek.jpg",
     });
+    expect(result.data[0]?.itemsPreview).toEqual([
+      {
+        name: "Kubek termiczny",
+        sku: "SKU-KUBEK",
+        quantity: 2,
+        imageUrl: "https://cdn.example.test/kubek.jpg",
+      },
+      {
+        name: "Podkładka pod mysz",
+        sku: "SKU-MAT",
+        quantity: 3,
+        imageUrl: "https://cdn.example.test/mat.jpg",
+      },
+    ]);
     expect(result.data[0]?.buyerLogin).toBe("anna_allegro");
     expect(result.data[0]?.deliveryMethod).toBe("Allegro Paczkomat InPost");
     expect(result.data[0]?.hasBuyerMessage).toBe(true);

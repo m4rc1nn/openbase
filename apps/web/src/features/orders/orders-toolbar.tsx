@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { isApiProblemError } from "@/lib/api/errors";
 import { getOperatorTimeZone } from "@/lib/formatters";
+import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
   formatLocalCalendarDate,
@@ -32,6 +33,7 @@ import {
   type OrdersUrlFilters,
   type OrdersUrlPatch,
 } from "./filters";
+import { OrdersViewToggle } from "./orders-view-toggle";
 
 const ALL_VALUE = "__all__";
 const emptySubscribe = (): (() => void) => () => {};
@@ -112,6 +114,8 @@ export interface OrdersToolbarProps {
   readonly integrations: readonly IntegrationSummary[];
   readonly integrationsError: Error | null;
   readonly actions?: ReactNode;
+  readonly viewMode?: OrdersViewMode;
+  readonly onViewModeChange?: (mode: OrdersViewMode) => void;
   readonly onFilterChange: (
     patch: OrdersUrlPatch,
     mode: "push" | "replace",
@@ -125,6 +129,8 @@ export function OrdersToolbar({
   integrations,
   integrationsError,
   actions,
+  viewMode,
+  onViewModeChange,
   onFilterChange,
   onClearFilters,
 }: OrdersToolbarProps) {
@@ -181,6 +187,16 @@ export function OrdersToolbar({
     ] as const;
   }, []);
 
+  const toolbarActions =
+    viewMode && onViewModeChange ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {actions}
+        <OrdersViewToggle value={viewMode} onChange={onViewModeChange} />
+      </div>
+    ) : (
+      actions
+    );
+
   return (
     <div className="space-y-2.5">
       <DataTableToolbar
@@ -192,7 +208,7 @@ export function OrdersToolbar({
         searchAriaLabel={t("toolbar.searchAriaLabel")}
         activeFilterCount={activeFilterCount}
         onClearFilters={onClearFilters}
-        actions={actions}
+        actions={toolbarActions}
         pills={
           <UnderlineTabBar
             ariaLabel={t("toolbar.taskTabsAria")}

@@ -197,6 +197,7 @@ export const OrderSummarySchema = Type.Object(
     primaryItem: Type.Optional(
       Type.Union([OrderPrimaryItemPreviewSchema, Type.Null()]),
     ),
+    itemsPreview: Type.Optional(Type.Array(OrderPrimaryItemPreviewSchema)),
     buyerLogin: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     deliveryMethod: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     hasInvoiceRequest: Type.Optional(Type.Boolean()),

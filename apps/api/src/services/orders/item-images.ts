@@ -15,6 +15,7 @@ export interface OrderItemPreviewSummary {
   readonly itemsCount: number;
   readonly totalUnits: number;
   readonly primaryItem: OrderPrimaryItemPreview | null;
+  readonly itemsPreview?: readonly OrderPrimaryItemPreview[];
 }
 
 export interface OrderItemImageInput {

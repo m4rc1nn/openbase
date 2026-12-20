@@ -116,6 +116,9 @@ export function toOrderSummary(
           itemsCount: itemTotals.itemsCount,
           totalUnits: itemTotals.totalUnits,
           primaryItem: itemTotals.primaryItem,
+          ...(itemTotals.itemsPreview !== undefined
+            ? { itemsPreview: [...itemTotals.itemsPreview] }
+            : {}),
         }
       : {}),
     buyerLogin: signals.buyerLogin,
