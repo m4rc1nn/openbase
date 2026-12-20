@@ -19,6 +19,7 @@ import {
   Moon,
   Package,
   PackageCheck,
+  PackagePlus,
   Plug,
   ShoppingCart,
   Sun,
@@ -82,6 +83,8 @@ function renderNavIcon(icon: NavIconName): ReactNode {
       return <Package aria-hidden="true" className="size-4" />;
     case "sets":
       return <Layers aria-hidden="true" className="size-4" />;
+    case "deliveries":
+      return <PackagePlus aria-hidden="true" className="size-4" />;
     case "marketplace-offers":
       return <Link2 aria-hidden="true" className="size-4" />;
     case "integrations":

@@ -531,6 +531,7 @@ describe("ToastProvider and grouped navigation", () => {
       "/packing",
       "/products",
       "/sets",
+      "/deliveries",
       "/marketplace-offers",
       "/integrations",
       "/settings/users",

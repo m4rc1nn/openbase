@@ -4,6 +4,7 @@ import {
   BulkStockAdjustmentRequestSchema,
   BulkStockAdjustmentResponseSchema,
   InventoryLevelsQuerySchema,
+  InventoryLotSchema,
   InventoryLotsQuerySchema,
   InventoryMovementsQuerySchema,
   InventoryReservationsQuerySchema,
@@ -16,6 +17,7 @@ import {
   StockAdjustmentResponseSchema,
   TriggerInventorySyncRequestSchema,
   TriggerInventorySyncResponseSchema,
+  UpdateInventoryLotRequestSchema,
 } from "@openbase/contracts";
 import { UnauthorizedError } from "../../lib/errors/domain-errors";
 import type { InventoryService } from "../../services/inventory.service";
@@ -28,6 +30,10 @@ const IdempotencyHeaderSchema = Type.Object({
   "idempotency-key": Type.Optional(
     Type.String({ minLength: 1, maxLength: 128 }),
   ),
+});
+
+const InventoryLotIdParamsSchema = Type.Object({
+  id: Type.String({ format: "uuid" }),
 });
 
 export const inventoryRoutes: FastifyPluginAsyncTypebox<
@@ -221,6 +227,41 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       return getService().listInventoryLots(request.auth, request.query);
+    },
+  );
+
+  fastify.patch(
+    "/inventory/lots/:id",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["inventory:write"]),
+      ],
+      schema: {
+        tags: ["Inventory"],
+        summary:
+          "Update expiry date on an inventory lot (and linked delivery line)",
+        params: InventoryLotIdParamsSchema,
+        body: UpdateInventoryLotRequestSchema,
+        response: {
+          200: InventoryLotSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().updateInventoryLot(
+        request.auth,
+        request.params.id,
+        request.body,
+      );
     },
   );
 

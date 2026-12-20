@@ -16,6 +16,7 @@ export enum InventoryReferenceType {
   ORDER = "ORDER",
   MANUAL = "MANUAL",
   IMPORT = "IMPORT",
+  DELIVERY = "DELIVERY",
 }
 export const InventoryReferenceTypeSchema = Type.Enum(InventoryReferenceType);
 
@@ -342,6 +343,13 @@ export const InventoryLotSchema = Type.Object(
       Type.String({ format: "uuid" }),
       Type.Null(),
     ]),
+    deliveryId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
+    deliveryItemId: Type.Optional(
+      Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    ),
+    deliveryNumber: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     isInherited: Type.Boolean(),
     receivedAt: Type.String({ format: "date-time" }),
     expiresAt: Type.Union([IsoDateSchema, Type.Null()]),
@@ -374,6 +382,16 @@ export const ListInventoryLotsResponseSchema = Type.Object(
 );
 export type ListInventoryLotsResponse = Static<
   typeof ListInventoryLotsResponseSchema
+>;
+
+export const UpdateInventoryLotRequestSchema = Type.Object(
+  {
+    expiresAt: Type.Union([IsoDateSchema, Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type UpdateInventoryLotRequest = Static<
+  typeof UpdateInventoryLotRequestSchema
 >;
 
 export function computeUnreservedStock(

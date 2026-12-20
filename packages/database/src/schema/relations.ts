@@ -21,6 +21,7 @@ import {
   inventoryReservations,
 } from "./inventory";
 import { productListings } from "./product-listings";
+import { deliveries, deliveryItems } from "./deliveries";
 import { orderSyncRuns } from "./order-sync-runs";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
@@ -308,6 +309,33 @@ export const productListingsRelations = relations(
     }),
   }),
 );
+
+export const deliveriesRelations = relations(deliveries, ({ one, many }) => ({
+  account: one(accounts, {
+    fields: [deliveries.accountId],
+    references: [accounts.id],
+  }),
+  items: many(deliveryItems),
+}));
+
+export const deliveryItemsRelations = relations(deliveryItems, ({ one }) => ({
+  account: one(accounts, {
+    fields: [deliveryItems.accountId],
+    references: [accounts.id],
+  }),
+  delivery: one(deliveries, {
+    fields: [deliveryItems.deliveryId],
+    references: [deliveries.id],
+  }),
+  variant: one(productVariants, {
+    fields: [deliveryItems.variantId],
+    references: [productVariants.id],
+  }),
+  lot: one(inventoryLots, {
+    fields: [deliveryItems.lotId],
+    references: [inventoryLots.id],
+  }),
+}));
 
 export const orderSyncRunsRelations = relations(orderSyncRuns, ({ one }) => ({
   account: one(accounts, {

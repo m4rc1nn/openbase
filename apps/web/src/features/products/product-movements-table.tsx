@@ -48,6 +48,8 @@ function getReferenceTypeKey(refType: InventoryReferenceType) {
       return "references.ORDER" as const;
     case InventoryReferenceType.IMPORT:
       return "references.IMPORT" as const;
+    case InventoryReferenceType.DELIVERY:
+      return "references.DELIVERY" as const;
     default:
       return "references.MANUAL" as const;
   }

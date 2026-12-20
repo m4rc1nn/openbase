@@ -7,6 +7,7 @@
     "packingTitle": "Packing Station",
     "productsTitle": "Products",
     "setsTitle": "Sets",
+    "deliveriesTitle": "Deliveries",
     "marketplaceOffersTitle": "Offers",
     "integrationsTitle": "Integrations"
   },
@@ -62,6 +63,10 @@
     "sets": {
       "label": "Sets",
       "description": "Product sets and multipacks with stock calculated automatically from physical items."
+    },
+    "deliveries": {
+      "label": "Deliveries",
+      "description": "Record and edit goods receipts with expiry dates, purchase prices, and automatic stock updates."
     },
     "marketplaceOffers": {
       "label": "Offers",
@@ -839,7 +844,8 @@
       "restoreSelected": "Restore selected",
       "noActiveSelected": "No active products selected",
       "noArchivedSelected": "No archived products selected",
-      "editSelected": "Bulk edit grid"
+      "editSelected": "Bulk edit grid",
+      "receiveDelivery": "Receive delivery"
     },
     "deleteConfirm": {
       "title": "Delete product?",
@@ -1094,6 +1100,7 @@
       "imageUrl": "Image URL (optional)",
       "descriptionLabel": "Description (optional)",
       "adjustStock": "Adjust stock",
+      "receiveDelivery": "Receive delivery",
       "stockHeading": "Inventory Stock",
       "orderReservations": "Order reservations",
       "noReservations": "No active order reservations.",
@@ -1160,7 +1167,8 @@
       "references": {
         "MANUAL": "Manual",
         "ORDER": "Order",
-        "IMPORT": "Import"
+        "IMPORT": "Import",
+        "DELIVERY": "Delivery"
       }
     },
     "offerPicker": {
@@ -1221,6 +1229,34 @@
       "skippedOnSalesBadge": "Skipped on sales",
       "lotSequenceBadge": "#{index}",
       "receivedAtLabel": "Received {date}",
+      "fromDeliveryBadge": "Delivery {number}",
+      "showDepleted": "Show depleted",
+      "depletedBadge": "Depleted",
+      "editLotAria": "Edit lot",
+      "editDialog": {
+        "deliveryTitle": "Edit delivery line ({number})",
+        "legacyTitle": "Edit lot expiry date",
+        "legacyDescription": "This stock lot was added manually without a delivery document. You can update its expiry date below.",
+        "loadingDelivery": "Loading delivery details…",
+        "lineNotFound": "This lot is no longer linked to an active delivery line.",
+        "consumedInfo": "{consumed} sold · {remaining} left",
+        "quantityLabel": "Quantity received",
+        "decreaseQtyAria": "Decrease quantity",
+        "increaseQtyAria": "Increase quantity",
+        "minConsumedHint": "Min {min} (already sold)",
+        "expiryLabel": "Expiry date",
+        "clearExpiryAria": "Clear expiry date",
+        "unitPriceLabel": "Unit purchase price ({currency})",
+        "updateVariantPrice": "Update variant purchase price from this delivery line",
+        "openFullDelivery": "Open full delivery {number}",
+        "invalidPrice": "Enter a valid non-negative purchase price.",
+        "deliverySavedTitle": "Updated delivery {number}",
+        "legacySavedTitle": "Lot expiry date updated",
+        "saveErrorTitle": "Could not save changes",
+        "cancel": "Cancel",
+        "save": "Save changes",
+        "saving": "Saving…"
+      },
       "inheritedLotLabel": "Inherited opening stock (migrated)",
       "inheritedLotHint": "Approximate timestamp from stock record ({date}); not a verified supplier delivery date.",
       "noExpiry": "No expiry date",
@@ -1766,5 +1802,126 @@
     "pairFilterAll": "All",
     "pairFilterProducts": "Products",
     "pairFilterSets": "Sets"
+  },
+  "deliveries": {
+    "pageTitle": "Deliveries",
+    "pageDescription": "Record incoming stock from suppliers, track expiry dates and purchase prices, and edit past deliveries safely.",
+    "newDelivery": "New delivery",
+    "newDeliveryTitle": "New delivery",
+    "newDeliveryDescription": "Add products or multiple variants, set quantities and optional expiry dates. Stock updates immediately when saved.",
+    "editDeliveryTitle": "Edit delivery {number}",
+    "editDeliveryDescription": "Changes to quantities or expiry dates update stock lots, linked marketplace offers, and sets automatically.",
+    "backToDeliveries": "Back to deliveries",
+    "searchPlaceholder": "Search by number, supplier, invoice, product, or SKU…",
+    "dateFilters": {
+      "all": "All",
+      "today": "Today",
+      "last7Days": "7 days",
+      "last30Days": "30 days"
+    },
+    "columns": {
+      "delivery": "Delivery",
+      "supplier": "Supplier",
+      "receivedAt": "Received",
+      "items": "Items",
+      "totalValue": "Total value",
+      "actions": "Actions"
+    },
+    "table": {
+      "caption": "Deliveries history table",
+      "noSupplier": "—",
+      "itemsSummary": "{items} {items, plural, one {line} other {lines}} · {qty} pcs",
+      "consumedBadge": "{count} sold",
+      "noValue": "—"
+    },
+    "emptyTitle": "No deliveries recorded yet",
+    "emptyDescription": "Record your first supplier delivery to add stock, expiry dates, and purchase costs in one place.",
+    "loadErrorTitle": "Could not load deliveries",
+    "notFoundTitle": "Delivery not found",
+    "noAccessTitle": "Access restricted",
+    "noAccessDescription": "Only managers and administrators can record or edit deliveries.",
+    "editDelivery": "Edit delivery",
+    "editDeliveryAria": "Edit delivery {number}",
+    "deleteDelivery": "Delete delivery",
+    "deleteDisabledConsumed": "Cannot delete because some units from this delivery were already sold or used.",
+    "deleteConfirmTitle": "Delete delivery {number}?",
+    "deleteConfirmDescription": "All received units ({qty} pcs) will be deducted from stock and synced to connected offers and sets. This action can only be done while none of these units have been sold.",
+    "deleteConfirmButton": "Delete delivery",
+    "deletingButton": "Deleting…",
+    "deleteSuccessTitle": "Delivery deleted",
+    "deleteSuccessDescription": "Delivery {number} has been removed and stock was reversed.",
+    "deleteErrorTitle": "Could not delete delivery",
+    "detailsCardTitle": "Delivery details",
+    "supplierLabel": "Supplier",
+    "supplierPlaceholder": "e.g. Wholesale ABC",
+    "documentNumberLabel": "Supplier invoice / WZ number",
+    "documentNumberPlaceholder": "e.g. FV/2026/0412",
+    "receivedAtLabel": "Received date and time",
+    "notesLabel": "Notes",
+    "notesPlaceholder": "Optional notes about the shipment, pallets, or damages…",
+    "updatePricesLabel": "Update product purchase prices from this delivery",
+    "updatePricesHint": "Applies the unit purchase price entered below to each product variant so future orders use the latest cost.",
+    "itemsCardTitle": "Received items",
+    "itemsCardDescription": "Search by name, SKU, or scan an EAN barcode and press Enter.",
+    "addSearchPlaceholder": "Search physical products by name, SKU, or scan EAN…",
+    "addAllVariants": "Add all variants ({count})",
+    "addVariant": "Add",
+    "noMatchingProducts": "No active physical products match your search.",
+    "loadProductsErrorTitle": "Could not load products",
+    "loadMoreProducts": "Load more products",
+    "loadingPrefill": "Loading selected product variants…",
+    "prefillEmptyNotice": "No active physical variants found for the selected products.",
+    "bulkHelpers": {
+      "label": "Apply to all lines",
+      "expiryPlaceholder": "Expiry date",
+      "applyExpiry": "Set expiry on all",
+      "applyExpiryEmptyOnly": "Fill empty expiries",
+      "quantityPlaceholder": "Qty",
+      "applyQuantity": "Set qty on all",
+      "appliedExpiryTitle": "Expiry date applied",
+      "appliedQuantityTitle": "Quantity applied"
+    },
+    "line": {
+      "quantity": "Quantity",
+      "decreaseQtyAria": "Decrease quantity of {name}",
+      "increaseQtyAria": "Increase quantity of {name}",
+      "expiryDate": "Expiry date",
+      "clearExpiryAria": "Clear expiry date for {name}",
+      "unitPrice": "Unit cost ({currency})",
+      "subtotal": "Subtotal",
+      "currentStock": "In stock: {count}",
+      "consumedHint": "{consumed} sold · {remaining} left",
+      "minConsumedHint": "Min {min} (already sold)",
+      "duplicateForExpiry": "Add another expiry date",
+      "removeLine": "Remove line",
+      "removeDisabledConsumed": "Cannot remove: {count} pcs already sold. Reduce quantity to {count} instead."
+    },
+    "emptyItems": "No items added yet. Search for a product above or scan a barcode to start.",
+    "summary": {
+      "lines": "{count} {count, plural, one {line} other {lines}}",
+      "totalUnits": "{count} pcs total",
+      "totalCost": "Total value: {amount}"
+    },
+    "deltaPreview": {
+      "title": "Stock changes to be applied",
+      "description": "Saving will update inventory and sync affected marketplace offers and sets.",
+      "added": "new line"
+    },
+    "conflictTitle": "This delivery was modified elsewhere",
+    "conflictDescription": "Reload the latest version before saving your changes.",
+    "reloadButton": "Reload delivery",
+    "saveCreate": "Save & receive stock",
+    "savingCreate": "Receiving stock…",
+    "saveEdit": "Save changes",
+    "savingEdit": "Saving changes…",
+    "unsavedChangesHint": "You have unsaved changes",
+    "validationNoItems": "Add at least one product variant before saving.",
+    "validationInvalidPrice": "Enter a valid non-negative purchase price.",
+    "createSuccessTitle": "Delivery {number} recorded",
+    "createSuccessDescription": "Added {qty} pcs to stock across {lines} {lines, plural, one {line} other {lines}}.",
+    "updateSuccessTitle": "Delivery {number} updated",
+    "updateSuccessDescription": "Inventory lots and affected marketplace offers were updated.",
+    "saveErrorTitle": "Could not save delivery",
+    "noChangesNotice": "No changes to save."
   }
 }

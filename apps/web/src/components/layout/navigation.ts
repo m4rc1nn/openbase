@@ -6,6 +6,7 @@ export type NavIconName =
   | "packing"
   | "products"
   | "sets"
+  | "deliveries"
   | "marketplace-offers"
   | "integrations"
   | "users";
@@ -16,6 +17,7 @@ export type NavTranslationKey =
   | "packing"
   | "products"
   | "sets"
+  | "deliveries"
   | "marketplaceOffers"
   | "integrations"
   | "users";
@@ -76,6 +78,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         href: "/sets",
         icon: "sets",
         requiredScope: "products:read",
+      },
+      {
+        key: "deliveries",
+        href: "/deliveries",
+        icon: "deliveries",
+        requiredScope: "inventory:write",
       },
       {
         key: "marketplaceOffers",

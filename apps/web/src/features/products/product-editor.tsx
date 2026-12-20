@@ -16,11 +16,13 @@ import {
   Copy,
   Layers,
   Link2,
+  PackagePlus,
   Plus,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useAuth } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -79,6 +81,8 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const tExpanded = useTranslations("products.expandedRow");
   const locale = useLocale();
   const toast = useToast();
+  const { user } = useAuth();
+  const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const router = useRouter();
   const pathname =
     usePathname() ?? `/products/${encodeURIComponent(productId)}`;
@@ -600,18 +604,40 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                       <h3 className="text-sm font-semibold text-foreground">
                         {t("stockHeading")}
                       </h3>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setAdjustStockOpen(true)}
-                      >
-                        <SlidersHorizontal
-                          aria-hidden="true"
-                          className="size-3.5"
-                        />
-                        <span>{t("adjustStock")}</span>
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canWriteInventory ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            nativeButton={false}
+                            render={
+                              <Link
+                                href={`/deliveries/new?variantIds=${encodeURIComponent(
+                                  activeVariant.id,
+                                )}`}
+                              />
+                            }
+                          >
+                            <PackagePlus
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                            <span>{t("receiveDelivery")}</span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setAdjustStockOpen(true)}
+                        >
+                          <SlidersHorizontal
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                          <span>{t("adjustStock")}</span>
+                        </Button>
+                      </div>
                     </div>
 
                     <VariantStockCounters variant={activeVariant} />

@@ -16,6 +16,7 @@ export * from "./audit-logs";
 export * from "./products";
 export * from "./bundles";
 export * from "./inventory";
+export * from "./deliveries";
 export * from "./product-listings";
 export * from "./import-runs";
 export * from "./marketplace-offers";

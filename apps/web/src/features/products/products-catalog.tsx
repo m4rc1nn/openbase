@@ -15,6 +15,7 @@ import {
   ArchiveRestore,
   Download,
   Package,
+  PackagePlus,
   Plus,
   RefreshCw,
   TableProperties,
@@ -30,6 +31,7 @@ import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/layout/auth-context";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import { isApiProblemError } from "@/lib/api/errors";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
@@ -75,6 +77,8 @@ export function ProductsCatalog() {
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const { user } = useAuth();
+  const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const router = useRouter();
   const pathname = usePathname() ?? "/products";
   const searchParams = useSearchParams();
@@ -407,6 +411,27 @@ export function ProductsCatalog() {
               <TableProperties aria-hidden="true" className="size-3.5" />
               <span>{t("bulk.editSelected")}</span>
             </Button>
+
+            {canWriteInventory && selectedActiveCount > 0 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`/deliveries/new?productIds=${encodeURIComponent(
+                      selectedProducts
+                        .filter((p) => p.status === ProductStatus.ACTIVE)
+                        .map((p) => p.id)
+                        .join(","),
+                    )}`}
+                  />
+                }
+              >
+                <PackagePlus aria-hidden="true" className="size-3.5" />
+                <span>{t("bulk.receiveDelivery")}</span>
+              </Button>
+            ) : null}
 
             <Button
               type="button"

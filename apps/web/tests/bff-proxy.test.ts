@@ -76,6 +76,65 @@ describe("BFF proxy handler", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("allows v1/deliveries routes through the BFF proxy", async () => {
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 50 },
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      ),
+    );
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/deliveries",
+      { method: "GET" },
+    );
+
+    const response = await handleProxyRequest(request, ["v1", "deliveries"], {
+      env: { NODE_ENV: "development" },
+      fetchImpl: fetchSpy,
+    });
+
+    expect(response.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows PATCH v1/inventory/lots/:id through the BFF proxy", async () => {
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ id: "lot-1" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const request = new Request(
+      "http://localhost:3000/api/proxy/v1/inventory/lots/lot-1",
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+        },
+        body: JSON.stringify({ expiresAt: "2027-09-01" }),
+      },
+    );
+
+    const response = await handleProxyRequest(
+      request,
+      ["v1", "inventory", "lots", "lot-1"],
+      {
+        env: { NODE_ENV: "development" },
+        fetchImpl: fetchSpy,
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects v1/api-keys routes on the PoC BFF with 403 problem+json", async () => {
     const fetchSpy = vi.fn<typeof fetch>();
     const cases: ReadonlyArray<{

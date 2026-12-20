@@ -31,7 +31,12 @@ export const INVENTORY_MOVEMENT_TYPES = [
 ] as const;
 export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number];
 
-export const INVENTORY_REFERENCE_TYPES = ["ORDER", "MANUAL", "IMPORT"] as const;
+export const INVENTORY_REFERENCE_TYPES = [
+  "ORDER",
+  "MANUAL",
+  "IMPORT",
+  "DELIVERY",
+] as const;
 export type InventoryReferenceType = (typeof INVENTORY_REFERENCE_TYPES)[number];
 
 export const INVENTORY_RESERVATION_STATUSES = [
