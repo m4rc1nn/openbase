@@ -4,7 +4,7 @@ import {
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildProductsUrl,
@@ -315,5 +315,91 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     );
     fireEvent.click(screen.getByRole("menuitem", { name: "Connect offer" }));
     expect(onConnectOffer).toHaveBeenCalledWith(product, product.variants[0]);
+  });
+
+  it("shows deduplicated set badges on ProductsTable and renders the Sets tab inside ProductExpandedRow", () => {
+    const sharedSet = {
+      productId: "01950000-0000-7000-8000-000000000901",
+      variantId: "01950000-0000-7000-8000-000000000902",
+      productName: "Gift Box Set",
+      sku: "SET-GIFT-01",
+      imageUrl: null,
+      status: ProductStatus.ACTIVE,
+      quantity: 2,
+    };
+    const secondSet = {
+      productId: "01950000-0000-7000-8000-000000000903",
+      variantId: "01950000-0000-7000-8000-000000000904",
+      productName: "3-Pack Bundle",
+      sku: "SET-3PACK",
+      imageUrl: null,
+      status: ProductStatus.ACTIVE,
+      quantity: 3,
+    };
+    const product = makeProduct({
+      variants: [
+        makeVariant({
+          totalSellable: 10,
+          usedInBundlesCount: 2,
+          usedInBundles: [sharedSet, secondSet],
+        }),
+        makeVariant({
+          id: "var-2",
+          sku: "NIKE-BLK-L",
+          name: "Black / L",
+          totalSellable: 4,
+          usedInBundlesCount: 1,
+          usedInBundles: [sharedSet],
+        }),
+      ],
+    });
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <>
+        <ProductsTable
+          products={[product]}
+          expandedProductId={null}
+          rowSelection={{}}
+          onRowSelectionChange={vi.fn()}
+          hasNextPage={false}
+          isFetchingNextPage={false}
+          onLoadMore={vi.fn()}
+          onToggleExpand={vi.fn()}
+        />
+        <ProductExpandedRow
+          product={product}
+          onEditVariant={vi.fn()}
+          onDeleteVariant={vi.fn()}
+          onAdjustStock={vi.fn()}
+          onConnectOffer={vi.fn()}
+        />
+      </>,
+      { wrapper },
+    );
+
+    // Deduplicated across variants in ProductsTable (2 distinct sets, not 3)
+    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
+    expect(productRow).toBeTruthy();
+    if (productRow) {
+      expect(within(productRow).getByText("In 2 set(s)")).toBeDefined();
+    }
+
+    // Clicking the variant badge expands that variant directly to the Sets tab
+    fireEvent.click(screen.getByRole("button", { name: "In 2 set(s)" }));
+    expect(screen.getByRole("tab", { name: "Sets (2)" })).toBeDefined();
+    expect(screen.getByText("Gift Box Set")).toBeDefined();
+    expect(screen.getByText("SET-GIFT-01")).toBeDefined();
+    expect(screen.getByText("2 pcs / set")).toBeDefined();
+    expect(screen.getByText("Up to 5 sets")).toBeDefined();
+    expect(screen.getByText("3-Pack Bundle")).toBeDefined();
+    expect(screen.getByText("Up to 3 sets")).toBeDefined();
+
+    const giftEditLink = screen.getByRole("link", {
+      name: "Edit set Gift Box Set",
+    });
+    expect(giftEditLink.getAttribute("href")).toBe(
+      `/sets/${sharedSet.productId}?variantId=${sharedSet.variantId}`,
+    );
   });
 });

@@ -36,7 +36,8 @@ export type InventoryDomainErrorCode =
   | "NEGATIVE_ON_HAND"
   | "INVALID_ADJUSTMENT_DELTA"
   | "INVALID_EXPIRY_DATE"
-  | "IDEMPOTENCY_KEY_REUSED";
+  | "IDEMPOTENCY_KEY_REUSED"
+  | "BUNDLE_STOCK_IS_COMPUTED";
 
 export class InventoryDomainError extends Error {
   readonly code: InventoryDomainErrorCode;
@@ -102,7 +103,7 @@ export async function incrementVariantRevisionAndEnqueueSyncInTx(
   tx: DbExecutor,
   accountId: string,
   variantId: string,
-  options: { skipOutboxSync?: boolean } = {},
+  options: { skipOutboxSync?: boolean; propagateToBundles?: boolean } = {},
 ): Promise<number> {
   await tx
     .insert(variantInventoryRevisions)
@@ -136,6 +137,10 @@ export async function incrementVariantRevisionAndEnqueueSyncInTx(
       variantId,
       newRevision,
     );
+    if (options.propagateToBundles !== false) {
+      const { enqueueParentBundleSyncsInTx } = await import("./bundles");
+      await enqueueParentBundleSyncsInTx(tx, accountId, variantId);
+    }
   }
 
   return newRevision;
@@ -569,6 +574,13 @@ export async function applyStockAdjustmentInTx(
     );
   }
 
+  if (variantRow.variant.kind === "BUNDLE") {
+    throw new InventoryDomainError(
+      "BUNDLE_STOCK_IS_COMPUTED",
+      `Variant '${variantRow.variant.sku}' is a set. Stock is calculated from its components and cannot be adjusted directly.`,
+    );
+  }
+
   // Conflict-safe level & revision initialization before locking
   await tx
     .insert(variantInventoryRevisions)
@@ -939,12 +951,60 @@ export async function reserveOrderInventoryInTx(
     return { warnings };
   }
 
-  const uniqueVariantIds = [
-    ...new Set(matchedItems.map((m) => m.variantId)),
+  const { expandMatchedOrderItemsForBundlesInTx } = await import("./bundles");
+  const expanded = await expandMatchedOrderItemsForBundlesInTx(tx, {
+    accountId,
+    orderId,
+    matchedItems,
+  });
+  warnings.push(...expanded.warnings);
+
+  const reservationTargets = expanded.targets;
+  if (reservationTargets.length === 0) {
+    return { warnings };
+  }
+
+  const targetVariantIds = [
+    ...new Set(reservationTargets.map((m) => m.variantId)),
   ].sort();
 
-  // Ensure level & revision exist for every matched variant
-  for (const variantId of uniqueVariantIds) {
+  // Lock reservations FIRST in deterministic order (matching releaseOrderInventoryInTx
+  // and fulfillOrderInventoryInTx) to prevent AB-BA deadlocks across concurrent order updates.
+  const matchedOrderItemIds = [
+    ...new Set(reservationTargets.map((m) => m.item.orderItemId)),
+  ].sort();
+  const lockedReservations = await tx
+    .select()
+    .from(inventoryReservations)
+    .where(
+      and(
+        eq(inventoryReservations.accountId, accountId),
+        inArray(inventoryReservations.orderItemId, matchedOrderItemIds),
+        eq(inventoryReservations.status, "ACTIVE"),
+      ),
+    )
+    .orderBy(
+      asc(inventoryReservations.variantId),
+      asc(inventoryReservations.id),
+    )
+    .for("update");
+
+  const targetKeys = new Set(
+    reservationTargets.map((m) => `${m.item.orderItemId}:${m.variantId}`),
+  );
+  const obsoleteReservations = lockedReservations.filter(
+    (row) => !targetKeys.has(`${row.orderItemId}:${row.variantId}`),
+  );
+
+  const uniqueVariantIds = [
+    ...new Set([
+      ...targetVariantIds,
+      ...obsoleteReservations.map((row) => row.variantId),
+    ]),
+  ].sort();
+
+  // Ensure level & revision exist for every target variant
+  for (const variantId of targetVariantIds) {
     await tx
       .insert(variantInventoryRevisions)
       .values({ accountId, variantId, revision: 0 })
@@ -963,35 +1023,15 @@ export async function reserveOrderInventoryInTx(
       .onConflictDoNothing();
   }
 
-  // Lock reservations FIRST in deterministic order (matching releaseOrderInventoryInTx
-  // and fulfillOrderInventoryInTx) to prevent AB-BA deadlocks across concurrent order updates.
-  const matchedOrderItemIds = [
-    ...new Set(matchedItems.map((m) => m.item.orderItemId)),
-  ].sort();
-  const lockedReservations = await tx
-    .select()
-    .from(inventoryReservations)
-    .where(
-      and(
-        eq(inventoryReservations.accountId, accountId),
-        inArray(inventoryReservations.orderItemId, matchedOrderItemIds),
-        eq(inventoryReservations.status, "ACTIVE"),
-      ),
-    )
-    .orderBy(
-      asc(inventoryReservations.variantId),
-      asc(inventoryReservations.id),
-    )
-    .for("update");
-
-  const reservationsByOrderItem = new Map<
+  const reservationsByOrderItemVariant = new Map<
     string,
     Array<typeof inventoryReservations.$inferSelect>
   >();
   for (const row of lockedReservations) {
-    const list = reservationsByOrderItem.get(row.orderItemId) ?? [];
+    const key = `${row.orderItemId}:${row.variantId}`;
+    const list = reservationsByOrderItemVariant.get(key) ?? [];
     list.push(row);
-    reservationsByOrderItem.set(row.orderItemId, list);
+    reservationsByOrderItemVariant.set(key, list);
   }
 
   // Lock revisions in deterministic variant order
@@ -1028,15 +1068,81 @@ export async function reserveOrderInventoryInTx(
   const mutatedVariants = new Set<string>();
   const now = new Date();
 
-  for (const { item, variantId } of matchedItems) {
-    const existingRes = reservationsByOrderItem.get(item.orderItemId) ?? [];
+  // Release any obsolete ACTIVE reservations whose (orderItemId, variantId)
+  // is no longer part of the replacement target set (e.g. variant reassignment).
+  for (const obsoleteRow of obsoleteReservations) {
+    const lvl = levelMap.get(obsoleteRow.variantId);
+    if (lvl) {
+      const newReserved = Math.max(0, lvl.reserved - obsoleteRow.quantity);
+      const newStockVersion = lvl.stockVersion + 1;
+
+      const [updatedLvl] = await tx
+        .update(inventoryLevels)
+        .set({
+          reserved: newReserved,
+          stockVersion: newStockVersion,
+          updatedAt: now,
+        })
+        .where(eq(inventoryLevels.id, lvl.id))
+        .returning();
+
+      if (updatedLvl) {
+        levelMap.set(obsoleteRow.variantId, updatedLvl);
+      }
+
+      const [revRow] = await tx
+        .select({ revision: variantInventoryRevisions.revision })
+        .from(variantInventoryRevisions)
+        .where(
+          and(
+            eq(variantInventoryRevisions.accountId, accountId),
+            eq(variantInventoryRevisions.variantId, obsoleteRow.variantId),
+          ),
+        )
+        .limit(1);
+
+      await tx.insert(inventoryMovements).values({
+        accountId,
+        variantId: obsoleteRow.variantId,
+        type: InventoryMovementType.RELEASE,
+        deltaOnHand: 0,
+        deltaReserved: -obsoleteRow.quantity,
+        resultingOnHand: lvl.onHand,
+        resultingReserved: newReserved,
+        resultingStockVersion: newStockVersion,
+        resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
+        reason: `Order item variant reassignment (${orderId})`,
+        referenceType: InventoryReferenceType.ORDER,
+        referenceId: orderId,
+        actorId,
+        actorType,
+      });
+
+      mutatedVariants.add(obsoleteRow.variantId);
+    }
+
+    await tx
+      .update(inventoryReservations)
+      .set({ status: "RELEASED", updatedAt: now })
+      .where(eq(inventoryReservations.id, obsoleteRow.id));
+  }
+
+  for (const {
+    item,
+    variantId,
+    targetQuantity,
+    reasonSuffix,
+  } of reservationTargets) {
+    const existingRes =
+      reservationsByOrderItemVariant.get(`${item.orderItemId}:${variantId}`) ??
+      [];
 
     const currentReservedQty = existingRes.reduce(
       (sum, row) => sum + row.quantity,
       0,
     );
 
-    if (currentReservedQty === item.quantity) {
+    if (currentReservedQty === targetQuantity) {
       continue;
     }
 
@@ -1045,8 +1151,8 @@ export async function reserveOrderInventoryInTx(
       continue;
     }
 
-    if (currentReservedQty < item.quantity) {
-      const needed = item.quantity - currentReservedQty;
+    if (currentReservedQty < targetQuantity) {
+      const needed = targetQuantity - currentReservedQty;
       const sellable = computeSellableStock(
         lvl.onHand,
         lvl.reserved,
@@ -1060,9 +1166,11 @@ export async function reserveOrderInventoryInTx(
           orderItemId: item.orderItemId,
           sku: item.sku,
           variantId,
-          requestedQuantity: item.quantity,
+          requestedQuantity: targetQuantity,
           shortageQuantity: shortage,
-          message: `Insufficient sellable stock for SKU '${item.sku}' (shortage: ${shortage}).`,
+          message: reasonSuffix
+            ? `Insufficient sellable stock for component of ${reasonSuffix} (SKU '${item.sku}', shortage: ${shortage}).`
+            : `Insufficient sellable stock for SKU '${item.sku}' (shortage: ${shortage}).`,
         });
       }
 
@@ -1126,14 +1234,16 @@ export async function reserveOrderInventoryInTx(
         resultingReserved: newReserved,
         resultingStockVersion: newStockVersion,
         resultingAggregateRevision: (revRow?.revision ?? 0) + 1,
-        reason: `Order reservation (${orderId})`,
+        reason: reasonSuffix
+          ? `Order reservation (${orderId}, ${reasonSuffix})`
+          : `Order reservation (${orderId})`,
         referenceType: InventoryReferenceType.ORDER,
         referenceId: orderId,
         actorId,
         actorType,
       });
     } else {
-      const toRelease = currentReservedQty - item.quantity;
+      const toRelease = currentReservedQty - targetQuantity;
       const newReserved = Math.max(0, lvl.reserved - toRelease);
       const newStockVersion = lvl.stockVersion + 1;
 
@@ -1181,7 +1291,7 @@ export async function reserveOrderInventoryInTx(
 
       const activeRow = existingRes[0];
       if (activeRow) {
-        if (item.quantity <= 0) {
+        if (targetQuantity <= 0) {
           await tx
             .update(inventoryReservations)
             .set({ status: "RELEASED", updatedAt: now })
@@ -1189,7 +1299,7 @@ export async function reserveOrderInventoryInTx(
         } else {
           await tx
             .update(inventoryReservations)
-            .set({ quantity: item.quantity, updatedAt: now })
+            .set({ quantity: targetQuantity, updatedAt: now })
             .where(eq(inventoryReservations.id, activeRow.id));
         }
       }

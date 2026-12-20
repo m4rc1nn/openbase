@@ -246,14 +246,23 @@ export function MarketplaceOffersWorkspace() {
     () => selectedOffers.filter((offer) => Boolean(offer.linkedVariant)),
     [selectedOffers],
   );
-  const selectedUnlinkedOffers = useMemo(
-    () => selectedOffers.filter((offer) => !offer.linkedVariant),
+  const selectedPairableOffers = useMemo(
+    () =>
+      selectedOffers.filter((offer) => offer.publicationStatus !== "ARCHIVED"),
     [selectedOffers],
+  );
+  const selectedUnlinkedOffers = useMemo(
+    () => selectedPairableOffers.filter((offer) => !offer.linkedVariant),
+    [selectedPairableOffers],
   );
   const selectedSyncableListings = useMemo(
     () =>
       selectedLinkedOffers
-        .filter((offer) => Boolean(offer.linkedVariant?.syncStockEnabled))
+        .filter(
+          (offer) =>
+            offer.publicationStatus !== "ARCHIVED" &&
+            Boolean(offer.linkedVariant?.syncStockEnabled),
+        )
         .map((offer) => ({
           integrationId: offer.integrationId,
           listingId: offer.linkedVariant?.listingId ?? "",
@@ -678,17 +687,22 @@ export function MarketplaceOffersWorkspace() {
             <Button
               type="button"
               size="sm"
-              disabled={selectedUnlinkedOffers.length === 0}
+              disabled={
+                selectedUnlinkedOffers.length === 0 ||
+                selectedPairableOffers.length === 0
+              }
               title={
                 selectedUnlinkedOffers.length === 0
                   ? t("bulk.noUnlinkedSelected")
                   : undefined
               }
-              onClick={() => setBulkPairingOffers(selectedOffers)}
+              onClick={() => setBulkPairingOffers(selectedPairableOffers)}
             >
               <Link2 aria-hidden="true" className="size-3.5" />
               <span>
-                {t("bulk.pairSelected", { count: selectedOffers.length })}
+                {t("bulk.pairSelected", {
+                  count: selectedPairableOffers.length,
+                })}
               </span>
             </Button>
 

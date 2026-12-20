@@ -101,7 +101,11 @@ export function ProductsToolbar({
               active: isAllActive,
               onSelect: () =>
                 onFilterChange(
-                  { status: null, stockStatus: null, nearExpiryOnly: null },
+                  {
+                    status: null,
+                    stockStatus: null,
+                    nearExpiryOnly: null,
+                  },
                   "push",
                 ),
             },

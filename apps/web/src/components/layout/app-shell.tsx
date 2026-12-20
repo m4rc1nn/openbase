@@ -12,6 +12,7 @@ import {
   Boxes,
   ChevronsUpDown,
   KeyRound,
+  Layers,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -79,6 +80,8 @@ function renderNavIcon(icon: NavIconName): ReactNode {
       return <PackageCheck aria-hidden="true" className="size-4" />;
     case "products":
       return <Package aria-hidden="true" className="size-4" />;
+    case "sets":
+      return <Layers aria-hidden="true" className="size-4" />;
     case "marketplace-offers":
       return <Link2 aria-hidden="true" className="size-4" />;
     case "integrations":

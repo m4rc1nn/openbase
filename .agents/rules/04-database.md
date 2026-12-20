@@ -66,6 +66,11 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 - **Shared DB-Locked OAuth Refresh & Domain Placement:**
   - `refreshOAuthCredentialsLocked` (`packages/database/src/integrations/oauth-refresh.ts`) serializes OAuth2 token refresh per integration via `SELECT ... FOR UPDATE` and is shared by both `apps/api` and `apps/temporal-worker`.
   - Application-specific domain orchestration stays in the owning app rather than `@openbase/database`: `pairing-domain.ts` lives in `apps/api/src/services/marketplace-offers/`, and `import-domain.ts` lives in `apps/temporal-worker/src/activities/offers/`.
+- **Product Sets / Bundles (`0021_product_bundles.sql`):**
+  - `product_variants.kind` (`'STANDARD' | 'BUNDLE'`, default `'STANDARD'`) distinguishes physical items from flat 1-level virtual sets and single-product multipacks.
+  - `product_bundle_components` stores `(account_id, bundle_variant_id, component_variant_id, quantity, sort_order)` with composite tenant FKs, `quantity > 0` and no-self-reference checks, unique `(account_id, bundle_variant_id, component_variant_id)`, and reverse lookup index `(account_id, component_variant_id)`.
+  - `inventory_reservations_active_item_uidx` is unique on `(account_id, order_item_id, variant_id) WHERE status = 'ACTIVE'` so a single ordered set line reserves each physical component variant atomically.
+  - `packages/database/src/inventory/bundles.ts` computes bottleneck stock (`min(floor(sellable / quantity))`), propagates component stock revisions to parent sets, rejects manual stock adjustments on `BUNDLE` variants (`BUNDLE_STOCK_IS_COMPUTED`), and freezes `order_items.metadata.bundleSnapshot` on order reservation so later set edits never alter open/historical orders.
 
 ---
 

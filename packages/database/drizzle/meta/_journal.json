@@ -148,6 +148,13 @@
       "when": 1797692400000,
       "tag": "0020_drop_shipment_label_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797716000000,
+      "tag": "0021_product_bundles",
+      "breakpoints": true
     }
   ]
 }

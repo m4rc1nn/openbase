@@ -38,6 +38,7 @@ export function listProducts(
       nearExpiryOnly: query.nearExpiryOnly,
       stockStatus: query.stockStatus,
       integrationId: query.integrationId,
+      kind: query.kind,
     },
     signal,
   });

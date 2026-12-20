@@ -30,6 +30,7 @@ import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
   OrderStatus,
+  parseOrderItemBundleSnapshot,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
   type ListOrdersResponse,
@@ -566,8 +567,10 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }),
         items: items.map((item) => {
           const relation = itemRelationMap.get(item.id);
+          const bundleSnapshot = parseOrderItemBundleSnapshot(item.metadata);
           const hasSnapshot = item.unitPurchasePriceGross !== null;
           const hasFallback =
+            !bundleSnapshot &&
             !hasSnapshot &&
             relation !== undefined &&
             relation.purchasePriceGross !== null;
@@ -607,6 +610,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             unitPurchasePriceCurrency,
             purchasePriceSource,
             vatRate: item.vatRate,
+            bundleSnapshot,
             metadata: item.metadata,
             createdAt: item.createdAt.toISOString(),
           };

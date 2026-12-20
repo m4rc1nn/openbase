@@ -2,6 +2,7 @@ import { ApplicationFailure, Context } from "@temporalio/activity";
 import { computeSellableStock } from "@openbase/contracts";
 import {
   and,
+  computeBundleSellableInTx,
   eq,
   integrations,
   inventoryLevels,
@@ -244,7 +245,7 @@ export async function syncListingStock(
   }
 
   const [variant] = await db
-    .select({ sku: productVariants.sku })
+    .select({ sku: productVariants.sku, kind: productVariants.kind })
     .from(productVariants)
     .where(
       and(
@@ -254,25 +255,35 @@ export async function syncListingStock(
     )
     .limit(1);
 
-  const levelRows = await db
-    .select({
-      onHand: inventoryLevels.onHand,
-      reserved: inventoryLevels.reserved,
-      safetyStock: inventoryLevels.safetyStock,
-    })
-    .from(inventoryLevels)
-    .where(
-      and(
-        eq(inventoryLevels.accountId, listing.accountId),
-        eq(inventoryLevels.variantId, listing.variantId),
-      ),
+  let totalSellable: number;
+  if (variant?.kind === "BUNDLE") {
+    const bundleStock = await computeBundleSellableInTx(
+      db,
+      listing.accountId,
+      listing.variantId,
     );
+    totalSellable = bundleStock.sellable;
+  } else {
+    const levelRows = await db
+      .select({
+        onHand: inventoryLevels.onHand,
+        reserved: inventoryLevels.reserved,
+        safetyStock: inventoryLevels.safetyStock,
+      })
+      .from(inventoryLevels)
+      .where(
+        and(
+          eq(inventoryLevels.accountId, listing.accountId),
+          eq(inventoryLevels.variantId, listing.variantId),
+        ),
+      );
 
-  const totalSellable = levelRows.reduce(
-    (sum, lvl) =>
-      sum + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
-    0,
-  );
+    totalSellable = levelRows.reduce(
+      (sum, lvl) =>
+        sum + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+      0,
+    );
+  }
 
   // Always enforce an existing persisted maxPublishedStock cap even if the
   // UI/API configuration flag is disabled; never silently increase offer stock.

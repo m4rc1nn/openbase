@@ -41,6 +41,7 @@ export function OfferExpandedRow({
   const locale = useLocale();
   const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
   const linked = offer.linkedVariant;
+  const isArchived = offer.publicationStatus === "ARCHIVED";
 
   return (
     <div className="space-y-2 border-t bg-muted/20 px-4 py-3 text-xs">
@@ -91,6 +92,8 @@ export function OfferExpandedRow({
               type="button"
               size="xs"
               variant="default"
+              disabled={isArchived}
+              title={isArchived ? t("actions.disabledArchived") : undefined}
               onClick={() => onPair(offer)}
             >
               <Link2 aria-hidden="true" className="size-3.5" />
@@ -103,6 +106,8 @@ export function OfferExpandedRow({
                   type="button"
                   size="xs"
                   variant="outline"
+                  disabled={isArchived}
+                  title={isArchived ? t("actions.disabledArchived") : undefined}
                   onClick={() => onSetStockCap(offer)}
                 >
                   <SlidersHorizontal aria-hidden="true" className="size-3.5" />
@@ -120,7 +125,8 @@ export function OfferExpandedRow({
                   type="button"
                   size="xs"
                   variant={linked.syncStockEnabled ? "outline" : "default"}
-                  disabled={isTogglingSyncStock}
+                  disabled={isTogglingSyncStock || isArchived}
+                  title={isArchived ? t("actions.disabledArchived") : undefined}
                   onClick={() => onToggleSyncStock(offer)}
                 >
                   <span>
@@ -134,11 +140,15 @@ export function OfferExpandedRow({
                 type="button"
                 size="xs"
                 variant="outline"
-                disabled={!linked.syncStockEnabled || isSyncingStock}
+                disabled={
+                  !linked.syncStockEnabled || isSyncingStock || isArchived
+                }
                 title={
-                  !linked.syncStockEnabled
-                    ? t("actions.disabledSyncOff")
-                    : undefined
+                  isArchived
+                    ? t("actions.disabledArchived")
+                    : !linked.syncStockEnabled
+                      ? t("actions.disabledSyncOff")
+                      : undefined
                 }
                 onClick={() => onSyncStock(offer)}
               >

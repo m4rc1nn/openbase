@@ -1,0 +1,368 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  ProductStatus,
+  ProductVariantKind,
+  type ProductSummary,
+} from "@openbase/contracts";
+import { Layers, Plus, RefreshCw } from "lucide-react";
+import { useTranslations } from "next-intl";
+import {
+  DataTableEmptyState,
+  DataTableSkeleton,
+  DataTableToolbar,
+} from "@/components/data-table";
+import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { useToast } from "@/components/openbase/toast-provider";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
+import {
+  useBulkUpdateProductStatusMutation,
+  useDeleteProductMutation,
+} from "@/features/products/use-products-queries";
+import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
+import { isApiProblemError } from "@/lib/api/errors";
+import { CreateSetDialog } from "./create-set-dialog";
+import { SetsTable } from "./sets-table";
+
+const ALL_VALUE = "__all__";
+
+interface SetsUrlPatch {
+  readonly status?: ProductStatus | null;
+  readonly integrationId?: string | null;
+  readonly search?: string | null;
+}
+
+function parseStatusParam(raw: string | null): ProductStatus | undefined {
+  if (raw === ProductStatus.ACTIVE) return ProductStatus.ACTIVE;
+  if (raw === ProductStatus.ARCHIVED) return ProductStatus.ARCHIVED;
+  return undefined;
+}
+
+function buildSetsUrl(
+  pathname: string,
+  currentParams: URLSearchParams,
+  patch: SetsUrlPatch,
+): string {
+  const next = new URLSearchParams(currentParams.toString());
+  const apply = (key: string, value: string | null | undefined) => {
+    if (value === undefined) return;
+    if (value === null || value.trim().length === 0) {
+      next.delete(key);
+    } else {
+      next.set(key, value.trim());
+    }
+  };
+  apply("status", patch.status);
+  apply("integrationId", patch.integrationId);
+  apply("search", patch.search);
+  const query = next.toString();
+  return query.length > 0 ? `${pathname}?${query}` : pathname;
+}
+
+export function SetsCatalog() {
+  const t = useTranslations("bundles");
+  const tCommon = useTranslations("common");
+  const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname() ?? "/sets";
+  const searchParams = useSearchParams();
+
+  const status = parseStatusParam(searchParams.get("status"));
+  const rawIntegrationId = searchParams.get("integrationId")?.trim();
+  const integrationId =
+    rawIntegrationId && rawIntegrationId.length > 0
+      ? rawIntegrationId
+      : undefined;
+  const rawSearch = searchParams.get("search")?.trim();
+  const search = rawSearch && rawSearch.length > 0 ? rawSearch : undefined;
+
+  const activeFilterCount =
+    (status ? 1 : 0) + (integrationId ? 1 : 0) + (search ? 1 : 0);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [pendingArchive, setPendingArchive] = useState<ProductSummary | null>(
+    null,
+  );
+  const [pendingDelete, setPendingDelete] = useState<ProductSummary | null>(
+    null,
+  );
+
+  const setsQuery = useInfiniteProducts({
+    kind: ProductVariantKind.BUNDLE,
+    status,
+    integrationId,
+    search,
+  });
+  const integrationsQuery = useIntegrationsListQuery();
+  const bulkStatusMutation = useBulkUpdateProductStatusMutation();
+  const deleteMutation = useDeleteProductMutation();
+
+  const loadedSets = useMemo(
+    () => setsQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [setsQuery.data],
+  );
+  const marketplaceIntegrations = useMemo(
+    () =>
+      (integrationsQuery.data?.data ?? []).filter(
+        (i) => i.type === "MARKETPLACE",
+      ),
+    [integrationsQuery.data],
+  );
+  const selectedIntegration = integrationId
+    ? marketplaceIntegrations.find((i) => i.id === integrationId)
+    : undefined;
+  const integrationLabel = selectedIntegration
+    ? selectedIntegration.name
+    : t("allChannels");
+
+  const handleFilterChange = useCallback(
+    (patch: SetsUrlPatch, mode: "push" | "replace") => {
+      const nextUrl = buildSetsUrl(
+        pathname,
+        new URLSearchParams(searchParams.toString()),
+        patch,
+      );
+      if (mode === "push") {
+        router.push(nextUrl, { scroll: false });
+      } else {
+        router.replace(nextUrl, { scroll: false });
+      }
+    },
+    [pathname, router, searchParams],
+  );
+
+  const handleClearFilters = useCallback(() => {
+    handleFilterChange(
+      { status: null, integrationId: null, search: null },
+      "push",
+    );
+  }, [handleFilterChange]);
+
+  const handleConfirmArchive = useCallback(() => {
+    if (!pendingArchive) return;
+    const isArchiving = pendingArchive.status !== ProductStatus.ARCHIVED;
+    const nextStatus = isArchiving
+      ? ProductStatus.ARCHIVED
+      : ProductStatus.ACTIVE;
+
+    bulkStatusMutation.mutate(
+      { productIds: [pendingArchive.id], status: nextStatus },
+      {
+        onSuccess: () => {
+          setPendingArchive(null);
+          toast.success(isArchiving ? t("archivedToast") : t("restoredToast"));
+        },
+      },
+    );
+  }, [bulkStatusMutation, pendingArchive, t, toast]);
+
+  const handleConfirmDelete = useCallback(() => {
+    if (!pendingDelete) return;
+    deleteMutation.mutate(pendingDelete.id, {
+      onSuccess: () => {
+        setPendingDelete(null);
+        toast.success(t("deletedToast"));
+      },
+    });
+  }, [deleteMutation, pendingDelete, t, toast]);
+
+  const activeError = setsQuery.error;
+  const isArchivingPending = pendingArchive?.status !== ProductStatus.ARCHIVED;
+
+  return (
+    <div className="space-y-4">
+      <DataTableToolbar
+        searchValue={search ?? ""}
+        onSearchChange={(value) =>
+          handleFilterChange({ search: value || null }, "replace")
+        }
+        searchPlaceholder={t("searchPlaceholder")}
+        searchAriaLabel={t("searchPlaceholder")}
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+        pills={
+          <UnderlineTabBar
+            ariaLabel={t("pageTitle")}
+            items={[
+              {
+                id: "all",
+                label: t("filterAll"),
+                active: !status,
+                onSelect: () => handleFilterChange({ status: null }, "push"),
+              },
+              {
+                id: "active",
+                label: t("filterActive"),
+                active: status === ProductStatus.ACTIVE,
+                onSelect: () =>
+                  handleFilterChange({ status: ProductStatus.ACTIVE }, "push"),
+              },
+              {
+                id: "archived",
+                label: t("filterArchived"),
+                active: status === ProductStatus.ARCHIVED,
+                onSelect: () =>
+                  handleFilterChange(
+                    { status: ProductStatus.ARCHIVED },
+                    "push",
+                  ),
+              },
+            ]}
+          />
+        }
+        actions={
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>{t("newSetButton")}</span>
+          </Button>
+        }
+        filters={
+          marketplaceIntegrations.length > 0 ? (
+            <Select
+              value={integrationId ?? ALL_VALUE}
+              onValueChange={(value) => {
+                const next =
+                  value === null || value === ALL_VALUE ? null : value;
+                handleFilterChange({ integrationId: next }, "push");
+              }}
+            >
+              <SelectTrigger aria-label={t("allChannels")} className="w-44">
+                <SelectValue>{integrationLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_VALUE}>{t("allChannels")}</SelectItem>
+                {marketplaceIntegrations.map((int) => (
+                  <SelectItem key={int.id} value={int.id}>
+                    {int.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : undefined
+        }
+      />
+
+      {setsQuery.isPending ? (
+        <DataTableSkeleton loadingLabel={t("pageTitle")} />
+      ) : activeError ? (
+        <ProblemAlert
+          error={activeError}
+          showIcon
+          className="rounded-xl p-4 text-sm"
+          title={
+            isApiProblemError(activeError)
+              ? activeError.title
+              : t("loadErrorTitle")
+          }
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void setsQuery.refetch()}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>{tCommon("retry")}</span>
+            </Button>
+          }
+        />
+      ) : loadedSets.length === 0 ? (
+        <DataTableEmptyState
+          icon={<Layers aria-hidden="true" className="size-5" />}
+          hasActiveFilters={activeFilterCount > 0}
+          initialTitle={t("emptyTitle")}
+          initialDescription={t("emptyDescription")}
+          initialAction={
+            <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus aria-hidden="true" className="size-3.5" />
+              <span>{t("newSetButton")}</span>
+            </Button>
+          }
+          onClearFilters={handleClearFilters}
+        />
+      ) : (
+        <SetsTable
+          sets={loadedSets}
+          hasNextPage={Boolean(setsQuery.hasNextPage)}
+          isFetchingNextPage={setsQuery.isFetchingNextPage}
+          onLoadMore={() => void setsQuery.fetchNextPage()}
+          onToggleArchive={(setProduct) => {
+            bulkStatusMutation.reset();
+            setPendingArchive(setProduct);
+          }}
+          onDelete={(setProduct) => {
+            deleteMutation.reset();
+            setPendingDelete(setProduct);
+          }}
+        />
+      )}
+
+      <CreateSetDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={(createdProductId) => {
+          if (createdProductId) {
+            router.push(`/sets/${encodeURIComponent(createdProductId)}`);
+          }
+        }}
+      />
+
+      <ConfirmActionDialog
+        open={Boolean(pendingArchive)}
+        title={
+          isArchivingPending
+            ? t("archiveConfirmTitle")
+            : t("restoreConfirmTitle")
+        }
+        description={
+          isArchivingPending
+            ? t("archiveConfirmDescription", {
+                name: pendingArchive?.name ?? "",
+              })
+            : t("restoreConfirmDescription", {
+                name: pendingArchive?.name ?? "",
+              })
+        }
+        confirmLabel={isArchivingPending ? t("archiveSet") : t("restoreSet")}
+        pendingLabel={t("savingAllChanges")}
+        errorTitle={t("actionErrorTitle")}
+        isPending={bulkStatusMutation.isPending}
+        error={bulkStatusMutation.error}
+        onOpenChange={(open) => {
+          if (!open) setPendingArchive(null);
+        }}
+        onConfirm={handleConfirmArchive}
+      />
+
+      <ConfirmActionDialog
+        open={Boolean(pendingDelete)}
+        title={t("deleteConfirmTitle")}
+        description={t("deleteConfirmDescription", {
+          name: pendingDelete?.name ?? "",
+          sku: pendingDelete?.variants[0]?.sku ?? "",
+        })}
+        confirmLabel={t("deleteSet")}
+        pendingLabel={t("savingAllChanges")}
+        errorTitle={t("actionErrorTitle")}
+        isPending={deleteMutation.isPending}
+        error={deleteMutation.error}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
+    </div>
+  );
+}

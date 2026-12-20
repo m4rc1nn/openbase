@@ -24,7 +24,9 @@ const ICON_CLASSES: Readonly<Record<EntityThumbnailSize, string>> = {
   lg: "size-7",
 };
 
-function sanitizeImageUrl(raw: string | null | undefined): string | null {
+export function sanitizeImageUrl(
+  raw: string | null | undefined,
+): string | null {
   if (!raw) {
     return null;
   }

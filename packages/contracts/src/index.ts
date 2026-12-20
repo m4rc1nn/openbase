@@ -19,6 +19,7 @@ export * from "./providers/allegro";
 export * from "./providers/inpost";
 export * from "./outbox";
 export * from "./products";
+export * from "./bundles";
 export * from "./inventory";
 export * from "./import-runs";
 export * from "./marketplace-offers";

@@ -1,14 +1,9 @@
 "use client";
 
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   BulkUpdateProductStatusRequest,
   CreateProductListingRequest,
-  CreateProductRequest,
   CreateProductVariantInput,
   StartImportOffersRequest,
   TriggerInventorySyncRequest,
@@ -16,12 +11,12 @@ import type {
   UpdateProductVariantRequest,
 } from "@openbase/contracts";
 import {
+  useCreateProductMutation,
   useInfiniteProducts,
   useUpdateListingMutation,
 } from "@/hooks/use-catalog-queries";
 import {
   bulkUpdateProductStatus,
-  createProduct,
   createProductListing,
   createProductVariant,
   deleteProduct,
@@ -37,7 +32,11 @@ import {
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
-export { useInfiniteProducts, useUpdateListingMutation };
+export {
+  useCreateProductMutation,
+  useInfiniteProducts,
+  useUpdateListingMutation,
+};
 
 export function useProductDetail(productId: string | null) {
   return useQuery({
@@ -49,21 +48,6 @@ export function useProductDetail(productId: string | null) {
       return getProductDetail(productId, signal);
     },
     enabled: Boolean(productId),
-  });
-}
-
-export function useCreateProductMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: CreateProductRequest) => createProduct(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.products.all(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.inventory.all(),
-      });
-    },
   });
 }
 

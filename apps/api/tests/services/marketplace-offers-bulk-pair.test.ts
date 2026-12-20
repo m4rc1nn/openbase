@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bulkPairMarketplaceOffers } from "../../src/services/marketplace-offers/pairing-domain";
+import {
+  bulkPairMarketplaceOffers,
+  pairMarketplaceOfferInTx,
+} from "../../src/services/marketplace-offers/pairing-domain";
 import {
   integrations,
   inventoryLevels,
@@ -68,6 +71,7 @@ function makeMockDb(state: MockDbState): DbClient {
               externalOfferId: "EXT-1",
               externalSku: "SKU-1",
               availableStock: 25,
+              publicationStatus: "ACTIVE",
             },
             {
               id: "off-2",
@@ -75,6 +79,7 @@ function makeMockDb(state: MockDbState): DbClient {
               externalOfferId: "EXT-2",
               externalSku: "SKU-2",
               availableStock: 30,
+              publicationStatus: "ACTIVE",
             },
             {
               id: "off-3",
@@ -82,6 +87,7 @@ function makeMockDb(state: MockDbState): DbClient {
               externalOfferId: "EXT-3",
               externalSku: "SKU-3",
               availableStock: 15,
+              publicationStatus: "ACTIVE",
             },
           ]);
         }
@@ -331,5 +337,97 @@ describe("bulkPairMarketplaceOffers domain", () => {
     expect(result.stockInitialized).toBe(true);
     expect(state.insertedMovements).toHaveLength(0);
     expect(state.insertedLots).toHaveLength(0);
+  });
+
+  it("rejects ARCHIVED offers in pairMarketplaceOfferInTx and bulkPairMarketplaceOffers while allowing ENDED offers", async () => {
+    const createSingleOfferDb = (publicationStatus: string) =>
+      ({
+        select: () => ({
+          from: (table: unknown) => {
+            const makeChain = (rows: unknown[]) => ({
+              where: () => ({
+                limit: async () => rows,
+                then: (resolve: (value: unknown[]) => void) => resolve(rows),
+              }),
+            });
+            if (table === productVariants) {
+              return makeChain([{ id: "var-1" }]);
+            }
+            if (table === marketplaceOffers) {
+              return makeChain([
+                {
+                  id: "off-status",
+                  accountId: "acc-1",
+                  integrationId: "int-1",
+                  externalOfferId: "EXT-STATUS",
+                  externalSku: "SKU-STATUS",
+                  availableStock: 0,
+                  publicationStatus,
+                },
+              ]);
+            }
+            if (table === integrations) {
+              return makeChain([
+                { id: "int-1", status: "ACTIVE", type: "MARKETPLACE" },
+              ]);
+            }
+            if (table === variantInventoryRevisions) {
+              return makeChain([{ revision: 0 }]);
+            }
+            return makeChain([]);
+          },
+        }),
+        insert: () => ({
+          values: () => ({
+            returning: async () => [{ id: "listing-ended" }],
+          }),
+        }),
+        transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+          fn(createSingleOfferDb(publicationStatus)),
+      }) as unknown as DbClient;
+
+    await expect(
+      pairMarketplaceOfferInTx(
+        createSingleOfferDb("ARCHIVED") as unknown as Parameters<
+          typeof pairMarketplaceOfferInTx
+        >[0],
+        {
+          accountId: "acc-1",
+          offerId: "off-status",
+          variantId: "var-1",
+          syncStockEnabled: false,
+        },
+      ),
+    ).rejects.toMatchObject({ code: "OFFER_ARCHIVED" });
+
+    const bulkArchived = await bulkPairMarketplaceOffers(
+      createSingleOfferDb("ARCHIVED"),
+      {
+        accountId: "acc-1",
+        variantId: "var-1",
+        offerIds: ["off-status"],
+        syncStockEnabled: false,
+        idempotencyKey: "idem-archived",
+      },
+    );
+    expect(bulkArchived.failedCount).toBe(1);
+    expect(bulkArchived.results[0]).toMatchObject({
+      offerId: "off-status",
+      status: "failed",
+      reason: "Archived marketplace offers cannot be paired.",
+    });
+
+    const bulkEnded = await bulkPairMarketplaceOffers(
+      createSingleOfferDb("ENDED"),
+      {
+        accountId: "acc-1",
+        variantId: "var-1",
+        offerIds: ["off-status"],
+        syncStockEnabled: false,
+        idempotencyKey: "idem-ended",
+      },
+    );
+    expect(bulkEnded.linkedCount).toBe(1);
+    expect(bulkEnded.results[0]?.status).toBe("linked");
   });
 });

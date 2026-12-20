@@ -1,8 +1,13 @@
-import { PROBLEM_TYPES } from "@openbase/contracts";
-import { describe, expect, it } from "vitest";
+import {
+  PROBLEM_TYPES,
+  ProductStatus,
+  ProductVariantKind,
+} from "@openbase/contracts";
+import { describe, expect, it, vi } from "vitest";
 import { apiRequest } from "@/lib/api/client";
 import { ApiProblemError, isApiProblemError } from "@/lib/api/errors";
 import { getHealthReady } from "@/lib/api/health";
+import { listProducts } from "@/lib/api/products";
 
 describe("Typed API client and RFC 9457 error handling", () => {
   it("parses application/problem+json including invalidParams and correlationId", async () => {
@@ -173,5 +178,45 @@ describe("Typed API client and RFC 9457 error handling", () => {
     expect(readiness.status).toBe("unavailable");
     expect(readiness.checks.database.status).toBe("error");
     expect(readiness.checks.temporal.status).toBe("ok");
+  });
+
+  it("forwards kind query parameter in listProducts for BUNDLE and STANDARD filtering", async () => {
+    const requestedUrls: string[] = [];
+    const mockFetch = vi.fn<typeof fetch>(async (input) => {
+      requestedUrls.push(String(input));
+      return new Response(
+        JSON.stringify({
+          data: [],
+          pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      );
+    });
+
+    vi.stubGlobal("fetch", mockFetch);
+    try {
+      await listProducts({
+        kind: ProductVariantKind.BUNDLE,
+        status: ProductStatus.ACTIVE,
+      });
+      await listProducts({
+        kind: ProductVariantKind.STANDARD,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(requestedUrls).toHaveLength(2);
+    const bundleUrl = new URL(requestedUrls[0] ?? "", "http://localhost");
+    expect(bundleUrl.pathname).toBe("/api/proxy/v1/products");
+    expect(bundleUrl.searchParams.get("kind")).toBe("BUNDLE");
+    expect(bundleUrl.searchParams.get("status")).toBe("ACTIVE");
+
+    const standardUrl = new URL(requestedUrls[1] ?? "", "http://localhost");
+    expect(standardUrl.pathname).toBe("/api/proxy/v1/products");
+    expect(standardUrl.searchParams.get("kind")).toBe("STANDARD");
   });
 });

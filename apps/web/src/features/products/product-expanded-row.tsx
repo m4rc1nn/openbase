@@ -7,12 +7,13 @@ import {
   getCoreRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import type {
-  ProductListing,
-  ProductSummary,
-  ProductVariant,
+import {
+  ProductVariantKind,
+  type ProductListing,
+  type ProductSummary,
+  type ProductVariant,
 } from "@openbase/contracts";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, Layers, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { DataTable, createExpandColumn } from "@/components/data-table";
 import { useFeatureFlags } from "@/components/layout/auth-context";
@@ -28,11 +29,12 @@ import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOffersList } from "./variant-offers-list";
 import { VariantParametersList } from "./variant-parameters-list";
 import { VariantRowActions } from "./variant-row-actions";
+import { VariantSetsList } from "./variant-sets-list";
 import { VariantStockCounters } from "./variant-stock-counters";
 
 const columnHelper = createColumnHelper<ProductVariant>();
 
-type VariantDetailTab = "offers" | "stock" | "parameters";
+type VariantDetailTab = "offers" | "stock" | "sets" | "parameters";
 
 export interface ProductExpandedRowProps {
   readonly product: ProductSummary;
@@ -63,6 +65,7 @@ export function ProductExpandedRow({
 }: ProductExpandedRowProps) {
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
+  const tBundles = useTranslations("bundles");
   const locale = useLocale();
   const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
@@ -73,7 +76,10 @@ export function ProductExpandedRow({
 
   const detailQuery = useProductDetail(product.id);
   const variants = useMemo(
-    () => [...(detailQuery.data?.product.variants ?? product.variants)],
+    () =>
+      (detailQuery.data?.product.variants ?? product.variants).filter(
+        (v) => v.kind !== ProductVariantKind.BUNDLE,
+      ),
     [detailQuery.data?.product.variants, product.variants],
   );
   const listingsByVariant = useMemo(() => {
@@ -129,6 +135,24 @@ export function ProductExpandedRow({
                   SKU: {variant.sku}
                   {variant.ean ? ` · EAN: ${variant.ean}` : ""}
                 </div>
+                {(variant.usedInBundlesCount ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setExpandedVariantId(variant.id);
+                      setActiveTab("sets");
+                    }}
+                    className="mt-1 inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-800 transition-colors hover:bg-violet-500/20 dark:text-violet-200"
+                  >
+                    <Layers aria-hidden="true" className="size-2.5" />
+                    <span>
+                      {tBundles("usedInSetsLink", {
+                        count: variant.usedInBundlesCount ?? 0,
+                      })}
+                    </span>
+                  </button>
+                ) : null}
                 {variant.nearestExpiresAt ? (
                   <div className="mt-1">
                     <ExpiryBadge
@@ -255,6 +279,7 @@ export function ProductExpandedRow({
       onEditVariant,
       product,
       purchaseCostEnabled,
+      tBundles,
       tExpanded,
     ],
   );
@@ -313,6 +338,21 @@ export function ProductExpandedRow({
                     onClick={() => setActiveTab("stock")}
                   >
                     {tExpanded("tabs.stock")}
+                  </Button>
+                  <Button
+                    type="button"
+                    role="tab"
+                    size="sm"
+                    variant={activeTab === "sets" ? "secondary" : "ghost"}
+                    aria-selected={activeTab === "sets"}
+                    onClick={() => setActiveTab("sets")}
+                  >
+                    {tExpanded("tabs.sets", {
+                      count:
+                        variant.usedInBundles?.length ??
+                        variant.usedInBundlesCount ??
+                        0,
+                    })}
                   </Button>
                   <Button
                     type="button"
@@ -386,6 +426,16 @@ export function ProductExpandedRow({
                       limit={10}
                     />
                   </div>
+                </div>
+              ) : activeTab === "sets" ? (
+                <div role="tabpanel">
+                  <VariantSetsList
+                    variant={variant}
+                    isLoading={
+                      detailQuery.isLoading &&
+                      variant.usedInBundles === undefined
+                    }
+                  />
                 </div>
               ) : (
                 <div role="tabpanel" className="space-y-3">

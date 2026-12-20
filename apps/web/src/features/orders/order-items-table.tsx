@@ -3,12 +3,15 @@
 import Link from "next/link";
 import {
   extractOrderOperationalSignals,
+  parseOrderItemBundleSnapshot,
   type OrderLineItemResponse,
   type OrderSummary,
 } from "@openbase/contracts";
+import { Layers } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -143,6 +146,7 @@ export function OrderItemsTable({
   summary,
 }: OrderItemsTableProps) {
   const tOrders = useTranslations("orders");
+  const tBundles = useTranslations("bundles");
   const locale = useLocale();
   const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
@@ -220,6 +224,9 @@ export function OrderItemsTable({
         <TableBody>
           {visibleItems.map((item) => {
             const catalogHref = getOrderItemCatalogHref(item);
+            const bundleSnapshot =
+              item.bundleSnapshot ??
+              parseOrderItemBundleSnapshot(item.metadata);
             const numericUnit = Number(item.unitPriceGross);
             const lineTotal = Number.isFinite(numericUnit)
               ? numericUnit * item.quantity
@@ -228,15 +235,26 @@ export function OrderItemsTable({
             return (
               <TableRow key={item.id}>
                 <TableCell className="max-w-72 px-2.5 py-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
                     <EntityThumbnail
                       src={item.imageUrl}
                       alt={item.name}
                       size="sm"
                     />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-foreground">
-                        {item.name}
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {bundleSnapshot ? (
+                          <Badge
+                            variant="secondary"
+                            className="gap-1 border-violet-500/30 bg-violet-500/10 px-1.5 py-0 text-[10px] font-medium text-violet-800 dark:text-violet-200"
+                          >
+                            <Layers aria-hidden="true" className="size-2.5" />
+                            <span>{tBundles("badge")}</span>
+                          </Badge>
+                        ) : null}
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {item.name}
+                        </span>
                       </div>
                       {item.ean ? (
                         <div
@@ -244,6 +262,43 @@ export function OrderItemsTable({
                           className="truncate font-mono text-xs text-muted-foreground"
                         >
                           {tOrders("detail.eanLine", { ean: item.ean })}
+                        </div>
+                      ) : null}
+                      {bundleSnapshot ? (
+                        <div className="space-y-0.5 text-xs text-muted-foreground">
+                          <span className="font-medium">
+                            {tBundles("orderContentsLabel")}
+                          </span>
+                          <ul className="space-y-0.5 pl-2">
+                            {bundleSnapshot.components.map((comp) => {
+                              const totalQty =
+                                comp.quantityPerSet * item.quantity;
+                              const label =
+                                comp.productName &&
+                                comp.name !== comp.productName
+                                  ? `${comp.productName} · ${comp.name}`
+                                  : comp.productName || comp.name;
+                              return (
+                                <li key={comp.variantId} className="truncate">
+                                  <span className="font-mono font-medium tabular-nums">
+                                    {totalQty}x
+                                  </span>{" "}
+                                  <Link
+                                    href={`/products/${encodeURIComponent(comp.productId)}?variantId=${encodeURIComponent(comp.variantId)}`}
+                                    className="text-foreground underline-offset-4 hover:underline"
+                                  >
+                                    {label}
+                                  </Link>{" "}
+                                  <span
+                                    translate="no"
+                                    className="font-mono text-[11px]"
+                                  >
+                                    ({comp.sku})
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
                         </div>
                       ) : null}
                     </div>

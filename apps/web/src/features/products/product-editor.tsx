@@ -1,15 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ProductStatus, type ProductVariant } from "@openbase/contracts";
+import {
+  ProductStatus,
+  ProductVariantKind,
+  type ProductVariant,
+} from "@openbase/contracts";
 import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
   ArrowLeft,
   Copy,
+  Layers,
   Link2,
   Plus,
   SlidersHorizontal,
@@ -52,13 +57,14 @@ import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
 import { VariantOffersList } from "./variant-offers-list";
 import { VariantReservationsList } from "./variant-reservations-list";
+import { VariantSetsList } from "./variant-sets-list";
 import { VariantStockAdjustmentDialog } from "./variant-stock-adjustment-dialog";
 import { VariantStockCounters } from "./variant-stock-counters";
 
-type ActiveTab = "details" | "stock" | "offers";
+type ActiveTab = "details" | "stock" | "offers" | "sets";
 
 function parseTabParam(raw: string | null): ActiveTab {
-  if (raw === "stock" || raw === "offers") return raw;
+  if (raw === "stock" || raw === "offers" || raw === "sets") return raw;
   return "details";
 }
 
@@ -69,6 +75,7 @@ export interface ProductEditorProps {
 export function ProductEditor({ productId }: ProductEditorProps) {
   const t = useTranslations("products.detail");
   const tProducts = useTranslations("products");
+  const tBundles = useTranslations("bundles");
   const tExpanded = useTranslations("products.expandedRow");
   const locale = useLocale();
   const toast = useToast();
@@ -92,7 +99,39 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const [pendingDeleteVariant, setPendingDeleteVariant] =
     useState<ProductVariant | null>(null);
 
+  const urlVariantId = searchParams.get("variantId");
+  const activeTab = parseTabParam(searchParams.get("tab"));
+
   const product = detailQuery.data?.product;
+  const standardVariants = useMemo(
+    () =>
+      (product?.variants ?? []).filter(
+        (v) => v.kind !== ProductVariantKind.BUNDLE,
+      ),
+    [product?.variants],
+  );
+  const requestedVariant = useMemo(() => {
+    if (!product || !urlVariantId) {
+      return null;
+    }
+    return product.variants.find((v) => v.id === urlVariantId) ?? null;
+  }, [product, urlVariantId]);
+  const isBundleProduct = Boolean(
+    product &&
+    ((product.variants.length > 0 && standardVariants.length === 0) ||
+      requestedVariant?.kind === ProductVariantKind.BUNDLE),
+  );
+
+  useEffect(() => {
+    if (product && isBundleProduct) {
+      const target =
+        requestedVariant?.kind === ProductVariantKind.BUNDLE
+          ? `/sets/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(requestedVariant.id)}`
+          : `/sets/${encodeURIComponent(product.id)}`;
+      router.replace(target);
+    }
+  }, [isBundleProduct, product, requestedVariant, router]);
+
   const listings = useMemo(
     () => detailQuery.data?.listings ?? [],
     [detailQuery.data?.listings],
@@ -105,17 +144,14 @@ export function ProductEditor({ productId }: ProductEditorProps) {
     [integrationsQuery.data],
   );
 
-  const urlVariantId = searchParams.get("variantId");
-  const activeTab = parseTabParam(searchParams.get("tab"));
-
   const activeVariant = useMemo(() => {
-    if (!product || product.variants.length === 0) return null;
+    if (standardVariants.length === 0) return null;
     if (urlVariantId) {
-      const matched = product.variants.find((v) => v.id === urlVariantId);
+      const matched = standardVariants.find((v) => v.id === urlVariantId);
       if (matched) return matched;
     }
-    return product.variants[0] ?? null;
-  }, [product, urlVariantId]);
+    return standardVariants[0] ?? null;
+  }, [standardVariants, urlVariantId]);
 
   const activeVariantListings = useMemo(() => {
     if (!activeVariant) return [];
@@ -136,7 +172,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  if (detailQuery.isLoading) {
+  if (detailQuery.isLoading || isBundleProduct) {
     return <QueryLoadingCard loadingLabel={t("variants")} />;
   }
 
@@ -311,7 +347,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         <Card className="h-fit lg:col-span-4 xl:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
             <CardTitle className="text-base">
-              {t("variants")} ({product.variants.length})
+              {t("variants")} ({standardVariants.length})
             </CardTitle>
             <Button
               type="button"
@@ -324,7 +360,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
           </CardHeader>
 
           <CardContent className="space-y-1.5">
-            {product.variants.map((variant) => {
+            {standardVariants.map((variant) => {
               const isSelected = activeVariant?.id === variant.id;
               return (
                 <button
@@ -377,6 +413,19 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                         <Link2 aria-hidden="true" className="size-2.5" />
                         <span>{variant.listingsCount}</span>
                       </Badge>
+                      {(variant.usedInBundlesCount ?? 0) > 0 ? (
+                        <Badge
+                          variant="secondary"
+                          className="gap-0.5 border-violet-500/30 bg-violet-500/10 px-1.5 py-0 text-[10px] font-medium text-violet-800 dark:text-violet-200"
+                        >
+                          <Layers aria-hidden="true" className="size-2.5" />
+                          <span>
+                            {tBundles("usedInSetsLink", {
+                              count: variant.usedInBundlesCount ?? 0,
+                            })}
+                          </span>
+                        </Badge>
+                      ) : null}
                       {variant.nearestExpiresAt ? (
                         <ExpiryBadge
                           expiresAt={variant.nearestExpiresAt}
@@ -504,6 +553,21 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                       count: activeVariantListings.length,
                     })}
                   </Button>
+                  <Button
+                    type="button"
+                    role="tab"
+                    size="sm"
+                    variant={activeTab === "sets" ? "default" : "outline"}
+                    aria-selected={activeTab === "sets"}
+                    onClick={() => updateUrlState({ tab: "sets" })}
+                  >
+                    {t("tabs.sets", {
+                      count:
+                        activeVariant.usedInBundles?.length ??
+                        activeVariant.usedInBundlesCount ??
+                        0,
+                    })}
+                  </Button>
                 </div>
               </CardHeader>
 
@@ -572,6 +636,10 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                         limit={20}
                       />
                     </div>
+                  </div>
+                ) : activeTab === "sets" ? (
+                  <div role="tabpanel">
+                    <VariantSetsList variant={activeVariant} />
                   </div>
                 ) : (
                   <div role="tabpanel" className="space-y-4">

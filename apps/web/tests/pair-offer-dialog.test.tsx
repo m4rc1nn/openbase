@@ -152,6 +152,10 @@ describe("PairOfferDialog", () => {
     );
 
     expect(await screen.findByText(/Product 001/)).toBeTruthy();
+    expect(mockListProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ProductStatus.ACTIVE }),
+      expect.anything(),
+    );
     expect(screen.queryByText(/Product 021/)).toBeNull();
 
     // No hardcoded "Sellable:" or "OPENING_BALANCE"

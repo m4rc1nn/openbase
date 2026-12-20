@@ -1,13 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import {
   extractOrderOperationalSignals,
   OrderStatus,
   canTransitionOrderStatus,
+  parseOrderItemBundleSnapshot,
   type OrderDetailResponse,
 } from "@openbase/contracts";
 import {
   FileText,
+  Layers,
   MapPin,
   MessageSquare,
   Package,
@@ -24,6 +27,7 @@ import {
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -52,6 +56,14 @@ export function PackingWorkspace({
 }: PackingWorkspaceProps) {
   const tPacking = useTranslations("packing");
   const tOrders = useTranslations("orders");
+  const tBundles = useTranslations("bundles");
+  const [checkedKeys, setCheckedKeys] = useState<
+    Readonly<Record<string, boolean>>
+  >({});
+
+  const toggleChecked = (key: string) => {
+    setCheckedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const { order, items } = detail;
   const totalUnits = countTotalOrderUnits(items);
@@ -167,47 +179,153 @@ export function PackingWorkspace({
           <ul className="space-y-2.5">
             {items.map((item) => {
               const isMultiUnit = item.quantity > 1;
+              const bundleSnapshot =
+                item.bundleSnapshot ??
+                parseOrderItemBundleSnapshot(item.metadata);
+
               return (
                 <li
                   key={item.id}
                   className={
-                    isMultiUnit
-                      ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3"
-                      : "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
+                    bundleSnapshot
+                      ? "space-y-3 rounded-lg border border-violet-500/40 bg-violet-500/5 p-3"
+                      : isMultiUnit
+                        ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3"
+                        : "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
                   }
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <EntityThumbnail
-                      src={item.imageUrl}
-                      alt={item.name}
-                      size="lg"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-sm font-medium text-foreground">
-                        {item.name}
-                      </div>
-                      <div
-                        translate="no"
-                        className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
-                      >
-                        <span>SKU: {item.sku}</span>
-                        {item.ean ? <span>EAN: {item.ean}</span> : null}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <EntityThumbnail
+                        src={item.imageUrl}
+                        alt={item.name}
+                        size="lg"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {bundleSnapshot ? (
+                            <Badge
+                              variant="secondary"
+                              className="gap-1 border-violet-500/30 bg-violet-500/15 text-[11px] font-semibold text-violet-900 dark:text-violet-200"
+                            >
+                              <Layers
+                                aria-hidden="true"
+                                className="size-3 shrink-0"
+                              />
+                              <span>{tBundles("badge")}</span>
+                            </Badge>
+                          ) : null}
+                          <span className="text-sm font-medium text-foreground">
+                            {item.name}
+                          </span>
+                        </div>
+                        <div
+                          translate="no"
+                          className="flex flex-wrap gap-3 font-mono text-xs text-muted-foreground"
+                        >
+                          <span>SKU: {item.sku}</span>
+                          {item.ean ? <span>EAN: {item.ean}</span> : null}
+                        </div>
                       </div>
                     </div>
+
+                    <Badge
+                      variant={isMultiUnit ? "default" : "outline"}
+                      className={
+                        isMultiUnit
+                          ? "border-amber-600 bg-amber-500 px-2.5 py-1 font-mono text-sm font-bold text-amber-950 tabular-nums dark:bg-amber-400"
+                          : "font-mono text-sm tabular-nums"
+                      }
+                    >
+                      {tPacking("workspace.quantityBadge", {
+                        quantity: item.quantity,
+                      })}
+                    </Badge>
                   </div>
 
-                  <Badge
-                    variant={isMultiUnit ? "default" : "outline"}
-                    className={
-                      isMultiUnit
-                        ? "border-amber-600 bg-amber-500 px-2.5 py-1 font-mono text-sm font-bold text-amber-950 tabular-nums dark:bg-amber-400"
-                        : "font-mono text-sm tabular-nums"
-                    }
-                  >
-                    {tPacking("workspace.quantityBadge", {
-                      quantity: item.quantity,
-                    })}
-                  </Badge>
+                  {bundleSnapshot ? (
+                    <div className="space-y-2 border-t border-violet-500/20 pt-2.5">
+                      <p className="text-xs font-semibold text-violet-950 dark:text-violet-200">
+                        {tBundles("packingChecklistHeading")}
+                      </p>
+                      <ul className="space-y-1.5">
+                        {bundleSnapshot.components.map((comp) => {
+                          const pickQty = comp.quantityPerSet * item.quantity;
+                          const isCompMulti = pickQty > 1;
+                          const rowKey = `${item.id}:${comp.variantId}`;
+                          const checkKey = `${rowKey}:${pickQty}`;
+                          const checked = Boolean(checkedKeys[checkKey]);
+                          const displayName =
+                            comp.productName && comp.name !== comp.productName
+                              ? `${comp.productName} · ${comp.name}`
+                              : comp.productName || comp.name;
+
+                          return (
+                            <li
+                              key={rowKey}
+                              className={
+                                checked
+                                  ? "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-2 opacity-70"
+                                  : isCompMulti
+                                    ? "flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/50 bg-background px-2.5 py-2"
+                                    : "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2"
+                              }
+                            >
+                              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                                <Checkbox
+                                  checked={checked}
+                                  onCheckedChange={() =>
+                                    toggleChecked(checkKey)
+                                  }
+                                  aria-label={tBundles("pickComponentAria", {
+                                    quantity: pickQty,
+                                    name: displayName,
+                                  })}
+                                />
+                                <EntityThumbnail
+                                  src={comp.imageUrl ?? null}
+                                  alt={displayName}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <div
+                                    className={
+                                      checked
+                                        ? "truncate text-sm font-medium line-through"
+                                        : "truncate text-sm font-medium text-foreground"
+                                    }
+                                  >
+                                    {displayName}
+                                  </div>
+                                  <div
+                                    translate="no"
+                                    className="flex flex-wrap gap-2.5 font-mono text-[11px] text-muted-foreground"
+                                  >
+                                    <span>SKU: {comp.sku}</span>
+                                    {comp.ean ? (
+                                      <span>EAN: {comp.ean}</span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </label>
+                              <Badge
+                                variant={isCompMulti ? "default" : "outline"}
+                                className={
+                                  isCompMulti
+                                    ? "border-amber-600 bg-amber-500 px-2 py-0.5 font-mono text-xs font-bold text-amber-950 tabular-nums dark:bg-amber-400"
+                                    : "font-mono text-xs tabular-nums"
+                                }
+                              >
+                                {tPacking("workspace.quantityBadge", {
+                                  quantity: pickQty,
+                                })}
+                              </Badge>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

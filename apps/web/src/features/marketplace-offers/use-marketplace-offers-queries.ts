@@ -1,26 +1,21 @@
 "use client";
 
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MarketplaceOfferSyncRunStatus,
   type AutoPairMarketplaceOffersRequest,
-  type BulkPairMarketplaceOffersRequest,
   type BulkUnpairMarketplaceOffersRequest,
-  type MarketplaceOffersQuery,
   type PairMarketplaceOfferRequest,
 } from "@openbase/contracts";
 import {
+  useBulkPairMarketplaceOffersMutation,
+  useInfiniteMarketplaceOffers,
+} from "@/hooks/use-catalog-queries";
+import {
   autoPairMarketplaceOffers,
-  bulkPairMarketplaceOffers,
   bulkUnpairMarketplaceOffers,
   getMarketplaceOfferDetail,
   getMarketplaceOfferSyncRun,
-  listMarketplaceOffers,
   listMarketplaceOfferSyncRuns,
   pairMarketplaceOffer,
   syncMarketplaceOffers,
@@ -29,26 +24,7 @@ import {
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
-const initialCursor: string | undefined = undefined;
-
-export function useInfiniteMarketplaceOffers(filters: MarketplaceOffersQuery) {
-  return useInfiniteQuery({
-    queryKey: queryKeys.marketplaceOffers.list(filters),
-    initialPageParam: initialCursor,
-    queryFn: ({ pageParam, signal }) =>
-      listMarketplaceOffers(
-        {
-          ...filters,
-          cursor: pageParam,
-        },
-        signal,
-      ),
-    getNextPageParam: (lastPage) =>
-      lastPage.pageInfo.hasMore
-        ? (lastPage.pageInfo.nextCursor ?? undefined)
-        : undefined,
-  });
-}
+export { useBulkPairMarketplaceOffersMutation, useInfiniteMarketplaceOffers };
 
 export function useMarketplaceOfferDetail(offerId: string | null) {
   return useQuery({
@@ -151,22 +127,6 @@ export function useBulkUnpairMarketplaceOffersMutation() {
   return useMutation({
     mutationFn: (payload: BulkUnpairMarketplaceOffersRequest) =>
       bulkUnpairMarketplaceOffers(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.marketplaceOffers.all(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.products.all(),
-      });
-    },
-  });
-}
-
-export function useBulkPairMarketplaceOffersMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: BulkPairMarketplaceOffersRequest) =>
-      bulkPairMarketplaceOffers(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.marketplaceOffers.all(),

@@ -1,5 +1,6 @@
 export * from "./schema/index";
 export * from "./inventory/domain";
+export * from "./inventory/bundles";
 export * from "./integrations/oauth-refresh";
 export * from "./shipments/tracking-progress";
 export * from "./client";

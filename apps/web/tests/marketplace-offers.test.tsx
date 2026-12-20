@@ -227,4 +227,55 @@ describe("MarketplaceOffersTable", () => {
       screen.getByRole("menuitem", { name: "Unlink offer" }),
     ).toBeDefined();
   });
+
+  it("disables pairing and stock sync for ARCHIVED offers while keeping ENDED offers pairable", () => {
+    const onPairOffer = vi.fn();
+    const wrapper = createTestWrapper({ locale: "en" });
+    const archivedOffer = makeOffer({
+      id: "offer-archived",
+      externalOfferId: "1111222233",
+      name: "Archived Widget",
+      publicationStatus: "ARCHIVED",
+      linkedVariant: null,
+    });
+    const endedOffer = makeOffer({
+      id: "offer-ended",
+      externalOfferId: "4444555566",
+      name: "Ended Widget",
+      publicationStatus: "ENDED",
+      linkedVariant: null,
+    });
+
+    render(
+      <MarketplaceOffersTable
+        offers={[archivedOffer, endedOffer]}
+        totalCount={2}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        onOpenDetail={vi.fn()}
+        onPairOffer={onPairOffer}
+        onRequestUnpair={vi.fn()}
+        onSyncListingStock={vi.fn()}
+        isSyncingStock={false}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("Archived")).toBeDefined();
+    expect(screen.getByText("Ended")).toBeDefined();
+
+    const pairButtons = screen.getAllByRole("button", { name: "Pair" });
+    expect(pairButtons).toHaveLength(2);
+    expect(pairButtons[0]?.getAttribute("aria-disabled")).toBe("true");
+    expect(pairButtons[1]?.getAttribute("aria-disabled")).toBeNull();
+
+    if (pairButtons[0]) fireEvent.click(pairButtons[0]);
+    expect(onPairOffer).not.toHaveBeenCalled();
+
+    if (pairButtons[1]) fireEvent.click(pairButtons[1]);
+    expect(onPairOffer).toHaveBeenCalledWith(endedOffer);
+  });
 });

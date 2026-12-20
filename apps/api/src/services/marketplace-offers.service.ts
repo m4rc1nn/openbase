@@ -1,3 +1,4 @@
+import { ne } from "drizzle-orm";
 import {
   and,
   desc,
@@ -108,6 +109,7 @@ function mapPairingError(err: unknown): never {
       case "LISTING_NOT_FOUND":
         throw new NotFoundError(err.message);
       case "INTEGRATION_NOT_ACTIVE":
+      case "OFFER_ARCHIVED":
       case "IDEMPOTENCY_KEY_REQUIRED":
       case "WAREHOUSE_NOT_FOUND":
         throw new UnprocessableEntityError(err.message);
@@ -264,6 +266,12 @@ export function createDrizzleMarketplaceOffersService(
       const baseConditions: SQL[] = [
         eq(marketplaceOffers.accountId, auth.accountId),
       ];
+
+      if (query.publicationStatus !== "ARCHIVED") {
+        baseConditions.push(
+          ne(marketplaceOffers.publicationStatus, "ARCHIVED"),
+        );
+      }
 
       if (query.integrationId) {
         baseConditions.push(
