@@ -110,8 +110,7 @@ export function OperationsOverview() {
             {t("readinessHeading")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {t("readinessDescription")} (
-            <code className="font-mono text-xs">/api/proxy/health/ready</code>).
+            {t("readinessDescription")}
           </p>
         </div>
         <div className="flex items-center gap-3">

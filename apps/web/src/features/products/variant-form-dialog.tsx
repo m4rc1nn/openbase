@@ -10,10 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  useCreateVariantMutation,
-  useUpdateVariantMutation,
-} from "./use-products-queries";
+import { useCreateVariantMutation } from "./use-products-queries";
 import {
   VariantFormFields,
   type VariantFormValues,
@@ -24,7 +21,6 @@ export interface VariantFormDialogProps {
   readonly productId: string;
   readonly productName: string;
   readonly productImageUrl?: string | null;
-  readonly variant: ProductVariant | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved?: (variant: ProductVariant) => void;
 }
@@ -33,14 +29,12 @@ function VariantFormDialogBody({
   productId,
   productName,
   productImageUrl,
-  variant,
   onClose,
   onSaved,
 }: {
   readonly productId: string;
   readonly productName: string;
   readonly productImageUrl?: string | null;
-  readonly variant: ProductVariant | null;
   readonly onClose: () => void;
   readonly onSaved?: (variant: ProductVariant) => void;
 }) {
@@ -49,23 +43,9 @@ function VariantFormDialogBody({
   const tCommon = useTranslations("common");
   const toast = useToast();
 
-  const isEdit = variant !== null;
   const createMutation = useCreateVariantMutation(productId);
-  const updateMutation = useUpdateVariantMutation(productId);
-  const activeMutation = isEdit ? updateMutation : createMutation;
 
   const handleSubmit = async (values: VariantFormValues) => {
-    if (isEdit && variant) {
-      const updated = await updateMutation.mutateAsync({
-        variantId: variant.id,
-        payload: values.updatePayload,
-      });
-      toast.success(tProducts("toasts.variantUpdatedTitle"));
-      onSaved?.(updated);
-      onClose();
-      return;
-    }
-
     const created = await createMutation.mutateAsync(values.createPayload);
     toast.success(tProducts("toasts.variantCreatedTitle"));
     onSaved?.(created);
@@ -75,25 +55,22 @@ function VariantFormDialogBody({
   return (
     <div className="max-h-[82vh] space-y-4 overflow-y-auto overscroll-contain pr-1">
       <DialogHeader>
-        <DialogTitle>{isEdit ? t("editTitle") : t("createTitle")}</DialogTitle>
+        <DialogTitle>{t("createTitle")}</DialogTitle>
         <DialogDescription>
-          {isEdit
-            ? t("editDescription", { productName, sku: variant?.sku ?? "" })
-            : t("createDescription", { productName })}
+          {t("createDescription", { productName })}
         </DialogDescription>
       </DialogHeader>
 
       <VariantFormFields
-        key={variant?.id ?? "new"}
-        mode={isEdit ? "edit" : "create"}
+        mode="create"
         productName={productName}
         productImageUrl={productImageUrl}
-        variant={variant}
-        isPending={activeMutation.isPending}
-        error={activeMutation.error}
+        variant={null}
+        isPending={createMutation.isPending}
+        error={createMutation.error}
         idPrefix="variant-dialog"
-        submitLabel={isEdit ? tProducts("detail.save") : t("createSubmit")}
-        pendingLabel={isEdit ? tProducts("detail.saving") : t("creating")}
+        submitLabel={t("createSubmit")}
+        pendingLabel={t("creating")}
         cancelLabel={tCommon("cancel")}
         onCancel={onClose}
         onSubmit={handleSubmit}
@@ -107,7 +84,6 @@ export function VariantFormDialog({
   productId,
   productName,
   productImageUrl,
-  variant,
   onOpenChange,
   onSaved,
 }: VariantFormDialogProps) {
@@ -116,11 +92,9 @@ export function VariantFormDialog({
       <DialogContent className="sm:max-w-2xl">
         {open ? (
           <VariantFormDialogBody
-            key={variant?.id ?? "new"}
             productId={productId}
             productName={productName}
             productImageUrl={productImageUrl}
-            variant={variant}
             onClose={() => onOpenChange(false)}
             onSaved={onSaved}
           />

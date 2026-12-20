@@ -14,14 +14,11 @@ import {
   type ProductVariant,
 } from "@openbase/contracts";
 import { ArrowUpRight, Layers, Plus } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { DataTable, createExpandColumn } from "@/components/data-table";
-import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
-import { computeVariantMargin } from "./margin";
 import { useProductDetail } from "./use-products-queries";
 import { ExpiryBadge } from "./expiry-badge";
 import { VariantLotsList } from "./variant-lots-list";
@@ -38,10 +35,6 @@ type VariantDetailTab = "offers" | "stock" | "sets" | "parameters";
 
 export interface ProductExpandedRowProps {
   readonly product: ProductSummary;
-  readonly onEditVariant: (
-    product: ProductSummary,
-    variant: ProductVariant,
-  ) => void;
   readonly onDeleteVariant: (
     product: ProductSummary,
     variant: ProductVariant,
@@ -58,7 +51,6 @@ export interface ProductExpandedRowProps {
 
 export function ProductExpandedRow({
   product,
-  onEditVariant,
   onDeleteVariant,
   onAdjustStock,
   onConnectOffer,
@@ -66,8 +58,6 @@ export function ProductExpandedRow({
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
   const tBundles = useTranslations("bundles");
-  const locale = useLocale();
-  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
   const [expandedVariantId, setExpandedVariantId] = useState<string | null>(
     null,
@@ -171,44 +161,6 @@ export function ProductExpandedRow({
           );
         },
       }),
-      columnHelper.accessor("priceGross", {
-        header: () => (
-          <span className="block text-right">{tExpanded("columns.price")}</span>
-        ),
-        cell: ({ row }) => {
-          const variant = row.original;
-          const margin =
-            purchaseCostEnabled && variant.purchasePriceGross !== null
-              ? computeVariantMargin(
-                  variant.priceGross,
-                  variant.purchasePriceGross,
-                )
-              : null;
-
-          return (
-            <div className="text-right whitespace-nowrap tabular-nums">
-              <div className="text-xs font-medium">
-                {formatMoney(variant.priceGross, variant.currency, locale)}
-              </div>
-              {margin && variant.purchasePriceGross !== null ? (
-                <div className="text-[11px] text-muted-foreground">
-                  {tExpanded("costMarginSubline", {
-                    cost: formatMoney(
-                      variant.purchasePriceGross,
-                      variant.currency,
-                      locale,
-                    ),
-                    margin:
-                      margin.marginPercent !== null
-                        ? `${margin.marginPercent.toFixed(1)}%`
-                        : "—",
-                  })}
-                </div>
-              ) : null}
-            </div>
-          );
-        },
-      }),
       columnHelper.display({
         id: "stock",
         header: () => (
@@ -263,7 +215,7 @@ export function ProductExpandedRow({
             isLastVariant={isLastVariant}
             onAdjustStock={(v) => onAdjustStock(product, v)}
             onConnectOffer={(v) => onConnectOffer(product, v)}
-            onEditVariant={(v) => onEditVariant(product, v)}
+            productId={product.id}
             onDeleteVariant={(v) => onDeleteVariant(product, v)}
           />
         ),
@@ -272,13 +224,10 @@ export function ProductExpandedRow({
     [
       expandedVariantId,
       isLastVariant,
-      locale,
       onAdjustStock,
       onConnectOffer,
       onDeleteVariant,
-      onEditVariant,
       product,
-      purchaseCostEnabled,
       tBundles,
       tExpanded,
     ],
@@ -293,7 +242,7 @@ export function ProductExpandedRow({
   });
 
   return (
-    <div className="space-y-3 px-4 py-3.5 text-sm">
+    <div className="space-y-4 p-4 md:p-5 text-sm">
       <div className="text-xs font-semibold text-muted-foreground">
         {t("variants")} ({variants.length})
       </div>
@@ -443,14 +392,15 @@ export function ProductExpandedRow({
                     <span className="font-semibold text-foreground">
                       {tExpanded("tabs.parameters")}
                     </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onEditVariant(product, variant)}
+                    <Link
+                      href={`/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`}
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
                     >
                       <span>{t("editVariantHeading")}</span>
-                    </Button>
+                    </Link>
                   </div>
                   <VariantParametersList attributes={variant.attributes} />
                 </div>

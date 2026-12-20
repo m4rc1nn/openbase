@@ -253,7 +253,9 @@ export function OrderShippingPanel({
                   </>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    {tOrders("detail.labelNotAvailable")}
+                    {shipment.status === "CANCELLED"
+                      ? tOrders("detail.labelNotAvailable")
+                      : tOrders("detail.labelExternalOnly")}
                   </span>
                 )}
                 {(() => {

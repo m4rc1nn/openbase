@@ -709,7 +709,6 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         productId={product.id}
         productName={product.name}
         productImageUrl={product.imageUrl}
-        variant={null}
         onOpenChange={setAddVariantOpen}
         onSaved={(created) =>
           updateUrlState({ variantId: created.id, tab: "details" })

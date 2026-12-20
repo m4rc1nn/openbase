@@ -10,7 +10,6 @@ import {
   type ProductVariant,
 } from "@openbase/contracts";
 import {
-  AlertTriangle,
   Archive,
   ArchiveRestore,
   Download,
@@ -28,6 +27,7 @@ import {
   useEntitySelection,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -53,18 +53,12 @@ import {
   useDeleteVariantMutation,
   useInfiniteProducts,
 } from "./use-products-queries";
-import { VariantFormDialog } from "./variant-form-dialog";
 import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
 import { VariantStockAdjustmentDialog } from "./variant-stock-adjustment-dialog";
 
 type PendingBulkStatus = {
   readonly status: ProductStatus;
   readonly products: readonly ProductSummary[];
-};
-
-type ActiveVariantForm = {
-  readonly product: ProductSummary;
-  readonly variant: ProductVariant | null;
 };
 
 type ActiveVariantAction = {
@@ -101,8 +95,6 @@ export function ProductsCatalog() {
   const [expandedProductId, setExpandedProductId] = useState<string | null>(
     () => productId ?? null,
   );
-  const [activeVariantForm, setActiveVariantForm] =
-    useState<ActiveVariantForm | null>(null);
   const [adjustingStock, setAdjustingStock] =
     useState<ActiveVariantAction | null>(null);
   const [connectingOffer, setConnectingOffer] =
@@ -136,7 +128,6 @@ export function ProductsCatalog() {
   );
   const catalogSummary = productsQuery.data?.pages[0]?.summary;
   const nearExpiryProductsCount = catalogSummary?.nearExpiryProductsCount ?? 0;
-  const nearExpiryVariantsCount = catalogSummary?.nearExpiryVariantsCount ?? 0;
   const marketplaceIntegrations = useMemo(
     () =>
       (integrationsQuery.data?.data ?? []).filter(
@@ -267,47 +258,17 @@ export function ProductsCatalog() {
     (activeError.status === 401 || activeError.status === 403);
 
   return (
-    <div className={cn("space-y-4", selection.selectedCount > 0 && "pb-20")}>
-      {nearExpiryProductsCount > 0 ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200"
-        >
-          <div className="flex min-w-0 items-start gap-2.5">
-            <AlertTriangle
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300"
-            />
-            <div className="min-w-0">
-              <div className="font-semibold">
-                {t("expiry.catalogAlertTitle")}
-              </div>
-              <p className="text-xs opacity-90">
-                {t("expiry.catalogAlertDescription", {
-                  productsCount: nearExpiryProductsCount,
-                  variantsCount: nearExpiryVariantsCount,
-                })}
-              </p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={filters.nearExpiryOnly ? "secondary" : "outline"}
-            onClick={() =>
-              handleFilterChange(
-                { nearExpiryOnly: filters.nearExpiryOnly ? null : true },
-                "push",
-              )
-            }
-          >
-            {filters.nearExpiryOnly
-              ? t("expiry.catalogAlertClearFilter")
-              : t("expiry.catalogAlertApplyFilter")}
+    <div className={cn("space-y-6", selection.selectedCount > 0 && "pb-20")}>
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageSubtitle")}
+        actions={
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>{t("createButton")}</span>
           </Button>
-        </div>
-      ) : null}
+        }
+      />
 
       <ProductsToolbar
         filters={filters}
@@ -315,7 +276,6 @@ export function ProductsCatalog() {
         nearExpiryProductsCount={nearExpiryProductsCount}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
-        onOpenCreate={() => setCreateOpen(true)}
       />
 
       {productsQuery.isPending ? (
@@ -371,9 +331,6 @@ export function ProductsCatalog() {
           renderExpandedRow={(product) => (
             <ProductExpandedRow
               product={product}
-              onEditVariant={(p, v) =>
-                setActiveVariantForm({ product: p, variant: v })
-              }
               onDeleteVariant={(p, v) => {
                 deleteVariantMutation.reset();
                 setPendingDeleteVariant({ product: p, variant: v });
@@ -537,19 +494,6 @@ export function ProductsCatalog() {
       />
 
       <ProductFormDialog open={createOpen} onOpenChange={setCreateOpen} />
-
-      {activeVariantForm ? (
-        <VariantFormDialog
-          open={Boolean(activeVariantForm)}
-          productId={activeVariantForm.product.id}
-          productName={activeVariantForm.product.name}
-          productImageUrl={activeVariantForm.product.imageUrl}
-          variant={activeVariantForm.variant}
-          onOpenChange={(open) => {
-            if (!open) setActiveVariantForm(null);
-          }}
-        />
-      ) : null}
 
       <VariantStockAdjustmentDialog
         productId={adjustingStock?.product.id ?? ""}

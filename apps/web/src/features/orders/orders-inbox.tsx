@@ -34,7 +34,6 @@ import {
   serializeOrderFiltersKey,
   type OrdersUrlPatch,
 } from "./filters";
-import { OrderExpandedRow } from "./order-expanded-row";
 import { OrdersBlockList } from "./orders-block-list";
 import { OrdersTable } from "./orders-table";
 import { OrdersToolbar } from "./orders-toolbar";
@@ -99,7 +98,6 @@ export function OrdersInbox({
     useEntitySelection(filtersKey);
   const ordersViewMode = useUiStore((state) => state.ordersViewMode);
   const setOrdersViewMode = useUiStore((state) => state.setOrdersViewMode);
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [pendingTransition, setPendingTransition] =
     useState<PendingTransition | null>(null);
   const [wzaPickupOrderIds, setWzaPickupOrderIds] = useState<readonly string[]>(
@@ -193,12 +191,6 @@ export function OrdersInbox({
     () => loadedOrders.filter((order) => Boolean(rowSelection[order.id])),
     [loadedOrders, rowSelection],
   );
-
-  const handleToggleExpand = useCallback((targetOrderId: string) => {
-    setExpandedOrderId((prev) =>
-      prev === targetOrderId ? null : targetOrderId,
-    );
-  }, []);
 
   const handleFilterChange = useCallback(
     (patch: OrdersUrlPatch, mode: "push" | "replace") => {
@@ -380,7 +372,7 @@ export function OrdersInbox({
     ) : null;
 
   return (
-    <div className={cn("space-y-4", selectedOrders.length > 0 && "pb-20")}>
+    <div className={cn("space-y-6", selectedOrders.length > 0 && "pb-20")}>
       {showHeader ? (
         <PageHeader
           title={tOrders("pageTitle")}
@@ -453,11 +445,7 @@ export function OrdersInbox({
           onLoadMore={() => {
             void ordersQuery.fetchNextPage();
           }}
-          expandedOrderId={expandedOrderId}
-          onToggleExpand={handleToggleExpand}
           getDetailHref={getDetailHref}
-          renderExpandedRow={(order) => <OrderExpandedRow order={order} />}
-          onRequestStatusTransition={handleRequestSingleTransition}
         />
       ) : (
         <OrdersTable
@@ -470,10 +458,7 @@ export function OrdersInbox({
           onLoadMore={() => {
             void ordersQuery.fetchNextPage();
           }}
-          expandedOrderId={expandedOrderId}
-          onToggleExpand={handleToggleExpand}
           getDetailHref={getDetailHref}
-          renderExpandedRow={(order) => <OrderExpandedRow order={order} />}
           onRequestStatusTransition={handleRequestSingleTransition}
         />
       )}

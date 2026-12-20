@@ -29,7 +29,7 @@ export default async function OrdersPage() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <Suspense fallback={<OrdersInboxFallback />}>
         <OrdersInbox canSyncOrders={canSyncOrders} showHeader />
       </Suspense>

@@ -14,7 +14,7 @@ import {
   type ProductVariant,
 } from "@openbase/contracts";
 import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
@@ -26,7 +26,6 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { analyzeBundleAvailability } from "./bundle-stock-badge";
 
@@ -69,7 +68,6 @@ export function SetsTable({
   const t = useTranslations("bundles");
   const tProducts = useTranslations("products");
   const tTable = useTranslations("dataTable");
-  const locale = useLocale();
   const router = useRouter();
 
   const data = useMemo<SetVariantRow[]>(() => {
@@ -182,20 +180,6 @@ export function SetsTable({
                   {t("moreComponents", { count: overflowCount })}
                 </Badge>
               ) : null}
-            </div>
-          );
-        },
-      }),
-      columnHelper.display({
-        id: "price",
-        header: () => (
-          <span className="block text-right">{t("columns.price")}</span>
-        ),
-        cell: ({ row }) => {
-          const { variant } = row.original;
-          return (
-            <div className="whitespace-nowrap text-right font-medium tabular-nums">
-              {formatMoney(variant.priceGross, variant.currency, locale)}
             </div>
           );
         },
@@ -343,7 +327,7 @@ export function SetsTable({
         },
       }),
     ],
-    [locale, onDelete, onToggleArchive, t, tProducts, tTable],
+    [onDelete, onToggleArchive, t, tProducts, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

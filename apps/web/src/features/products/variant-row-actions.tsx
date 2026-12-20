@@ -10,7 +10,7 @@ export interface VariantRowActionsProps {
   readonly isLastVariant: boolean;
   readonly onAdjustStock: (variant: ProductVariant) => void;
   readonly onConnectOffer: (variant: ProductVariant) => void;
-  readonly onEditVariant: (variant: ProductVariant) => void;
+  readonly productId: string;
   readonly onDeleteVariant: (variant: ProductVariant) => void;
 }
 
@@ -19,7 +19,7 @@ export function VariantRowActions({
   isLastVariant,
   onAdjustStock,
   onConnectOffer,
-  onEditVariant,
+  productId,
   onDeleteVariant,
 }: VariantRowActionsProps) {
   const t = useTranslations("products.detail");
@@ -53,7 +53,7 @@ export function VariantRowActions({
         label: t("editVariantHeading"),
         ariaLabel: t("editVariantButton", { sku: variant.sku }),
         icon: <Pencil aria-hidden="true" className="size-4" />,
-        onSelect: () => onEditVariant(variant),
+        href: `/products/${encodeURIComponent(productId)}?variantId=${encodeURIComponent(variant.id)}`,
       }}
       groups={[
         {

@@ -14,6 +14,7 @@
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
     "primaryNavigation": "Główna",
+    "breadcrumbAria": "Bieżąca lokalizacja",
     "toggleSidebar": "Przełącz panel boczny",
     "consoleSubtitle": "Konsola operatora",
     "footerTagline": "Self-Hosted OMS & WMS",
@@ -104,18 +105,34 @@
     "tooltipDetails": "PostgreSQL: {database} | Temporal: {temporal}"
   },
   "overview": {
-    "heading": "Przegląd operacji",
-    "subtitle": "Monitoruj gotowość infrastruktury OpenBase i przechodź do modułów operatora.",
-    "readinessHeading": "Gotowość systemu",
-    "readinessDescription": "Status na żywo odpytywany przez serwerowe proxy BFF",
+    "heading": "Przegląd dnia",
+    "subtitle": "Zadania do realizacji i bieżące powiadomienia operacyjne.",
+    "readinessHeading": "Status techniczny",
+    "readinessDescription": "Aktualny stan usług OpenBase",
     "lastChecked": "Ostatnie sprawdzenie: {value}",
     "notYetChecked": "Jeszcze nie sprawdzono",
     "refreshStatus": "Odśwież status",
     "workspacesHeading": "Moduły operatora",
+    "readyToShip": "Do wysłania",
+    "readyToShipDescription": "Opłacone zamówienia oczekujące na spakowanie",
+    "dueToday": "{count} na dziś",
+    "openOrders": "Otwórz zamówienia",
+    "packingStation": "Stanowisko pakowania",
+    "packingStationDescriptionFallback": "Kolejka pakowania w magazynie",
+    "packingBreakdown": "{awaitingLabel} czeka na etykietę · {packed} spakowanych",
+    "startPacking": "Rozpocznij pakowanie",
+    "needsAttention": "Wymaga uwagi",
+    "unpaidOrders": "Nieopłacone zamówienia",
+    "unlinkedOffers": "Niepowiązane oferty marketplace",
+    "nearExpiryProducts": "Produkty z krótkim terminem",
+    "allCaughtUp": "Wszystko na bieżąco — brak pilnych alertów.",
+    "catalogSectionHeading": "Katalog i magazyn",
+    "technicalChecking": "Sprawdzanie...",
+    "allServicesOperational": "Wszystkie usługi sprawne",
     "services": {
-      "api": "Fastify API",
-      "database": "PostgreSQL",
-      "temporal": "Silnik Temporal"
+      "api": "Usługa API",
+      "database": "Baza danych",
+      "temporal": "Zadania w tle"
     },
     "status": {
       "ready": "Gotowe",
@@ -127,12 +144,12 @@
       "unconfigured": "Nieskonfigurowane",
       "unknown": "Nieznane"
     },
-    "apiHealthyDescription": "Główne REST API oraz warstwa proxy BFF odpowiadają prawidłowo.",
+    "apiHealthyDescription": "Główne API oraz sesje użytkowników odpowiadają prawidłowo.",
     "latency": "Opóźnienie: {value}",
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Brak danych",
-    "apiNotRespondingTitle": "OpenBase API nie odpowiada",
-    "apiNotRespondingHint": "Upewnij się, że apps/api jest uruchomione oraz że OPENBASE_API_URL wskazuje jego wewnętrzny adres."
+    "apiNotRespondingTitle": "Usługa OpenBase API nie odpowiada",
+    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna."
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -178,12 +195,18 @@
       "lastSync": "Ostatnia synchronizacja: {timestamp}",
       "statusAriaLabel": "Filtruj po statusie zamówienia",
       "allStatuses": "Wszystkie statusy",
+      "paymentLabel": "Status płatności",
       "paymentAriaLabel": "Filtruj po statusie płatności",
       "allPayments": "Wszystkie płatności",
+      "channelLabel": "Kanał sprzedaży",
       "integrationAriaLabel": "Filtruj po kanale sprzedaży",
       "allIntegrations": "Wszystkie kanały",
+      "dateRangeLabel": "Data zamówienia",
       "createdFromAriaLabel": "Data zamówienia od",
       "createdToAriaLabel": "Data zamówienia do",
+      "customDates": "Zakres dat",
+      "customDatesAria": "Wybierz własny zakres dat",
+      "clearDates": "Wyczyść daty",
       "clearFilters": "Wyczyść filtry",
       "timesInZone": "Czas lokalny: {timeZone}",
       "integrationsUnavailable": "Filtr kanałów jest tymczasowo niedostępny: {reason}",
@@ -202,17 +225,12 @@
       "deliveryHeading": "Dostawa",
       "noShipmentYet": "Brak przesyłki",
       "noItems": "Brak pozycji",
-      "showDetails": "Pokaż szczegóły, dostawę i historię",
-      "hideDetails": "Ukryj szczegóły",
       "quantityShort": "{qty}x"
     },
     "table": {
       "caption": "Lista zamówień",
       "selectAll": "Zaznacz wszystkie wczytane zamówienia",
       "selectOrder": "Zaznacz zamówienie {externalOrderId}",
-      "expandColumn": "Rozwiń zamówienie",
-      "expandOrder": "Rozwiń zamówienie {externalOrderId}",
-      "collapseOrder": "Zwiń zamówienie {externalOrderId}",
       "itemsUnitsBadge": "{items, plural, one {# poz.} few {# poz.} many {# poz.} other {# poz.}} · {units} szt.",
       "itemsBadge": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}",
       "unitsHighlight": "{units} szt.",
@@ -257,18 +275,6 @@
       "loadMore": "Wczytaj więcej zamówień",
       "loadingMore": "Wczytywanie…",
       "endOfResults": "Koniec wyników"
-    },
-    "expandedRow": {
-      "tabsAria": "Sekcje szczegółów zamówienia",
-      "tabs": {
-        "items": "Pozycje",
-        "itemsCount": "Pozycje ({count})",
-        "shipping": "Dostawa i klient",
-        "history": "Historia",
-        "historyCount": "Historia ({count})"
-      },
-      "openOrderDetails": "Otwórz zamówienie",
-      "loading": "Wczytywanie szczegółów zamówienia…"
     },
     "batch": {
       "regionLabel": "Masowe akcje na zamówieniach",
@@ -342,6 +348,7 @@
       "openToPrintLabel": "Otwórz do druku (100x150 mm)",
       "downloadLabel": "Pobierz PDF",
       "labelNotAvailable": "Etykieta niedostępna",
+      "labelExternalOnly": "Etykieta jest dostępna tylko w systemie, w którym utworzono przesyłkę.",
       "cancelShipmentAction": "Anuluj przesyłkę",
       "cancelShipmentDialogTitle": "Anulować przesyłkę?",
       "cancelShipmentDialogDescription": "Spowoduje to anulowanie przesyłki ({trackingNumber}) u przewoźnika / w Wysyłam z Allegro. Tej operacji nie można cofnąć.",
@@ -829,8 +836,10 @@
       "allWarehouses": "Wszystkie magazyny",
       "allChannels": "Wszystkie kanały",
       "statusAriaLabel": "Filtruj po statusie produktu",
+      "stockLabel": "Stan magazynowy",
       "stockStatusAriaLabel": "Filtruj po dostępności magazynowej",
       "warehouseAriaLabel": "Filtruj po magazynie",
+      "channelLabel": "Kanał sprzedaży",
       "channelAriaLabel": "Filtruj po kanale sprzedaży"
     },
     "table": {
@@ -1336,10 +1345,12 @@
       "linkedVariant": "Produkt OpenBase"
     },
     "toolbar": {
+      "channelLabel": "Kanał sprzedaży",
       "allIntegrations": "Wszystkie integracje",
       "integrationAriaLabel": "Filtruj po integracji",
       "allSyncStatuses": "Wszystkie statusy synchronizacji",
       "syncStatusAriaLabel": "Filtruj po statusie synchronizacji",
+      "publicationStatusLabel": "Status oferty",
       "allPublicationStatuses": "Wszystkie statusy publikacji",
       "publicationStatusAriaLabel": "Filtruj po statusie publikacji",
       "syncPendingPill": "Oczekuje na synchronizację",
@@ -1504,6 +1515,11 @@
     "bulkRegionLabel": "Operacje zbiorcze dla zaznaczonych wierszy",
     "operations": "Operacje",
     "rowActionsLabel": "Operacje dla {label}",
+    "filters": "Filtry",
+    "filtersDone": "Gotowe",
+    "resetAll": "Wyczyść wszystko",
+    "noActiveFilters": "Brak aktywnych filtrów",
+    "removeFilter": "Usuń {label}",
     "clearFilters": "Wyczyść filtry",
     "activeFiltersCount": "{count, plural, one {# aktywny filtr} few {# aktywne filtry} other {# aktywnych filtrów}}",
     "clearSearch": "Wyczyść wyszukiwanie",

@@ -168,6 +168,7 @@ export const OrderPrimaryItemPreviewSchema = Type.Object(
     name: Type.String(),
     sku: Type.String(),
     quantity: Type.Integer({ minimum: 1 }),
+    unitPriceGross: Type.Optional(Type.String()),
     imageUrl: Type.Union([Type.String(), Type.Null()]),
   },
   { additionalProperties: false },

@@ -22,7 +22,6 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchStatusBar } from "@/features/orders/batch-status-bar";
 import { OrderDetailWorkspace } from "@/features/orders/order-detail-workspace";
-import { OrderExpandedRow } from "@/features/orders/order-expanded-row";
 import { OrderSafetyBanners } from "@/components/orders/order-safety-banners";
 import { OrdersBlockList } from "@/features/orders/orders-block-list";
 import { OrdersTable } from "@/features/orders/orders-table";
@@ -177,8 +176,7 @@ describe("BatchStatusBar", () => {
 });
 
 describe("OrdersTable", () => {
-  it("toggles single-row inline expansion on whole-row click without firing on checkboxes or row actions", () => {
-    const onToggleExpand = vi.fn();
+  it("renders full text Pack and Open links without inline row expansion, keeping checkboxes and overflow isolated", () => {
     const onRequestStatusTransition = vi.fn();
     const order = makeOrder("ord-1", OrderStatus.PAID, "EXT-9001");
 
@@ -191,9 +189,6 @@ describe("OrdersTable", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        expandedOrderId={null}
-        onToggleExpand={onToggleExpand}
-        renderExpandedRow={(o) => <div>Expanded {o.externalOrderId}</div>}
         onRequestStatusTransition={onRequestStatusTransition}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
@@ -203,8 +198,10 @@ describe("OrdersTable", () => {
     expect(row).toBeTruthy();
     // Quantity > 1 is highlighted with a clear pieces badge
     expect(screen.getByText("3 pcs")).toBeDefined();
+    // No inline expand column/button
+    expect(screen.queryByRole("button", { name: /expand order/i })).toBeNull();
 
-    // Explicit Details link navigates to /orders/[id]
+    // Explicit Details/Open link navigates to /orders/[id]
     const detailsLink = screen.getByRole("link", {
       name: /open details for order ext-9001/i,
     });
@@ -214,19 +211,6 @@ describe("OrdersTable", () => {
     // explicit Pack link is always visible with text
     expect(screen.queryByRole("button", { name: /mark packed/i })).toBeNull();
     expect(screen.getByRole("link", { name: /^pack$/i })).toBeDefined();
-    expect(onToggleExpand).not.toHaveBeenCalled();
-
-    // Checkbox click should not toggle inline expansion
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Select order EXT-9001" }),
-    );
-    expect(onToggleExpand).not.toHaveBeenCalled();
-
-    // Clicking anywhere on the row toggles inline expansion
-    if (row) {
-      fireEvent.click(row);
-    }
-    expect(onToggleExpand).toHaveBeenCalledWith("ord-1");
 
     // Overflow menu separates destructive status transitions from standard ones
     fireEvent.click(
@@ -262,8 +246,6 @@ describe("OrdersTable", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        expandedOrderId={null}
-        onToggleExpand={vi.fn()}
         onRequestStatusTransition={vi.fn()}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
@@ -274,108 +256,6 @@ describe("OrdersTable", () => {
     expect(bodyRows[0]?.textContent).toContain("EXT-NEWER");
     expect(bodyRows[1]?.textContent).toContain("EXT-FALLBACK");
     expect(bodyRows[2]?.textContent).toContain("EXT-OLDER");
-  });
-});
-
-describe("OrderExpandedRow", () => {
-  it("lazy-loads details, switches Items / Shipping / History tabs, and uses reliable variant links with SKU search fallback", async () => {
-    const order = makeOrder("ord-1", OrderStatus.DISPATCHED, "EXT-9001");
-    const detail: OrderDetailResponse = {
-      order,
-      items: [
-        {
-          id: "item-1",
-          orderId: order.id,
-          productId: "prod-1",
-          variantId: "var-1",
-          sku: "SKU-LINKED",
-          ean: "5901234567890",
-          name: "Mechanical Keyboard",
-          quantity: 2,
-          unitPriceGross: "74.95",
-          vatRate: "23",
-          metadata: {},
-          createdAt: "2026-11-26T12:00:00.000Z",
-        },
-        {
-          id: "item-2",
-          orderId: order.id,
-          productId: null,
-          variantId: null,
-          sku: "SKU-FALLBACK",
-          ean: null,
-          name: "Desk Mat",
-          quantity: 1,
-          unitPriceGross: "49.90",
-          vatRate: "23",
-          metadata: {},
-          createdAt: "2026-11-26T12:00:00.000Z",
-        },
-      ],
-      statusHistory: [
-        {
-          id: "hist-1",
-          orderId: order.id,
-          accountId: order.accountId,
-          previousStatus: OrderStatus.PACKED,
-          newStatus: OrderStatus.DISPATCHED,
-          actorId: "operator-1",
-          actorType: "USER",
-          reason: "Handed to courier",
-          correlationId: "corr-123",
-          createdAt: "2026-11-26T12:30:00.000Z",
-        },
-      ],
-      shipment: {
-        id: "ship-1",
-        carrier: "INPOST",
-        trackingNumber: "INPOST-TRACK-1",
-        trackingUrl: null,
-        status: "CREATED",
-        labelFormat: "PDF",
-        hasLabel: true,
-      },
-    };
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify(detail), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-
-    render(<OrderExpandedRow order={order} />, {
-      wrapper: createTestWrapper({ locale: "en" }),
-    });
-
-    expect(await screen.findByText("Mechanical Keyboard")).toBeDefined();
-    expect(
-      screen.getByRole("link", { name: "SKU-LINKED" }).getAttribute("href"),
-    ).toBe("/products/prod-1?variantId=var-1");
-    expect(
-      screen.getByRole("link", { name: "SKU-FALLBACK" }).getAttribute("href"),
-    ).toBe("/products?search=SKU-FALLBACK");
-
-    // Switch to Shipping & Customer tab (keyboard-accessible tabs)
-    fireEvent.click(screen.getByRole("tab", { name: /shipping & customer/i }));
-    const printLinks = screen.getAllByRole("link", {
-      name: /open to print \(100x150 mm\)/i,
-    });
-    expect(printLinks.length).toBeGreaterThanOrEqual(1);
-    expect(printLinks[0]?.getAttribute("href")).toBe(
-      "/api/proxy/v1/shipments/ord-1/label?disposition=inline",
-    );
-    const downloadLinks = screen.getAllByRole("link", {
-      name: /download pdf/i,
-    });
-    expect(downloadLinks.length).toBeGreaterThanOrEqual(1);
-    expect(downloadLinks[0]?.getAttribute("href")).toBe(
-      "/api/proxy/v1/shipments/ord-1/label?disposition=attachment",
-    );
-
-    // Switch to History tab
-    fireEvent.click(screen.getByRole("tab", { name: /history \(1\)/i }));
-    expect(screen.getByText(/handed to courier/i)).toBeDefined();
   });
 });
 
@@ -418,9 +298,18 @@ describe("Orders list 50-year-old acceptance (task tabs and essential signals)",
     expect(
       screen.queryByRole("combobox", { name: /status zamówienia/i }),
     ).toBeNull();
-    // Visible, labelled date controls
+    // Single Filters trigger opens the floating popover with direct pill options & date inputs
+    fireEvent.click(screen.getByRole("button", { name: /^filtry$/i }));
     expect(screen.getByLabelText(/^od$/i)).toBeDefined();
     expect(screen.getByLabelText(/^do$/i)).toBeDefined();
+    const codBtn = screen.getByRole("button", {
+      name: /płatność przy odbiorze/i,
+    });
+    fireEvent.click(codBtn);
+    expect(onFilterChange).toHaveBeenCalledWith(
+      { paymentStatus: PaymentStatus.CASH_ON_DELIVERY },
+      "push",
+    );
   });
 
   it("renders product preview, quantity highlight, invoice, buyer message, COD, and dispatch deadline in the row", () => {
@@ -458,8 +347,6 @@ describe("Orders list 50-year-old acceptance (task tabs and essential signals)",
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        expandedOrderId={null}
-        onToggleExpand={vi.fn()}
         onRequestStatusTransition={vi.fn()}
       />,
       { wrapper: createTestWrapper({ locale: "pl" }) },
@@ -610,7 +497,11 @@ describe("OrderDetailWorkspace", () => {
       wrapper: createTestWrapper({ locale: "en" }),
     });
 
-    expect(await screen.findByText(/label not available/i)).toBeDefined();
+    expect(
+      await screen.findByText(
+        /label is only available in the system where the shipment was created/i,
+      ),
+    ).toBeDefined();
     expect(
       screen
         .getAllByRole("link", { name: /back to orders/i })
@@ -773,8 +664,6 @@ describe("OrdersToolbar SSR hydration safety", () => {
           hasNextPage={false}
           isFetchingNextPage={false}
           onLoadMore={vi.fn()}
-          expandedOrderId={null}
-          onToggleExpand={vi.fn()}
           onRequestStatusTransition={vi.fn()}
         />
       </div>,
@@ -1014,9 +903,8 @@ describe("Stage 1 UI safety guards", () => {
 });
 
 describe("OrdersBlockList and view toggle", () => {
-  it("renders all items from itemsPreview inline, shows alerts, toggles selection, and expands details", () => {
+  it("renders all items with offer prices, simplified header, duplicated name/tag in center column, and toggles selection", () => {
     const onRowSelectionChange = vi.fn();
-    const onToggleExpand = vi.fn();
     const order: OrderSummary = {
       ...makeOrder(
         "ord-block-1",
@@ -1036,6 +924,7 @@ describe("OrdersBlockList and view toggle", () => {
         name: "Chocolate Cream 300g",
         sku: "CREAM-300",
         quantity: 2,
+        unitPriceGross: "49.95",
         imageUrl: null,
       },
       itemsPreview: [
@@ -1043,18 +932,21 @@ describe("OrdersBlockList and view toggle", () => {
           name: "Chocolate Cream 300g",
           sku: "CREAM-300",
           quantity: 2,
+          unitPriceGross: "49.95",
           imageUrl: null,
         },
         {
           name: "Vegan Bar 100g",
           sku: "VEG-100",
           quantity: 1,
+          unitPriceGross: "20.00",
           imageUrl: null,
         },
         {
           name: "Gift Mug Set",
           sku: "SET-MUG",
           quantity: 1,
+          unitPriceGross: "30.00",
           imageUrl: null,
         },
       ],
@@ -1066,7 +958,7 @@ describe("OrdersBlockList and view toggle", () => {
       },
     };
 
-    const { rerender } = render(
+    render(
       <OrdersBlockList
         orders={[order]}
         integrationNames={new Map([["int-1", "Allegro PL"]])}
@@ -1075,63 +967,47 @@ describe("OrdersBlockList and view toggle", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        expandedOrderId={null}
-        onToggleExpand={onToggleExpand}
-        renderExpandedRow={(o) => <div>Drawer for {o.externalOrderId}</div>}
-        onRequestStatusTransition={vi.fn()}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(screen.getByText("Anna Kowalska")).toBeDefined();
-    expect(screen.getByText("@anna_k92")).toBeDefined();
-    const orderRef = screen.getByText("Ref: 0d90da50…");
-    expect(orderRef.getAttribute("title")).toBe(
-      "0d90da50-f3f5-11f1-b824-356a0a55628e",
-    );
+    expect(screen.getAllByText("Anna Kowalska")).toHaveLength(2);
+    expect(screen.getAllByText("@anna_k92")).toHaveLength(2);
+    expect(screen.getByText("Allegro PL")).toBeDefined();
+    expect(screen.getByText("No shipment yet")).toBeDefined();
     expect(screen.getByText("Address & notes")).toBeDefined();
     expect(screen.getByText("Chocolate Cream 300g")).toBeDefined();
     expect(screen.getByText("Vegan Bar 100g")).toBeDefined();
     expect(screen.getByText("Gift Mug Set")).toBeDefined();
     expect(screen.getByText("2x")).toBeDefined();
+    expect(screen.getByText(/99[,.]90/)).toBeDefined();
+    expect(screen.getByText(/49[,.]95/)).toBeDefined();
+    expect(screen.getByText("Total")).toBeDefined();
     expect(screen.getByText("VAT Invoice")).toBeDefined();
     expect(screen.getByText(/please pack as a gift/i)).toBeDefined();
-    expect(screen.getByText("No shipment yet")).toBeDefined();
     expect(screen.getByText("Allegro One Box")).toBeDefined();
+    expect(screen.queryByText(/Ref:/)).toBeNull();
+    expect(
+      screen.queryByText(/0d90da50-f3f5-11f1-b824-356a0a55628e/),
+    ).toBeNull();
+    expect(screen.queryByText(/Ship by:/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /^pack$/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /actions for order/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /show items, shipping & history/i }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("link", {
+        name: /open details for order 0d90da50-f3f5-11f1-b824-356a0a55628e/i,
+      }),
+    ).toBeDefined();
 
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Select all loaded orders" }),
     );
     expect(onRowSelectionChange).toHaveBeenCalledWith({ "ord-block-1": true });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /show items, shipping & history/i }),
-    );
-    expect(onToggleExpand).toHaveBeenCalledWith("ord-block-1");
-    expect(
-      screen.queryByText("Drawer for 0d90da50-f3f5-11f1-b824-356a0a55628e"),
-    ).toBeNull();
-
-    rerender(
-      <OrdersBlockList
-        orders={[order]}
-        integrationNames={new Map([["int-1", "Allegro PL"]])}
-        rowSelection={{ "ord-block-1": true }}
-        onRowSelectionChange={onRowSelectionChange}
-        hasNextPage={false}
-        isFetchingNextPage={false}
-        onLoadMore={vi.fn()}
-        expandedOrderId="ord-block-1"
-        onToggleExpand={onToggleExpand}
-        renderExpandedRow={(o) => <div>Drawer for {o.externalOrderId}</div>}
-        onRequestStatusTransition={vi.fn()}
-      />,
-    );
-
-    expect(
-      screen.getByText("Drawer for 0d90da50-f3f5-11f1-b824-356a0a55628e"),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: /hide details/i })).toBeDefined();
   });
 
   it("renders Table / Blocks view toggle in OrdersToolbar and emits changes", () => {

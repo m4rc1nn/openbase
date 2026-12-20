@@ -78,8 +78,8 @@ export function OrderRowActions({
         <Link
           href={`/packing?orderId=${encodeURIComponent(order.id)}`}
           className={cn(
-            buttonVariants({ variant: "outline", size: "sm" }),
-            "h-8 gap-1.5 px-2.5 focus-visible:ring-1",
+            buttonVariants({ variant: "default", size: "sm" }),
+            "h-9 gap-1.5 px-3.5 focus-visible:ring-1",
           )}
         >
           <PackageCheck aria-hidden="true" className="size-3.5" />
@@ -92,7 +92,7 @@ export function OrderRowActions({
           rel="noopener noreferrer"
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "h-8 gap-1.5 px-2.5 focus-visible:ring-1",
+            "h-9 gap-1.5 px-3.5 focus-visible:ring-1",
           )}
         >
           <Printer aria-hidden="true" className="size-3.5" />
@@ -107,7 +107,7 @@ export function OrderRowActions({
         })}
         className={cn(
           buttonVariants({ variant: "outline", size: "sm" }),
-          "h-8 gap-1.5 px-2.5 focus-visible:ring-1",
+          "h-9 gap-1.5 px-3.5 focus-visible:ring-1",
         )}
       >
         <span>{t("table.detailsShort")}</span>
@@ -125,7 +125,7 @@ export function OrderRowActions({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1"
+                      className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1"
                       aria-label={overflowAriaLabel}
                     />
                   }

@@ -75,7 +75,7 @@ export function getUnderlineTabClassName(
   hasCountHighlight = false,
 ): string {
   return cn(
-    "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3 py-2.5 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+    "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3.5 py-3 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
     getTabToneClasses(active, tone, hasCountHighlight),
   );
 }
@@ -116,7 +116,7 @@ export function UnderlineTabBar<TId extends string = string>({
             {typeof item.count === "number" ? (
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[11px] leading-none font-medium tabular-nums",
+                  "rounded-full px-2 py-0.5 text-xs leading-none font-medium tabular-nums",
                   getCountClasses(item.active, tone, item.count),
                 )}
               >

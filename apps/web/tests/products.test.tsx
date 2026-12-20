@@ -148,9 +148,8 @@ describe("Products URL filters", () => {
 });
 
 describe("ProductsToolbar", () => {
-  it("renders quick stock/status pills and invokes filter and create handlers", () => {
+  it("renders lifecycle tabs, stock status filter, and near-expiry chip", () => {
     const onFilterChange = vi.fn();
-    const onOpenCreate = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
     render(
@@ -160,29 +159,30 @@ describe("ProductsToolbar", () => {
         nearExpiryProductsCount={2}
         onFilterChange={onFilterChange}
         onClearFilters={vi.fn()}
-        onOpenCreate={onOpenCreate}
       />,
       { wrapper },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Low stock" }));
+    fireEvent.click(screen.getByRole("button", { name: "Active" }));
     expect(onFilterChange).toHaveBeenCalledWith(
-      {
-        status: null,
-        nearExpiryOnly: null,
-        stockStatus: ProductStockStatus.LOW_STOCK,
-      },
+      { status: ProductStatus.ACTIVE },
       "push",
     );
 
     fireEvent.click(screen.getByRole("button", { name: /near expiry/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
-      { status: null, stockStatus: null, nearExpiryOnly: true },
+      { nearExpiryOnly: true },
       "push",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /new product/i }));
-    expect(onOpenCreate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Low stock" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Low stock" }));
+    expect(onFilterChange).toHaveBeenCalledWith(
+      { stockStatus: ProductStockStatus.LOW_STOCK },
+      "push",
+    );
   });
 });
 
@@ -210,6 +210,7 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
     expect(screen.getByText("Allegro Main")).toBeDefined();
     expect(screen.getByText("2 variants")).toBeDefined();
     expect(screen.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /price/i })).toBeNull();
 
     // Product title is plain text (not a competing anchor over the clickable row)
     expect(
@@ -252,7 +253,6 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
 
 describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", () => {
   it("expands a single variant row on click without making the stock cell trigger Adjust Stock", () => {
-    const onEditVariant = vi.fn();
     const onDeleteVariant = vi.fn();
     const onAdjustStock = vi.fn();
     const onConnectOffer = vi.fn();
@@ -262,7 +262,6 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     render(
       <ProductExpandedRow
         product={product}
-        onEditVariant={onEditVariant}
         onDeleteVariant={onDeleteVariant}
         onAdjustStock={onAdjustStock}
         onConnectOffer={onConnectOffer}
@@ -302,7 +301,14 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(screen.queryByRole("button", { name: /add variant/i })).toBeNull();
     expect(screen.queryByRole("link", { name: /product details/i })).toBeNull();
 
-    // Inline primary actions (Adjust stock, Edit) + overflow menu (Connect offer, Delete)
+    // Inline primary actions (Adjust stock, Edit link) + overflow menu (Connect offer, Delete)
+    const editVariantLink = screen.getByRole("link", {
+      name: "Edit variant NIKE-BLK-M",
+    });
+    expect(editVariantLink.getAttribute("href")).toBe(
+      "/products/prod-1?variantId=var-1",
+    );
+
     fireEvent.click(
       screen.getByRole("button", {
         name: "Adjust stock for variant NIKE-BLK-M",
@@ -369,7 +375,6 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
         />
         <ProductExpandedRow
           product={product}
-          onEditVariant={vi.fn()}
           onDeleteVariant={vi.fn()}
           onAdjustStock={vi.fn()}
           onConnectOffer={vi.fn()}

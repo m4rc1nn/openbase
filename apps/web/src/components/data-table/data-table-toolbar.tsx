@@ -1,14 +1,74 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Search, X } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_DEBOUNCE_MS = 300;
+
+export interface FilterChipProps {
+  readonly label: string;
+  readonly value: string;
+  readonly removeAriaLabel: string;
+  readonly onRemove: () => void;
+}
+
+export function FilterChip({
+  label,
+  value,
+  removeAriaLabel,
+  onRemove,
+}: FilterChipProps) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={removeAriaLabel}
+      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 px-3 text-xs text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="text-primary/75">{label}:</span>
+      <span className="font-medium">{value}</span>
+      <X aria-hidden="true" className="size-3 text-primary/75" />
+    </button>
+  );
+}
+
+export interface FilterOptionButtonProps {
+  readonly label: string;
+  readonly selected: boolean;
+  readonly onClick: () => void;
+}
+
+export function FilterOptionButton({
+  label,
+  selected,
+  onClick,
+}: FilterOptionButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        selected
+          ? "border-primary bg-primary/10 font-semibold text-primary"
+          : "border-border bg-muted/40 text-foreground/80 hover:bg-muted hover:text-foreground",
+      )}
+    >
+      {label}
+    </button>
+  );
+}
 
 export interface DataTableToolbarProps {
   readonly searchValue?: string;
@@ -18,6 +78,11 @@ export interface DataTableToolbarProps {
   readonly searchDebounceMs?: number;
   readonly pills?: ReactNode;
   readonly filters?: ReactNode;
+  readonly filterPanel?: ReactNode;
+  readonly filterPanelActiveCount?: number;
+  readonly filterPanelLabel?: string;
+  readonly activeFilterChips?: ReactNode;
+  readonly defaultFiltersOpen?: boolean;
   readonly actions?: ReactNode;
   readonly trailingMeta?: ReactNode;
   readonly activeFilterCount?: number;
@@ -27,8 +92,8 @@ export interface DataTableToolbarProps {
 
 /**
  * Lean composable toolbar for operational tables:
- * optional quick-filter pills row + debounced search + module filter dropdowns
- * + active-filter indicator & clear CTA + right-aligned primary actions.
+ * optional quick-filter tabs row + debounced search + floating Filters popover
+ * with inline active-filter chips + right-aligned trailing metadata.
  */
 export function DataTableToolbar({
   searchValue,
@@ -38,6 +103,11 @@ export function DataTableToolbar({
   searchDebounceMs = DEFAULT_DEBOUNCE_MS,
   pills,
   filters,
+  filterPanel,
+  filterPanelActiveCount = 0,
+  filterPanelLabel,
+  activeFilterChips,
+  defaultFiltersOpen = false,
   actions,
   trailingMeta,
   activeFilterCount = 0,
@@ -45,6 +115,7 @@ export function DataTableToolbar({
   className,
 }: DataTableToolbarProps) {
   const t = useTranslations("dataTable");
+  const [filtersOpen, setFiltersOpen] = useState(defaultFiltersOpen);
   const urlSearch = searchValue ?? "";
   const [draftState, setDraftState] = useState<{
     readonly urlSearch: string;
@@ -84,8 +155,10 @@ export function DataTableToolbar({
     onSearchChange?.("");
   };
 
+  const resolvedFilterLabel = filterPanelLabel ?? t("filters");
+
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-3", className)}>
       {pills || actions ? (
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">{pills}</div>
@@ -99,7 +172,7 @@ export function DataTableToolbar({
 
       <div className="flex flex-wrap items-center gap-2">
         {onSearchChange ? (
-          <div className="relative min-w-56 flex-1 sm:max-w-xs">
+          <div className="relative min-w-56 flex-1 sm:max-w-sm">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -113,7 +186,10 @@ export function DataTableToolbar({
               aria-label={searchAriaLabel ?? searchPlaceholder}
               autoComplete="off"
               spellCheck={false}
-              className={searchDraft.length > 0 ? "pr-8 pl-8" : "pl-8"}
+              className={cn(
+                "bg-card",
+                searchDraft.length > 0 ? "pr-8 pl-8" : "pl-8",
+              )}
             />
             {searchDraft.length > 0 ? (
               <Button
@@ -132,7 +208,84 @@ export function DataTableToolbar({
 
         {filters}
 
-        {activeFilterCount > 0 && onClearFilters ? (
+        {filterPanel ? (
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={cn(
+                    "h-10 gap-2 bg-card px-3.5 text-sm font-medium",
+                    (filtersOpen || filterPanelActiveCount > 0) &&
+                      "border-primary/50 bg-primary/8 text-primary hover:bg-primary/12",
+                  )}
+                />
+              }
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+              <span>{resolvedFilterLabel}</span>
+              {filterPanelActiveCount > 0 ? (
+                <Badge
+                  variant="default"
+                  className="h-5 min-w-5 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums"
+                >
+                  {filterPanelActiveCount}
+                </Badge>
+              ) : null}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 transition-transform duration-150",
+                  filtersOpen && "rotate-180",
+                )}
+              />
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              sideOffset={8}
+              className="w-[min(420px,calc(100vw-2rem))] overflow-hidden p-0"
+            >
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <span className="text-sm font-semibold text-foreground">
+                  {resolvedFilterLabel}
+                </span>
+                {filterPanelActiveCount > 0 && onClearFilters ? (
+                  <button
+                    type="button"
+                    onClick={onClearFilters}
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {t("resetAll")}
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="space-y-4 p-4">{filterPanel}</div>
+
+              <div className="flex items-center justify-between border-t bg-muted/30 px-4 py-2.5">
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {filterPanelActiveCount > 0
+                    ? t("activeFiltersCount", { count: filterPanelActiveCount })
+                    : t("noActiveFilters")}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="default"
+                  onClick={() => setFiltersOpen(false)}
+                >
+                  {t("filtersDone")}
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : null}
+
+        {activeFilterChips}
+
+        {!filterPanel && activeFilterCount > 0 && onClearFilters ? (
           <div className="flex items-center gap-1.5">
             <Badge variant="secondary" className="tabular-nums">
               {t("activeFiltersCount", { count: activeFilterCount })}
