@@ -191,6 +191,7 @@ export function DeliveryEditor({ mode, deliveryId }: DeliveryEditorProps) {
 
 function CreateDeliveryBody() {
   const t = useTranslations("deliveries");
+  const tCommon = useTranslations("common");
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -340,7 +341,24 @@ function CreateDeliveryBody() {
         />
       ) : null}
 
-      {prefillQuery.isLoading ? (
+      {prefillQuery.error ? (
+        <ProblemAlert
+          error={prefillQuery.error}
+          showIcon
+          title={t("prefillErrorTitle")}
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void prefillQuery.refetch()}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>{tCommon("retry")}</span>
+            </Button>
+          }
+        />
+      ) : prefillQuery.isLoading ? (
         <QueryNoticeCard
           icon={<Loader2 aria-hidden="true" className="size-4 animate-spin" />}
           title={t("loadingPrefill")}
@@ -369,6 +387,7 @@ function CreateDeliveryBody() {
               id="delivery-supplier"
               list="delivery-suppliers-list"
               value={supplierName}
+              disabled={createMutation.isPending}
               onChange={(event) => setSupplierName(event.target.value)}
               placeholder={t("supplierPlaceholder")}
             />
@@ -386,6 +405,7 @@ function CreateDeliveryBody() {
             <Input
               id="delivery-doc-num"
               value={externalDocumentNumber}
+              disabled={createMutation.isPending}
               onChange={(event) =>
                 setExternalDocumentNumber(event.target.value)
               }
@@ -401,6 +421,7 @@ function CreateDeliveryBody() {
               id="delivery-received"
               type="datetime-local"
               value={receivedAtInput}
+              disabled={createMutation.isPending}
               onChange={(event) => setReceivedAtInput(event.target.value)}
             />
           </div>
@@ -412,6 +433,7 @@ function CreateDeliveryBody() {
             <Input
               id="delivery-notes"
               value={notes}
+              disabled={createMutation.isPending}
               onChange={(event) => setNotes(event.target.value)}
               placeholder={t("notesPlaceholder")}
             />
@@ -421,6 +443,7 @@ function CreateDeliveryBody() {
             <label className="flex cursor-pointer items-start gap-2.5 text-sm">
               <Checkbox
                 checked={updateVariantPurchasePrices}
+                disabled={createMutation.isPending}
                 onCheckedChange={(checked) =>
                   setUpdateVariantPurchasePrices(checked === true)
                 }
@@ -445,7 +468,11 @@ function CreateDeliveryBody() {
           <CardDescription>{t("itemsCardDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <DeliveryItemsEditor value={lines} onChange={setDraftLines} />
+          <DeliveryItemsEditor
+            value={lines}
+            onChange={setDraftLines}
+            disabled={createMutation.isPending}
+          />
         </CardContent>
       </Card>
     </form>
@@ -605,11 +632,16 @@ function EditDeliveryBody({
     }
 
     try {
+      const receivedAtChanged =
+        receivedAtInput !== toLocalDateTimeInput(delivery.receivedAt);
+      const nextReceivedAt = receivedAtChanged
+        ? localDateTimeInputToIso(receivedAtInput)
+        : undefined;
       const updated = await updateMutation.mutateAsync({
         expectedUpdatedAt: delivery.updatedAt,
         supplierName: supplierName.trim() || null,
         externalDocumentNumber: externalDocumentNumber.trim() || null,
-        receivedAt: localDateTimeInputToIso(receivedAtInput),
+        ...(nextReceivedAt !== undefined ? { receivedAt: nextReceivedAt } : {}),
         notes: notes.trim() || null,
         updateVariantPurchasePrices,
         items,
@@ -776,6 +808,7 @@ function EditDeliveryBody({
               id="delivery-supplier"
               list="delivery-suppliers-list"
               value={supplierName}
+              disabled={updateMutation.isPending}
               onChange={(event) => setSupplierName(event.target.value)}
               placeholder={t("supplierPlaceholder")}
             />
@@ -793,6 +826,7 @@ function EditDeliveryBody({
             <Input
               id="delivery-doc-num"
               value={externalDocumentNumber}
+              disabled={updateMutation.isPending}
               onChange={(event) =>
                 setExternalDocumentNumber(event.target.value)
               }
@@ -808,6 +842,7 @@ function EditDeliveryBody({
               id="delivery-received"
               type="datetime-local"
               value={receivedAtInput}
+              disabled={updateMutation.isPending}
               onChange={(event) => setReceivedAtInput(event.target.value)}
             />
           </div>
@@ -819,6 +854,7 @@ function EditDeliveryBody({
             <Input
               id="delivery-notes"
               value={notes}
+              disabled={updateMutation.isPending}
               onChange={(event) => setNotes(event.target.value)}
               placeholder={t("notesPlaceholder")}
             />
@@ -828,6 +864,7 @@ function EditDeliveryBody({
             <label className="flex cursor-pointer items-start gap-2.5 text-sm">
               <Checkbox
                 checked={updateVariantPurchasePrices}
+                disabled={updateMutation.isPending}
                 onCheckedChange={(checked) =>
                   setUpdateVariantPurchasePrices(checked === true)
                 }
@@ -852,7 +889,12 @@ function EditDeliveryBody({
           <CardDescription>{t("itemsCardDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <DeliveryItemsEditor value={lines} onChange={setLines} isEditMode />
+          <DeliveryItemsEditor
+            value={lines}
+            onChange={setLines}
+            isEditMode
+            disabled={updateMutation.isPending}
+          />
         </CardContent>
       </Card>
 

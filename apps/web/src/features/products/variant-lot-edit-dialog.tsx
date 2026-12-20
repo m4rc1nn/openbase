@@ -185,7 +185,7 @@ function DeliveryLotEditBody({
     }) =>
       updateDelivery(delivery.id, {
         expectedUpdatedAt: delivery.updatedAt,
-        updateVariantPurchasePrices: payload.updateVariantPurchasePrices,
+        updateVariantPurchasePrices: false,
         items: delivery.items.map((existing) =>
           existing.id === item.id
             ? {
@@ -195,6 +195,7 @@ function DeliveryLotEditBody({
                 expiresAt: payload.expiresAt,
                 unitPurchasePriceGross: payload.unitPurchasePriceGross,
                 currency: existing.currency,
+                updateVariantPurchasePrice: payload.updateVariantPurchasePrices,
               }
             : {
                 id: existing.id,

@@ -366,6 +366,7 @@ export const InventoryLotsQuerySchema = Type.Object(
   {
     variantId: Type.Optional(Type.String({ format: "uuid" })),
     activeOnly: Type.Optional(Type.Boolean({ default: true })),
+    depletedOnly: Type.Optional(Type.Boolean()),
     limit: Type.Optional(
       Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
     ),

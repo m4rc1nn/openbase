@@ -58,6 +58,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PREFILL_IDS = 100;
 const MAX_PREVIEW_ITEMS = 4;
+const OMITTED_RECEIVED_AT_MARKER = "__OMITTED__";
 
 export interface DeliveriesService {
   listDeliveries(
@@ -193,14 +194,13 @@ export function computeDeliveryPurchaseTotal(
   };
 }
 
-function computeCreateRequestHash(
-  input: CreateDeliveryRequest,
-  receivedAtIso: string,
-): string {
+function computeCreateRequestHash(input: CreateDeliveryRequest): string {
   const canonical = {
     supplierName: normalizeOptionalText(input.supplierName),
     externalDocumentNumber: normalizeOptionalText(input.externalDocumentNumber),
-    receivedAt: receivedAtIso,
+    receivedAt: input.receivedAt
+      ? new Date(input.receivedAt).toISOString()
+      : OMITTED_RECEIVED_AT_MARKER,
     notes: normalizeOptionalText(input.notes),
     updateVariantPurchasePrices: input.updateVariantPurchasePrices !== false,
     items: input.items.map((item) => ({
@@ -264,26 +264,22 @@ async function generateNextDeliveryNumberInTx(
   );
 
   const prefix = `PZ/${year}/`;
-  const [latest] = await tx
-    .select({ number: deliveries.number })
+  const regexPattern = `^PZ/${year}/[0-9]+$`;
+  const [maxRow] = await tx
+    .select({
+      maxSeq: sql<
+        number | null
+      >`MAX(CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer))`,
+    })
     .from(deliveries)
     .where(
       and(
         eq(deliveries.accountId, accountId),
-        sql`${deliveries.number} LIKE ${`${prefix}%`}`,
+        sql`${deliveries.number} ~ ${regexPattern}`,
       ),
-    )
-    .orderBy(desc(deliveries.number))
-    .limit(1);
+    );
 
-  let nextSeq = 1;
-  if (latest?.number.startsWith(prefix)) {
-    const suffix = latest.number.slice(prefix.length);
-    const parsed = Number.parseInt(suffix, 10);
-    if (Number.isFinite(parsed) && parsed >= 1) {
-      nextSeq = parsed + 1;
-    }
-  }
+  const nextSeq = (maxRow?.maxSeq ?? 0) + 1;
 
   return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
@@ -369,18 +365,40 @@ async function lockAndValidateStandardVariantsInTx(
   return map;
 }
 
-async function ensureAndLockInventoryLevelsInTx(
+async function ensureAndLockRevisionsAndLevelsInTx(
   tx: DbExecutor,
   accountId: string,
   variantIds: readonly string[],
   now: Date,
-): Promise<Map<string, typeof inventoryLevels.$inferSelect>> {
+): Promise<{
+  revisionsMap: Map<string, number>;
+  levelsMap: Map<string, typeof inventoryLevels.$inferSelect>;
+}> {
   const sortedIds = Array.from(new Set(variantIds)).sort((a, b) =>
     a.localeCompare(b),
   );
   if (sortedIds.length === 0) {
-    return new Map();
+    return { revisionsMap: new Map(), levelsMap: new Map() };
   }
+
+  // Initialize revision and level rows in the shared inventory lock order
+  // (variant -> revision -> level -> lot), matching applyStockAdjustmentInTx.
+  await tx
+    .insert(variantInventoryRevisions)
+    .values(
+      sortedIds.map((variantId) => ({
+        accountId,
+        variantId,
+        revision: 0,
+        updatedAt: now,
+      })),
+    )
+    .onConflictDoNothing({
+      target: [
+        variantInventoryRevisions.accountId,
+        variantInventoryRevisions.variantId,
+      ],
+    });
 
   await tx
     .insert(inventoryLevels)
@@ -399,22 +417,25 @@ async function ensureAndLockInventoryLevelsInTx(
       target: [inventoryLevels.accountId, inventoryLevels.variantId],
     });
 
-  await tx
-    .insert(variantInventoryRevisions)
-    .values(
-      sortedIds.map((variantId) => ({
-        accountId,
-        variantId,
-        revision: 0,
-        updatedAt: now,
-      })),
+  const lockedRevisions = await tx
+    .select({
+      variantId: variantInventoryRevisions.variantId,
+      revision: variantInventoryRevisions.revision,
+    })
+    .from(variantInventoryRevisions)
+    .where(
+      and(
+        eq(variantInventoryRevisions.accountId, accountId),
+        inArray(variantInventoryRevisions.variantId, sortedIds),
+      ),
     )
-    .onConflictDoNothing({
-      target: [
-        variantInventoryRevisions.accountId,
-        variantInventoryRevisions.variantId,
-      ],
-    });
+    .orderBy(asc(variantInventoryRevisions.variantId))
+    .for("update");
+
+  const revisionsMap = new Map<string, number>();
+  for (const rev of lockedRevisions) {
+    revisionsMap.set(rev.variantId, rev.revision);
+  }
 
   const lockedLevels = await tx
     .select()
@@ -428,11 +449,11 @@ async function ensureAndLockInventoryLevelsInTx(
     .orderBy(asc(inventoryLevels.variantId))
     .for("update");
 
-  const map = new Map<string, typeof inventoryLevels.$inferSelect>();
+  const levelsMap = new Map<string, typeof inventoryLevels.$inferSelect>();
   for (const lvl of lockedLevels) {
-    map.set(lvl.variantId, lvl);
+    levelsMap.set(lvl.variantId, lvl);
   }
-  return map;
+  return { revisionsMap, levelsMap };
 }
 
 async function hydrateDeliveryDetailInTx(
@@ -929,10 +950,10 @@ export function createDrizzleDeliveriesService(
       idempotencyKey?: string,
     ): Promise<DeliveryDetail> {
       const trimmedKey = idempotencyKey?.trim() || null;
-      const receivedAt = input.receivedAt
+      const explicitReceivedAt = input.receivedAt
         ? new Date(input.receivedAt)
-        : new Date();
-      if (Number.isNaN(receivedAt.getTime())) {
+        : null;
+      if (explicitReceivedAt && Number.isNaN(explicitReceivedAt.getTime())) {
         throw new UnprocessableEntityError("Invalid receivedAt timestamp.");
       }
 
@@ -945,12 +966,14 @@ export function createDrizzleDeliveriesService(
         sortOrder: idx,
       }));
 
-      const requestHash = trimmedKey
-        ? computeCreateRequestHash(input, receivedAt.toISOString())
-        : null;
+      const requestHash = trimmedKey ? computeCreateRequestHash(input) : null;
 
       return db.transaction(async (tx) => {
         if (trimmedKey) {
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery_idem:${auth.accountId}:${trimmedKey}`}))`,
+          );
+
           const [existingByKey] = await tx
             .select()
             .from(deliveries)
@@ -973,13 +996,37 @@ export function createDrizzleDeliveriesService(
         }
 
         const now = new Date();
+        const receivedAt = explicitReceivedAt ?? now;
         const variantIds = normalizedItems.map((item) => item.variantId);
         const variantsMap = await lockAndValidateStandardVariantsInTx(
           tx,
           auth.accountId,
           variantIds,
         );
-        const levelsMap = await ensureAndLockInventoryLevelsInTx(
+        const shouldUpdatePrices = input.updateVariantPurchasePrices !== false;
+
+        if (shouldUpdatePrices) {
+          for (const item of normalizedItems) {
+            if (item.unitPurchasePriceGross === null) {
+              continue;
+            }
+            const variant = variantsMap.get(item.variantId);
+            if (!variant) {
+              continue;
+            }
+            const effectiveCurrency = (
+              item.currency ?? variant.currency
+            ).toUpperCase();
+            const variantCurrency = variant.currency.toUpperCase();
+            if (effectiveCurrency !== variantCurrency) {
+              throw new UnprocessableEntityError(
+                `Cannot update purchase price for ${variant.productName} (${variant.sku}): line currency ${effectiveCurrency} does not match variant currency ${variantCurrency}. Uncheck "Update product purchase prices" to record a foreign-currency receipt.`,
+              );
+            }
+          }
+        }
+
+        const { levelsMap } = await ensureAndLockRevisionsAndLevelsInTx(
           tx,
           auth.accountId,
           variantIds,
@@ -1028,7 +1075,6 @@ export function createDrizzleDeliveriesService(
           latestRevisionByVariant.set(variantId, newRev);
         }
 
-        const shouldUpdatePrices = input.updateVariantPurchasePrices !== false;
         const latestPriceByVariant = new Map<string, string>();
 
         for (const item of normalizedItems) {
@@ -1173,6 +1219,7 @@ export function createDrizzleDeliveriesService(
         expiresAt: validateExpiresAt(item.expiresAt),
         unitPurchasePriceGross: formatPriceNumeric(item.unitPurchasePriceGross),
         currency: item.currency ? normalizeCurrency(item.currency) : undefined,
+        updateVariantPurchasePrice: item.updateVariantPurchasePrice,
         sortOrder: idx,
       }));
 
@@ -1258,12 +1305,43 @@ export function createDrizzleDeliveriesService(
           auth.accountId,
           allVariantIds,
         );
-        const levelsMap = await ensureAndLockInventoryLevelsInTx(
-          tx,
-          auth.accountId,
-          allVariantIds,
-          now,
-        );
+
+        // Validate currency compatibility before any writes for lines requesting price sync.
+        const latestPriceByVariant = new Map<string, string>();
+        for (const item of normalizedItems) {
+          const shouldUpdateLinePrice =
+            item.updateVariantPurchasePrice === true ||
+            (input.updateVariantPurchasePrices === true &&
+              item.updateVariantPurchasePrice !== false);
+          if (!shouldUpdateLinePrice || item.unitPurchasePriceGross === null) {
+            continue;
+          }
+          const variant = variantsMap.get(item.variantId);
+          if (!variant) {
+            continue;
+          }
+          const existing = item.id ? existingById.get(item.id) : undefined;
+          const effectiveCurrency = (
+            item.currency ??
+            existing?.currency ??
+            variant.currency
+          ).toUpperCase();
+          const variantCurrency = variant.currency.toUpperCase();
+          if (effectiveCurrency !== variantCurrency) {
+            throw new UnprocessableEntityError(
+              `Cannot update purchase price for ${variant.productName} (${variant.sku}): line currency ${effectiveCurrency} does not match variant currency ${variantCurrency}. Uncheck "Update product purchase prices" to save a foreign-currency line.`,
+            );
+          }
+          latestPriceByVariant.set(item.variantId, item.unitPurchasePriceGross);
+        }
+
+        const { revisionsMap, levelsMap } =
+          await ensureAndLockRevisionsAndLevelsInTx(
+            tx,
+            auth.accountId,
+            allVariantIds,
+            now,
+          );
 
         const lotIds = existingItems
           .map((item) => item.lotId)
@@ -1358,8 +1436,9 @@ export function createDrizzleDeliveriesService(
           }
         }
 
-        // Enqueue sync revisions once per variant whose stock actually changes
-        const revisionByVariant = new Map<string, number>();
+        // Start with the current locked aggregate revision so zero-net-delta
+        // movements still record an accurate revision without enqueuing sync.
+        const revisionByVariant = new Map<string, number>(revisionsMap);
         const changedVariantIds = Array.from(netDeltaByVariant.entries())
           .filter(([, delta]) => delta !== 0)
           .map(([variantId]) => variantId)
@@ -1374,7 +1453,218 @@ export function createDrizzleDeliveriesService(
           revisionByVariant.set(variantId, rev);
         }
 
-        // 1. Apply removed lines
+        const receivedAtChanged =
+          nextReceivedAt.getTime() !== existingDelivery.receivedAt.getTime();
+
+        const addedItems: typeof normalizedItems = [];
+        const existingUpdates: Array<{
+          item: (typeof normalizedItems)[number];
+          existing: (typeof existingItems)[number];
+          delta: number;
+        }> = [];
+
+        for (const item of normalizedItems) {
+          if (!item.id) {
+            addedItems.push(item);
+            continue;
+          }
+          const existing = existingById.get(item.id);
+          if (!existing) {
+            continue;
+          }
+          existingUpdates.push({
+            item,
+            existing,
+            delta: item.quantity - existing.quantity,
+          });
+        }
+        existingUpdates.sort((a, b) => b.delta - a.delta);
+
+        const applyExistingLineUpdate = async (
+          item: (typeof normalizedItems)[number],
+          existing: (typeof existingItems)[number],
+          delta: number,
+        ) => {
+          const level = levelsMap.get(item.variantId);
+          if (!level) {
+            throw new Error("Locked inventory level missing.");
+          }
+          const lot = existing.lotId ? lotsById.get(existing.lotId) : undefined;
+
+          if (lot) {
+            const needsLotUpdate =
+              delta !== 0 ||
+              lot.expiresAt !== item.expiresAt ||
+              receivedAtChanged;
+            if (needsLotUpdate) {
+              await tx
+                .update(inventoryLots)
+                .set({
+                  initialQuantity: item.quantity,
+                  remainingQuantity: lot.remainingQuantity + delta,
+                  expiresAt: item.expiresAt,
+                  receivedAt: nextReceivedAt,
+                  updatedAt: now,
+                })
+                .where(
+                  and(
+                    eq(inventoryLots.accountId, auth.accountId),
+                    eq(inventoryLots.id, lot.id),
+                  ),
+                );
+            }
+          }
+
+          await tx
+            .update(deliveryItems)
+            .set({
+              quantity: item.quantity,
+              expiresAt: item.expiresAt,
+              unitPurchasePriceGross: item.unitPurchasePriceGross,
+              currency: item.currency ?? existing.currency,
+              sortOrder: item.sortOrder,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(deliveryItems.accountId, auth.accountId),
+                eq(deliveryItems.id, existing.id),
+              ),
+            );
+
+          if (delta !== 0) {
+            const newOnHand = level.onHand + delta;
+            const newStockVersion = level.stockVersion + 1;
+            const [updatedLevel] = await tx
+              .update(inventoryLevels)
+              .set({
+                onHand: newOnHand,
+                stockVersion: newStockVersion,
+                updatedAt: now,
+              })
+              .where(eq(inventoryLevels.id, level.id))
+              .returning();
+
+            if (!updatedLevel) {
+              throw new Error("Failed to update inventory level.");
+            }
+            levelsMap.set(item.variantId, updatedLevel);
+
+            await tx.insert(inventoryMovements).values({
+              accountId: auth.accountId,
+              variantId: item.variantId,
+              type: InventoryMovementType.ADJUSTMENT,
+              deltaOnHand: delta,
+              deltaReserved: 0,
+              resultingOnHand: newOnHand,
+              resultingReserved: updatedLevel.reserved,
+              resultingStockVersion: newStockVersion,
+              resultingAggregateRevision:
+                revisionByVariant.get(item.variantId) ?? 0,
+              expiresAt: delta > 0 ? item.expiresAt : null,
+              reason: `Delivery ${existingDelivery.number} edited`,
+              referenceType: InventoryReferenceType.DELIVERY,
+              referenceId: existingDelivery.id,
+              actorId: auth.actorId,
+              actorType: auth.actorType,
+            });
+          }
+        };
+
+        // Phase A: Apply positive stock changes first (added lines, then increases)
+        // so zero-net-delta edits never hit an intermediate negative onHand.
+        for (const item of addedItems) {
+          const variant = variantsMap.get(item.variantId);
+          const level = levelsMap.get(item.variantId);
+          if (!variant || !level) {
+            throw new Error("Locked variant or inventory level missing.");
+          }
+
+          const newOnHand = level.onHand + item.quantity;
+          const newStockVersion = level.stockVersion + 1;
+          const [updatedLevel] = await tx
+            .update(inventoryLevels)
+            .set({
+              onHand: newOnHand,
+              stockVersion: newStockVersion,
+              updatedAt: now,
+            })
+            .where(eq(inventoryLevels.id, level.id))
+            .returning();
+
+          if (!updatedLevel) {
+            throw new Error("Failed to update inventory level.");
+          }
+          levelsMap.set(item.variantId, updatedLevel);
+
+          const [movement] = await tx
+            .insert(inventoryMovements)
+            .values({
+              accountId: auth.accountId,
+              variantId: item.variantId,
+              type: InventoryMovementType.RECEIPT,
+              deltaOnHand: item.quantity,
+              deltaReserved: 0,
+              resultingOnHand: newOnHand,
+              resultingReserved: updatedLevel.reserved,
+              resultingStockVersion: newStockVersion,
+              resultingAggregateRevision:
+                revisionByVariant.get(item.variantId) ?? 0,
+              expiresAt: item.expiresAt,
+              reason: `Delivery ${existingDelivery.number} edited (line added)`,
+              referenceType: InventoryReferenceType.DELIVERY,
+              referenceId: existingDelivery.id,
+              actorId: auth.actorId,
+              actorType: auth.actorType,
+            })
+            .returning();
+
+          if (!movement) {
+            throw new Error("Failed to persist delivery movement.");
+          }
+
+          const [lot] = await tx
+            .insert(inventoryLots)
+            .values({
+              accountId: auth.accountId,
+              variantId: item.variantId,
+              sourceMovementId: movement.id,
+              receivedAt: nextReceivedAt,
+              expiresAt: item.expiresAt,
+              initialQuantity: item.quantity,
+              remainingQuantity: item.quantity,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+
+          if (!lot) {
+            throw new Error("Failed to persist delivery lot.");
+          }
+
+          await tx.insert(deliveryItems).values({
+            accountId: auth.accountId,
+            deliveryId: existingDelivery.id,
+            variantId: item.variantId,
+            lotId: lot.id,
+            quantity: item.quantity,
+            expiresAt: item.expiresAt,
+            unitPurchasePriceGross: item.unitPurchasePriceGross,
+            currency: item.currency ?? variant.currency,
+            sortOrder: item.sortOrder,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        for (const entry of existingUpdates) {
+          await applyExistingLineUpdate(
+            entry.item,
+            entry.existing,
+            entry.delta,
+          );
+        }
+
         for (const removed of removedItems) {
           const level = levelsMap.get(removed.variantId);
           if (!level) {
@@ -1438,208 +1728,19 @@ export function createDrizzleDeliveriesService(
           });
         }
 
-        const shouldUpdatePrices = input.updateVariantPurchasePrices === true;
-        const latestPriceByVariant = new Map<string, string>();
-        const receivedAtChanged =
-          nextReceivedAt.getTime() !== existingDelivery.receivedAt.getTime();
-
-        // 2. Apply updated and added lines
-        for (const item of normalizedItems) {
-          const variant = variantsMap.get(item.variantId);
-          const level = levelsMap.get(item.variantId);
-          if (!variant || !level) {
-            throw new Error("Locked variant or inventory level missing.");
-          }
-
-          if (item.id) {
-            const existing = existingById.get(item.id);
-            if (!existing) {
-              continue;
-            }
-            const delta = item.quantity - existing.quantity;
-            const lot = existing.lotId
-              ? lotsById.get(existing.lotId)
-              : undefined;
-
-            if (lot) {
-              const needsLotUpdate =
-                delta !== 0 ||
-                lot.expiresAt !== item.expiresAt ||
-                receivedAtChanged;
-              if (needsLotUpdate) {
-                await tx
-                  .update(inventoryLots)
-                  .set({
-                    initialQuantity: item.quantity,
-                    remainingQuantity: lot.remainingQuantity + delta,
-                    expiresAt: item.expiresAt,
-                    receivedAt: nextReceivedAt,
-                    updatedAt: now,
-                  })
-                  .where(
-                    and(
-                      eq(inventoryLots.accountId, auth.accountId),
-                      eq(inventoryLots.id, lot.id),
-                    ),
-                  );
-              }
-            }
-
-            await tx
-              .update(deliveryItems)
-              .set({
-                quantity: item.quantity,
-                expiresAt: item.expiresAt,
-                unitPurchasePriceGross: item.unitPurchasePriceGross,
-                currency: item.currency ?? existing.currency,
-                sortOrder: item.sortOrder,
-                updatedAt: now,
-              })
-              .where(
-                and(
-                  eq(deliveryItems.accountId, auth.accountId),
-                  eq(deliveryItems.id, existing.id),
-                ),
-              );
-
-            if (delta !== 0) {
-              const newOnHand = level.onHand + delta;
-              const newStockVersion = level.stockVersion + 1;
-              const [updatedLevel] = await tx
-                .update(inventoryLevels)
-                .set({
-                  onHand: newOnHand,
-                  stockVersion: newStockVersion,
-                  updatedAt: now,
-                })
-                .where(eq(inventoryLevels.id, level.id))
-                .returning();
-
-              if (!updatedLevel) {
-                throw new Error("Failed to update inventory level.");
-              }
-              levelsMap.set(item.variantId, updatedLevel);
-
-              await tx.insert(inventoryMovements).values({
-                accountId: auth.accountId,
-                variantId: item.variantId,
-                type: InventoryMovementType.ADJUSTMENT,
-                deltaOnHand: delta,
-                deltaReserved: 0,
-                resultingOnHand: newOnHand,
-                resultingReserved: updatedLevel.reserved,
-                resultingStockVersion: newStockVersion,
-                resultingAggregateRevision:
-                  revisionByVariant.get(item.variantId) ?? 0,
-                expiresAt: delta > 0 ? item.expiresAt : null,
-                reason: `Delivery ${existingDelivery.number} edited`,
-                referenceType: InventoryReferenceType.DELIVERY,
-                referenceId: existingDelivery.id,
-                actorId: auth.actorId,
-                actorType: auth.actorType,
-              });
-            }
-          } else {
-            const newOnHand = level.onHand + item.quantity;
-            const newStockVersion = level.stockVersion + 1;
-            const [updatedLevel] = await tx
-              .update(inventoryLevels)
-              .set({
-                onHand: newOnHand,
-                stockVersion: newStockVersion,
-                updatedAt: now,
-              })
-              .where(eq(inventoryLevels.id, level.id))
-              .returning();
-
-            if (!updatedLevel) {
-              throw new Error("Failed to update inventory level.");
-            }
-            levelsMap.set(item.variantId, updatedLevel);
-
-            const [movement] = await tx
-              .insert(inventoryMovements)
-              .values({
-                accountId: auth.accountId,
-                variantId: item.variantId,
-                type: InventoryMovementType.RECEIPT,
-                deltaOnHand: item.quantity,
-                deltaReserved: 0,
-                resultingOnHand: newOnHand,
-                resultingReserved: updatedLevel.reserved,
-                resultingStockVersion: newStockVersion,
-                resultingAggregateRevision:
-                  revisionByVariant.get(item.variantId) ?? 0,
-                expiresAt: item.expiresAt,
-                reason: `Delivery ${existingDelivery.number} edited (line added)`,
-                referenceType: InventoryReferenceType.DELIVERY,
-                referenceId: existingDelivery.id,
-                actorId: auth.actorId,
-                actorType: auth.actorType,
-              })
-              .returning();
-
-            if (!movement) {
-              throw new Error("Failed to persist delivery movement.");
-            }
-
-            const [lot] = await tx
-              .insert(inventoryLots)
-              .values({
-                accountId: auth.accountId,
-                variantId: item.variantId,
-                sourceMovementId: movement.id,
-                receivedAt: nextReceivedAt,
-                expiresAt: item.expiresAt,
-                initialQuantity: item.quantity,
-                remainingQuantity: item.quantity,
-                createdAt: now,
-                updatedAt: now,
-              })
-              .returning();
-
-            if (!lot) {
-              throw new Error("Failed to persist delivery lot.");
-            }
-
-            await tx.insert(deliveryItems).values({
-              accountId: auth.accountId,
-              deliveryId: existingDelivery.id,
-              variantId: item.variantId,
-              lotId: lot.id,
-              quantity: item.quantity,
-              expiresAt: item.expiresAt,
-              unitPurchasePriceGross: item.unitPurchasePriceGross,
-              currency: item.currency ?? variant.currency,
-              sortOrder: item.sortOrder,
-              createdAt: now,
+        for (const [variantId, price] of latestPriceByVariant.entries()) {
+          await tx
+            .update(productVariants)
+            .set({
+              purchasePriceGross: price,
               updatedAt: now,
-            });
-          }
-
-          if (shouldUpdatePrices && item.unitPurchasePriceGross !== null) {
-            latestPriceByVariant.set(
-              item.variantId,
-              item.unitPurchasePriceGross,
+            })
+            .where(
+              and(
+                eq(productVariants.accountId, auth.accountId),
+                eq(productVariants.id, variantId),
+              ),
             );
-          }
-        }
-
-        if (shouldUpdatePrices) {
-          for (const [variantId, price] of latestPriceByVariant.entries()) {
-            await tx
-              .update(productVariants)
-              .set({
-                purchasePriceGross: price,
-                updatedAt: now,
-              })
-              .where(
-                and(
-                  eq(productVariants.accountId, auth.accountId),
-                  eq(productVariants.id, variantId),
-                ),
-              );
-          }
         }
 
         const [updatedDelivery] = await tx
@@ -1719,6 +1820,41 @@ export function createDrizzleDeliveriesService(
           )
           .orderBy(asc(deliveryItems.id));
 
+        const totalByVariant = new Map<string, number>();
+        for (const item of existingItems) {
+          totalByVariant.set(
+            item.variantId,
+            (totalByVariant.get(item.variantId) ?? 0) + item.quantity,
+          );
+        }
+
+        const now = new Date();
+        const variantIds = Array.from(totalByVariant.keys()).sort((a, b) =>
+          a.localeCompare(b),
+        );
+
+        // Lock in shared inventory order: delivery -> variant -> revision -> level -> lot.
+        if (variantIds.length > 0) {
+          await tx
+            .select({ id: productVariants.id })
+            .from(productVariants)
+            .where(
+              and(
+                eq(productVariants.accountId, auth.accountId),
+                inArray(productVariants.id, variantIds),
+              ),
+            )
+            .orderBy(asc(productVariants.id))
+            .for("update");
+        }
+
+        const { levelsMap } = await ensureAndLockRevisionsAndLevelsInTx(
+          tx,
+          auth.accountId,
+          variantIds,
+          now,
+        );
+
         const lotIds = existingItems
           .map((item) => item.lotId)
           .filter((id): id is string => id !== null)
@@ -1740,7 +1876,6 @@ export function createDrizzleDeliveriesService(
             : [];
 
         const lotsById = new Map(lockedLots.map((lot) => [lot.id, lot]));
-        const totalByVariant = new Map<string, number>();
 
         for (const item of existingItems) {
           const lot = item.lotId ? lotsById.get(item.lotId) : undefined;
@@ -1752,22 +1887,7 @@ export function createDrizzleDeliveriesService(
               `Cannot delete delivery ${existingDelivery.number}: some units from this delivery were already sold or used.`,
             );
           }
-          totalByVariant.set(
-            item.variantId,
-            (totalByVariant.get(item.variantId) ?? 0) + item.quantity,
-          );
         }
-
-        const now = new Date();
-        const variantIds = Array.from(totalByVariant.keys()).sort((a, b) =>
-          a.localeCompare(b),
-        );
-        const levelsMap = await ensureAndLockInventoryLevelsInTx(
-          tx,
-          auth.accountId,
-          variantIds,
-          now,
-        );
 
         for (const [variantId, qty] of totalByVariant.entries()) {
           const level = levelsMap.get(variantId);

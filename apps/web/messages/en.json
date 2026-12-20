@@ -845,7 +845,8 @@
       "noActiveSelected": "No active products selected",
       "noArchivedSelected": "No archived products selected",
       "editSelected": "Bulk edit grid",
-      "receiveDelivery": "Receive delivery"
+      "receiveDelivery": "Receive delivery",
+      "receiveDeliveryLimit": "Select at most {max} active products to prefill a single delivery"
     },
     "deleteConfirm": {
       "title": "Delete product?",
@@ -1870,7 +1871,9 @@
     "loadProductsErrorTitle": "Could not load products",
     "loadMoreProducts": "Load more products",
     "loadingPrefill": "Loading selected product variants…",
+    "prefillErrorTitle": "Could not load selected product variants",
     "prefillEmptyNotice": "No active physical variants found for the selected products.",
+    "barcodeNoMatch": "No active physical product matches barcode or SKU \"{code}\".",
     "bulkHelpers": {
       "label": "Apply to all lines",
       "expiryPlaceholder": "Expiry date",
@@ -1883,11 +1886,14 @@
     },
     "line": {
       "quantity": "Quantity",
+      "quantityAria": "Quantity for {name} ({sku})",
       "decreaseQtyAria": "Decrease quantity of {name}",
       "increaseQtyAria": "Increase quantity of {name}",
       "expiryDate": "Expiry date",
+      "expiryAria": "Expiry date for {name} ({sku})",
       "clearExpiryAria": "Clear expiry date for {name}",
       "unitPrice": "Unit cost ({currency})",
+      "unitPriceAria": "Unit cost ({currency}) for {name} ({sku})",
       "subtotal": "Subtotal",
       "currentStock": "In stock: {count}",
       "consumedHint": "{consumed} sold · {remaining} left",

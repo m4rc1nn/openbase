@@ -241,7 +241,25 @@ describe("Deliveries UI", () => {
     renderWithProviders(
       <DeliveryItemsEditor value={addedLines} onChange={onChangeBulk} />,
     );
-    fireEvent.change(screen.getByLabelText("Expiry date"), {
+    const expiryInputs = screen.getAllByLabelText("Expiry date");
+    const bulkExpiryInput = expiryInputs.find(
+      (el) => el.getAttribute("aria-label") === "Expiry date",
+    );
+    if (!bulkExpiryInput) {
+      throw new Error("Expected bulk expiry input");
+    }
+    expect(
+      screen.getByLabelText("Expiry date for Cotton T-Shirt · Size S (TEE-S)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Quantity for Cotton T-Shirt · Size S (TEE-S)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        "Unit cost (PLN) for Cotton T-Shirt · Size S (TEE-S)",
+      ),
+    ).toBeTruthy();
+    fireEvent.change(bulkExpiryInput, {
       target: { value: "2027-05-01" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Set expiry on all" }));
@@ -339,10 +357,7 @@ describe("Deliveries UI", () => {
     };
 
     listLotsMock.mockImplementation(async (query) => ({
-      data:
-        query?.activeOnly === false
-          ? [deliveryLot, depletedLegacyLot]
-          : [deliveryLot],
+      data: query?.depletedOnly === true ? [depletedLegacyLot] : [deliveryLot],
     }));
     getDeliveryMock.mockResolvedValue(multiLineDetail);
     updateDeliveryMock.mockResolvedValue(multiLineDetail);
@@ -377,6 +392,9 @@ describe("Deliveries UI", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Increase quantity" }),
     );
+    fireEvent.click(
+      screen.getByText("Update variant purchase price from this delivery line"),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await vi.waitFor(() => {
@@ -384,10 +402,12 @@ describe("Deliveries UI", () => {
         sampleDetail.id,
         expect.objectContaining({
           expectedUpdatedAt: sampleDetail.updatedAt,
+          updateVariantPurchasePrices: false,
           items: [
             expect.objectContaining({
               id: "01950000-0000-7000-8000-000000000201",
               quantity: 11,
+              updateVariantPurchasePrice: true,
             }),
             expect.objectContaining({
               id: "01950000-0000-7000-8000-000000000202",
@@ -411,5 +431,50 @@ describe("Deliveries UI", () => {
         expiresAt: "2027-10-10",
       });
     });
+  });
+
+  it("prevents Enter from submitting form, runs immediate exact barcode lookup, and shows no-match feedback", async () => {
+    const api = await import("@/lib/api");
+    const listProductsMock = vi.mocked(api.listProducts);
+    listProductsMock.mockResolvedValue({
+      data: [sampleProduct],
+      pageInfo: { hasMore: false, nextCursor: null, limit: 15 },
+    });
+
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const onChange = vi.fn();
+
+    renderWithProviders(
+      <form onSubmit={onSubmit}>
+        <DeliveryItemsEditor value={[]} onChange={onChange} />
+      </form>,
+    );
+
+    const searchInput = screen.getByPlaceholderText(
+      "Search physical products by name, SKU, or scan EAN…",
+    );
+
+    // Empty Enter must not submit parent form
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Non-matching barcode shows feedback and does not submit form
+    fireEvent.change(searchInput, { target: { value: "0000000000000" } });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        'No active physical product matches barcode or SKU "0000000000000".',
+      ),
+    ).toBeTruthy();
+
+    // Exact EAN match immediately adds variant once without waiting for debounce
+    fireEvent.change(searchInput, { target: { value: "5900000000002" } });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    await vi.waitFor(() => {
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+    const added = onChange.mock.calls[0]?.[0] as DeliveryLineDraft[];
+    expect(added[0]?.sku).toBe("TEE-M");
   });
 });

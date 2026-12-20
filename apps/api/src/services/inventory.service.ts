@@ -577,9 +577,20 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       if (query.variantId) {
         conditions.push(eq(inventoryLots.variantId, query.variantId));
       }
-      if (query.activeOnly !== false) {
+      if (query.depletedOnly === true) {
+        conditions.push(eq(inventoryLots.remainingQuantity, 0));
+      } else if (query.activeOnly !== false) {
         conditions.push(gt(inventoryLots.remainingQuantity, 0));
       }
+
+      const orderClauses =
+        query.depletedOnly === true
+          ? [desc(inventoryLots.receivedAt), desc(inventoryLots.id)]
+          : [
+              sql`${inventoryLots.expiresAt} ASC NULLS LAST`,
+              asc(inventoryLots.receivedAt),
+              asc(inventoryLots.id),
+            ];
 
       const rows = await db
         .select({
@@ -605,11 +616,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           ),
         )
         .where(and(...conditions))
-        .orderBy(
-          sql`${inventoryLots.expiresAt} ASC NULLS LAST`,
-          asc(inventoryLots.receivedAt),
-          asc(inventoryLots.id),
-        )
+        .orderBy(...orderClauses)
         .limit(limit);
 
       return {
@@ -642,6 +649,32 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       }
 
       return db.transaction(async (tx) => {
+        // Lock the linked active delivery before locking the lot to match
+        // updateDelivery/deleteDelivery lock order.
+        const [linkedDelivery] = await tx
+          .select({
+            deliveryItemId: deliveryItems.id,
+            deliveryId: deliveries.id,
+            deliveryNumber: deliveries.number,
+          })
+          .from(deliveryItems)
+          .innerJoin(
+            deliveries,
+            and(
+              eq(deliveries.accountId, deliveryItems.accountId),
+              eq(deliveries.id, deliveryItems.deliveryId),
+              isNull(deliveries.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(deliveryItems.accountId, auth.accountId),
+              eq(deliveryItems.lotId, lotId),
+            ),
+          )
+          .limit(1)
+          .for("update", { of: deliveries });
+
         const [existingLot] = await tx
           .select()
           .from(inventoryLots)
@@ -676,29 +709,6 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           throw new Error("Failed to update inventory lot.");
         }
 
-        const [linkedDelivery] = await tx
-          .select({
-            deliveryItemId: deliveryItems.id,
-            deliveryId: deliveries.id,
-            deliveryNumber: deliveries.number,
-          })
-          .from(deliveryItems)
-          .innerJoin(
-            deliveries,
-            and(
-              eq(deliveries.accountId, deliveryItems.accountId),
-              eq(deliveries.id, deliveryItems.deliveryId),
-              isNull(deliveries.deletedAt),
-            ),
-          )
-          .where(
-            and(
-              eq(deliveryItems.accountId, auth.accountId),
-              eq(deliveryItems.lotId, lotId),
-            ),
-          )
-          .limit(1);
-
         if (linkedDelivery) {
           await tx
             .update(deliveryItems)
@@ -710,6 +720,18 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
               and(
                 eq(deliveryItems.accountId, auth.accountId),
                 eq(deliveryItems.id, linkedDelivery.deliveryItemId),
+              ),
+            );
+
+          await tx
+            .update(deliveries)
+            .set({
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(deliveries.accountId, auth.accountId),
+                eq(deliveries.id, linkedDelivery.deliveryId),
               ),
             );
         }

@@ -105,6 +105,7 @@ export function listInventoryLots(
     query: {
       variantId: query.variantId,
       activeOnly: query.activeOnly,
+      depletedOnly: query.depletedOnly,
       limit: query.limit,
     },
     signal,

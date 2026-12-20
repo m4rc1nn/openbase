@@ -605,7 +605,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                         {t("stockHeading")}
                       </h3>
                       <div className="flex flex-wrap items-center gap-2">
-                        {canWriteInventory ? (
+                        {canWriteInventory && !isArchived ? (
                           <Button
                             size="sm"
                             variant="outline"

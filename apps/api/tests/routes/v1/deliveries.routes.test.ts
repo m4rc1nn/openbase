@@ -281,4 +281,41 @@ describe("Deliveries /api/v1/deliveries routes", () => {
 
     await app.close();
   });
+
+  it("rejects delivery quantities exceeding PostgreSQL int32 max with 400", async () => {
+    const ctx = await createJwtTestContext();
+    const service = {
+      createDelivery: vi.fn(),
+      updateDelivery: vi.fn(),
+    } as unknown as DeliveriesService;
+    const app = await ctx.createApp({ deliveries: service });
+    const managerToken = await ctx.signUserToken({
+      accountId: ACCOUNT_ID,
+      role: "manager",
+      scopes: ["inventory:read", "inventory:write"],
+    });
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/deliveries",
+      headers: { authorization: `Bearer ${managerToken}` },
+      payload: {
+        items: [{ variantId: VARIANT_ID, quantity: 2147483648 }],
+      },
+    });
+    expect(createRes.statusCode).toBe(400);
+
+    const updateRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/deliveries/${DELIVERY_ID}`,
+      headers: { authorization: `Bearer ${managerToken}` },
+      payload: {
+        expectedUpdatedAt: sampleDetail.updatedAt,
+        items: [{ id: ITEM_ID, variantId: VARIANT_ID, quantity: 2147483648 }],
+      },
+    });
+    expect(updateRes.statusCode).toBe(400);
+
+    await app.close();
+  });
 });

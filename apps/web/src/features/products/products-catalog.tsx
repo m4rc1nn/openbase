@@ -412,26 +412,49 @@ export function ProductsCatalog() {
               <span>{t("bulk.editSelected")}</span>
             </Button>
 
-            {canWriteInventory && selectedActiveCount > 0 ? (
-              <Button
-                size="sm"
-                variant="outline"
-                nativeButton={false}
-                render={
-                  <Link
-                    href={`/deliveries/new?productIds=${encodeURIComponent(
-                      selectedProducts
-                        .filter((p) => p.status === ProductStatus.ACTIVE)
-                        .map((p) => p.id)
-                        .join(","),
-                    )}`}
-                  />
-                }
-              >
-                <PackagePlus aria-hidden="true" className="size-3.5" />
-                <span>{t("bulk.receiveDelivery")}</span>
-              </Button>
-            ) : null}
+            {(() => {
+              if (!canWriteInventory || selectedActiveCount === 0) {
+                return null;
+              }
+              const activeProductIds = Array.from(
+                new Set(
+                  selectedProducts
+                    .filter((p) => p.status === ProductStatus.ACTIVE)
+                    .map((p) => p.id),
+                ),
+              );
+              if (activeProductIds.length > 100) {
+                return (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled
+                    title={t("bulk.receiveDeliveryLimit", { max: 100 })}
+                  >
+                    <PackagePlus aria-hidden="true" className="size-3.5" />
+                    <span>{t("bulk.receiveDelivery")}</span>
+                  </Button>
+                );
+              }
+              return (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href={`/deliveries/new?productIds=${encodeURIComponent(
+                        activeProductIds.join(","),
+                      )}`}
+                    />
+                  }
+                >
+                  <PackagePlus aria-hidden="true" className="size-3.5" />
+                  <span>{t("bulk.receiveDelivery")}</span>
+                </Button>
+              );
+            })()}
 
             <Button
               type="button"

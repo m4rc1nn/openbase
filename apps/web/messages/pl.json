@@ -845,7 +845,8 @@
       "noActiveSelected": "Brak zaznaczonych aktywnych produktów",
       "noArchivedSelected": "Brak zaznaczonych zarchiwizowanych produktów",
       "editSelected": "Edycja zbiorcza (siatka)",
-      "receiveDelivery": "Przyjmij dostawę"
+      "receiveDelivery": "Przyjmij dostawę",
+      "receiveDeliveryLimit": "Zaznacz maksymalnie {max} aktywnych produktów, aby wstępnie wypełnić jedną dostawę"
     },
     "deleteConfirm": {
       "title": "Usunąć produkt?",
@@ -1870,7 +1871,9 @@
     "loadProductsErrorTitle": "Nie udało się załadować produktów",
     "loadMoreProducts": "Załaduj więcej produktów",
     "loadingPrefill": "Ładowanie wybranych wariantów produktów…",
+    "prefillErrorTitle": "Nie udało się załadować wybranych wariantów produktów",
     "prefillEmptyNotice": "Nie znaleziono aktywnych wariantów fizycznych dla wybranych produktów.",
+    "barcodeNoMatch": "Brak aktywnego produktu fizycznego dla kodu lub SKU \"{code}\".",
     "bulkHelpers": {
       "label": "Zastosuj do wszystkich pozycji",
       "expiryPlaceholder": "Data ważności",
@@ -1883,11 +1886,14 @@
     },
     "line": {
       "quantity": "Ilość",
+      "quantityAria": "Ilość dla {name} ({sku})",
       "decreaseQtyAria": "Zmniejsz ilość: {name}",
       "increaseQtyAria": "Zwiększ ilość: {name}",
       "expiryDate": "Data ważności",
+      "expiryAria": "Data ważności dla {name} ({sku})",
       "clearExpiryAria": "Wyczyść datę ważności: {name}",
       "unitPrice": "Cena zakupu ({currency})",
+      "unitPriceAria": "Cena zakupu ({currency}) dla {name} ({sku})",
       "subtotal": "Suma",
       "currentStock": "Na stanie: {count}",
       "consumedHint": "{consumed} wydano · {remaining} zostało",

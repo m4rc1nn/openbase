@@ -3,6 +3,7 @@ import { CursorPageInfoSchema } from "./common";
 import { IsoDateSchema } from "./inventory";
 
 export const MAX_DELIVERY_ITEMS = 200;
+export const MAX_PG_INT32 = 2147483647;
 
 export const DeliveryPreviewItemSchema = Type.Object(
   {
@@ -111,7 +112,7 @@ export type DeliveryPrefillVariant = Static<
 export const CreateDeliveryItemInputSchema = Type.Object(
   {
     variantId: Type.String({ format: "uuid" }),
-    quantity: Type.Integer({ minimum: 1 }),
+    quantity: Type.Integer({ minimum: 1, maximum: MAX_PG_INT32 }),
     expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     unitPurchasePriceGross: Type.Optional(
       Type.Union([
@@ -153,7 +154,7 @@ export const UpdateDeliveryItemInputSchema = Type.Object(
   {
     id: Type.Optional(Type.String({ format: "uuid" })),
     variantId: Type.String({ format: "uuid" }),
-    quantity: Type.Integer({ minimum: 1 }),
+    quantity: Type.Integer({ minimum: 1, maximum: MAX_PG_INT32 }),
     expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     unitPurchasePriceGross: Type.Optional(
       Type.Union([
@@ -162,6 +163,7 @@ export const UpdateDeliveryItemInputSchema = Type.Object(
       ]),
     ),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 8 })),
+    updateVariantPurchasePrice: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

@@ -64,7 +64,7 @@ export function DeliveriesCatalog() {
     null,
   );
 
-  const receivedFrom = useMemo(() => computeDateFrom(datePreset), [datePreset]);
+  const receivedFrom = computeDateFrom(datePreset);
 
   const deliveriesQuery = useInfiniteDeliveries({
     search: debouncedSearch || undefined,

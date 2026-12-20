@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CalendarPlus, Minus, Plus, Search, Trash2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
+import { listProducts } from "@/lib/api";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
@@ -110,12 +111,14 @@ export interface DeliveryItemsEditorProps {
   readonly value: readonly DeliveryLineDraft[];
   readonly onChange: (next: readonly DeliveryLineDraft[]) => void;
   readonly isEditMode?: boolean;
+  readonly disabled?: boolean;
 }
 
 export function DeliveryItemsEditor({
   value,
   onChange,
   isEditMode = false,
+  disabled = false,
 }: DeliveryItemsEditorProps) {
   const t = useTranslations("deliveries");
   const tCommon = useTranslations("common");
@@ -126,8 +129,12 @@ export function DeliveryItemsEditor({
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [bulkExpiry, setBulkExpiry] = useState("");
   const [bulkQty, setBulkQty] = useState("1");
+  const [barcodeNoMatch, setBarcodeNoMatch] = useState<string | null>(null);
+  const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false);
+  const barcodeLookupInFlightRef = useRef(false);
 
   const isAtLimit = value.length >= MAX_DELIVERY_ITEMS;
+  const isLocked = disabled || isAtLimit;
 
   const productsQuery = useInfiniteProducts({
     status: ProductStatus.ACTIVE,
@@ -165,7 +172,7 @@ export function DeliveryItemsEditor({
     product: ProductSummary,
     variant: ProductVariant,
   ) => {
-    if (isAtLimit) return;
+    if (isLocked) return;
     onChange([...value, makeDraftFromVariant(product, variant)]);
   };
 
@@ -173,7 +180,7 @@ export function DeliveryItemsEditor({
     product: ProductSummary,
     variants: readonly ProductVariant[],
   ) => {
-    if (isAtLimit) return;
+    if (isLocked) return;
     const remainingCapacity = MAX_DELIVERY_ITEMS - value.length;
     const existingIds = new Set(value.map((line) => line.variantId));
     const toAdd = variants
@@ -197,23 +204,49 @@ export function DeliveryItemsEditor({
     if (event.key !== "Enter") {
       return;
     }
-    const query = search.trim().toLowerCase();
-    if (!query || isAtLimit) {
+    // Always prevent Enter inside product search from submitting the delivery form.
+    event.preventDefault();
+
+    const rawQuery = search.trim();
+    const query = rawQuery.toLowerCase();
+    if (!query || isLocked || barcodeLookupInFlightRef.current) {
       return;
     }
-    for (const entry of candidateProducts) {
-      const exact = entry.variants.find(
-        (variant) =>
-          (variant.ean && variant.ean.toLowerCase() === query) ||
-          variant.sku.toLowerCase() === query,
-      );
-      if (exact) {
-        event.preventDefault();
-        handleAddVariant(entry.product, exact);
-        setSearch("");
-        return;
-      }
-    }
+
+    barcodeLookupInFlightRef.current = true;
+    setIsLookingUpBarcode(true);
+    setBarcodeNoMatch(null);
+
+    void listProducts({
+      status: ProductStatus.ACTIVE,
+      kind: ProductVariantKind.STANDARD,
+      search: rawQuery,
+      limit: 15,
+    })
+      .then((res) => {
+        for (const product of res.data) {
+          const exact = product.variants.find(
+            (variant) =>
+              variant.kind !== ProductVariantKind.BUNDLE &&
+              ((variant.ean && variant.ean.toLowerCase() === query) ||
+                variant.sku.toLowerCase() === query),
+          );
+          if (exact) {
+            handleAddVariant(product, exact);
+            setSearch("");
+            setBarcodeNoMatch(null);
+            return;
+          }
+        }
+        setBarcodeNoMatch(rawQuery);
+      })
+      .catch(() => {
+        setBarcodeNoMatch(rawQuery);
+      })
+      .finally(() => {
+        barcodeLookupInFlightRef.current = false;
+        setIsLookingUpBarcode(false);
+      });
   };
 
   const updateLine = (localKey: string, patch: Partial<DeliveryLineDraft>) => {
@@ -225,7 +258,7 @@ export function DeliveryItemsEditor({
   };
 
   const handleDuplicateLine = (source: DeliveryLineDraft) => {
-    if (isAtLimit) return;
+    if (isLocked) return;
     const index = value.findIndex((line) => line.localKey === source.localKey);
     if (index === -1) return;
     const clone: DeliveryLineDraft = {
@@ -251,7 +284,7 @@ export function DeliveryItemsEditor({
   };
 
   const handleRemoveLine = (line: DeliveryLineDraft) => {
-    if (line.consumedQuantity > 0) return;
+    if (disabled || line.consumedQuantity > 0) return;
     onChange(value.filter((item) => item.localKey !== line.localKey));
   };
 
@@ -293,14 +326,28 @@ export function DeliveryItemsEditor({
           />
           <Input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              if (barcodeNoMatch !== null) {
+                setBarcodeNoMatch(null);
+              }
+            }}
             onKeyDown={handleSearchKeyDown}
             placeholder={t("addSearchPlaceholder")}
             aria-label={t("addSearchPlaceholder")}
-            disabled={isAtLimit}
+            disabled={isLocked || isLookingUpBarcode}
             className="bg-background pl-9"
           />
         </div>
+
+        {barcodeNoMatch ? (
+          <p
+            role="status"
+            className="px-1 text-xs text-amber-700 dark:text-amber-300"
+          >
+            {t("barcodeNoMatch", { code: barcodeNoMatch })}
+          </p>
+        ) : null}
 
         {productsQuery.error ? (
           <ProblemAlert
@@ -347,7 +394,7 @@ export function DeliveryItemsEditor({
                       type="button"
                       size="xs"
                       variant="secondary"
-                      disabled={isAtLimit}
+                      disabled={isLocked}
                       onClick={() => handleAddAllVariants(product, variants)}
                     >
                       <Plus aria-hidden="true" className="size-3.5" />
@@ -393,7 +440,7 @@ export function DeliveryItemsEditor({
                           type="button"
                           size="xs"
                           variant="outline"
-                          disabled={isAtLimit}
+                          disabled={isLocked}
                           onClick={() => handleAddVariant(product, variant)}
                         >
                           <Plus aria-hidden="true" className="size-3" />
@@ -432,6 +479,7 @@ export function DeliveryItemsEditor({
             <Input
               type="date"
               value={bulkExpiry}
+              disabled={disabled}
               onChange={(event) => setBulkExpiry(event.target.value)}
               aria-label={t("bulkHelpers.expiryPlaceholder")}
               className="h-8 w-40 bg-background text-xs"
@@ -440,7 +488,7 @@ export function DeliveryItemsEditor({
               type="button"
               size="xs"
               variant="outline"
-              disabled={!bulkExpiry.trim()}
+              disabled={disabled || !bulkExpiry.trim()}
               onClick={() => handleApplyBulkExpiry(true)}
             >
               {t("bulkHelpers.applyExpiryEmptyOnly")}
@@ -449,7 +497,7 @@ export function DeliveryItemsEditor({
               type="button"
               size="xs"
               variant="outline"
-              disabled={!bulkExpiry.trim()}
+              disabled={disabled || !bulkExpiry.trim()}
               onClick={() => handleApplyBulkExpiry(false)}
             >
               {t("bulkHelpers.applyExpiry")}
@@ -461,6 +509,7 @@ export function DeliveryItemsEditor({
               type="number"
               min={1}
               value={bulkQty}
+              disabled={disabled}
               onChange={(event) => setBulkQty(event.target.value)}
               aria-label={t("bulkHelpers.quantityPlaceholder")}
               className="h-8 w-20 bg-background text-xs tabular-nums"
@@ -469,6 +518,7 @@ export function DeliveryItemsEditor({
               type="button"
               size="xs"
               variant="outline"
+              disabled={disabled}
               onClick={handleApplyBulkQuantity}
             >
               {t("bulkHelpers.applyQuantity")}
@@ -559,7 +609,10 @@ export function DeliveryItemsEditor({
 
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-muted-foreground">
+                    <label
+                      htmlFor={`delivery-line-qty-${line.localKey}`}
+                      className="block text-[11px] font-medium text-muted-foreground"
+                    >
                       {t("line.quantity")}
                     </label>
                     <div className="flex items-center gap-1">
@@ -571,7 +624,7 @@ export function DeliveryItemsEditor({
                         aria-label={t("line.decreaseQtyAria", {
                           name: displayLabel,
                         })}
-                        disabled={line.quantity <= minQty}
+                        disabled={disabled || line.quantity <= minQty}
                         onClick={() =>
                           updateLine(line.localKey, {
                             quantity: Math.max(minQty, line.quantity - 1),
@@ -581,9 +634,15 @@ export function DeliveryItemsEditor({
                         <Minus aria-hidden="true" className="size-3.5" />
                       </Button>
                       <Input
+                        id={`delivery-line-qty-${line.localKey}`}
                         type="number"
                         min={minQty}
                         value={line.quantity}
+                        disabled={disabled}
+                        aria-label={t("line.quantityAria", {
+                          name: displayLabel,
+                          sku: line.sku,
+                        })}
                         onChange={(event) => {
                           const parsed = Number.parseInt(
                             event.target.value,
@@ -605,6 +664,7 @@ export function DeliveryItemsEditor({
                         aria-label={t("line.increaseQtyAria", {
                           name: displayLabel,
                         })}
+                        disabled={disabled}
                         onClick={() =>
                           updateLine(line.localKey, {
                             quantity: line.quantity + 1,
@@ -622,13 +682,22 @@ export function DeliveryItemsEditor({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-muted-foreground">
+                    <label
+                      htmlFor={`delivery-line-expiry-${line.localKey}`}
+                      className="block text-[11px] font-medium text-muted-foreground"
+                    >
                       {t("line.expiryDate")}
                     </label>
                     <div className="flex items-center gap-1">
                       <Input
+                        id={`delivery-line-expiry-${line.localKey}`}
                         type="date"
                         value={line.expiresAt}
+                        disabled={disabled}
+                        aria-label={t("line.expiryAria", {
+                          name: displayLabel,
+                          sku: line.sku,
+                        })}
                         onChange={(event) =>
                           updateLine(line.localKey, {
                             expiresAt: event.target.value,
@@ -642,6 +711,7 @@ export function DeliveryItemsEditor({
                           variant="ghost"
                           size="icon"
                           className="size-8 text-muted-foreground"
+                          disabled={disabled}
                           aria-label={t("line.clearExpiryAria", {
                             name: displayLabel,
                           })}
@@ -656,13 +726,23 @@ export function DeliveryItemsEditor({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-muted-foreground">
+                    <label
+                      htmlFor={`delivery-line-price-${line.localKey}`}
+                      className="block text-[11px] font-medium text-muted-foreground"
+                    >
                       {t("line.unitPrice", { currency: line.currency })}
                     </label>
                     <Input
+                      id={`delivery-line-price-${line.localKey}`}
                       type="text"
                       inputMode="decimal"
                       value={line.unitPurchasePriceGross}
+                      disabled={disabled}
+                      aria-label={t("line.unitPriceAria", {
+                        name: displayLabel,
+                        sku: line.sku,
+                        currency: line.currency,
+                      })}
                       onChange={(event) =>
                         updateLine(line.localKey, {
                           unitPurchasePriceGross: event.target.value,
@@ -695,7 +775,7 @@ export function DeliveryItemsEditor({
                       className="size-8 text-muted-foreground"
                       title={t("line.duplicateForExpiry")}
                       aria-label={t("line.duplicateForExpiry")}
-                      disabled={isAtLimit}
+                      disabled={isLocked}
                       onClick={() => handleDuplicateLine(line)}
                     >
                       <CalendarPlus aria-hidden="true" className="size-4" />
@@ -713,7 +793,7 @@ export function DeliveryItemsEditor({
                           : t("line.removeLine")
                       }
                       aria-label={t("line.removeLine")}
-                      disabled={isRemoveBlocked}
+                      disabled={disabled || isRemoveBlocked}
                       onClick={() => handleRemoveLine(line)}
                     >
                       <Trash2 aria-hidden="true" className="size-4" />

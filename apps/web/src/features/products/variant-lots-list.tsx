@@ -30,16 +30,32 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
   const [showDepleted, setShowDepleted] = useState(false);
   const [editingLot, setEditingLot] = useState<InventoryLot | null>(null);
 
-  const lotsQuery = useInventoryLots({
+  const activeLotsQuery = useInventoryLots({
     variantId,
-    activeOnly: !showDepleted,
+    activeOnly: true,
     limit: 50,
   });
+  const depletedLotsQuery = useInventoryLots(
+    {
+      variantId,
+      activeOnly: false,
+      depletedOnly: true,
+      limit: 50,
+    },
+    showDepleted,
+  );
 
-  const lots = lotsQuery.data?.data ?? [];
+  const activeLots = activeLotsQuery.data?.data ?? [];
+  const activeLotIds = new Set(activeLots.map((lot) => lot.id));
+  const depletedLots = showDepleted
+    ? (depletedLotsQuery.data?.data ?? []).filter(
+        (lot) => !activeLotIds.has(lot.id),
+      )
+    : [];
+  const lots = [...activeLots, ...depletedLots];
   const dispatchRankByLotId = new Map<string, number>();
   let nextRank = 1;
-  for (const lot of lots) {
+  for (const lot of activeLots) {
     if (
       lot.remainingQuantity > 0 &&
       classifyExpiryDate(lot.expiresAt) !== "expired"
@@ -68,9 +84,10 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
         </div>
       </div>
 
-      {lotsQuery.isLoading ? (
+      {activeLotsQuery.isLoading ? (
         <QueryLoadingCard loadingLabel={t("lotsHeading")} rows={2} />
-      ) : lots.length === 0 ? (
+      ) : lots.length === 0 &&
+        !(showDepleted && depletedLotsQuery.isLoading) ? (
         <p className="text-xs text-muted-foreground">{t("noActiveLots")}</p>
       ) : (
         <div className="space-y-1.5">
