@@ -1,5 +1,5 @@
 # Production override: exposes ONLY the Next.js Operator Console (web) behind your TLS reverse proxy.
-# Internal infrastructure (PostgreSQL, Redis, Temporal, MinIO, Fastify API) publishes zero host ports.
+# Internal infrastructure (PostgreSQL, Temporal, Fastify API) publishes zero host ports.
 #
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d --build
@@ -8,13 +8,7 @@ services:
   postgres:
     ports: !reset []
 
-  redis:
-    ports: !reset []
-
   temporal:
-    ports: !reset []
-
-  minio:
     ports: !reset []
 
   api:
