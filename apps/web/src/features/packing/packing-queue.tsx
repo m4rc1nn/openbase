@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   extractOrderOperationalSignals,
   OrderStatus,
@@ -36,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getOrderDetail, listOrders } from "@/lib/api";
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { isUuidString, mergePackableOrders } from "./packing-state";
 import { usePackableOrdersQuery } from "./use-packing-queries";
@@ -43,6 +45,41 @@ import { usePackableOrdersQuery } from "./use-packing-queries";
 export interface PackingQueueProps {
   readonly selectedOrderId: string | null;
   readonly onSelectOrder: (orderId: string) => void;
+}
+
+interface PackingQueueItemButtonProps {
+  readonly isSelected: boolean;
+  readonly onSelect: () => void;
+  readonly onPrefetch: () => void;
+  readonly children: ReactNode;
+}
+
+function PackingQueueItemButton({
+  isSelected,
+  onSelect,
+  onPrefetch,
+  children,
+}: PackingQueueItemButtonProps) {
+  const hoverHandlers = useHoverIntent(isSelected ? undefined : onPrefetch);
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      onMouseEnter={hoverHandlers.onMouseEnter}
+      onMouseLeave={hoverHandlers.onMouseLeave}
+      onFocus={hoverHandlers.onFocus}
+      aria-pressed={isSelected}
+      className={cn(
+        "w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        isSelected
+          ? "border-primary bg-accent/60"
+          : "bg-card hover:bg-muted/50",
+      )}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function PackingQueue({
@@ -53,6 +90,7 @@ export function PackingQueue({
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const locale = useLocale();
+  const queryClient = useQueryClient();
 
   const [lookupInput, setLookupInput] = useState("");
   const [activeSearchTerm, setActiveSearchTerm] = useState<string | undefined>(
@@ -331,20 +369,16 @@ export function PackingQueue({
 
               return (
                 <li key={order.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
+                  <PackingQueueItemButton
+                    isSelected={isSelected}
+                    onSelect={() => {
                       setLookupNoticeOrder(null);
                       setLookupNotFoundQuery(null);
                       onSelectOrder(order.id);
                     }}
-                    aria-pressed={isSelected}
-                    className={cn(
-                      "w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      isSelected
-                        ? "border-primary bg-accent/60"
-                        : "bg-card hover:bg-muted/50",
-                    )}
+                    onPrefetch={() =>
+                      prefetchOrderDetail(queryClient, order.id)
+                    }
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-medium text-foreground">
@@ -442,7 +476,7 @@ export function PackingQueue({
                         </span>
                       ) : null}
                     </div>
-                  </button>
+                  </PackingQueueItemButton>
                 </li>
               );
             })}

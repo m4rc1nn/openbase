@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -17,6 +18,7 @@ import {
 } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { prefetchDeliveryDetail } from "@/lib/prefetch";
 
 const columnHelper = createColumnHelper<DeliverySummary>();
 
@@ -39,6 +41,7 @@ export function DeliveriesTable({
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const data = useMemo(() => [...deliveries], [deliveries]);
 
@@ -165,6 +168,8 @@ export function DeliveriesTable({
                 ariaLabel: t("editDeliveryAria", { number: delivery.number }),
                 icon: <Pencil aria-hidden="true" className="size-4" />,
                 href: editHref,
+                onPrefetch: () =>
+                  prefetchDeliveryDetail(queryClient, delivery.id),
               }}
               groups={[
                 {
@@ -189,7 +194,7 @@ export function DeliveriesTable({
         },
       }),
     ],
-    [locale, onDelete, t, tTable],
+    [locale, onDelete, queryClient, t, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

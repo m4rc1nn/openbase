@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 
 export type UnderlineTabTone = "default" | "danger" | "warning";
@@ -13,6 +14,7 @@ export interface UnderlineTabItem<TId extends string = string> {
   readonly tone?: UnderlineTabTone;
   readonly icon?: ReactNode;
   readonly onSelect: () => void;
+  readonly onPrefetch?: () => void;
 }
 
 export interface UnderlineTabBarProps<TId extends string = string> {
@@ -80,6 +82,45 @@ export function getUnderlineTabClassName(
   );
 }
 
+interface UnderlineTabButtonProps<TId extends string = string> {
+  readonly item: UnderlineTabItem<TId>;
+}
+
+function UnderlineTabButton<TId extends string = string>({
+  item,
+}: UnderlineTabButtonProps<TId>) {
+  const tone = item.tone ?? "default";
+  const hasCountHighlight = typeof item.count === "number" && item.count > 0;
+  const hoverHandlers = useHoverIntent(
+    item.active ? undefined : item.onPrefetch,
+  );
+
+  return (
+    <button
+      type="button"
+      aria-pressed={item.active}
+      onClick={item.onSelect}
+      onMouseEnter={hoverHandlers.onMouseEnter}
+      onMouseLeave={hoverHandlers.onMouseLeave}
+      onFocus={hoverHandlers.onFocus}
+      className={getUnderlineTabClassName(item.active, tone, hasCountHighlight)}
+    >
+      {item.icon}
+      <span>{item.label}</span>
+      {typeof item.count === "number" ? (
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-xs leading-none font-medium tabular-nums",
+            getCountClasses(item.active, tone, item.count),
+          )}
+        >
+          {item.count}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 export function UnderlineTabBar<TId extends string = string>({
   items,
   ariaLabel,
@@ -95,37 +136,9 @@ export function UnderlineTabBar<TId extends string = string>({
         className,
       )}
     >
-      {items.map((item) => {
-        const tone = item.tone ?? "default";
-        const hasCountHighlight =
-          typeof item.count === "number" && item.count > 0;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={item.active}
-            onClick={item.onSelect}
-            className={getUnderlineTabClassName(
-              item.active,
-              tone,
-              hasCountHighlight,
-            )}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-            {typeof item.count === "number" ? (
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-xs leading-none font-medium tabular-nums",
-                  getCountClasses(item.active, tone, item.count),
-                )}
-              >
-                {item.count}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
+      {items.map((item) => (
+        <UnderlineTabButton key={item.id} item={item} />
+      ))}
       {trailing ? (
         <div className="ml-auto flex shrink-0 items-center pl-2">
           {trailing}

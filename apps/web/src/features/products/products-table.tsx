@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -24,6 +25,7 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { prefetchProductDetail } from "@/lib/prefetch";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductStock } from "./price-summary";
@@ -56,6 +58,7 @@ export function ProductsTable({
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
+  const queryClient = useQueryClient();
   const data = useMemo(() => [...products], [products]);
 
   const columns = useMemo(
@@ -244,13 +247,15 @@ export function ProductsTable({
                 ariaLabel: t("table.openDetails", { name: product.name }),
                 icon: <Pencil aria-hidden="true" className="size-4" />,
                 href: `/products/${encodeURIComponent(product.id)}`,
+                onPrefetch: () =>
+                  prefetchProductDetail(queryClient, product.id),
               }}
             />
           );
         },
       }),
     ],
-    [expandedProductId, onToggleExpand, t, tBundles, tTable],
+    [expandedProductId, onToggleExpand, queryClient, t, tBundles, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

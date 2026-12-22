@@ -208,7 +208,6 @@
       "customDatesAria": "Wybierz własny zakres dat",
       "clearDates": "Wyczyść daty",
       "clearFilters": "Wyczyść filtry",
-      "timesInZone": "Czas lokalny: {timeZone}",
       "integrationsUnavailable": "Filtr kanałów jest tymczasowo niedostępny: {reason}",
       "viewModeAria": "Tryb widoku zamówień",
       "viewMode": {

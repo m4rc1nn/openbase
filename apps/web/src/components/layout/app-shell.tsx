@@ -8,6 +8,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
   ChevronsUpDown,
@@ -62,6 +63,7 @@ import {
   type AppLocale,
 } from "@/i18n/config";
 import { logoutAllSessions, logoutSession } from "@/lib/api/auth";
+import { prefetchRouteData, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { useAuth } from "./auth-context";
@@ -104,6 +106,45 @@ function useIsMounted(): boolean {
   );
 }
 
+interface SidebarNavMenuItemProps {
+  readonly href: string;
+  readonly icon: NavIconName;
+  readonly label: string;
+  readonly isActive: boolean;
+  readonly onPrefetch: () => void;
+}
+
+function SidebarNavMenuItem({
+  href,
+  icon,
+  label,
+  isActive,
+  onPrefetch,
+}: SidebarNavMenuItemProps) {
+  const hoverHandlers = useHoverIntent(isActive ? undefined : onPrefetch);
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isActive}
+        tooltip={label}
+        render={
+          <Link
+            href={href}
+            aria-current={isActive ? "page" : undefined}
+            onMouseEnter={hoverHandlers.onMouseEnter}
+            onMouseLeave={hoverHandlers.onMouseLeave}
+            onFocus={hoverHandlers.onFocus}
+          />
+        }
+      >
+        {renderNavIcon(icon)}
+        <span className="group-data-[collapsible=icon]:hidden">{label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 export interface AppShellProps {
   readonly children: ReactNode;
 }
@@ -111,6 +152,7 @@ export interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const { resolvedTheme, systemTheme, setTheme } = useTheme();
   const mounted = useIsMounted();
@@ -240,23 +282,17 @@ export function AppShell({ children }: AppShellProps) {
                       const label = tNav(`${item.key}.label`);
 
                       return (
-                        <SidebarMenuItem key={item.href}>
-                          <SidebarMenuButton
-                            isActive={isActive}
-                            tooltip={label}
-                            render={
-                              <Link
-                                href={item.href}
-                                aria-current={isActive ? "page" : undefined}
-                              />
-                            }
-                          >
-                            {renderNavIcon(item.icon)}
-                            <span className="group-data-[collapsible=icon]:hidden">
-                              {label}
-                            </span>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
+                        <SidebarNavMenuItem
+                          key={item.href}
+                          href={item.href}
+                          icon={item.icon}
+                          label={label}
+                          isActive={isActive}
+                          onPrefetch={() => {
+                            router.prefetch(item.href);
+                            prefetchRouteData(queryClient, item.href);
+                          }}
+                        />
                       );
                     })}
                   </SidebarMenu>

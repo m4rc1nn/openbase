@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -41,6 +42,7 @@ export function useInfiniteDeliveries(filters: DeliveriesQuery) {
       lastPage.pageInfo.hasMore
         ? (lastPage.pageInfo.nextCursor ?? undefined)
         : undefined,
+    placeholderData: keepPreviousData,
   });
 }
 

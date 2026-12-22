@@ -16,13 +16,13 @@ import {
   DataTableSkeleton,
   useEntitySelection,
 } from "@/components/data-table";
+import { useAuth } from "@/components/layout/auth-context";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
 import { useOrdersBatchActions } from "./use-orders-batch-actions";
-import { formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { BatchStatusBar } from "./batch-status-bar";
@@ -65,9 +65,12 @@ export interface OrdersInboxProps {
 }
 
 export function OrdersInbox({
-  canSyncOrders = false,
+  canSyncOrders,
   showHeader = false,
 }: OrdersInboxProps) {
+  const { user } = useAuth();
+  const resolvedCanSyncOrders =
+    canSyncOrders ?? Boolean(user?.scopes.includes("integrations:write"));
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const locale = useLocale();
@@ -162,22 +165,6 @@ export function OrdersInbox({
       ),
     [integrations],
   );
-
-  const lastMarketplaceSyncAt = useMemo(() => {
-    let latestMs = Number.NEGATIVE_INFINITY;
-    let latestIso: string | null = null;
-    for (const integration of activeMarketplaceIntegrations) {
-      if (!integration.lastSyncAt) {
-        continue;
-      }
-      const parsed = Date.parse(integration.lastSyncAt);
-      if (!Number.isNaN(parsed) && parsed > latestMs) {
-        latestMs = parsed;
-        latestIso = integration.lastSyncAt;
-      }
-    }
-    return latestIso;
-  }, [activeMarketplaceIntegrations]);
 
   const integrationNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -342,15 +329,8 @@ export function OrdersInbox({
     pendingTransition?.kind === "batch" ? batchError : singleError;
 
   const syncControl =
-    canSyncOrders && activeMarketplaceIntegrations.length > 0 ? (
+    resolvedCanSyncOrders && activeMarketplaceIntegrations.length > 0 ? (
       <div className="flex flex-wrap items-center gap-2">
-        {lastMarketplaceSyncAt ? (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {tOrders("toolbar.lastSync", {
-              timestamp: formatTimestamp(lastMarketplaceSyncAt, locale),
-            })}
-          </span>
-        ) : null}
         <Button
           type="button"
           variant="outline"
@@ -435,32 +415,44 @@ export function OrdersInbox({
           onClearFilters={handleClearFilters}
         />
       ) : ordersViewMode === "blocks" ? (
-        <OrdersBlockList
-          orders={loadedOrders}
-          integrationNames={integrationNames}
-          rowSelection={rowSelection}
-          onRowSelectionChange={onRowSelectionChange}
-          hasNextPage={Boolean(ordersQuery.hasNextPage)}
-          isFetchingNextPage={ordersQuery.isFetchingNextPage}
-          onLoadMore={() => {
-            void ordersQuery.fetchNextPage();
-          }}
-          getDetailHref={getDetailHref}
-        />
+        <div
+          className={cn(
+            ordersQuery.isPlaceholderData && "opacity-60 transition-opacity",
+          )}
+        >
+          <OrdersBlockList
+            orders={loadedOrders}
+            integrationNames={integrationNames}
+            rowSelection={rowSelection}
+            onRowSelectionChange={onRowSelectionChange}
+            hasNextPage={Boolean(ordersQuery.hasNextPage)}
+            isFetchingNextPage={ordersQuery.isFetchingNextPage}
+            onLoadMore={() => {
+              void ordersQuery.fetchNextPage();
+            }}
+            getDetailHref={getDetailHref}
+          />
+        </div>
       ) : (
-        <OrdersTable
-          orders={loadedOrders}
-          integrationNames={integrationNames}
-          rowSelection={rowSelection}
-          onRowSelectionChange={onRowSelectionChange}
-          hasNextPage={Boolean(ordersQuery.hasNextPage)}
-          isFetchingNextPage={ordersQuery.isFetchingNextPage}
-          onLoadMore={() => {
-            void ordersQuery.fetchNextPage();
-          }}
-          getDetailHref={getDetailHref}
-          onRequestStatusTransition={handleRequestSingleTransition}
-        />
+        <div
+          className={cn(
+            ordersQuery.isPlaceholderData && "opacity-60 transition-opacity",
+          )}
+        >
+          <OrdersTable
+            orders={loadedOrders}
+            integrationNames={integrationNames}
+            rowSelection={rowSelection}
+            onRowSelectionChange={onRowSelectionChange}
+            hasNextPage={Boolean(ordersQuery.hasNextPage)}
+            isFetchingNextPage={ordersQuery.isFetchingNextPage}
+            onLoadMore={() => {
+              void ordersQuery.fetchNextPage();
+            }}
+            getDetailHref={getDetailHref}
+            onRequestStatusTransition={handleRequestSingleTransition}
+          />
+        </div>
       )}
 
       <BatchStatusBar

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import type { DeliverySummary } from "@openbase/contracts";
 import { PackagePlus, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -20,6 +21,8 @@ import { useToast } from "@/components/openbase/toast-provider";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
+import { prefetchDeliveriesList } from "@/lib/prefetch";
+import { cn } from "@/lib/utils";
 import { DeliveriesTable } from "./deliveries-table";
 import {
   useDeleteDeliveryMutation,
@@ -54,6 +57,7 @@ export function DeliveriesCatalog() {
   const t = useTranslations("deliveries");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
 
@@ -150,24 +154,48 @@ export function DeliveriesCatalog() {
                 label: t("dateFilters.all"),
                 active: datePreset === "ALL",
                 onSelect: () => setDatePreset("ALL"),
+                onPrefetch: () =>
+                  prefetchDeliveriesList(queryClient, {
+                    search: debouncedSearch || undefined,
+                    receivedFrom: computeDateFrom("ALL"),
+                    limit: 50,
+                  }),
               },
               {
                 id: "today",
                 label: t("dateFilters.today"),
                 active: datePreset === "TODAY",
                 onSelect: () => setDatePreset("TODAY"),
+                onPrefetch: () =>
+                  prefetchDeliveriesList(queryClient, {
+                    search: debouncedSearch || undefined,
+                    receivedFrom: computeDateFrom("TODAY"),
+                    limit: 50,
+                  }),
               },
               {
                 id: "7d",
                 label: t("dateFilters.last7Days"),
                 active: datePreset === "7D",
                 onSelect: () => setDatePreset("7D"),
+                onPrefetch: () =>
+                  prefetchDeliveriesList(queryClient, {
+                    search: debouncedSearch || undefined,
+                    receivedFrom: computeDateFrom("7D"),
+                    limit: 50,
+                  }),
               },
               {
                 id: "30d",
                 label: t("dateFilters.last30Days"),
                 active: datePreset === "30D",
                 onSelect: () => setDatePreset("30D"),
+                onPrefetch: () =>
+                  prefetchDeliveriesList(queryClient, {
+                    search: debouncedSearch || undefined,
+                    receivedFrom: computeDateFrom("30D"),
+                    limit: 50,
+                  }),
               },
             ]}
           />
@@ -213,16 +241,23 @@ export function DeliveriesCatalog() {
           onClearFilters={handleClearFilters}
         />
       ) : (
-        <DeliveriesTable
-          deliveries={deliveries}
-          hasNextPage={Boolean(deliveriesQuery.hasNextPage)}
-          isFetchingNextPage={deliveriesQuery.isFetchingNextPage}
-          onLoadMore={() => void deliveriesQuery.fetchNextPage()}
-          onDelete={(delivery) => {
-            deleteMutation.reset();
-            setPendingDelete(delivery);
-          }}
-        />
+        <div
+          className={cn(
+            deliveriesQuery.isPlaceholderData &&
+              "opacity-60 transition-opacity",
+          )}
+        >
+          <DeliveriesTable
+            deliveries={deliveries}
+            hasNextPage={Boolean(deliveriesQuery.hasNextPage)}
+            isFetchingNextPage={deliveriesQuery.isFetchingNextPage}
+            onLoadMore={() => void deliveriesQuery.fetchNextPage()}
+            onDelete={(delivery) => {
+              deleteMutation.reset();
+              setPendingDelete(delivery);
+            }}
+          />
+        </div>
       )}
 
       <ConfirmActionDialog

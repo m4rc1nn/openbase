@@ -27,7 +27,10 @@ import { OrdersBlockList } from "@/features/orders/orders-block-list";
 import { OrdersTable } from "@/features/orders/orders-table";
 import { OrdersToolbar } from "@/features/orders/orders-toolbar";
 import { StatusTransitionDialog } from "@/features/orders/status-transition-dialog";
-import { useUpdateOrderStatusMutation } from "@/features/orders/use-orders-queries";
+import {
+  useOrdersInfiniteQuery,
+  useUpdateOrderStatusMutation,
+} from "@/features/orders/use-orders-queries";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { ApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
@@ -40,6 +43,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),
     replace: (...args: unknown[]) => mockRouterReplace(...args),
+    prefetch: vi.fn(),
   }),
   usePathname: () => "/orders/ord-1",
   useSearchParams: () => mockSearchParams,
@@ -1035,5 +1039,92 @@ describe("OrdersBlockList and view toggle", () => {
 
     fireEvent.click(tableBtn);
     expect(onViewModeChange).toHaveBeenCalledWith("table");
+  });
+
+  it("keeps tab counts visible via keepPreviousData while switching order tabs", async () => {
+    const unpaidResponse: ListOrdersResponse = {
+      data: [makeOrder("ord-unpaid-1", OrderStatus.NEW, "ALG-U-1")],
+      pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+      counts: {
+        toShip: 4,
+        unpaid: 1,
+        dispatched: 2,
+        delivered: 5,
+        cancelledReturned: 0,
+        all: 12,
+      },
+    };
+    const allResponse: ListOrdersResponse = {
+      data: [makeOrder("ord-all-1", OrderStatus.PAID, "ALG-A-1")],
+      pageInfo: { nextCursor: null, hasMore: false, limit: 50 },
+      counts: {
+        toShip: 4,
+        unpaid: 1,
+        dispatched: 2,
+        delivered: 5,
+        cancelledReturned: 0,
+        all: 12,
+      },
+    };
+
+    let resolveSecondFetch: ((res: Response) => void) | null = null;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(unpaidResponse), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecondFetch = resolve;
+          }),
+      );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { result, rerender } = renderHook(
+      ({ statusGroup }: { readonly statusGroup?: OrderStatusGroup }) =>
+        useOrdersInfiniteQuery({ statusGroup }),
+      {
+        initialProps: {
+          statusGroup: OrderStatusGroup.UNPAID as OrderStatusGroup | undefined,
+        },
+        wrapper: createTestWrapper({ locale: "en", queryClient }),
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.data?.pages[0]?.counts?.all).toBe(12);
+    });
+
+    rerender({ statusGroup: undefined });
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(result.current.isPlaceholderData).toBe(true);
+    expect(result.current.data?.pages[0]?.counts).toEqual(
+      unpaidResponse.counts,
+    );
+
+    act(() => {
+      resolveSecondFetch?.(
+        new Response(JSON.stringify(allResponse), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.isPlaceholderData).toBe(false);
+    });
+    expect(result.current.data?.pages[0]?.data[0]?.id).toBe("ord-all-1");
+    expect(result.current.data?.pages[0]?.counts?.all).toBe(12);
   });
 });

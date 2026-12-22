@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ORDER_STATUS_TRANSITIONS,
   OrderStatus,
@@ -32,6 +34,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
+import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { isDestructiveOrderStatus } from "./order-status-actions";
 
@@ -50,6 +53,8 @@ export function OrderRowActions({
   onRequestStatusTransition,
 }: OrderRowActionsProps) {
   const t = useTranslations("orders");
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const shipment = order.shipment;
   const isPackable =
     order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
@@ -62,6 +67,16 @@ export function OrderRowActions({
   );
   const resolvedDetailHref =
     detailHref ?? `/orders/${encodeURIComponent(order.id)}`;
+  const packHref = `/packing?orderId=${encodeURIComponent(order.id)}`;
+
+  const packHoverHandlers = useHoverIntent(() => {
+    router.prefetch(packHref);
+    prefetchOrderDetail(queryClient, order.id);
+  });
+  const detailHoverHandlers = useHoverIntent(() => {
+    router.prefetch(resolvedDetailHref);
+    prefetchOrderDetail(queryClient, order.id);
+  });
 
   const hasShipmentItems = Boolean(shipment?.hasLabel || shipment?.trackingUrl);
   const hasOverflowItems = allowedNext.length > 0 || hasShipmentItems;
@@ -76,7 +91,10 @@ export function OrderRowActions({
     >
       {isPackable ? (
         <Link
-          href={`/packing?orderId=${encodeURIComponent(order.id)}`}
+          href={packHref}
+          onMouseEnter={packHoverHandlers.onMouseEnter}
+          onMouseLeave={packHoverHandlers.onMouseLeave}
+          onFocus={packHoverHandlers.onFocus}
           className={cn(
             buttonVariants({ variant: "default", size: "sm" }),
             "h-9 gap-1.5 px-3.5 focus-visible:ring-1",
@@ -102,6 +120,9 @@ export function OrderRowActions({
 
       <Link
         href={resolvedDetailHref}
+        onMouseEnter={detailHoverHandlers.onMouseEnter}
+        onMouseLeave={detailHoverHandlers.onMouseLeave}
+        onFocus={detailHoverHandlers.onFocus}
         aria-label={t("table.openDetailsAria", {
           externalOrderId: order.externalOrderId,
         })}

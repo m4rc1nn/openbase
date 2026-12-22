@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ProductStatus,
   ProductVariantKind,
@@ -29,6 +30,8 @@ import {
 } from "@/features/products/use-products-queries";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { isApiProblemError } from "@/lib/api/errors";
+import { prefetchProductsList } from "@/lib/prefetch";
+import { cn } from "@/lib/utils";
 import { CreateSetDialog } from "./create-set-dialog";
 import { SetsTable } from "./sets-table";
 
@@ -71,6 +74,7 @@ export function SetsCatalog() {
   const tTable = useTranslations("dataTable");
   const toast = useToast();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname() ?? "/sets";
   const searchParams = useSearchParams();
 
@@ -207,6 +211,12 @@ export function SetsCatalog() {
                 label: t("filterAll"),
                 active: !status,
                 onSelect: () => handleFilterChange({ status: null }, "push"),
+                onPrefetch: () =>
+                  prefetchProductsList(queryClient, {
+                    kind: ProductVariantKind.BUNDLE,
+                    integrationId,
+                    search,
+                  }),
               },
               {
                 id: "active",
@@ -214,6 +224,13 @@ export function SetsCatalog() {
                 active: status === ProductStatus.ACTIVE,
                 onSelect: () =>
                   handleFilterChange({ status: ProductStatus.ACTIVE }, "push"),
+                onPrefetch: () =>
+                  prefetchProductsList(queryClient, {
+                    kind: ProductVariantKind.BUNDLE,
+                    status: ProductStatus.ACTIVE,
+                    integrationId,
+                    search,
+                  }),
               },
               {
                 id: "archived",
@@ -224,6 +241,13 @@ export function SetsCatalog() {
                     { status: ProductStatus.ARCHIVED },
                     "push",
                   ),
+                onPrefetch: () =>
+                  prefetchProductsList(queryClient, {
+                    kind: ProductVariantKind.BUNDLE,
+                    status: ProductStatus.ARCHIVED,
+                    integrationId,
+                    search,
+                  }),
               },
             ]}
           />
@@ -322,20 +346,26 @@ export function SetsCatalog() {
           onClearFilters={handleClearFilters}
         />
       ) : (
-        <SetsTable
-          sets={loadedSets}
-          hasNextPage={Boolean(setsQuery.hasNextPage)}
-          isFetchingNextPage={setsQuery.isFetchingNextPage}
-          onLoadMore={() => void setsQuery.fetchNextPage()}
-          onToggleArchive={(setProduct) => {
-            bulkStatusMutation.reset();
-            setPendingArchive(setProduct);
-          }}
-          onDelete={(setProduct) => {
-            deleteMutation.reset();
-            setPendingDelete(setProduct);
-          }}
-        />
+        <div
+          className={cn(
+            setsQuery.isPlaceholderData && "opacity-60 transition-opacity",
+          )}
+        >
+          <SetsTable
+            sets={loadedSets}
+            hasNextPage={Boolean(setsQuery.hasNextPage)}
+            isFetchingNextPage={setsQuery.isFetchingNextPage}
+            onLoadMore={() => void setsQuery.fetchNextPage()}
+            onToggleArchive={(setProduct) => {
+              bulkStatusMutation.reset();
+              setPendingArchive(setProduct);
+            }}
+            onDelete={(setProduct) => {
+              deleteMutation.reset();
+              setPendingDelete(setProduct);
+            }}
+          />
+        </div>
       )}
 
       <CreateSetDialog
