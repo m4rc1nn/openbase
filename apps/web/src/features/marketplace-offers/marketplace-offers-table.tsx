@@ -317,6 +317,7 @@ export function MarketplaceOffersTable({
                         ? t("actions.changeLinkedProduct")
                         : t("actions.linkToProduct"),
                       icon: <Link2 aria-hidden="true" className="size-4" />,
+                      hidden: !linked,
                       disabled: isArchived,
                       disabledReason: isArchived
                         ? t("actions.disabledArchived")
