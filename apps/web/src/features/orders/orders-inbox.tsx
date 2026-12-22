@@ -10,7 +10,7 @@ import {
 } from "@openbase/contracts";
 import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
 import { RefreshCw, ShoppingCart } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   DataTableEmptyState,
   DataTableSkeleton,

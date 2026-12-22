@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   IntegrationType,
@@ -21,7 +21,6 @@ import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
-import { getOperatorTimeZone } from "@/lib/formatters";
 import { prefetchOrdersList } from "@/lib/prefetch";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
@@ -31,12 +30,6 @@ import {
   type OrdersUrlPatch,
 } from "./filters";
 import { OrdersViewToggle } from "./orders-view-toggle";
-
-const emptySubscribe = (): (() => void) => () => { };
-
-function useOperatorTimeZone(): string | null {
-  return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
-}
 
 const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
   PaymentStatus.PAID,

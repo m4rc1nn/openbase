@@ -38,14 +38,6 @@ export function formatTimestamp(
   }).format(date);
 }
 
-export function getOperatorTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time";
-  } catch {
-    return "Local time";
-  }
-}
-
 export function toLocalDateBoundaryIso(
   value: string,
   boundary: "start" | "end",
