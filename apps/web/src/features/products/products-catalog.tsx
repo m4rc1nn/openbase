@@ -451,41 +451,6 @@ export function ProductsCatalog() {
                 </Button>
               );
             })()}
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={selectedActiveCount === 0}
-              onClick={() => {
-                bulkStatusMutation.reset();
-                setPendingBulkStatus({
-                  status: ProductStatus.ARCHIVED,
-                  products: selectedProducts,
-                });
-              }}
-            >
-              <Archive aria-hidden="true" className="size-3.5" />
-              <span>{t("bulk.archiveSelected")}</span>
-            </Button>
-
-            {selectedArchivedCount > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  bulkStatusMutation.reset();
-                  setPendingBulkStatus({
-                    status: ProductStatus.ACTIVE,
-                    products: selectedProducts,
-                  });
-                }}
-              >
-                <ArchiveRestore aria-hidden="true" className="size-3.5" />
-                <span>{t("bulk.restoreSelected")}</span>
-              </Button>
-            ) : null}
           </>
         }
         operationGroups={[

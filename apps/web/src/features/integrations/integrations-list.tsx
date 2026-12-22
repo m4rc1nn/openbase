@@ -403,7 +403,7 @@ export function IntegrationsList({
                                 }
                         }
                         secondaryAction={
-                          needsReconnect || canSync
+                          !needsReconnect && canSync
                             ? {
                                 id: "edit",
                                 label: t("actions.edit"),

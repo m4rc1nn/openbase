@@ -531,41 +531,6 @@ export function SetsCatalog() {
               )}
               <span>{t("bulk.editSelected")}</span>
             </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={selectedActiveCount === 0}
-              onClick={() => {
-                bulkStatusMutation.reset();
-                setPendingBulkStatus({
-                  status: ProductStatus.ARCHIVED,
-                  sets: selectedSets,
-                });
-              }}
-            >
-              <Archive aria-hidden="true" className="size-3.5" />
-              <span>{t("archiveSet")}</span>
-            </Button>
-
-            {selectedArchivedCount > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  bulkStatusMutation.reset();
-                  setPendingBulkStatus({
-                    status: ProductStatus.ACTIVE,
-                    sets: selectedSets,
-                  });
-                }}
-              >
-                <ArchiveRestore aria-hidden="true" className="size-3.5" />
-                <span>{t("restoreSet")}</span>
-              </Button>
-            ) : null}
           </>
         }
         operationGroups={[
@@ -577,6 +542,37 @@ export function SetsCatalog() {
                 label: tTable("exportSelectedCsv"),
                 icon: <Download aria-hidden="true" className="size-4" />,
                 onSelect: handleExportSelectedCsv,
+              },
+            ],
+          },
+          {
+            id: "lifecycle",
+            items: [
+              {
+                id: "archive",
+                label: t("archiveSet"),
+                icon: <Archive aria-hidden="true" className="size-4" />,
+                disabled: selectedActiveCount === 0,
+                onSelect: () => {
+                  bulkStatusMutation.reset();
+                  setPendingBulkStatus({
+                    status: ProductStatus.ARCHIVED,
+                    sets: selectedSets,
+                  });
+                },
+              },
+              {
+                id: "restore",
+                label: t("restoreSet"),
+                icon: <ArchiveRestore aria-hidden="true" className="size-4" />,
+                hidden: selectedArchivedCount === 0,
+                onSelect: () => {
+                  bulkStatusMutation.reset();
+                  setPendingBulkStatus({
+                    status: ProductStatus.ACTIVE,
+                    sets: selectedSets,
+                  });
+                },
               },
             ],
           },
