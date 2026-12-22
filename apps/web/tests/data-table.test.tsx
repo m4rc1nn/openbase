@@ -16,13 +16,18 @@ import {
   DataTable,
   DataTableBulkBar,
   DataTableEmptyState,
+  DataTablePageSizeSelect,
   DataTablePagination,
   DataTableRowActions,
   DataTableToolbar,
   createExpandColumn,
   createSelectionColumn,
+  parsePageSizeParam,
+  resolveQueryLimit,
   useEntitySelection,
+  useTablePageSize,
 } from "@/components/data-table";
+import { parseVerticalClipboard } from "@/components/bulk-edit";
 import { NAV_GROUPS, PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { ToastProvider, useToast } from "@/components/openbase/toast-provider";
@@ -724,5 +729,122 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     expect(
       screen.getByText("Expanded content for Second Entity"),
     ).toBeDefined();
+  });
+
+  it("parses page-size settings, streams Show All up to cap, and parses vertical clipboard", () => {
+    expect(parsePageSizeParam(null)).toBe(50);
+    expect(parsePageSizeParam("250")).toBe(250);
+    expect(parsePageSizeParam("all")).toBe("all");
+    expect(parsePageSizeParam("999")).toBe(50);
+    expect(resolveQueryLimit(50)).toBe(50);
+    expect(resolveQueryLimit("all")).toBe(500);
+
+    expect(parseVerticalClipboard("Single")).toEqual([]);
+    expect(parseVerticalClipboard("Coffee A\t10\r\nCoffee B\t20\r\n")).toEqual([
+      "Coffee A",
+      "Coffee B",
+    ]);
+    expect(
+      parseVerticalClipboard('"Line 1\nLine 2"\t10\n"Row ""B"""\t20\n'),
+    ).toEqual(["Line 1\nLine 2", 'Row "B"']);
+
+    const fetchNextPage = vi.fn();
+    const { result, rerender } = renderHook(
+      ({
+        setting,
+        loadedCount,
+        hasNextPage,
+        isFetchNextPageError,
+      }: {
+        setting: "all" | 50;
+        loadedCount: number;
+        hasNextPage: boolean;
+        isFetchNextPageError: boolean;
+      }) =>
+        useTablePageSize({
+          setting,
+          filtersKey: "k1",
+          hasNextPage,
+          isFetchingNextPage: false,
+          isFetchNextPageError,
+          loadedCount,
+          fetchNextPage,
+          maxRows: 100,
+        }),
+      {
+        initialProps: {
+          setting: "all" as "all" | 50,
+          loadedCount: 50,
+          hasNextPage: true,
+          isFetchNextPageError: false,
+        },
+      },
+    );
+
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(result.current.isLoadingAll).toBe(true);
+    expect(result.current.reachedCap).toBe(false);
+
+    // Next-page error pauses automatic fetching
+    rerender({
+      setting: "all",
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: true,
+    });
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(result.current.isLoadingAll).toBe(false);
+
+    // Clearing error resumes, then Stop pauses, then 50 -> All clears Stop
+    rerender({
+      setting: "all",
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    expect(fetchNextPage).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      result.current.stopLoadingAll();
+    });
+    expect(result.current.isLoadingAll).toBe(false);
+
+    rerender({
+      setting: 50,
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    rerender({
+      setting: "all",
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    expect(result.current.isLoadingAll).toBe(true);
+    expect(fetchNextPage).toHaveBeenCalledTimes(3);
+
+    rerender({
+      setting: "all",
+      loadedCount: 100,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    expect(result.current.reachedCap).toBe(true);
+
+    render(
+      <DataTablePageSizeSelect
+        value="all"
+        onChange={vi.fn()}
+        totalCount={482}
+        loadedCount={100}
+        isLoadingAll={true}
+        reachedCap={true}
+        onStopLoadingAll={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+    expect(screen.getByText("All (482)")).toBeDefined();
+    expect(screen.getByText("Loading 100 of 482…")).toBeDefined();
   });
 });

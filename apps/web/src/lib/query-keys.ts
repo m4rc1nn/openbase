@@ -216,4 +216,34 @@ export const queryKeys = {
       syncRunId,
     ],
   },
+  bulkEdit: {
+    selection: (
+      selectionId: string,
+    ): readonly ["bulkEdit", "selection", string] => [
+      "bulkEdit",
+      "selection",
+      selectionId,
+    ],
+    productsPreview: (
+      key: string,
+    ): readonly ["bulkEdit", "productsPreview", string] => [
+      "bulkEdit",
+      "productsPreview",
+      key,
+    ],
+    setsPreview: (
+      key: string,
+    ): readonly ["bulkEdit", "setsPreview", string] => [
+      "bulkEdit",
+      "setsPreview",
+      key,
+    ],
+    offersPreview: (
+      key: string,
+    ): readonly ["bulkEdit", "offersPreview", string] => [
+      "bulkEdit",
+      "offersPreview",
+      key,
+    ],
+  },
 };

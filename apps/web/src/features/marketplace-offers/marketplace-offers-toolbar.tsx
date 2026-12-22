@@ -8,9 +8,11 @@ import {
 import { Loader2, RefreshCw, Wand2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  DataTablePageSizeSelect,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,13 @@ export interface MarketplaceOffersToolbarProps {
   readonly activeSyncIntegration?: Integration | undefined;
   readonly isSyncRunning?: boolean;
   readonly isTriggeringSync?: boolean;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
+  readonly totalCount?: number;
+  readonly loadedCount?: number;
+  readonly isLoadingAll?: boolean;
+  readonly reachedCap?: boolean;
+  readonly onStopLoadingAll?: () => void;
   readonly onFilterChange: (
     patch: MarketplaceOffersUrlPatch,
     mode: "push" | "replace",
@@ -60,6 +69,13 @@ export function MarketplaceOffersToolbar({
   activeSyncIntegration,
   isSyncRunning,
   isTriggeringSync,
+  pageSize,
+  onPageSizeChange,
+  totalCount,
+  loadedCount,
+  isLoadingAll,
+  reachedCap,
+  onStopLoadingAll,
   onFilterChange,
   onClearFilters,
   onTriggerSync,
@@ -303,6 +319,19 @@ export function MarketplaceOffersToolbar({
             </div>
           ) : null}
         </div>
+      }
+      trailingMeta={
+        pageSize !== undefined && onPageSizeChange ? (
+          <DataTablePageSizeSelect
+            value={pageSize}
+            onChange={onPageSizeChange}
+            totalCount={totalCount}
+            loadedCount={loadedCount}
+            isLoadingAll={isLoadingAll}
+            reachedCap={reachedCap}
+            onStopLoadingAll={onStopLoadingAll}
+          />
+        ) : undefined
       }
     />
   );

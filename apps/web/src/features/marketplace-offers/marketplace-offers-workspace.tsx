@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BulkEditEntityType,
   MarketplaceOfferSyncRunStatus,
   type MarketplaceOfferSummary,
 } from "@openbase/contracts";
@@ -15,15 +16,19 @@ import {
   Loader2,
   PackagePlus,
   RefreshCw,
+  TableProperties,
   Unlink,
   Wand2,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useBulkEditHandoff } from "@/components/bulk-edit";
 import {
   DataTableBulkBar,
   DataTableEmptyState,
   DataTableSkeleton,
+  resolveQueryLimit,
   useEntitySelection,
+  useTablePageSize,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -84,7 +89,7 @@ export function MarketplaceOffersWorkspace() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const { filters, offerId } = useMemo(
+  const { filters, pageSize, offerId } = useMemo(
     () => parseMarketplaceOffersSearchParams(searchParams),
     [searchParams],
   );
@@ -219,7 +224,19 @@ export function MarketplaceOffersWorkspace() {
     currentSyncRun?.status === MarketplaceOfferSyncRunStatus.PENDING ||
     currentSyncRun?.status === MarketplaceOfferSyncRunStatus.RUNNING;
 
-  const offersQuery = useInfiniteMarketplaceOffers(filters);
+  const offersQuery = useInfiniteMarketplaceOffers({
+    ...filters,
+    limit: resolveQueryLimit(pageSize),
+  });
+  const totalCount =
+    offersQuery.data?.pages[0]?.pageInfo.totalCount ??
+    offersQuery.data?.pages[0]?.summary.total;
+  const { openBulkEdit, isPreparing: isPreparingBulkEdit } = useBulkEditHandoff(
+    {
+      entityType: BulkEditEntityType.MARKETPLACE_OFFERS,
+      targetPath: "/marketplace-offers/bulk-edit",
+    },
+  );
   const syncMutation = useSyncMarketplaceOffersMutation();
   const unpairMutation = useUnpairMarketplaceOfferMutation();
   const bulkUnpairMutation = useBulkUnpairMarketplaceOffersMutation();
@@ -230,6 +247,15 @@ export function MarketplaceOffersWorkspace() {
     () => offersQuery.data?.pages.flatMap((p) => p.data) ?? [],
     [offersQuery.data],
   );
+  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
+    setting: pageSize,
+    filtersKey,
+    hasNextPage: Boolean(offersQuery.hasNextPage),
+    isFetchingNextPage: offersQuery.isFetchingNextPage,
+    isFetchNextPageError: offersQuery.isFetchNextPageError,
+    loadedCount: loadedOffers.length,
+    fetchNextPage: offersQuery.fetchNextPage,
+  });
   const summary = offersQuery.data?.pages[0]?.summary ?? {
     total: 0,
     linked: 0,
@@ -622,6 +648,15 @@ export function MarketplaceOffersWorkspace() {
         filters={filters}
         summary={summary}
         marketplaceIntegrations={marketplaceIntegrations}
+        pageSize={pageSize}
+        onPageSizeChange={(next) =>
+          handleFilterChange({ pageSize: next }, "push")
+        }
+        totalCount={totalCount}
+        loadedCount={loadedOffers.length}
+        isLoadingAll={isLoadingAll}
+        reachedCap={reachedCap}
+        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -676,7 +711,7 @@ export function MarketplaceOffersWorkspace() {
       ) : (
         <MarketplaceOffersTable
           offers={loadedOffers}
-          totalCount={summary.total}
+          totalCount={totalCount ?? summary.total}
           rowSelection={selection.rowSelection}
           onRowSelectionChange={selection.onRowSelectionChange}
           hasNextPage={Boolean(offersQuery.hasNextPage)}
@@ -763,6 +798,25 @@ export function MarketplaceOffersWorkspace() {
             >
               <Wand2 aria-hidden="true" className="size-3.5" />
               <span>{t("bulk.autoPairSelected")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={
+                selectedLinkedOffers.length === 0 || isPreparingBulkEdit
+              }
+              onClick={() =>
+                void openBulkEdit(selectedLinkedOffers.map((o) => o.id))
+              }
+            >
+              {isPreparingBulkEdit ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <TableProperties aria-hidden="true" className="size-3.5" />
+              )}
+              <span>{t("bulk.editSelected")}</span>
             </Button>
 
             <Button

@@ -1,4 +1,10 @@
 import { OfferLinkFilter, OfferSyncStatus } from "@openbase/contracts";
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parsePageSizeParam,
+  serializePageSizeParam,
+  type TablePageSizeSetting,
+} from "@/components/data-table";
 
 export interface MarketplaceOffersUrlFilters {
   readonly integrationId?: string;
@@ -10,6 +16,7 @@ export interface MarketplaceOffersUrlFilters {
 
 export interface MarketplaceOffersUrlState {
   readonly filters: MarketplaceOffersUrlFilters;
+  readonly pageSize: TablePageSizeSetting;
   readonly offerId: string | null;
 }
 
@@ -19,6 +26,7 @@ export interface MarketplaceOffersUrlPatch {
   readonly syncStatus?: OfferSyncStatus | null;
   readonly publicationStatus?: string | null;
   readonly search?: string | null;
+  readonly pageSize?: TablePageSizeSetting | null;
   readonly offerId?: string | null;
 }
 
@@ -86,6 +94,7 @@ export function parseMarketplaceOffersSearchParams(
 
   const rawOfferId = params.get("offerId")?.trim();
   const offerId = rawOfferId && rawOfferId.length > 0 ? rawOfferId : null;
+  const pageSize = parsePageSizeParam(params.get("limit"));
 
   return {
     filters: {
@@ -95,6 +104,7 @@ export function parseMarketplaceOffersSearchParams(
       ...(publicationStatus ? { publicationStatus } : {}),
       ...(search ? { search } : {}),
     },
+    pageSize,
     offerId,
   };
 }
@@ -125,6 +135,13 @@ export function buildMarketplaceOffersUrl(
   applyField("publicationStatus", patch.publicationStatus);
   applyField("search", patch.search);
   applyField("offerId", patch.offerId);
+  if (patch.pageSize !== undefined) {
+    const serialized =
+      patch.pageSize === null
+        ? serializePageSizeParam(DEFAULT_TABLE_PAGE_SIZE)
+        : serializePageSizeParam(patch.pageSize);
+    applyField("limit", serialized);
+  }
 
   const query = next.toString();
   return query.length > 0 ? `${pathname}?${query}` : pathname;

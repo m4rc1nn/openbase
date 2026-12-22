@@ -6,6 +6,8 @@ import {
   createColumnHelper,
   getCoreRowModel,
   useReactTable,
+  type OnChangeFn,
+  type RowSelectionState,
 } from "@tanstack/react-table";
 import {
   ProductStatus,
@@ -19,6 +21,7 @@ import {
   DataTable,
   DataTablePagination,
   DataTableRowActions,
+  createSelectionColumn,
 } from "@/components/data-table";
 import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import {
@@ -30,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { analyzeBundleAvailability } from "./bundle-stock-badge";
 
 interface SetVariantRow {
+  readonly id: string;
   readonly product: ProductSummary;
   readonly variant: ProductVariant;
 }
@@ -50,6 +54,9 @@ function buildSetHref(
 
 export interface SetsTableProps {
   readonly sets: readonly ProductSummary[];
+  readonly totalCount?: number;
+  readonly rowSelection?: RowSelectionState;
+  readonly onRowSelectionChange?: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
@@ -59,6 +66,9 @@ export interface SetsTableProps {
 
 export function SetsTable({
   sets,
+  totalCount,
+  rowSelection = {},
+  onRowSelectionChange,
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
@@ -75,7 +85,7 @@ export function SetsTable({
     for (const product of sets) {
       for (const variant of product.variants) {
         if (variant.kind === ProductVariantKind.BUNDLE) {
-          rows.push({ product, variant });
+          rows.push({ id: variant.id, product, variant });
         }
       }
     }
@@ -84,6 +94,11 @@ export function SetsTable({
 
   const columns = useMemo(
     () => [
+      createSelectionColumn<SetVariantRow>({
+        selectAllAriaLabel: tTable("selectAllVisible"),
+        getRowAriaLabel: (row) =>
+          tTable("selectRow", { label: row.product.name }),
+      }),
       columnHelper.accessor((row) => row.product.name, {
         id: "name",
         header: t("columns.set"),
@@ -334,7 +349,12 @@ export function SetsTable({
   const table = useReactTable({
     data,
     columns,
-    getRowId: (row) => row.variant.id,
+    state: {
+      rowSelection,
+    },
+    getRowId: (row) => row.id,
+    enableRowSelection: true,
+    onRowSelectionChange,
     getCoreRowModel: getCoreRowModel(),
   });
 
@@ -344,7 +364,7 @@ export function SetsTable({
         table={table}
         caption={t("tableCaption")}
         captionId="sets-table-caption"
-        getRowId={(row) => row.variant.id}
+        getRowId={(row) => row.id}
         onRowClick={(row) =>
           router.push(buildSetHref(row.product, row.variant))
         }
@@ -352,6 +372,7 @@ export function SetsTable({
 
       <DataTablePagination
         loadedCount={sets.length}
+        totalCount={totalCount}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}

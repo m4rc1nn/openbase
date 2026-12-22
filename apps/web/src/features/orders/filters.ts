@@ -3,6 +3,12 @@ import {
   OrderStatusGroup,
   PaymentStatus,
 } from "@openbase/contracts";
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parsePageSizeParam,
+  serializePageSizeParam,
+  type TablePageSizeSetting,
+} from "@/components/data-table";
 
 export interface OrdersUrlFilters {
   readonly status?: OrderStatus;
@@ -16,6 +22,7 @@ export interface OrdersUrlFilters {
 
 export interface OrdersUrlState {
   readonly filters: OrdersUrlFilters;
+  readonly pageSize: TablePageSizeSetting;
   readonly orderId: string | null;
 }
 
@@ -27,6 +34,7 @@ export interface OrdersUrlPatch {
   readonly search?: string | null;
   readonly createdFrom?: string | null;
   readonly createdTo?: string | null;
+  readonly pageSize?: TablePageSizeSetting | null;
   readonly orderId?: string | null;
 }
 
@@ -111,6 +119,7 @@ export function parseOrdersSearchParams(
     rawCreatedTo && rawCreatedTo.length > 0 ? rawCreatedTo : undefined;
   const rawOrderId = params.get("orderId")?.trim();
   const orderId = rawOrderId && rawOrderId.length > 0 ? rawOrderId : null;
+  const pageSize = parsePageSizeParam(params.get("limit"));
 
   return {
     filters: {
@@ -122,6 +131,7 @@ export function parseOrdersSearchParams(
       ...(createdFrom ? { createdFrom } : {}),
       ...(createdTo ? { createdTo } : {}),
     },
+    pageSize,
     orderId,
   };
 }
@@ -152,6 +162,13 @@ export function buildOrdersUrl(
   applyField("createdFrom", patch.createdFrom);
   applyField("createdTo", patch.createdTo);
   applyField("orderId", patch.orderId);
+  if (patch.pageSize !== undefined) {
+    const serialized =
+      patch.pageSize === null
+        ? serializePageSizeParam(DEFAULT_TABLE_PAGE_SIZE)
+        : serializePageSizeParam(patch.pageSize);
+    applyField("limit", serialized);
+  }
 
   const query = next.toString();
   return query.length > 0 ? `${pathname}?${query}` : pathname;

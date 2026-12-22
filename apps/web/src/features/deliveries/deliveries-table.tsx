@@ -22,6 +22,7 @@ const columnHelper = createColumnHelper<DeliverySummary>();
 
 export interface DeliveriesTableProps {
   readonly deliveries: readonly DeliverySummary[];
+  readonly totalCount?: number;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
@@ -30,6 +31,7 @@ export interface DeliveriesTableProps {
 
 export function DeliveriesTable({
   deliveries,
+  totalCount,
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
@@ -213,6 +215,7 @@ export function DeliveriesTable({
 
       <DataTablePagination
         loadedCount={deliveries.length}
+        totalCount={totalCount}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}

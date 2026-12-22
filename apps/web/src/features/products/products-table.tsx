@@ -32,6 +32,7 @@ const columnHelper = createColumnHelper<ProductSummary>();
 
 export interface ProductsTableProps {
   readonly products: readonly ProductSummary[];
+  readonly totalCount?: number;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -44,6 +45,7 @@ export interface ProductsTableProps {
 
 export function ProductsTable({
   products,
+  totalCount,
   rowSelection,
   onRowSelectionChange,
   hasNextPage,
@@ -281,6 +283,7 @@ export function ProductsTable({
 
       <DataTablePagination
         loadedCount={products.length}
+        totalCount={totalCount}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}

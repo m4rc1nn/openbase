@@ -649,6 +649,8 @@ export function createDrizzleDeliveriesService(
         }
       }
 
+      const baseConditions = [...conditions];
+
       if (query.cursor) {
         const decoded = decodeDeliveryCursor(query.cursor);
         if (!decoded) {
@@ -667,12 +669,21 @@ export function createDrizzleDeliveriesService(
         }
       }
 
-      const rows = await db
-        .select()
-        .from(deliveries)
-        .where(and(...conditions))
-        .orderBy(desc(deliveries.receivedAt), desc(deliveries.id))
-        .limit(limit + 1);
+      const [rows, totalCountRow] = await Promise.all([
+        db
+          .select()
+          .from(deliveries)
+          .where(and(...conditions))
+          .orderBy(desc(deliveries.receivedAt), desc(deliveries.id))
+          .limit(limit + 1),
+        !query.cursor
+          ? db
+              .select({ count: sql<number>`COUNT(*)::integer` })
+              .from(deliveries)
+              .where(and(...baseConditions))
+              .then((res) => res[0]?.count ?? 0)
+          : Promise.resolve(undefined),
+      ]);
 
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -808,6 +819,7 @@ export function createDrizzleDeliveriesService(
           hasMore,
           nextCursor,
           limit,
+          ...(totalCountRow !== undefined ? { totalCount: totalCountRow } : {}),
         },
       };
     },

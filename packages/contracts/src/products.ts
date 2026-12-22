@@ -425,7 +425,7 @@ export const ProductListQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     limit: Type.Optional(
-      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+      Type.Integer({ minimum: 1, maximum: 500, default: 50 }),
     ),
     status: Type.Optional(ProductStatusSchema),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
@@ -443,7 +443,7 @@ export const BulkUpdateProductStatusRequestSchema = Type.Object(
   {
     productIds: Type.Array(Type.String({ format: "uuid" }), {
       minItems: 1,
-      maxItems: 100,
+      maxItems: 500,
       uniqueItems: true,
     }),
     status: ProductStatusSchema,
@@ -497,11 +497,16 @@ export type ProductDetailResponse = Static<typeof ProductDetailResponseSchema>;
 
 export const BulkEditProductsPreviewRequestSchema = Type.Object(
   {
-    productIds: Type.Array(Type.String({ format: "uuid" }), {
-      minItems: 1,
-      maxItems: 100,
-      uniqueItems: true,
-    }),
+    productIds: Type.Optional(
+      Type.Array(Type.String({ format: "uuid" }), {
+        minItems: 1,
+        maxItems: 500,
+        uniqueItems: true,
+      }),
+    ),
+    selectionId: Type.Optional(Type.String({ format: "uuid" })),
+    offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
   },
   { additionalProperties: false },
 );
@@ -509,15 +514,42 @@ export type BulkEditProductsPreviewRequest = Static<
   typeof BulkEditProductsPreviewRequestSchema
 >;
 
+export const BulkEditCoreProductPreviewRowSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    name: Type.String(),
+    category: Type.Union([Type.String(), Type.Null()]),
+    description: Type.Union([Type.String(), Type.Null()]),
+    imageUrl: Type.Union([Type.String(), Type.Null()]),
+    status: ProductStatusSchema,
+    variantCount: Type.Integer({ minimum: 0 }),
+    singleVariantId: Type.Union([Type.String({ format: "uuid" }), Type.Null()]),
+    singleVariantName: Type.Union([Type.String(), Type.Null()]),
+    singleVariantUpdatedAt: Type.Union([
+      Type.String({ format: "date-time" }),
+      Type.Null(),
+    ]),
+    updatedAt: Type.String({ format: "date-time" }),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditCoreProductPreviewRow = Static<
+  typeof BulkEditCoreProductPreviewRowSchema
+>;
+
 export const BulkEditProductPreviewRowSchema = Type.Object(
   {
     productId: Type.String({ format: "uuid" }),
     productName: Type.String(),
     productStatus: ProductStatusSchema,
+    productImageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     variantId: Type.String({ format: "uuid" }),
     variantName: Type.String(),
+    variantImageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     sku: Type.String(),
     ean: Type.Union([Type.String(), Type.Null()]),
+    vatRate: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    purchasePriceGross: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     priceGross: Type.String(),
     currency: Type.String({ minLength: 3, maxLength: 3 }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -535,6 +567,11 @@ export const BulkEditProductsPreviewResponseSchema = Type.Object(
   {
     canEditCatalog: Type.Boolean(),
     canEditStock: Type.Boolean(),
+    purchaseCostEnabled: Type.Optional(Type.Boolean()),
+    totalProductsCount: Type.Optional(Type.Integer({ minimum: 0 })),
+    coreProducts: Type.Optional(
+      Type.Array(BulkEditCoreProductPreviewRowSchema),
+    ),
     rows: Type.Array(BulkEditProductPreviewRowSchema),
   },
   { additionalProperties: false },
@@ -543,14 +580,44 @@ export type BulkEditProductsPreviewResponse = Static<
   typeof BulkEditProductsPreviewResponseSchema
 >;
 
+export const BulkEditCoreProductRowInputSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    expectedUpdatedAt: Type.String({ format: "date-time" }),
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+    category: Type.Optional(
+      Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()]),
+    ),
+    description: Type.Optional(
+      Type.Union([Type.String({ maxLength: 4000 }), Type.Null()]),
+    ),
+    status: Type.Optional(ProductStatusSchema),
+    syncSingleVariantName: Type.Optional(Type.Boolean()),
+    expectedSingleVariantUpdatedAt: Type.Optional(
+      Type.String({ format: "date-time" }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditCoreProductRowInput = Static<
+  typeof BulkEditCoreProductRowInputSchema
+>;
+
 export const BulkEditProductRowInputSchema = Type.Object(
   {
     productId: Type.String({ format: "uuid" }),
     variantId: Type.String({ format: "uuid" }),
     expectedUpdatedAt: Type.String({ format: "date-time" }),
+    variantName: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
     sku: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
     ean: Type.Optional(
       Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()]),
+    ),
+    vatRate: Type.Optional(
+      Type.Union([Type.Number({ minimum: 0, maximum: 100 }), Type.Null()]),
+    ),
+    purchasePriceGross: Type.Optional(
+      Type.Union([Type.Number({ minimum: 0 }), Type.Null()]),
     ),
     priceGross: Type.Optional(Type.Number({ minimum: 0 })),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
@@ -566,10 +633,18 @@ export type BulkEditProductRowInput = Static<
 export const BulkEditProductsRequestSchema = Type.Object(
   {
     reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
-    rows: Type.Array(BulkEditProductRowInputSchema, {
-      minItems: 1,
-      maxItems: 100,
-    }),
+    coreProducts: Type.Optional(
+      Type.Array(BulkEditCoreProductRowInputSchema, {
+        minItems: 1,
+        maxItems: 100,
+      }),
+    ),
+    rows: Type.Optional(
+      Type.Array(BulkEditProductRowInputSchema, {
+        minItems: 1,
+        maxItems: 100,
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -577,10 +652,48 @@ export type BulkEditProductsRequest = Static<
   typeof BulkEditProductsRequestSchema
 >;
 
+export const BulkEditCoreProductLatestValuesSchema = Type.Object(
+  {
+    name: Type.String(),
+    category: Type.Union([Type.String(), Type.Null()]),
+    description: Type.Union([Type.String(), Type.Null()]),
+    status: ProductStatusSchema,
+    updatedAt: Type.String({ format: "date-time" }),
+    singleVariantName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    singleVariantUpdatedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditCoreProductLatestValues = Static<
+  typeof BulkEditCoreProductLatestValuesSchema
+>;
+
+export const BulkEditCoreProductRowResultSchema = Type.Object(
+  {
+    productId: Type.String({ format: "uuid" }),
+    status: Type.Union([
+      Type.Literal("UPDATED"),
+      Type.Literal("CONFLICT"),
+      Type.Literal("VALIDATION_ERROR"),
+    ]),
+    error: Type.Optional(Type.String()),
+    latestValues: Type.Optional(BulkEditCoreProductLatestValuesSchema),
+  },
+  { additionalProperties: false },
+);
+export type BulkEditCoreProductRowResult = Static<
+  typeof BulkEditCoreProductRowResultSchema
+>;
+
 export const BulkEditProductLatestValuesSchema = Type.Object(
   {
+    variantName: Type.Optional(Type.String()),
     sku: Type.String(),
     ean: Type.Union([Type.String(), Type.Null()]),
+    vatRate: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    purchasePriceGross: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     priceGross: Type.String(),
     currency: Type.String(),
     updatedAt: Type.String({ format: "date-time" }),
@@ -620,6 +733,9 @@ export const BulkEditProductsResponseSchema = Type.Object(
     updatedCount: Type.Integer(),
     conflictCount: Type.Integer(),
     errorCount: Type.Integer(),
+    coreProductResults: Type.Optional(
+      Type.Array(BulkEditCoreProductRowResultSchema),
+    ),
     results: Type.Array(BulkEditProductRowResultSchema),
   },
   { additionalProperties: false },

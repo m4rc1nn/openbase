@@ -12,7 +12,11 @@ import {
   check,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import type { BulkEditProductsResponse } from "@openbase/contracts";
+import type {
+  BulkEditOffersResponse,
+  BulkEditProductsResponse,
+  BulkEditSetsResponse,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
@@ -133,7 +137,9 @@ export const productBulkEdits = pgTable(
     idempotencyKey: text("idempotency_key").notNull(),
     requestHash: text("request_hash").notNull(),
     responsePayload: jsonb("response_payload")
-      .$type<BulkEditProductsResponse>()
+      .$type<
+        BulkEditProductsResponse | BulkEditSetsResponse | BulkEditOffersResponse
+      >()
       .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

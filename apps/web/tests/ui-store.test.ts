@@ -32,6 +32,7 @@ describe("Zustand UI preferences store", () => {
       sidebarCollapsed: true,
       soundEnabled: false,
       ordersViewMode: "table",
+      bulkEditFields: {},
     });
     expect(persisted.state["theme"]).toBeUndefined();
   });
