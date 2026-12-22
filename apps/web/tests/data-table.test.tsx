@@ -744,21 +744,40 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
       "Coffee A",
       "Coffee B",
     ]);
+    expect(
+      parseVerticalClipboard('"Line 1\nLine 2"\t10\n"Row ""B"""\t20\n'),
+    ).toEqual(["Line 1\nLine 2", 'Row "B"']);
 
     const fetchNextPage = vi.fn();
     const { result, rerender } = renderHook(
-      ({ loadedCount, hasNextPage }) =>
+      ({
+        setting,
+        loadedCount,
+        hasNextPage,
+        isFetchNextPageError,
+      }: {
+        setting: "all" | 50;
+        loadedCount: number;
+        hasNextPage: boolean;
+        isFetchNextPageError: boolean;
+      }) =>
         useTablePageSize({
-          setting: "all",
+          setting,
           filtersKey: "k1",
           hasNextPage,
           isFetchingNextPage: false,
+          isFetchNextPageError,
           loadedCount,
           fetchNextPage,
           maxRows: 100,
         }),
       {
-        initialProps: { loadedCount: 50, hasNextPage: true },
+        initialProps: {
+          setting: "all" as "all" | 50,
+          loadedCount: 50,
+          hasNextPage: true,
+          isFetchNextPageError: false,
+        },
       },
     );
 
@@ -766,12 +785,51 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     expect(result.current.isLoadingAll).toBe(true);
     expect(result.current.reachedCap).toBe(false);
 
+    // Next-page error pauses automatic fetching
+    rerender({
+      setting: "all",
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: true,
+    });
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(result.current.isLoadingAll).toBe(false);
+
+    // Clearing error resumes, then Stop pauses, then 50 -> All clears Stop
+    rerender({
+      setting: "all",
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    expect(fetchNextPage).toHaveBeenCalledTimes(2);
+
     act(() => {
       result.current.stopLoadingAll();
     });
     expect(result.current.isLoadingAll).toBe(false);
 
-    rerender({ loadedCount: 100, hasNextPage: true });
+    rerender({
+      setting: 50,
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    rerender({
+      setting: "all",
+      loadedCount: 50,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
+    expect(result.current.isLoadingAll).toBe(true);
+    expect(fetchNextPage).toHaveBeenCalledTimes(3);
+
+    rerender({
+      setting: "all",
+      loadedCount: 100,
+      hasNextPage: true,
+      isFetchNextPageError: false,
+    });
     expect(result.current.reachedCap).toBe(true);
 
     render(

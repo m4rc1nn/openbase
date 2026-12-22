@@ -179,14 +179,11 @@ export async function enqueueListingInventorySyncsForVariantInTx(
     return 0;
   }
 
-  const now = new Date();
-
   for (const listing of activeListings) {
     await tx
       .update(productListings)
       .set({
         requestedVersion: sql`GREATEST(${productListings.requestedVersion}, ${revision})`,
-        updatedAt: now,
       })
       .where(eq(productListings.id, listing.listingId));
   }

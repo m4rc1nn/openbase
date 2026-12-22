@@ -83,7 +83,7 @@ export async function processCoreProductBulkEditRow(
   row: BulkEditCoreProductRowInput,
 ): Promise<BulkEditCoreProductRowResult> {
   try {
-    await db.transaction(async (tx) => {
+    const latestValues = await db.transaction(async (tx) => {
       const [existing] = await tx
         .select()
         .from(products)
@@ -159,41 +159,55 @@ export async function processCoreProductBulkEditRow(
         })
         .where(eq(products.id, existing.id));
 
-      let syncedSingleVariantId: string | null = null;
-      if (row.syncSingleVariantName && row.name !== undefined) {
-        const activeVariants = await tx
-          .select()
-          .from(productVariants)
-          .where(
-            and(
-              eq(productVariants.accountId, auth.accountId),
-              eq(productVariants.productId, existing.id),
-              eq(productVariants.kind, ProductVariantKind.STANDARD),
-              isNull(productVariants.deletedAt),
-            ),
-          )
-          .for("update");
+      const activeVariants = await tx
+        .select({
+          id: productVariants.id,
+          name: productVariants.name,
+          updatedAt: productVariants.updatedAt,
+        })
+        .from(productVariants)
+        .where(
+          and(
+            eq(productVariants.accountId, auth.accountId),
+            eq(productVariants.productId, existing.id),
+            eq(productVariants.kind, ProductVariantKind.STANDARD),
+            isNull(productVariants.deletedAt),
+          ),
+        )
+        .for("update");
 
-        if (activeVariants.length === 1 && activeVariants[0]) {
-          const single = activeVariants[0];
-          if (
-            row.expectedSingleVariantUpdatedAt &&
-            single.updatedAt.toISOString() !==
-              row.expectedSingleVariantUpdatedAt
-          ) {
-            throw new CoreRowConflictError(
-              "Single variant was modified by another operation.",
-            );
-          }
-          await tx
-            .update(productVariants)
-            .set({
-              name: nextName,
-              updatedAt: now,
-            })
-            .where(eq(productVariants.id, single.id));
-          syncedSingleVariantId = single.id;
+      const singleVariant =
+        activeVariants.length === 1 ? activeVariants[0] : undefined;
+      let syncedSingleVariantId: string | null = null;
+      let singleVariantName = singleVariant ? singleVariant.name : null;
+      let singleVariantUpdatedAt = singleVariant
+        ? singleVariant.updatedAt.toISOString()
+        : null;
+
+      if (
+        row.syncSingleVariantName &&
+        row.name !== undefined &&
+        singleVariant
+      ) {
+        if (
+          !row.expectedSingleVariantUpdatedAt ||
+          singleVariant.updatedAt.toISOString() !==
+            row.expectedSingleVariantUpdatedAt
+        ) {
+          throw new CoreRowConflictError(
+            "Single variant was modified by another operation.",
+          );
         }
+        await tx
+          .update(productVariants)
+          .set({
+            name: nextName,
+            updatedAt: now,
+          })
+          .where(eq(productVariants.id, singleVariant.id));
+        syncedSingleVariantId = singleVariant.id;
+        singleVariantName = nextName;
+        singleVariantUpdatedAt = now.toISOString();
       }
 
       await tx.insert(auditLogs).values({
@@ -224,13 +238,18 @@ export async function processCoreProductBulkEditRow(
           ...(syncedSingleVariantId ? { syncedSingleVariantId } : {}),
         },
       });
+
+      return {
+        name: nextName,
+        category: nextCategory,
+        description: nextDescription,
+        status: nextStatus,
+        updatedAt: now.toISOString(),
+        singleVariantName,
+        singleVariantUpdatedAt,
+      };
     });
 
-    const latestValues = await loadLatestCoreValues(
-      db,
-      auth.accountId,
-      row.productId,
-    );
     return {
       productId: row.productId,
       status: "UPDATED",

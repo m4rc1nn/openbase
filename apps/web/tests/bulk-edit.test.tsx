@@ -689,4 +689,126 @@ describe("BulkEditWorkspace", () => {
     expect(payload.rows?.[0]).not.toHaveProperty("expectedStockVersion");
     expect(payload.rows?.[0]).not.toHaveProperty("priceGross");
   });
+
+  it("keeps multiline paste inside Description textarea and syncs Variant baseline after Core save", async () => {
+    mockPreviewBulkEditProducts.mockResolvedValue({
+      canEditCatalog: true,
+      canEditStock: true,
+      purchaseCostEnabled: false,
+      totalProductsCount: 2,
+      coreProducts: [
+        {
+          productId: "prod-1",
+          name: "Coffee Arabica",
+          category: "Coffee",
+          description: null,
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 1,
+          singleVariantId: "var-1",
+          singleVariantName: "Coffee Arabica",
+          singleVariantUpdatedAt: "2026-12-22T12:00:00.000Z",
+          updatedAt: "2026-12-22T12:00:00.000Z",
+        },
+        {
+          productId: "prod-2",
+          name: "Coffee Robusta",
+          category: "Coffee",
+          description: "Original second description",
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 2,
+          singleVariantId: null,
+          singleVariantName: null,
+          singleVariantUpdatedAt: null,
+          updatedAt: "2026-12-22T12:00:00.000Z",
+        },
+      ],
+      rows: [
+        {
+          productId: "prod-1",
+          productName: "Coffee Arabica",
+          productStatus: ProductStatus.ACTIVE,
+          productImageUrl: null,
+          variantId: "var-1",
+          variantName: "Coffee Arabica",
+          variantImageUrl: null,
+          sku: "SKU-1",
+          ean: null,
+          vatRate: "23.00",
+          purchasePriceGross: null,
+          priceGross: "49.99",
+          currency: "PLN",
+          updatedAt: "2026-12-22T12:00:00.000Z",
+          stockOnHand: 10,
+          stockReserved: 0,
+          stockVersion: 1,
+        },
+      ],
+    });
+
+    mockBulkEditProducts.mockResolvedValue({
+      replayed: false,
+      updatedCount: 1,
+      conflictCount: 0,
+      errorCount: 0,
+      coreProductResults: [
+        {
+          productId: "prod-1",
+          status: "UPDATED",
+          latestValues: {
+            name: "Coffee Arabica Gold",
+            category: "Coffee",
+            description: null,
+            status: ProductStatus.ACTIVE,
+            updatedAt: "2026-12-22T12:10:00.000Z",
+            singleVariantName: "Coffee Arabica Gold",
+            singleVariantUpdatedAt: "2026-12-22T12:10:00.000Z",
+          },
+        },
+      ],
+      results: [],
+    });
+
+    render(
+      <ToastProvider>
+        <BulkEditWorkspace />
+      </ToastProvider>,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    const nameInput1 = await screen.findByLabelText(
+      "Coffee Arabica Product name",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Description" }));
+    const desc1 = await screen.findByLabelText("Coffee Arabica Description");
+    const desc2 = screen.getByLabelText(
+      "Coffee Robusta Description",
+    ) as HTMLTextAreaElement;
+
+    // Multiline paste in Description must not overwrite row 2
+    fireEvent.paste(desc1, {
+      clipboardData: { getData: () => "Line 1\nLine 2" },
+    });
+    expect(desc2.value).toBe("Original second description");
+
+    // Save Core name with syncSingleVariantName -> Variants tab reflects updated name & timestamp
+    fireEvent.change(nameInput1, { target: { value: "Coffee Arabica Gold" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save changes \(1\)/i }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save changes" }),
+    );
+
+    await waitFor(() => {
+      expect(mockBulkEditProducts).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Variants \(1\)/i }));
+    const variantNameInput = (await screen.findByLabelText(
+      "Coffee Arabica Gold Variant name",
+    )) as HTMLInputElement;
+    expect(variantNameInput.value).toBe("Coffee Arabica Gold");
+  });
 });

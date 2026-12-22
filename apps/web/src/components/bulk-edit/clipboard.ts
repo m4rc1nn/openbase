@@ -8,27 +8,59 @@ export function parseVerticalClipboard(raw: string): readonly string[] {
   }
 
   const normalized = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const lines = normalized.split("\n");
+  const rows: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  let atCellStart = true;
+  let skipRestOfRow = false;
 
-  // Excel/Sheets append a single trailing newline when copying a column range.
-  if (lines.length > 1 && lines[lines.length - 1] === "") {
-    lines.pop();
-  }
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i] ?? "";
 
-  if (lines.length <= 1) {
-    return [];
-  }
-
-  return lines.map((line) => {
-    const firstColumn = line.split("\t")[0] ?? "";
-    const trimmed = firstColumn.trim();
-    if (
-      trimmed.length >= 2 &&
-      trimmed.startsWith('"') &&
-      trimmed.endsWith('"')
-    ) {
-      return trimmed.slice(1, -1).replace(/""/g, '"').trim();
+    if (inQuotes) {
+      if (ch === '"') {
+        if (normalized[i + 1] === '"') {
+          if (!skipRestOfRow) cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else if (!skipRestOfRow) {
+        cell += ch;
+      }
+      continue;
     }
-    return trimmed;
-  });
+
+    if (atCellStart && ch === '"') {
+      inQuotes = true;
+      atCellStart = false;
+      continue;
+    }
+
+    if (ch === "\t") {
+      skipRestOfRow = true;
+      atCellStart = false;
+      continue;
+    }
+
+    if (ch === "\n") {
+      rows.push(cell.trim());
+      cell = "";
+      atCellStart = true;
+      skipRestOfRow = false;
+      continue;
+    }
+
+    atCellStart = false;
+    if (!skipRestOfRow) {
+      cell += ch;
+    }
+  }
+
+  // Push final row unless the clipboard ended with a single trailing newline.
+  if (cell.length > 0 || skipRestOfRow) {
+    rows.push(cell.trim());
+  }
+
+  return rows.length <= 1 ? [] : rows;
 }

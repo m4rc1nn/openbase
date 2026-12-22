@@ -196,7 +196,7 @@ export function SetsBulkEditWorkspace() {
   const canEditCatalog = previewQuery.data?.canEditCatalog ?? false;
   const rows = useMemo(
     () =>
-      (previewQuery.data?.rows ?? []).map((r) => baselines[r.productId] ?? r),
+      (previewQuery.data?.rows ?? []).map((r) => baselines[r.variantId] ?? r),
     [baselines, previewQuery.data?.rows],
   );
 
@@ -211,12 +211,12 @@ export function SetsBulkEditWorkspace() {
       if (exists) {
         setDrafts((prev) => {
           const nextDrafts: Record<string, SetDraft> = {};
-          for (const [productId, draft] of Object.entries(prev)) {
-            const base = rows.find((r) => r.productId === productId);
+          for (const [variantId, draft] of Object.entries(prev)) {
+            const base = rows.find((r) => r.variantId === variantId);
             if (!base) continue;
             const reset = resetSetDraftField(draft, base, fieldId);
             if (isSetRowDirty(reset, base, next)) {
-              nextDrafts[productId] = reset;
+              nextDrafts[variantId] = reset;
             }
           }
           return nextDrafts;
@@ -229,7 +229,7 @@ export function SetsBulkEditWorkspace() {
   const dirtyRows = useMemo(
     () =>
       rows.filter((r) => {
-        const d = drafts[r.productId];
+        const d = drafts[r.variantId];
         return d ? isSetRowDirty(d, r, activeFields) : false;
       }),
     [activeFields, drafts, rows],
@@ -238,11 +238,11 @@ export function SetsBulkEditWorkspace() {
   const validationBySet = useMemo(() => {
     const map: Record<string, SetValidationErrors> = {};
     for (const r of dirtyRows) {
-      const d = drafts[r.productId];
+      const d = drafts[r.variantId];
       if (!d) continue;
       const errs = validateSetDraft(d, activeFields);
       if (Object.keys(errs).length > 0) {
-        map[r.productId] = errs;
+        map[r.variantId] = errs;
       }
     }
     return map;
@@ -254,17 +254,17 @@ export function SetsBulkEditWorkspace() {
 
   const updateField = useCallback(
     <K extends keyof SetDraft>(
-      productId: string,
+      variantId: string,
       field: K,
       value: SetDraft[K],
     ) => {
-      const base = rows.find((r) => r.productId === productId);
+      const base = rows.find((r) => r.variantId === variantId);
       if (!base) return;
       setDrafts((prev) => {
-        const curr = prev[productId] ?? setRowToDraft(base);
-        return { ...prev, [productId]: { ...curr, [field]: value } };
+        const curr = prev[variantId] ?? setRowToDraft(base);
+        return { ...prev, [variantId]: { ...curr, [field]: value } };
       });
-      setResults((prev) => (prev[productId] ? omitKey(prev, productId) : prev));
+      setResults((prev) => (prev[variantId] ? omitKey(prev, variantId) : prev));
     },
     [rows],
   );
@@ -273,7 +273,7 @@ export function SetsBulkEditWorkspace() {
     mutationFn: async () => {
       const activeFieldSet = new Set(activeFields);
       const payloads: BulkEditSetRowInput[] = dirtyRows.map((row) => {
-        const draft = drafts[row.productId] ?? setRowToDraft(row);
+        const draft = drafts[row.variantId] ?? setRowToDraft(row);
         return {
           productId: row.productId,
           variantId: row.variantId,
@@ -323,15 +323,28 @@ export function SetsBulkEditWorkspace() {
       const toClear = new Set<string>();
 
       for (const r of data.results) {
-        nextResults[r.productId] = r;
+        nextResults[r.variantId] = r;
         if (r.status === "UPDATED" && r.latestValues) {
-          const base = rows.find((row) => row.productId === r.productId);
+          const base = rows.find((row) => row.variantId === r.variantId);
           if (base) {
-            nextBaselines[r.productId] = {
+            nextBaselines[r.variantId] = {
               ...base,
               ...r.latestValues,
             };
-            toClear.add(r.productId);
+            for (const sibling of rows) {
+              if (
+                sibling.productId === r.productId &&
+                sibling.variantId !== r.variantId
+              ) {
+                nextBaselines[sibling.variantId] = {
+                  ...(nextBaselines[sibling.variantId] ?? sibling),
+                  name: r.latestValues.name,
+                  status: r.latestValues.status,
+                  updatedAt: r.latestValues.updatedAt,
+                };
+              }
+            }
+            toClear.add(r.variantId);
           }
         }
       }
@@ -574,7 +587,7 @@ export function SetsBulkEditWorkspace() {
         onSearchChange={setSearch}
         searchPlaceholder={t("filterPlaceholder")}
         totalRowCount={rows.length}
-        getRowId={(r) => r.productId}
+        getRowId={(r) => r.variantId}
         itemColumnLabel={t("columnSet")}
         getIdentity={(r) => ({
           title: r.name,
@@ -585,13 +598,13 @@ export function SetsBulkEditWorkspace() {
         })}
         fields={fields}
         activeFieldIds={activeFields}
-        getDraft={(r) => drafts[r.productId] ?? setRowToDraft(r)}
+        getDraft={(r) => drafts[r.variantId] ?? setRowToDraft(r)}
         isRowDirty={(r) => {
-          const d = drafts[r.productId];
+          const d = drafts[r.variantId];
           return d ? isSetRowDirty(d, r, activeFields) : false;
         }}
-        getRowConflict={(productId): BulkEditRowConflict | undefined => {
-          const res = results[productId];
+        getRowConflict={(variantId): BulkEditRowConflict | undefined => {
+          const res = results[variantId];
           if (res?.status !== "CONFLICT" || !res.latestValues) {
             return undefined;
           }
@@ -599,14 +612,14 @@ export function SetsBulkEditWorkspace() {
             message: t("conflictTitle"),
             serverSummary: `${res.latestValues.name} (${res.latestValues.sku})`,
             onApplyServer: () => {
-              const base = rows.find((r) => r.productId === productId);
+              const base = rows.find((r) => r.variantId === variantId);
               if (!base || !res.latestValues) return;
               setBaselines((prev) => ({
                 ...prev,
-                [productId]: { ...base, ...res.latestValues },
+                [variantId]: { ...base, ...res.latestValues },
               }));
-              setDrafts((prev) => omitKey(prev, productId));
-              setResults((prev) => omitKey(prev, productId));
+              setDrafts((prev) => omitKey(prev, variantId));
+              setResults((prev) => omitKey(prev, variantId));
             },
           };
         }}
@@ -625,7 +638,7 @@ export function SetsBulkEditWorkspace() {
             const val = values[offset];
             if (!target || val === undefined) break;
             if (fieldId === "name" || fieldId === "sku" || fieldId === "ean") {
-              updateField(target.productId, fieldId, val);
+              updateField(target.variantId, fieldId, val);
             }
           }
         }}

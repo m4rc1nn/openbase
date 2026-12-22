@@ -131,9 +131,9 @@ export async function previewBulkEditOffersOperation(
     const editable = hasListing && !isArchived;
     let nonEditableReason: string | undefined;
     if (isArchived) {
-      nonEditableReason = "Archived offers cannot be edited in bulk.";
+      nonEditableReason = "ARCHIVED";
     } else if (!hasListing) {
-      nonEditableReason = "Link this offer to a product or set first.";
+      nonEditableReason = "UNLINKED";
     }
 
     return {
@@ -260,7 +260,7 @@ export async function bulkEditOffersOperation(
 
   for (const row of input.rows) {
     try {
-      await db.transaction(async (tx) => {
+      const latestValues = await db.transaction(async (tx) => {
         const [listing] = await tx
           .select()
           .from(productListings)
@@ -275,6 +275,24 @@ export async function bulkEditOffersOperation(
         if (!listing) {
           throw new OfferRowValidationError(
             `Offer listing '${row.listingId}' not found.`,
+          );
+        }
+
+        const [offer] = await tx
+          .select({ publicationStatus: marketplaceOffers.publicationStatus })
+          .from(marketplaceOffers)
+          .where(
+            and(
+              eq(marketplaceOffers.accountId, auth.accountId),
+              eq(marketplaceOffers.integrationId, listing.integrationId),
+              eq(marketplaceOffers.externalOfferId, listing.externalOfferId),
+            ),
+          )
+          .limit(1);
+
+        if (offer?.publicationStatus === "ARCHIVED") {
+          throw new OfferRowValidationError(
+            "Archived offers cannot be edited in bulk.",
           );
         }
 
@@ -361,9 +379,14 @@ export async function bulkEditOffersOperation(
               : {}),
           },
         });
+
+        return {
+          syncStockEnabled: nextSyncStockEnabled,
+          maxPublishedStock: nextMaxPublishedStock,
+          listingUpdatedAt: now.toISOString(),
+        };
       });
 
-      const latestValues = await loadLatestValues(row.listingId);
       updatedCount += 1;
       results.push({
         offerId: row.offerId,

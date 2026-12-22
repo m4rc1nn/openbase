@@ -90,7 +90,7 @@ export async function previewBulkEditSetsOperation(
   if (productRows.length === 0) {
     return {
       canEditCatalog,
-      totalCount: 0,
+      totalCount: resolved.totalCount,
       rows: [],
     };
   }
@@ -108,11 +108,18 @@ export async function previewBulkEditSetsOperation(
         eq(productVariants.kind, ProductVariantKind.BUNDLE),
         isNull(productVariants.deletedAt),
       ),
-    );
+    )
+    .orderBy(asc(productVariants.sku));
 
-  const variantByProductId = new Map(
-    bundleVariants.map((v) => [v.productId, v]),
-  );
+  const variantsByProductId = new Map<
+    string,
+    (typeof productVariants.$inferSelect)[]
+  >();
+  for (const v of bundleVariants) {
+    const list = variantsByProductId.get(v.productId) ?? [];
+    list.push(v);
+    variantsByProductId.set(v.productId, list);
+  }
 
   const bundleVariantIds = bundleVariants.map((v) => v.id);
   const compRows =
@@ -172,21 +179,22 @@ export async function previewBulkEditSetsOperation(
 
   const rows: BulkEditSetPreviewRow[] = [];
   for (const p of productRows) {
-    const v = variantByProductId.get(p.id);
-    if (!v) continue;
-    rows.push({
-      productId: p.id,
-      variantId: v.id,
-      name: p.name,
-      sku: v.sku,
-      ean: v.ean,
-      status: toProductStatus(p.status),
-      imageUrl: p.imageUrl ?? v.imageUrl ?? null,
-      componentImageUrls: compImagesByVariantId.get(v.id) ?? [],
-      componentsCount: compCountByVariantId.get(v.id) ?? 0,
-      updatedAt: p.updatedAt.toISOString(),
-      variantUpdatedAt: v.updatedAt.toISOString(),
-    });
+    const productBundleVariants = variantsByProductId.get(p.id) ?? [];
+    for (const v of productBundleVariants) {
+      rows.push({
+        productId: p.id,
+        variantId: v.id,
+        name: p.name,
+        sku: v.sku,
+        ean: v.ean,
+        status: toProductStatus(p.status),
+        imageUrl: p.imageUrl ?? v.imageUrl ?? null,
+        componentImageUrls: compImagesByVariantId.get(v.id) ?? [],
+        componentsCount: compCountByVariantId.get(v.id) ?? 0,
+        updatedAt: p.updatedAt.toISOString(),
+        variantUpdatedAt: v.updatedAt.toISOString(),
+      });
+    }
   }
 
   return {
@@ -299,7 +307,7 @@ export async function bulkEditSetsOperation(
 
   for (const row of input.rows) {
     try {
-      await db.transaction(async (tx) => {
+      const latestValues = await db.transaction(async (tx) => {
         const [product] = await tx
           .select()
           .from(products)
@@ -354,6 +362,7 @@ export async function bulkEditSetsOperation(
           );
         }
 
+        const nextEan = row.ean === undefined ? variant.ean : row.ean;
         const nextStatus = row.status ?? toProductStatus(product.status);
         const now = new Date();
 
@@ -369,9 +378,9 @@ export async function bulkEditSetsOperation(
         await tx
           .update(productVariants)
           .set({
-            name: nextName,
+            name: row.name !== undefined ? nextName : variant.name,
             sku: nextSku,
-            ean: row.ean === undefined ? variant.ean : row.ean,
+            ean: nextEan,
             updatedAt: now,
           })
           .where(eq(productVariants.id, variant.id));
@@ -398,9 +407,17 @@ export async function bulkEditSetsOperation(
               : {}),
           },
         });
+
+        return {
+          name: nextName,
+          sku: nextSku,
+          ean: nextEan,
+          status: nextStatus,
+          updatedAt: now.toISOString(),
+          variantUpdatedAt: now.toISOString(),
+        };
       });
 
-      const latestValues = await loadLatestValues(row.productId, row.variantId);
       updatedCount += 1;
       results.push({
         productId: row.productId,

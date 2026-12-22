@@ -252,6 +252,7 @@ export function MarketplaceOffersWorkspace() {
     filtersKey,
     hasNextPage: Boolean(offersQuery.hasNextPage),
     isFetchingNextPage: offersQuery.isFetchingNextPage,
+    isFetchNextPageError: offersQuery.isFetchNextPageError,
     loadedCount: loadedOffers.length,
     fetchNextPage: offersQuery.fetchNextPage,
   });

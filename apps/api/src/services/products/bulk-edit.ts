@@ -134,7 +134,7 @@ export async function previewBulkEditProductsOperation(
       canEditCatalog,
       canEditStock,
       purchaseCostEnabled: featureFlags.purchaseCost,
-      totalProductsCount: 0,
+      totalProductsCount: resolved.totalCount,
       coreProducts: [],
       rows: [],
     };

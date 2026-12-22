@@ -1447,6 +1447,8 @@
       "syncOn": "Synchronizacja włączona",
       "syncOff": "Synchronizacja wstrzymana",
       "notEditable": "Brak możliwości edycji",
+      "nonEditableArchived": "Zarchiwizowanych ofert nie można edytować zbiorczo.",
+      "nonEditableUnlinked": "Najpierw powiąż tę ofertę z produktem lub zestawem.",
       "noCapPlaceholder": "Bez limitu",
       "conflictTitle": "Oferta została zmieniona w innym miejscu",
       "confirmTitle": "Zapisać zmiany w ofertach?",

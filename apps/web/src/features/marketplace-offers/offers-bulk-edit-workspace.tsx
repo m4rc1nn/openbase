@@ -392,7 +392,11 @@ export function OffersBulkEditWorkspace() {
             </div>
           ) : (
             <span className="text-xs text-muted-foreground">
-              {row.nonEditableReason ?? t("notEditable")}
+              {row.nonEditableReason === "ARCHIVED"
+                ? t("nonEditableArchived")
+                : row.nonEditableReason === "UNLINKED"
+                  ? t("nonEditableUnlinked")
+                  : t("notEditable")}
             </span>
           ),
       },

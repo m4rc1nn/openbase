@@ -167,12 +167,20 @@ export function SetsCatalog() {
     filtersKey,
     hasNextPage: Boolean(setsQuery.hasNextPage),
     isFetchingNextPage: setsQuery.isFetchingNextPage,
+    isFetchNextPageError: setsQuery.isFetchNextPageError,
     loadedCount: loadedSets.length,
     fetchNextPage: setsQuery.fetchNextPage,
   });
 
   const selectedSets = useMemo(
-    () => loadedSets.filter((s) => Boolean(selection.rowSelection[s.id])),
+    () =>
+      loadedSets.filter((s) =>
+        s.variants.some(
+          (v) =>
+            v.kind === ProductVariantKind.BUNDLE &&
+            Boolean(selection.rowSelection[v.id]),
+        ),
+      ),
     [loadedSets, selection.rowSelection],
   );
   const selectedActiveCount = useMemo(

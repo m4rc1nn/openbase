@@ -1447,6 +1447,8 @@
       "syncOn": "Sync enabled",
       "syncOff": "Sync paused",
       "notEditable": "Not editable",
+      "nonEditableArchived": "Archived offers cannot be edited in bulk.",
+      "nonEditableUnlinked": "Link this offer to a product or set first.",
       "noCapPlaceholder": "No cap",
       "conflictTitle": "Offer changed elsewhere",
       "confirmTitle": "Save offer changes?",

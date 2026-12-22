@@ -139,6 +139,7 @@ export function OrdersInbox({
     filtersKey,
     hasNextPage: Boolean(ordersQuery.hasNextPage),
     isFetchingNextPage: ordersQuery.isFetchingNextPage,
+    isFetchNextPageError: ordersQuery.isFetchNextPageError,
     loadedCount: loadedOrders.length,
     fetchNextPage: ordersQuery.fetchNextPage,
   });

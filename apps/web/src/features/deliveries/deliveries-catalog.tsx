@@ -93,6 +93,7 @@ export function DeliveriesCatalog() {
     filtersKey,
     hasNextPage: Boolean(deliveriesQuery.hasNextPage),
     isFetchingNextPage: deliveriesQuery.isFetchingNextPage,
+    isFetchNextPageError: deliveriesQuery.isFetchNextPageError,
     loadedCount: deliveries.length,
     fetchNextPage: deliveriesQuery.fetchNextPage,
   });

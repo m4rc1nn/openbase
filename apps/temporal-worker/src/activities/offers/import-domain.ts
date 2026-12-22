@@ -3,6 +3,7 @@ import {
   applyStockAdjustmentInTx,
   eq,
   importRunOffers,
+  inArray,
   inventoryLevels,
   isNull,
   productListings,
@@ -153,13 +154,17 @@ export async function persistImportedOfferInTx(
     skuMappingPolicy,
   });
 
+  const lookupSkus = skuGenerated
+    ? Array.from(new Set([sku, `MARKETPLACE-OFFER-${offer.externalOfferId}`]))
+    : [sku];
+
   const [existingVariant] = await tx
     .select()
     .from(productVariants)
     .where(
       and(
         eq(productVariants.accountId, accountId),
-        eq(productVariants.sku, sku),
+        inArray(productVariants.sku, lookupSkus),
         isNull(productVariants.deletedAt),
       ),
     )

@@ -427,6 +427,77 @@ export function useProductsBulkEdit() {
     );
   }, []);
 
+  const syncCounterpartsFromCore = useCallback(
+    (
+      updates: readonly {
+        readonly productId: string;
+        readonly singleVariantId: string | null;
+        readonly latest: NonNullable<
+          BulkEditCoreProductRowResult["latestValues"]
+        >;
+      }[],
+    ) => {
+      if (updates.length === 0) return;
+      setVariantBaselines((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const { productId, singleVariantId, latest } of updates) {
+          for (const v of variants) {
+            if (v.productId !== productId) continue;
+            const current = next[v.variantId] ?? v;
+            const isSingle = singleVariantId === v.variantId;
+            next[v.variantId] = {
+              ...current,
+              productName: latest.name,
+              productStatus: latest.status,
+              ...(isSingle
+                ? {
+                    variantName:
+                      latest.singleVariantName ?? current.variantName,
+                    updatedAt:
+                      latest.singleVariantUpdatedAt ?? current.updatedAt,
+                  }
+                : {}),
+            };
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    [variants],
+  );
+
+  const syncCounterpartsFromVariants = useCallback(
+    (
+      updates: readonly {
+        readonly variantId: string;
+        readonly latest: NonNullable<BulkEditProductRowResult["latestValues"]>;
+      }[],
+    ) => {
+      if (updates.length === 0) return;
+      setCoreBaselines((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const { variantId, latest } of updates) {
+          const coreMatch = coreProducts.find(
+            (p) => p.singleVariantId === variantId,
+          );
+          if (!coreMatch) continue;
+          const current = next[coreMatch.productId] ?? coreMatch;
+          next[coreMatch.productId] = {
+            ...current,
+            singleVariantName: latest.variantName ?? current.singleVariantName,
+            singleVariantUpdatedAt: latest.updatedAt,
+          };
+          changed = true;
+        }
+        return changed ? next : prev;
+      });
+    },
+    [coreProducts],
+  );
+
   const applyServerCoreBaseline = useCallback(
     (productId: string) => {
       const result = coreResults[productId];
@@ -434,10 +505,17 @@ export function useProductsBulkEdit() {
       if (!result?.latestValues || !base) return;
       const updated = applyCoreLatestBaseline(base, result.latestValues);
       setCoreBaselines((prev) => ({ ...prev, [productId]: updated }));
+      syncCounterpartsFromCore([
+        {
+          productId,
+          singleVariantId: base.singleVariantId,
+          latest: result.latestValues,
+        },
+      ]);
       setCoreDrafts((prev) => omitKey(prev, productId));
       setCoreResults((prev) => omitKey(prev, productId));
     },
-    [coreProducts, coreResults],
+    [coreProducts, coreResults, syncCounterpartsFromCore],
   );
 
   const applyServerVariantBaseline = useCallback(
@@ -447,10 +525,13 @@ export function useProductsBulkEdit() {
       if (!result?.latestValues || !base) return;
       const updated = applyVariantLatestBaseline(base, result.latestValues);
       setVariantBaselines((prev) => ({ ...prev, [variantId]: updated }));
+      syncCounterpartsFromVariants([
+        { variantId, latest: result.latestValues },
+      ]);
       setVariantDrafts((prev) => omitKey(prev, variantId));
       setVariantResults((prev) => omitKey(prev, variantId));
     },
-    [variantResults, variants],
+    [syncCounterpartsFromVariants, variantResults, variants],
   );
 
   const saveMutation = useMutation({
@@ -686,6 +767,13 @@ export function useProductsBulkEdit() {
       const nextCoreBaselines: Record<string, BulkEditCoreProductPreviewRow> =
         {};
       const coreIdsToClear = new Set<string>();
+      const coreCounterpartUpdates: {
+        readonly productId: string;
+        readonly singleVariantId: string | null;
+        readonly latest: NonNullable<
+          BulkEditCoreProductRowResult["latestValues"]
+        >;
+      }[] = [];
 
       for (const r of data.coreProductResults) {
         nextCoreResults[r.productId] = r;
@@ -697,12 +785,18 @@ export function useProductsBulkEdit() {
               r.latestValues,
             );
             coreIdsToClear.add(r.productId);
+            coreCounterpartUpdates.push({
+              productId: r.productId,
+              singleVariantId: base.singleVariantId,
+              latest: r.latestValues,
+            });
           }
         }
       }
 
       if (Object.keys(nextCoreBaselines).length > 0) {
         setCoreBaselines((prev) => ({ ...prev, ...nextCoreBaselines }));
+        syncCounterpartsFromCore(coreCounterpartUpdates);
         setCoreDrafts((prev) =>
           Object.fromEntries(
             Object.entries(prev).filter(([key]) => !coreIdsToClear.has(key)),
@@ -715,6 +809,10 @@ export function useProductsBulkEdit() {
       const nextVariantBaselines: Record<string, BulkEditProductPreviewRow> =
         {};
       const variantIdsToClear = new Set<string>();
+      const variantCounterpartUpdates: {
+        readonly variantId: string;
+        readonly latest: NonNullable<BulkEditProductRowResult["latestValues"]>;
+      }[] = [];
 
       for (const r of data.results) {
         nextVariantResults[r.variantId] = r;
@@ -726,12 +824,17 @@ export function useProductsBulkEdit() {
               r.latestValues,
             );
             variantIdsToClear.add(r.variantId);
+            variantCounterpartUpdates.push({
+              variantId: r.variantId,
+              latest: r.latestValues,
+            });
           }
         }
       }
 
       if (Object.keys(nextVariantBaselines).length > 0) {
         setVariantBaselines((prev) => ({ ...prev, ...nextVariantBaselines }));
+        syncCounterpartsFromVariants(variantCounterpartUpdates);
         setVariantDrafts((prev) =>
           Object.fromEntries(
             Object.entries(prev).filter(([key]) => !variantIdsToClear.has(key)),

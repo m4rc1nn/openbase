@@ -171,9 +171,20 @@ export function useDeleteProductMutation() {
 export function useBulkUpdateProductStatusMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: BulkUpdateProductStatusRequest) =>
-      bulkUpdateProductStatus(payload),
-    onSuccess: () => {
+    mutationFn: async (payload: BulkUpdateProductStatusRequest) => {
+      const chunkSize = 500;
+      let updatedCount = 0;
+      for (let i = 0; i < payload.productIds.length; i += chunkSize) {
+        const chunk = payload.productIds.slice(i, i + chunkSize);
+        const res = await bulkUpdateProductStatus({
+          productIds: chunk,
+          status: payload.status,
+        });
+        updatedCount += res.updatedCount;
+      }
+      return { updatedCount };
+    },
+    onSettled: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
       });

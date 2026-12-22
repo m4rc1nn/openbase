@@ -144,6 +144,7 @@ export function ProductsCatalog() {
     filtersKey,
     hasNextPage: Boolean(productsQuery.hasNextPage),
     isFetchingNextPage: productsQuery.isFetchingNextPage,
+    isFetchNextPageError: productsQuery.isFetchNextPageError,
     loadedCount: loadedProducts.length,
     fetchNextPage: productsQuery.fetchNextPage,
   });

@@ -11,6 +11,7 @@ export interface UseTablePageSizeOptions {
   readonly filtersKey: string;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
+  readonly isFetchNextPageError?: boolean;
   readonly loadedCount: number;
   readonly fetchNextPage: () => Promise<unknown>;
   readonly maxRows?: number;
@@ -31,18 +32,30 @@ export function useTablePageSize({
   filtersKey,
   hasNextPage,
   isFetchingNextPage,
+  isFetchNextPageError = false,
   loadedCount,
   fetchNextPage,
   maxRows = MAX_LOAD_ALL_ROWS,
 }: UseTablePageSizeOptions): UseTablePageSizeResult {
   const [stoppedForKey, setStoppedForKey] = useState<string | null>(null);
   const currentKey = `${setting}:${filtersKey}`;
+  const [prevKey, setPrevKey] = useState<string>(currentKey);
+  if (prevKey !== currentKey) {
+    setPrevKey(currentKey);
+    if (stoppedForKey !== null) {
+      setStoppedForKey(null);
+    }
+  }
   const isStopped = stoppedForKey === currentKey;
 
   const reachedCap = setting === "all" && hasNextPage && loadedCount >= maxRows;
 
   const shouldFetchMore =
-    setting === "all" && !isStopped && hasNextPage && loadedCount < maxRows;
+    setting === "all" &&
+    !isStopped &&
+    !isFetchNextPageError &&
+    hasNextPage &&
+    loadedCount < maxRows;
 
   useEffect(() => {
     if (!shouldFetchMore || isFetchingNextPage) {

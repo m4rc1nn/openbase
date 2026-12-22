@@ -85,7 +85,7 @@ export function SetsTable({
     for (const product of sets) {
       for (const variant of product.variants) {
         if (variant.kind === ProductVariantKind.BUNDLE) {
-          rows.push({ id: product.id, product, variant });
+          rows.push({ id: variant.id, product, variant });
         }
       }
     }
@@ -352,7 +352,7 @@ export function SetsTable({
     state: {
       rowSelection,
     },
-    getRowId: (row) => row.product.id,
+    getRowId: (row) => row.id,
     enableRowSelection: true,
     onRowSelectionChange,
     getCoreRowModel: getCoreRowModel(),
@@ -364,7 +364,7 @@ export function SetsTable({
         table={table}
         caption={t("tableCaption")}
         captionId="sets-table-caption"
-        getRowId={(row) => row.product.id}
+        getRowId={(row) => row.id}
         onRowClick={(row) =>
           router.push(buildSetHref(row.product, row.variant))
         }
