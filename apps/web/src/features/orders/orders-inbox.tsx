@@ -49,15 +49,15 @@ import {
 
 type PendingTransition =
   | {
-    readonly kind: "single";
-    readonly order: OrderSummary;
-    readonly targetStatus: OrderStatus;
-  }
+      readonly kind: "single";
+      readonly order: OrderSummary;
+      readonly targetStatus: OrderStatus;
+    }
   | {
-    readonly kind: "batch";
-    readonly orders: readonly OrderSummary[];
-    readonly targetStatus: OrderStatus;
-  };
+      readonly kind: "batch";
+      readonly orders: readonly OrderSummary[];
+      readonly targetStatus: OrderStatus;
+    };
 
 export interface OrdersInboxProps {
   readonly canSyncOrders?: boolean;
@@ -206,8 +206,8 @@ export function OrdersInbox({
   const handleSyncOrders = useCallback(() => {
     const targetIds = filters.integrationId
       ? activeMarketplaceIntegrations
-        .filter((item) => item.id === filters.integrationId)
-        .map((item) => item.id)
+          .filter((item) => item.id === filters.integrationId)
+          .map((item) => item.id)
       : activeMarketplaceIntegrations.map((item) => item.id);
 
     if (targetIds.length === 0) {
@@ -469,8 +469,8 @@ export function OrdersInbox({
         onDownloadWzaProtocol={
           supportsProtocolPdf
             ? () => {
-              void handleDownloadWzaProtocol();
-            }
+                void handleDownloadWzaProtocol();
+              }
             : undefined
         }
         onScheduleWzaPickup={

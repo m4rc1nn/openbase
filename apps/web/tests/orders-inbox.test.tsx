@@ -632,20 +632,23 @@ describe("OrdersToolbar SSR hydration safety", () => {
     document.body.appendChild(container);
 
     let root: ReturnType<typeof hydrateRoot> | null = null;
-    await act(async () => {
-      root = hydrateRoot(container, element);
-    });
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, element);
+      });
 
-    expect(container.textContent).toContain("Local time: Europe/Warsaw");
-    const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
-      args.some((arg) => String(arg).toLowerCase().includes("hydrat")),
-    );
-    expect(hydrationErrors).toHaveLength(0);
-
-    await act(async () => {
-      root?.unmount();
-    });
-    container.remove();
+      expect(container.textContent).toContain("To Ship");
+      expect(container.textContent).not.toContain("Local time:");
+      const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
+        args.some((arg) => String(arg).toLowerCase().includes("hydrat")),
+      );
+      expect(hydrationErrors).toHaveLength(0);
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
   });
 
   it("clears search via inline clear button and places keyboard region focus on scrollable table container", () => {

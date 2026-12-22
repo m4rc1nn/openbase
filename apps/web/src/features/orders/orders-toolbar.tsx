@@ -41,12 +41,12 @@ const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
 
 interface TaskTabDefinition {
   readonly id:
-  | "toShip"
-  | "unpaid"
-  | "dispatched"
-  | "delivered"
-  | "cancelledReturned"
-  | "all";
+    | "toShip"
+    | "unpaid"
+    | "dispatched"
+    | "delivered"
+    | "cancelledReturned"
+    | "all";
   readonly group: OrderStatusGroup | null;
   readonly countKey: keyof OrderTabCounts;
 }
@@ -309,9 +309,9 @@ export function OrdersToolbar({
                           isSelected
                             ? { createdFrom: null, createdTo: null }
                             : {
-                              createdFrom: preset.from,
-                              createdTo: preset.to,
-                            },
+                                createdFrom: preset.from,
+                                createdTo: preset.to,
+                              },
                           "push",
                         )
                       }
