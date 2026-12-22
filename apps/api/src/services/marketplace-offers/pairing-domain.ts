@@ -417,7 +417,7 @@ export async function unpairMarketplaceOfferInTx(
 }
 
 /**
- * BaseLinker-style deterministic auto-pairing:
+ * Deterministic auto-pairing:
  * - Never overwrites existing `product_listings`.
  * - Exact 1:1 SKU match (`externalSku === variant.sku`) when `matchBySku` is true.
  * - Exact 1:1 EAN match (`offer.ean === variant.ean`) when `matchByEan` is true.
@@ -437,7 +437,7 @@ async function resolveUniqueAutoPairSkuInTx(
     candidates.push({ sku: trimmedExternalSku, skuGenerated: false });
   }
 
-  const baseGeneratedSku = `ALLEGRO-OFFER-${externalOfferId}`;
+  const baseGeneratedSku = `MARKETPLACE-OFFER-${externalOfferId}`;
   candidates.push({ sku: baseGeneratedSku, skuGenerated: true });
   for (let suffix = 2; suffix <= 10; suffix += 1) {
     candidates.push({

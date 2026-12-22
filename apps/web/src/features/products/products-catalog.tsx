@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  BulkEditEntityType,
   ProductStatus,
   ProductVariantKind,
   type ProductSummary,
@@ -13,6 +14,7 @@ import {
   Archive,
   ArchiveRestore,
   Download,
+  Loader2,
   Package,
   PackagePlus,
   Plus,
@@ -20,11 +22,14 @@ import {
   TableProperties,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useBulkEditHandoff } from "@/components/bulk-edit";
 import {
   DataTableBulkBar,
   DataTableEmptyState,
   DataTableSkeleton,
+  resolveQueryLimit,
   useEntitySelection,
+  useTablePageSize,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -77,7 +82,7 @@ export function ProductsCatalog() {
   const pathname = usePathname() ?? "/products";
   const searchParams = useSearchParams();
 
-  const { filters, productId } = useMemo(
+  const { filters, pageSize, productId } = useMemo(
     () => parseProductsSearchParams(searchParams),
     [searchParams],
   );
@@ -106,8 +111,16 @@ export function ProductsCatalog() {
 
   const productsQuery = useInfiniteProducts({
     ...filters,
+    limit: resolveQueryLimit(pageSize),
     kind: ProductVariantKind.STANDARD,
   });
+  const totalCount = productsQuery.data?.pages[0]?.pageInfo.totalCount;
+  const { openBulkEdit, isPreparing: isPreparingBulkEdit } = useBulkEditHandoff(
+    {
+      entityType: BulkEditEntityType.PRODUCTS,
+      targetPath: "/products/bulk-edit",
+    },
+  );
   const integrationsQuery = useIntegrationsListQuery();
   const bulkStatusMutation = useBulkUpdateProductStatusMutation();
   const deleteVariantMutation = useDeleteVariantMutation(
@@ -126,6 +139,15 @@ export function ProductsCatalog() {
         .filter((product) => product.variants.length > 0),
     [productsQuery.data],
   );
+  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
+    setting: pageSize,
+    filtersKey,
+    hasNextPage: Boolean(productsQuery.hasNextPage),
+    isFetchingNextPage: productsQuery.isFetchingNextPage,
+    isFetchNextPageError: productsQuery.isFetchNextPageError,
+    loadedCount: loadedProducts.length,
+    fetchNextPage: productsQuery.fetchNextPage,
+  });
   const catalogSummary = productsQuery.data?.pages[0]?.summary;
   const nearExpiryProductsCount = catalogSummary?.nearExpiryProductsCount ?? 0;
   const marketplaceIntegrations = useMemo(
@@ -274,6 +296,15 @@ export function ProductsCatalog() {
         filters={filters}
         marketplaceIntegrations={marketplaceIntegrations}
         nearExpiryProductsCount={nearExpiryProductsCount}
+        pageSize={pageSize}
+        onPageSizeChange={(next) =>
+          handleFilterChange({ pageSize: next }, "push")
+        }
+        totalCount={totalCount}
+        loadedCount={loadedProducts.length}
+        isLoadingAll={isLoadingAll}
+        reachedCap={reachedCap}
+        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -326,6 +357,7 @@ export function ProductsCatalog() {
         >
           <ProductsTable
             products={loadedProducts}
+            totalCount={totalCount}
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(productsQuery.hasNextPage)}
@@ -360,18 +392,19 @@ export function ProductsCatalog() {
         primaryActions={
           <>
             <Button
+              type="button"
               size="sm"
               variant="default"
-              nativeButton={false}
-              render={
-                <Link
-                  href={`/products/bulk-edit?ids=${encodeURIComponent(
-                    selectedProducts.map((p) => p.id).join(","),
-                  )}`}
-                />
+              disabled={isPreparingBulkEdit}
+              onClick={() =>
+                void openBulkEdit(selectedProducts.map((p) => p.id))
               }
             >
-              <TableProperties aria-hidden="true" className="size-3.5" />
+              {isPreparingBulkEdit ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <TableProperties aria-hidden="true" className="size-3.5" />
+              )}
               <span>{t("bulk.editSelected")}</span>
             </Button>
 

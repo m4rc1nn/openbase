@@ -76,6 +76,9 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `delivery_items` stores 1-to-1 links to virtual FEFO `inventory_lots` (`lot_id` with unique partial index `(account_id, lot_id) WHERE lot_id IS NOT NULL`), allowing multiple lines for the same variant with different expiry dates, plus `quantity > 0`, `expires_at`, `unit_purchase_price_gross`, `currency`, and `sort_order`.
   - `INVENTORY_REFERENCE_TYPES` includes `'DELIVERY'` so every receipt/edit/reversal movement links to `deliveries.id`.
   - Creating, editing, and soft-deleting deliveries run atomically inside PostgreSQL transactions locking `deliveries`, sorted `product_variants`, sorted `inventory_levels`, and sorted `inventory_lots` `FOR UPDATE`, preventing reductions below consumed lot quantity (`initial_quantity - remaining_quantity`), supporting optimistic locking via `expectedUpdatedAt`, and propagating stock revisions to marketplace offers and parent sets. Pre-feature manual `RECEIPT` lots are not backfilled.
+- **Short-Lived Bulk-Edit Selection Sessions (`0023_gorgeous_union_jack.sql`):**
+  - `bulk_edit_selections` stores `(id, account_id, created_by_user_id, entity_type, entity_ids, expires_at, created_at)` indexed by `(account_id, expires_at)` so selecting more than 50 rows (`50 < N <= 2500`) across `/products`, `/sets`, or `/marketplace-offers` passes a compact `?selectionId=<uuid>` to bulk-edit workspaces without overflowing browser/proxy URL length limits.
+  - `product_bulk_edits.response_payload` stores idempotent bulk-edit responses across products, sets (`sets:` key prefix), and marketplace offers (`offers:` key prefix).
 
 ---
 

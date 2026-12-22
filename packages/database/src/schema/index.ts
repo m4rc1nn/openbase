@@ -14,6 +14,7 @@ export * from "./outbox-events";
 export * from "./order-status-history";
 export * from "./audit-logs";
 export * from "./products";
+export * from "./bulk-edit-selections";
 export * from "./bundles";
 export * from "./inventory";
 export * from "./deliveries";

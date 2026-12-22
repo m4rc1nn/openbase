@@ -1,4 +1,10 @@
 import { ProductStatus, ProductStockStatus } from "@openbase/contracts";
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parsePageSizeParam,
+  serializePageSizeParam,
+  type TablePageSizeSetting,
+} from "@/components/data-table";
 
 export interface ProductsUrlFilters {
   readonly status?: ProductStatus;
@@ -10,6 +16,7 @@ export interface ProductsUrlFilters {
 
 export interface ProductsUrlState {
   readonly filters: ProductsUrlFilters;
+  readonly pageSize: TablePageSizeSetting;
   readonly productId: string | null;
 }
 
@@ -19,6 +26,7 @@ export interface ProductsUrlPatch {
   readonly nearExpiryOnly?: boolean | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
+  readonly pageSize?: TablePageSizeSetting | null;
   readonly productId?: string | null;
 }
 
@@ -76,6 +84,8 @@ export function parseProductsSearchParams(
   const productId =
     rawProductId && rawProductId.length > 0 ? rawProductId : null;
 
+  const pageSize = parsePageSizeParam(params.get("limit"));
+
   return {
     filters: {
       ...(status ? { status } : {}),
@@ -84,6 +94,7 @@ export function parseProductsSearchParams(
       ...(integrationId ? { integrationId } : {}),
       ...(search ? { search } : {}),
     },
+    pageSize,
     productId,
   };
 }
@@ -116,6 +127,13 @@ export function buildProductsUrl(
   applyField("integrationId", patch.integrationId);
   applyField("search", patch.search);
   applyField("productId", patch.productId);
+  if (patch.pageSize !== undefined) {
+    const serialized =
+      patch.pageSize === null
+        ? serializePageSizeParam(DEFAULT_TABLE_PAGE_SIZE)
+        : serializePageSizeParam(patch.pageSize);
+    applyField("limit", serialized);
+  }
 
   const query = next.toString();
   return query.length > 0 ? `${pathname}?${query}` : pathname;

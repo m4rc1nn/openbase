@@ -3,6 +3,10 @@ import { Type } from "@sinclair/typebox";
 import {
   AutoPairMarketplaceOffersRequestSchema,
   AutoPairMarketplaceOffersResponseSchema,
+  BulkEditOffersPreviewRequestSchema,
+  BulkEditOffersPreviewResponseSchema,
+  BulkEditOffersRequestSchema,
+  BulkEditOffersResponseSchema,
   BulkPairMarketplaceOffersRequestSchema,
   BulkPairMarketplaceOffersResponseSchema,
   BulkUnpairMarketplaceOffersRequestSchema,
@@ -369,6 +373,71 @@ export const marketplaceOffersRoutes: FastifyPluginAsyncTypebox<
       }
       await getService().unpairOffer(request.auth, request.params.offerId);
       return reply.status(204).send(null);
+    },
+  );
+
+  fastify.post(
+    "/marketplace-offers/bulk-edit/preview",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:read"]),
+      ],
+      schema: {
+        tags: ["Marketplace Offers"],
+        summary: "Load marketplace offers for bulk editing",
+        body: BulkEditOffersPreviewRequestSchema,
+        response: {
+          200: BulkEditOffersPreviewResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().previewBulkEditOffers(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
+    "/marketplace-offers/bulk-edit",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:write"]),
+      ],
+      schema: {
+        tags: ["Marketplace Offers"],
+        summary: "Bulk edit marketplace offer sync settings and stock caps",
+        headers: Type.Object({
+          "idempotency-key": Type.Optional(
+            Type.String({ minLength: 1, maxLength: 128 }),
+          ),
+        }),
+        body: BulkEditOffersRequestSchema,
+        response: {
+          200: BulkEditOffersResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().bulkEditOffers(
+        request.auth,
+        request.body,
+        request.headers["idempotency-key"],
+      );
     },
   );
 };

@@ -4,19 +4,40 @@ import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BulkEditEntityType,
   ProductStatus,
   ProductVariantKind,
   type ProductSummary,
 } from "@openbase/contracts";
-import { Layers, Plus, RefreshCw } from "lucide-react";
-import { useTranslations } from "next-intl";
 import {
+  Archive,
+  ArchiveRestore,
+  Download,
+  Layers,
+  Loader2,
+  Plus,
+  RefreshCw,
+  TableProperties,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useBulkEditHandoff } from "@/components/bulk-edit";
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  DataTableBulkBar,
   DataTableEmptyState,
+  DataTablePageSizeSelect,
   DataTableSkeleton,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
+  parsePageSizeParam,
+  resolveQueryLimit,
+  serializePageSizeParam,
+  useEntitySelection,
+  useTablePageSize,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
+import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -39,6 +60,7 @@ interface SetsUrlPatch {
   readonly status?: ProductStatus | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
+  readonly pageSize?: TablePageSizeSetting | null;
 }
 
 function parseStatusParam(raw: string | null): ProductStatus | undefined {
@@ -64,6 +86,13 @@ function buildSetsUrl(
   apply("status", patch.status);
   apply("integrationId", patch.integrationId);
   apply("search", patch.search);
+  if (patch.pageSize !== undefined) {
+    const serialized =
+      patch.pageSize === null
+        ? serializePageSizeParam(DEFAULT_TABLE_PAGE_SIZE)
+        : serializePageSizeParam(patch.pageSize);
+    apply("limit", serialized);
+  }
   const query = next.toString();
   return query.length > 0 ? `${pathname}?${query}` : pathname;
 }
@@ -86,6 +115,18 @@ export function SetsCatalog() {
       : undefined;
   const rawSearch = searchParams.get("search")?.trim();
   const search = rawSearch && rawSearch.length > 0 ? rawSearch : undefined;
+  const pageSize = parsePageSizeParam(searchParams.get("limit"));
+
+  const filtersKey = useMemo(
+    () =>
+      JSON.stringify({
+        status: status ?? null,
+        integrationId: integrationId ?? null,
+        search: search ?? null,
+      }),
+    [integrationId, search, status],
+  );
+  const selection = useEntitySelection(filtersKey);
 
   const activeFilterCount =
     (status ? 1 : 0) + (integrationId ? 1 : 0) + (search ? 1 : 0);
@@ -97,13 +138,25 @@ export function SetsCatalog() {
   const [pendingDelete, setPendingDelete] = useState<ProductSummary | null>(
     null,
   );
+  const [pendingBulkStatus, setPendingBulkStatus] = useState<{
+    readonly status: ProductStatus;
+    readonly sets: readonly ProductSummary[];
+  } | null>(null);
 
   const setsQuery = useInfiniteProducts({
     kind: ProductVariantKind.BUNDLE,
     status,
     integrationId,
     search,
+    limit: resolveQueryLimit(pageSize),
   });
+  const totalCount = setsQuery.data?.pages[0]?.pageInfo.totalCount;
+  const { openBulkEdit, isPreparing: isPreparingBulkEdit } = useBulkEditHandoff(
+    {
+      entityType: BulkEditEntityType.SETS,
+      targetPath: "/sets/bulk-edit",
+    },
+  );
   const integrationsQuery = useIntegrationsListQuery();
   const bulkStatusMutation = useBulkUpdateProductStatusMutation();
   const deleteMutation = useDeleteProductMutation();
@@ -111,6 +164,36 @@ export function SetsCatalog() {
   const loadedSets = useMemo(
     () => setsQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [setsQuery.data],
+  );
+  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
+    setting: pageSize,
+    filtersKey,
+    hasNextPage: Boolean(setsQuery.hasNextPage),
+    isFetchingNextPage: setsQuery.isFetchingNextPage,
+    isFetchNextPageError: setsQuery.isFetchNextPageError,
+    loadedCount: loadedSets.length,
+    fetchNextPage: setsQuery.fetchNextPage,
+  });
+
+  const selectedSets = useMemo(
+    () =>
+      loadedSets.filter((s) =>
+        s.variants.some(
+          (v) =>
+            v.kind === ProductVariantKind.BUNDLE &&
+            Boolean(selection.rowSelection[v.id]),
+        ),
+      ),
+    [loadedSets, selection.rowSelection],
+  );
+  const selectedActiveCount = useMemo(
+    () => selectedSets.filter((s) => s.status === ProductStatus.ACTIVE).length,
+    [selectedSets],
+  );
+  const selectedArchivedCount = useMemo(
+    () =>
+      selectedSets.filter((s) => s.status === ProductStatus.ARCHIVED).length,
+    [selectedSets],
   );
   const marketplaceIntegrations = useMemo(
     () =>
@@ -149,7 +232,7 @@ export function SetsCatalog() {
     );
   }, [handleFilterChange]);
 
-  const handleConfirmArchive = useCallback(() => {
+  const handleConfirmArchive = () => {
     if (!pendingArchive) return;
     const isArchiving = pendingArchive.status !== ProductStatus.ARCHIVED;
     const nextStatus = isArchiving
@@ -165,9 +248,9 @@ export function SetsCatalog() {
         },
       },
     );
-  }, [bulkStatusMutation, pendingArchive, t, toast]);
+  };
 
-  const handleConfirmDelete = useCallback(() => {
+  const handleConfirmDelete = () => {
     if (!pendingDelete) return;
     deleteMutation.mutate(pendingDelete.id, {
       onSuccess: () => {
@@ -175,13 +258,55 @@ export function SetsCatalog() {
         toast.success(t("deletedToast"));
       },
     });
-  }, [deleteMutation, pendingDelete, t, toast]);
+  };
+
+  const handleConfirmBulkStatus = () => {
+    if (!pendingBulkStatus) return;
+    bulkStatusMutation.mutate(
+      {
+        productIds: pendingBulkStatus.sets.map((s) => s.id),
+        status: pendingBulkStatus.status,
+      },
+      {
+        onSuccess: (res) => {
+          const isArchiving =
+            pendingBulkStatus.status === ProductStatus.ARCHIVED;
+          setPendingBulkStatus(null);
+          selection.clearSelection();
+          toast.success(
+            isArchiving
+              ? t("bulk.archivedToastTitle")
+              : t("bulk.restoredToastTitle"),
+            t("bulk.statusToastDescription", { count: res.updatedCount }),
+          );
+        },
+      },
+    );
+  };
+
+  const handleExportSelectedCsv = useCallback(() => {
+    if (selectedSets.length === 0) return;
+    const csv = serializeCsv(selectedSets, [
+      { header: "Set ID", accessor: (s) => s.id },
+      { header: "Name", accessor: (s) => s.name },
+      { header: "Status", accessor: (s) => s.status },
+      {
+        header: "SKU",
+        accessor: (s) => s.variants[0]?.sku ?? "",
+      },
+      {
+        header: "Available",
+        accessor: (s) => s.variants[0]?.totalSellable ?? 0,
+      },
+    ]);
+    downloadCsv("openbase-sets.csv", csv);
+  }, [selectedSets]);
 
   const activeError = setsQuery.error;
   const isArchivingPending = pendingArchive?.status !== ProductStatus.ARCHIVED;
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", selection.selectedCount > 0 && "pb-20")}>
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
@@ -216,6 +341,7 @@ export function SetsCatalog() {
                     kind: ProductVariantKind.BUNDLE,
                     integrationId,
                     search,
+                    limit: resolveQueryLimit(pageSize),
                   }),
               },
               {
@@ -230,6 +356,7 @@ export function SetsCatalog() {
                     status: ProductStatus.ACTIVE,
                     integrationId,
                     search,
+                    limit: resolveQueryLimit(pageSize),
                   }),
               },
               {
@@ -247,12 +374,24 @@ export function SetsCatalog() {
                     status: ProductStatus.ARCHIVED,
                     integrationId,
                     search,
+                    limit: resolveQueryLimit(pageSize),
                   }),
               },
             ]}
           />
         }
         filterPanelActiveCount={integrationId ? 1 : 0}
+        trailingMeta={
+          <DataTablePageSizeSelect
+            value={pageSize}
+            onChange={(next) => handleFilterChange({ pageSize: next }, "push")}
+            totalCount={totalCount}
+            loadedCount={loadedSets.length}
+            isLoadingAll={isLoadingAll}
+            reachedCap={reachedCap}
+            onStopLoadingAll={stopLoadingAll}
+          />
+        }
         activeFilterChips={
           integrationId ? (
             <FilterChip
@@ -353,6 +492,9 @@ export function SetsCatalog() {
         >
           <SetsTable
             sets={loadedSets}
+            totalCount={totalCount}
+            rowSelection={selection.rowSelection}
+            onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(setsQuery.hasNextPage)}
             isFetchingNextPage={setsQuery.isFetchingNextPage}
             onLoadMore={() => void setsQuery.fetchNextPage()}
@@ -367,6 +509,104 @@ export function SetsCatalog() {
           />
         </div>
       )}
+
+      <DataTableBulkBar
+        selectedCount={selectedSets.length}
+        loadedCount={loadedSets.length}
+        isPending={bulkStatusMutation.isPending}
+        onClearSelection={selection.clearSelection}
+        primaryActions={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              disabled={isPreparingBulkEdit}
+              onClick={() => void openBulkEdit(selectedSets.map((s) => s.id))}
+            >
+              {isPreparingBulkEdit ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <TableProperties aria-hidden="true" className="size-3.5" />
+              )}
+              <span>{t("bulk.editSelected")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={selectedActiveCount === 0}
+              onClick={() => {
+                bulkStatusMutation.reset();
+                setPendingBulkStatus({
+                  status: ProductStatus.ARCHIVED,
+                  sets: selectedSets,
+                });
+              }}
+            >
+              <Archive aria-hidden="true" className="size-3.5" />
+              <span>{t("archiveSet")}</span>
+            </Button>
+
+            {selectedArchivedCount > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  bulkStatusMutation.reset();
+                  setPendingBulkStatus({
+                    status: ProductStatus.ACTIVE,
+                    sets: selectedSets,
+                  });
+                }}
+              >
+                <ArchiveRestore aria-hidden="true" className="size-3.5" />
+                <span>{t("restoreSet")}</span>
+              </Button>
+            ) : null}
+          </>
+        }
+        operationGroups={[
+          {
+            id: "export",
+            items: [
+              {
+                id: "export-csv",
+                label: tTable("exportSelectedCsv"),
+                icon: <Download aria-hidden="true" className="size-4" />,
+                onSelect: handleExportSelectedCsv,
+              },
+            ],
+          },
+        ]}
+      />
+
+      <ConfirmActionDialog
+        open={Boolean(pendingBulkStatus)}
+        title={
+          pendingBulkStatus?.status === ProductStatus.ARCHIVED
+            ? t("bulk.archiveTitle", { count: selectedActiveCount })
+            : t("bulk.restoreTitle", { count: selectedArchivedCount })
+        }
+        description={t("bulk.statusDescription", {
+          count: pendingBulkStatus?.sets.length ?? 0,
+        })}
+        confirmLabel={
+          pendingBulkStatus?.status === ProductStatus.ARCHIVED
+            ? t("archiveSet")
+            : t("restoreSet")
+        }
+        pendingLabel={t("savingAllChanges")}
+        errorTitle={t("actionErrorTitle")}
+        isPending={bulkStatusMutation.isPending}
+        error={bulkStatusMutation.error}
+        onOpenChange={(open) => {
+          if (!open) setPendingBulkStatus(null);
+        }}
+        onConfirm={handleConfirmBulkStatus}
+      />
 
       <CreateSetDialog
         open={createOpen}

@@ -8,11 +8,14 @@ export const UuidParamSchema = Type.Object(
 );
 export type UuidParam = Static<typeof UuidParamSchema>;
 
+export const MAX_TABLE_PAGE_LIMIT = 500;
+export const MAX_LOAD_ALL_ROWS = 2500;
+
 export const CursorPaginationQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     limit: Type.Optional(
-      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+      Type.Integer({ minimum: 1, maximum: MAX_TABLE_PAGE_LIMIT, default: 50 }),
     ),
   },
   { additionalProperties: false },
@@ -24,6 +27,7 @@ export const CursorPageInfoSchema = Type.Object(
     nextCursor: Type.Union([Type.String(), Type.Null()]),
     hasMore: Type.Boolean(),
     limit: Type.Integer(),
+    totalCount: Type.Optional(Type.Integer({ minimum: 0 })),
   },
   { additionalProperties: false },
 );

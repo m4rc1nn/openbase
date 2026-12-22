@@ -29,6 +29,7 @@ import { toLocalDateBoundaryIso } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 
 export const HOVER_PREFETCH_DELAY_MS = 100;
+const DEFAULT_PREFETCH_PAGE_SIZE = 50;
 const ORDERS_PREFETCH_PAGE_SIZE = 50;
 const PACKING_PREFETCH_PAGE_SIZE = 50;
 const DELIVERIES_PREFETCH_PAGE_SIZE = 50;
@@ -119,7 +120,7 @@ export function prefetchOrdersList(
           ...(filters.createdTo
             ? { createdTo: toLocalDateBoundaryIso(filters.createdTo, "end") }
             : {}),
-          limit: ORDERS_PREFETCH_PAGE_SIZE,
+          limit: filters.limit ?? ORDERS_PREFETCH_PAGE_SIZE,
           ...(pageParam.length > 0 ? { cursor: pageParam } : {}),
         },
         signal,
@@ -295,7 +296,7 @@ export function prefetchRouteData(
 
   switch (href) {
     case "/orders":
-      prefetchOrdersList(queryClient, {});
+      prefetchOrdersList(queryClient, { limit: ORDERS_PREFETCH_PAGE_SIZE });
       void queryClient.prefetchQuery({
         queryKey: queryKeys.integrations.summaries(),
         queryFn: ({ signal }) => listIntegrationSummaries(signal),
@@ -344,10 +345,16 @@ export function prefetchRouteData(
       });
       return;
     case "/products":
-      prefetchProductsList(queryClient, { kind: ProductVariantKind.STANDARD });
+      prefetchProductsList(queryClient, {
+        kind: ProductVariantKind.STANDARD,
+        limit: DEFAULT_PREFETCH_PAGE_SIZE,
+      });
       return;
     case "/sets":
-      prefetchProductsList(queryClient, { kind: ProductVariantKind.BUNDLE });
+      prefetchProductsList(queryClient, {
+        kind: ProductVariantKind.BUNDLE,
+        limit: DEFAULT_PREFETCH_PAGE_SIZE,
+      });
       return;
     case "/deliveries":
       prefetchDeliveriesList(queryClient, {
@@ -355,7 +362,9 @@ export function prefetchRouteData(
       });
       return;
     case "/marketplace-offers":
-      prefetchMarketplaceOffersList(queryClient, {});
+      prefetchMarketplaceOffersList(queryClient, {
+        limit: DEFAULT_PREFETCH_PAGE_SIZE,
+      });
       return;
     case "/integrations":
       void queryClient.prefetchQuery({

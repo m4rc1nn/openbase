@@ -31,17 +31,27 @@ import {
 import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
+  bulkEditOffersOperation,
+  previewBulkEditOffersOperation,
+} from "./marketplace-offers/bulk-edit";
+import {
   computeOfferSyncStatus,
   MarketplaceOfferSyncRunStatus,
   OfferLinkFilter,
   OfferSyncStatus,
   OUTBOX_WORKFLOW_MAP,
+  parseFeatureFlagsFromEnv,
   type AutoPairMarketplaceOffersRequest,
   type AutoPairMarketplaceOffersResponse,
+  type BulkEditOffersPreviewRequest,
+  type BulkEditOffersPreviewResponse,
+  type BulkEditOffersRequest,
+  type BulkEditOffersResponse,
   type BulkPairMarketplaceOffersRequest,
   type BulkPairMarketplaceOffersResponse,
   type BulkUnpairMarketplaceOffersRequest,
   type BulkUnpairMarketplaceOffersResponse,
+  type FeatureFlags,
   type ListMarketplaceOffersResponse,
   type ListMarketplaceOfferSyncRunsResponse,
   type MarketplaceOfferDetail,
@@ -99,6 +109,15 @@ export interface MarketplaceOffersService {
     auth: AuthContext,
     input: AutoPairMarketplaceOffersRequest,
   ): Promise<AutoPairMarketplaceOffersResponse>;
+  previewBulkEditOffers(
+    auth: AuthContext,
+    input: BulkEditOffersPreviewRequest,
+  ): Promise<BulkEditOffersPreviewResponse>;
+  bulkEditOffers(
+    auth: AuthContext,
+    input: BulkEditOffersRequest,
+    idempotencyKey?: string,
+  ): Promise<BulkEditOffersResponse>;
 }
 
 function mapPairingError(err: unknown): never {
@@ -256,7 +275,12 @@ function mapLinkedVariant(
 
 export function createDrizzleMarketplaceOffersService(
   db: DbClient,
+  options?: {
+    readonly getFeatureFlags?: () => FeatureFlags;
+  },
 ): MarketplaceOffersService {
+  const getFeatureFlags =
+    options?.getFeatureFlags ?? (() => parseFeatureFlagsFromEnv(process.env));
   return {
     async listOffers(
       auth: AuthContext,
@@ -359,6 +383,8 @@ export function createDrizzleMarketplaceOffersService(
         }
       }
 
+      const filterConditions = [...conditions];
+
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
         const cursorCond = or(
@@ -373,52 +399,81 @@ export function createDrizzleMarketplaceOffersService(
         }
       }
 
-      const rows = await db
-        .select({
-          offer: marketplaceOffers,
-          integrationName: integrations.name,
-          integrationProvider: integrations.provider,
-          integrationConfig: integrations.config,
-          listing: productListings,
-          variant: productVariants,
-          productName: products.name,
-        })
-        .from(marketplaceOffers)
-        .innerJoin(
-          integrations,
-          and(
-            eq(integrations.id, marketplaceOffers.integrationId),
-            eq(integrations.accountId, marketplaceOffers.accountId),
-          ),
-        )
-        .leftJoin(
-          productListings,
-          and(
-            eq(productListings.accountId, marketplaceOffers.accountId),
-            eq(productListings.integrationId, marketplaceOffers.integrationId),
-            eq(
-              productListings.externalOfferId,
-              marketplaceOffers.externalOfferId,
+      const [rows, filteredTotalCount] = await Promise.all([
+        db
+          .select({
+            offer: marketplaceOffers,
+            integrationName: integrations.name,
+            integrationProvider: integrations.provider,
+            integrationConfig: integrations.config,
+            listing: productListings,
+            variant: productVariants,
+            productName: products.name,
+          })
+          .from(marketplaceOffers)
+          .innerJoin(
+            integrations,
+            and(
+              eq(integrations.id, marketplaceOffers.integrationId),
+              eq(integrations.accountId, marketplaceOffers.accountId),
             ),
-          ),
-        )
-        .leftJoin(
-          productVariants,
-          and(
-            eq(productVariants.id, productListings.variantId),
-            eq(productVariants.accountId, productListings.accountId),
-          ),
-        )
-        .leftJoin(
-          products,
-          and(
-            eq(products.id, productVariants.productId),
-            eq(products.accountId, productVariants.accountId),
-          ),
-        )
-        .where(and(...conditions))
-        .orderBy(desc(marketplaceOffers.updatedAt), desc(marketplaceOffers.id))
-        .limit(limit + 1);
+          )
+          .leftJoin(
+            productListings,
+            and(
+              eq(productListings.accountId, marketplaceOffers.accountId),
+              eq(
+                productListings.integrationId,
+                marketplaceOffers.integrationId,
+              ),
+              eq(
+                productListings.externalOfferId,
+                marketplaceOffers.externalOfferId,
+              ),
+            ),
+          )
+          .leftJoin(
+            productVariants,
+            and(
+              eq(productVariants.id, productListings.variantId),
+              eq(productVariants.accountId, productListings.accountId),
+            ),
+          )
+          .leftJoin(
+            products,
+            and(
+              eq(products.id, productVariants.productId),
+              eq(products.accountId, productVariants.accountId),
+            ),
+          )
+          .where(and(...conditions))
+          .orderBy(
+            desc(marketplaceOffers.updatedAt),
+            desc(marketplaceOffers.id),
+          )
+          .limit(limit + 1),
+        !query.cursor
+          ? db
+              .select({ count: sql<number>`count(*)::int` })
+              .from(marketplaceOffers)
+              .leftJoin(
+                productListings,
+                and(
+                  eq(productListings.accountId, marketplaceOffers.accountId),
+                  eq(
+                    productListings.integrationId,
+                    marketplaceOffers.integrationId,
+                  ),
+                  eq(
+                    productListings.externalOfferId,
+                    marketplaceOffers.externalOfferId,
+                  ),
+                ),
+              )
+              .where(and(...filterConditions))
+              .then((res) => res[0]?.count ?? 0)
+          : Promise.resolve(undefined),
+      ]);
 
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -468,6 +523,9 @@ export function createDrizzleMarketplaceOffersService(
               : null,
           hasMore,
           limit,
+          ...(filteredTotalCount !== undefined
+            ? { totalCount: filteredTotalCount }
+            : {}),
         },
       };
     },
@@ -776,6 +834,27 @@ export function createDrizzleMarketplaceOffersService(
       } catch (err) {
         mapPairingError(err);
       }
+    },
+
+    async previewBulkEditOffers(
+      auth: AuthContext,
+      input: BulkEditOffersPreviewRequest,
+    ): Promise<BulkEditOffersPreviewResponse> {
+      return previewBulkEditOffersOperation(db, getFeatureFlags, auth, input);
+    },
+
+    async bulkEditOffers(
+      auth: AuthContext,
+      input: BulkEditOffersRequest,
+      idempotencyKey?: string,
+    ): Promise<BulkEditOffersResponse> {
+      return bulkEditOffersOperation(
+        db,
+        getFeatureFlags,
+        auth,
+        input,
+        idempotencyKey,
+      );
     },
   };
 }

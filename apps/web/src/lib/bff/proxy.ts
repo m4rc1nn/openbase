@@ -139,6 +139,16 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/marketplace-offers\/bulk-edit\/preview$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/marketplace-offers\/bulk-edit$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/marketplace-offers\/[^/]+$/,
     methods: ["GET"],
     upstreamPrefix: "/api",
@@ -286,6 +296,26 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   {
     pattern: /^v1\/bundles\/from-offer$/,
     methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/bundles\/bulk-edit\/preview$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/bundles\/bulk-edit$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/bulk-edit\/selections$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/bulk-edit\/selections\/[^/]+$/,
+    methods: ["GET"],
     upstreamPrefix: "/api",
   },
   {

@@ -21,12 +21,20 @@ import type { AuthContext } from "@openbase/authorization";
 import {
   ProductStatus,
   ProductVariantKind,
+  type BulkEditSetsPreviewRequest,
+  type BulkEditSetsPreviewResponse,
+  type BulkEditSetsRequest,
+  type BulkEditSetsResponse,
   type BundleComponentInput,
   type CreateSetFromOfferRequest,
   type ProductListing,
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
+import {
+  bulkEditSetsOperation,
+  previewBulkEditSetsOperation,
+} from "./bulk-edit";
 import {
   ConflictError,
   NotFoundError,
@@ -48,6 +56,15 @@ export interface BundlesService {
     auth: AuthContext,
     input: CreateSetFromOfferRequest,
   ): Promise<{ product: ProductSummary; listing: ProductListing }>;
+  previewBulkEditSets(
+    auth: AuthContext,
+    input: BulkEditSetsPreviewRequest,
+  ): Promise<BulkEditSetsPreviewResponse>;
+  bulkEditSets(
+    auth: AuthContext,
+    input: BulkEditSetsRequest,
+    idempotencyKey?: string,
+  ): Promise<BulkEditSetsResponse>;
 }
 
 export async function validateAndReplaceBundleComponentsInTx(
@@ -514,6 +531,21 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
         }
         throw err;
       }
+    },
+
+    async previewBulkEditSets(
+      auth: AuthContext,
+      input: BulkEditSetsPreviewRequest,
+    ): Promise<BulkEditSetsPreviewResponse> {
+      return previewBulkEditSetsOperation(db, auth, input);
+    },
+
+    async bulkEditSets(
+      auth: AuthContext,
+      input: BulkEditSetsRequest,
+      idempotencyKey?: string,
+    ): Promise<BulkEditSetsResponse> {
+      return bulkEditSetsOperation(db, auth, input, idempotencyKey);
     },
   };
 }

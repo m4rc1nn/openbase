@@ -7,6 +7,7 @@ export * from "./integrations";
 export * from "./orders";
 export * from "./shipments";
 export * from "./products";
+export * from "./bulk-edit";
 export * from "./bundles";
 export * from "./inventory";
 export * from "./deliveries";

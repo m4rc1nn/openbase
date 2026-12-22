@@ -11,6 +11,7 @@ import { inventoryRoutes } from "./inventory.routes";
 import { deliveriesRoutes } from "./deliveries.routes";
 import { importRunsRoutes } from "./import-runs.routes";
 import { marketplaceOffersRoutes } from "./marketplace-offers.routes";
+import { bulkEditSelectionsRoutes } from "./bulk-edit-selections.routes";
 import { setupRoutes } from "./setup.routes";
 import { authRoutes } from "./auth.routes";
 import { usersRoutes } from "./users.routes";
@@ -63,5 +64,8 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
   });
   await fastify.register(marketplaceOffersRoutes, {
     service: options.services.marketplaceOffers,
+  });
+  await fastify.register(bulkEditSelectionsRoutes, {
+    service: options.services.bulkEditSelections,
   });
 };

@@ -10,6 +10,7 @@ export interface UnderlineTabItem<TId extends string = string> {
   readonly id: TId;
   readonly label: string;
   readonly count?: number;
+  readonly badgeLabel?: string;
   readonly active: boolean;
   readonly tone?: UnderlineTabTone;
   readonly icon?: ReactNode;
@@ -115,6 +116,11 @@ function UnderlineTabButton<TId extends string = string>({
           )}
         >
           {item.count}
+        </span>
+      ) : null}
+      {item.badgeLabel ? (
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs leading-none font-medium text-primary tabular-nums">
+          {item.badgeLabel}
         </span>
       ) : null}
     </button>

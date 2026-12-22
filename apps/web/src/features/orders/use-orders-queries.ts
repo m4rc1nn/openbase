@@ -25,7 +25,9 @@ export const ORDERS_PAGE_SIZE = 50;
 export { useOrderDetailQuery, useUpdateOrderStatusMutation };
 export const useIntegrationsFilterQuery = useIntegrationSummariesQuery;
 
-export function useOrdersInfiniteQuery(filters: OrdersUrlFilters) {
+export function useOrdersInfiniteQuery(
+  filters: OrdersUrlFilters & { readonly limit?: number },
+) {
   return useInfiniteQuery({
     queryKey: queryKeys.orders.list(filters),
     initialPageParam: "",
@@ -44,7 +46,7 @@ export function useOrdersInfiniteQuery(filters: OrdersUrlFilters) {
           ...(filters.createdTo
             ? { createdTo: toLocalDateBoundaryIso(filters.createdTo, "end") }
             : {}),
-          limit: ORDERS_PAGE_SIZE,
+          limit: filters.limit ?? ORDERS_PAGE_SIZE,
           ...(pageParam.length > 0 ? { cursor: pageParam } : {}),
         },
         signal,

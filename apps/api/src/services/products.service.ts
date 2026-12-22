@@ -330,6 +330,8 @@ export function createDrizzleProductsService(
         conditions.push(inArray(products.id, nearExpiryProductIds));
       }
 
+      const baseConditions = [...conditions];
+
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
         const cursorCond = or(
@@ -344,12 +346,21 @@ export function createDrizzleProductsService(
         }
       }
 
-      const rows = await db
-        .select()
-        .from(products)
-        .where(and(...conditions))
-        .orderBy(desc(products.createdAt), desc(products.id))
-        .limit(limit + 1);
+      const [rows, totalCountRow] = await Promise.all([
+        db
+          .select()
+          .from(products)
+          .where(and(...conditions))
+          .orderBy(desc(products.createdAt), desc(products.id))
+          .limit(limit + 1),
+        !query.cursor
+          ? db
+              .select({ count: sql<number>`COUNT(*)::integer` })
+              .from(products)
+              .where(and(...baseConditions))
+              .then((res) => res[0]?.count ?? 0)
+          : Promise.resolve(undefined),
+      ]);
 
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -398,6 +409,7 @@ export function createDrizzleProductsService(
               : null,
           hasMore,
           limit,
+          ...(totalCountRow !== undefined ? { totalCount: totalCountRow } : {}),
         },
         summary: {
           nearExpiryProductsCount: Number(

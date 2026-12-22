@@ -175,7 +175,7 @@ export const MarketplaceOffersQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     limit: Type.Optional(
-      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+      Type.Integer({ minimum: 1, maximum: 500, default: 50 }),
     ),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
     linkStatus: Type.Optional(OfferLinkFilterSchema),

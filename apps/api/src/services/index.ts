@@ -49,6 +49,10 @@ import {
   createDrizzleMarketplaceOffersService,
   type MarketplaceOffersService,
 } from "./marketplace-offers.service";
+import {
+  createDrizzleBulkEditSelectionsService,
+  type BulkEditSelectionsService,
+} from "./bulk-edit/selections.service";
 import { createDrizzleSetupService, type SetupService } from "./setup.service";
 import { createDrizzleAuthService, type AuthService } from "./auth.service";
 import { createDrizzleUsersService, type UsersService } from "./users.service";
@@ -67,6 +71,7 @@ export interface AppServices {
   deliveries?: DeliveriesService;
   importRuns?: ImportRunsService;
   marketplaceOffers?: MarketplaceOffersService;
+  bulkEditSelections?: BulkEditSelectionsService;
 }
 
 export function createAppServices(
@@ -150,7 +155,17 @@ export function createAppServices(
     bundles: overrides.bundles ?? createDrizzleBundlesService(db),
     importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
     marketplaceOffers:
-      overrides.marketplaceOffers ?? createDrizzleMarketplaceOffersService(db),
+      overrides.marketplaceOffers ??
+      createDrizzleMarketplaceOffersService(db, {
+        getFeatureFlags: () =>
+          parseFeatureFlagsFromEnv({
+            FEATURE_OFFER_MAX_STOCK: env.FEATURE_OFFER_MAX_STOCK,
+            FEATURE_PURCHASE_COST: env.FEATURE_PURCHASE_COST,
+          }),
+      }),
+    bulkEditSelections:
+      overrides.bulkEditSelections ??
+      createDrizzleBulkEditSelectionsService(db),
   };
 }
 
@@ -168,4 +183,5 @@ export type {
   DeliveriesService,
   ImportRunsService,
   MarketplaceOffersService,
+  BulkEditSelectionsService,
 };
