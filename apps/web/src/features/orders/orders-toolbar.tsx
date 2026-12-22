@@ -142,7 +142,6 @@ export function OrdersToolbar({
     Boolean(integrationsError) && !isIntegrationsForbidden;
 
   const activeFilterCount = countActiveOrderFilters(filters);
-  const timeZone = useOperatorTimeZone();
   const activeTabId = resolveActiveTabId(filters);
 
   const paymentStatusLabel = filters.paymentStatus
