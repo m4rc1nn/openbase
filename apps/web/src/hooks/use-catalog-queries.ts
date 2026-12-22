@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQueryClient,
@@ -39,6 +40,7 @@ export function useInfiniteProducts(filters: ProductListQuery) {
       lastPage.pageInfo.hasMore
         ? (lastPage.pageInfo.nextCursor ?? undefined)
         : undefined,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -101,6 +103,7 @@ export function useInfiniteMarketplaceOffers(filters: MarketplaceOffersQuery) {
       lastPage.pageInfo.hasMore
         ? (lastPage.pageInfo.nextCursor ?? undefined)
         : undefined,
+    placeholderData: keepPreviousData,
   });
 }
 

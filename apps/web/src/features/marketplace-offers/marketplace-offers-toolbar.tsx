@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   OfferLinkFilter,
   OfferSyncStatus,
@@ -10,12 +11,15 @@ import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
   DataTableToolbar,
+  DEFAULT_TABLE_PAGE_SIZE,
   FilterChip,
   FilterOptionButton,
+  resolveQueryLimit,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
+import { prefetchMarketplaceOffersList } from "@/lib/prefetch";
 import {
   OFFER_PUBLICATION_STATUSES,
   countActiveOfferFilters,
@@ -83,6 +87,7 @@ export function MarketplaceOffersToolbar({
 }: MarketplaceOffersToolbarProps) {
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
+  const queryClient = useQueryClient();
 
   const activeFilterCount = countActiveOfferFilters(filters);
   const selectedIntegration = filters.integrationId
@@ -156,6 +161,13 @@ export function MarketplaceOffersToolbar({
               active: isAllActive,
               onSelect: () =>
                 onFilterChange({ linkStatus: null, syncStatus: null }, "push"),
+              onPrefetch: () =>
+                prefetchMarketplaceOffersList(queryClient, {
+                  ...filters,
+                  linkStatus: undefined,
+                  syncStatus: undefined,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
             {
               id: "linked",
@@ -167,6 +179,13 @@ export function MarketplaceOffersToolbar({
                   { linkStatus: OfferLinkFilter.LINKED, syncStatus: null },
                   "push",
                 ),
+              onPrefetch: () =>
+                prefetchMarketplaceOffersList(queryClient, {
+                  ...filters,
+                  linkStatus: OfferLinkFilter.LINKED,
+                  syncStatus: undefined,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
             {
               id: "unlinked",
@@ -178,6 +197,13 @@ export function MarketplaceOffersToolbar({
                   { linkStatus: OfferLinkFilter.UNLINKED, syncStatus: null },
                   "push",
                 ),
+              onPrefetch: () =>
+                prefetchMarketplaceOffersList(queryClient, {
+                  ...filters,
+                  linkStatus: OfferLinkFilter.UNLINKED,
+                  syncStatus: undefined,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
             {
               id: "sync-failed",
@@ -193,6 +219,13 @@ export function MarketplaceOffersToolbar({
                   },
                   "push",
                 ),
+              onPrefetch: () =>
+                prefetchMarketplaceOffersList(queryClient, {
+                  ...filters,
+                  linkStatus: OfferLinkFilter.LINKED,
+                  syncStatus: OfferSyncStatus.FAILED,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
           ]}
         />

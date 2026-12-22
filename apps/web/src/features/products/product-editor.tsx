@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ProductStatus,
   ProductVariantKind,
@@ -40,6 +41,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatMoney } from "@/lib/formatters";
+import { prefetchVariantStockTab, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
@@ -84,6 +86,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const { user } = useAuth();
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname =
     usePathname() ?? `/products/${encodeURIComponent(productId)}`;
   const searchParams = useSearchParams();
@@ -175,6 +178,12 @@ export function ProductEditor({ productId }: ProductEditorProps) {
     }
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
+
+  const stockTabHoverHandlers = useHoverIntent(
+    activeTab !== "stock" && activeVariant
+      ? () => prefetchVariantStockTab(queryClient, activeVariant.id)
+      : undefined,
+  );
 
   if (detailQuery.isLoading || isBundleProduct) {
     return <QueryLoadingCard loadingLabel={t("variants")} />;
@@ -542,6 +551,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                     variant={activeTab === "stock" ? "default" : "outline"}
                     aria-selected={activeTab === "stock"}
                     onClick={() => updateUrlState({ tab: "stock" })}
+                    {...stockTabHoverHandlers}
                   >
                     {t("tabs.stock")}
                   </Button>

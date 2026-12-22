@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -29,6 +30,7 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { analyzeBundleAvailability } from "./bundle-stock-badge";
 
@@ -79,6 +81,7 @@ export function SetsTable({
   const tProducts = useTranslations("products");
   const tTable = useTranslations("dataTable");
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const data = useMemo<SetVariantRow[]>(() => {
     const rows: SetVariantRow[] = [];
@@ -302,6 +305,8 @@ export function SetsTable({
                 ariaLabel: t("editSetAria", { name: product.name }),
                 icon: <Pencil aria-hidden="true" className="size-4" />,
                 href: editHref,
+                onPrefetch: () =>
+                  prefetchProductDetail(queryClient, product.id),
               }}
               groups={[
                 {
@@ -342,7 +347,7 @@ export function SetsTable({
         },
       }),
     ],
-    [onDelete, onToggleArchive, t, tProducts, tTable],
+    [onDelete, onToggleArchive, queryClient, t, tProducts, tTable],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

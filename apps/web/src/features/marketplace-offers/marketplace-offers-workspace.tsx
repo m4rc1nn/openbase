@@ -555,18 +555,6 @@ export function MarketplaceOffersWorkspace() {
               )}
               <span>{syncBusy ? t("fetching") : t("fetchButton")}</span>
             </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              disabled={summary.unlinked === 0}
-              onClick={() =>
-                setAutoPairMode({ open: true, defaultCreateMissing: false })
-              }
-            >
-              <Wand2 aria-hidden="true" className="size-3.5" />
-              <span>{t("autoPairButton")}</span>
-            </Button>
           </>
         }
       />
@@ -709,42 +697,48 @@ export function MarketplaceOffersWorkspace() {
           onClearFilters={handleClearFilters}
         />
       ) : (
-        <MarketplaceOffersTable
-          offers={loadedOffers}
-          totalCount={totalCount ?? summary.total}
-          rowSelection={selection.rowSelection}
-          onRowSelectionChange={selection.onRowSelectionChange}
-          hasNextPage={Boolean(offersQuery.hasNextPage)}
-          isFetchingNextPage={offersQuery.isFetchingNextPage}
-          onLoadMore={() => void offersQuery.fetchNextPage()}
-          onOpenDetail={handleOpenDetail}
-          onPairOffer={setPairingOffer}
-          onRequestUnpair={(offer) => {
-            unpairMutation.reset();
-            setPendingUnpair({ kind: "single", offer });
-          }}
-          onSyncListingStock={handleSyncSingleListing}
-          onSetStockCap={setStockCapOffer}
-          onToggleSyncStock={handleToggleSyncStock}
-          isSyncingStock={syncListingsMutation.isPending}
-          isTogglingSyncStock={updateListingMutation.isPending}
-          expandedOfferId={expandedOfferId}
-          renderExpandedRow={(offer) => (
-            <OfferExpandedRow
-              offer={offer}
-              onPair={setPairingOffer}
-              onSyncStock={handleSyncSingleListing}
-              onSetStockCap={setStockCapOffer}
-              onToggleSyncStock={handleToggleSyncStock}
-              isSyncingStock={syncListingsMutation.isPending}
-              isTogglingSyncStock={updateListingMutation.isPending}
-              onUnpair={(target) => {
-                unpairMutation.reset();
-                setPendingUnpair({ kind: "single", offer: target });
-              }}
-            />
+        <div
+          className={cn(
+            offersQuery.isPlaceholderData && "opacity-60 transition-opacity",
           )}
-        />
+        >
+          <MarketplaceOffersTable
+            offers={loadedOffers}
+            totalCount={totalCount ?? summary.total}
+            rowSelection={selection.rowSelection}
+            onRowSelectionChange={selection.onRowSelectionChange}
+            hasNextPage={Boolean(offersQuery.hasNextPage)}
+            isFetchingNextPage={offersQuery.isFetchingNextPage}
+            onLoadMore={() => void offersQuery.fetchNextPage()}
+            onOpenDetail={handleOpenDetail}
+            onPairOffer={setPairingOffer}
+            onRequestUnpair={(offer) => {
+              unpairMutation.reset();
+              setPendingUnpair({ kind: "single", offer });
+            }}
+            onSyncListingStock={handleSyncSingleListing}
+            onSetStockCap={setStockCapOffer}
+            onToggleSyncStock={handleToggleSyncStock}
+            isSyncingStock={syncListingsMutation.isPending}
+            isTogglingSyncStock={updateListingMutation.isPending}
+            expandedOfferId={expandedOfferId}
+            renderExpandedRow={(offer) => (
+              <OfferExpandedRow
+                offer={offer}
+                onPair={setPairingOffer}
+                onSyncStock={handleSyncSingleListing}
+                onSetStockCap={setStockCapOffer}
+                onToggleSyncStock={handleToggleSyncStock}
+                isSyncingStock={syncListingsMutation.isPending}
+                isTogglingSyncStock={updateListingMutation.isPending}
+                onUnpair={(target) => {
+                  unpairMutation.reset();
+                  setPendingUnpair({ kind: "single", offer: target });
+                }}
+              />
+            )}
+          />
+        </div>
       )}
 
       <DataTableBulkBar

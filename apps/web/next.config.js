@@ -31,6 +31,12 @@ const securityHeaders = [
 
 const nextConfig = {
   output: "standalone",
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
+  },
   async headers() {
     return [
       {

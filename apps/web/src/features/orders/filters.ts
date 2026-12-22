@@ -9,6 +9,9 @@ import {
   serializePageSizeParam,
   type TablePageSizeSetting,
 } from "@/components/data-table";
+import { toLocalDateBoundaryIso } from "@/lib/formatters";
+
+export { toLocalDateBoundaryIso };
 
 export interface OrdersUrlFilters {
   readonly status?: OrderStatus;
@@ -208,27 +211,6 @@ export function formatLocalCalendarDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-export function toLocalDateBoundaryIso(
-  value: string,
-  boundary: "start" | "end",
-): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) {
-    return value;
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const localDate =
-    boundary === "start"
-      ? new Date(year, month, day, 0, 0, 0, 0)
-      : new Date(year, month, day, 23, 59, 59, 999);
-  if (Number.isNaN(localDate.getTime())) {
-    return value;
-  }
-  return localDate.toISOString();
 }
 
 export function countActiveOrderFilters(filters: OrdersUrlFilters): number {

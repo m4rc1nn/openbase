@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   IntegrationType,
   OrderStatus,
@@ -14,15 +15,17 @@ import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
   DataTableToolbar,
+  DEFAULT_TABLE_PAGE_SIZE,
   FilterChip,
   FilterOptionButton,
+  resolveQueryLimit,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
-import { getOperatorTimeZone } from "@/lib/formatters";
+import { prefetchOrdersList } from "@/lib/prefetch";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
@@ -31,12 +34,6 @@ import {
   type OrdersUrlPatch,
 } from "./filters";
 import { OrdersViewToggle } from "./orders-view-toggle";
-
-const emptySubscribe = (): (() => void) => () => {};
-
-function useOperatorTimeZone(): string | null {
-  return useSyncExternalStore(emptySubscribe, getOperatorTimeZone, () => null);
-}
 
 const PAYMENT_STATUS_OPTIONS: readonly PaymentStatus[] = [
   PaymentStatus.PAID,
@@ -146,6 +143,7 @@ export function OrdersToolbar({
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
+  const queryClient = useQueryClient();
 
   const isIntegrationsForbidden =
     isApiProblemError(integrationsError) &&
@@ -155,7 +153,6 @@ export function OrdersToolbar({
     Boolean(integrationsError) && !isIntegrationsForbidden;
 
   const activeFilterCount = countActiveOrderFilters(filters);
-  const timeZone = useOperatorTimeZone();
   const activeTabId = resolveActiveTabId(filters);
 
   const paymentStatusLabel = filters.paymentStatus
@@ -280,6 +277,24 @@ export function OrdersToolbar({
                   { status: null, statusGroup: tab.group },
                   "push",
                 ),
+              onPrefetch: () =>
+                prefetchOrdersList(queryClient, {
+                  ...(filters.paymentStatus
+                    ? { paymentStatus: filters.paymentStatus }
+                    : {}),
+                  ...(filters.integrationId
+                    ? { integrationId: filters.integrationId }
+                    : {}),
+                  ...(filters.search ? { search: filters.search } : {}),
+                  ...(filters.createdFrom
+                    ? { createdFrom: filters.createdFrom }
+                    : {}),
+                  ...(filters.createdTo
+                    ? { createdTo: filters.createdTo }
+                    : {}),
+                  ...(tab.group ? { statusGroup: tab.group } : {}),
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             }))}
             trailing={
               filters.status && activeTabId === null ? (
@@ -447,15 +462,8 @@ export function OrdersToolbar({
           </div>
         }
         trailingMeta={
-          viewToggle ||
-          timeZone ||
-          (pageSize !== undefined && onPageSizeChange) ? (
+          viewToggle || (pageSize !== undefined && onPageSizeChange) ? (
             <div className="flex flex-wrap items-center gap-3">
-              {timeZone ? (
-                <span className="text-xs text-muted-foreground">
-                  {t("toolbar.timesInZone", { timeZone })}
-                </span>
-              ) : null}
               {pageSize !== undefined && onPageSizeChange ? (
                 <DataTablePageSizeSelect
                   value={pageSize}

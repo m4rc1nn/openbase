@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -56,6 +57,7 @@ export function usePackableOrdersQuery(search?: string) {
         signal,
       ),
     getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
   });
 
   const packedQuery = useInfiniteQuery({
@@ -76,6 +78,7 @@ export function usePackableOrdersQuery(search?: string) {
         signal,
       ),
     getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
   });
 
   const paidOrders = useMemo(

@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrdersInbox } from "@/features/orders/orders-inbox";
-import { getServerAuthState } from "@/lib/auth/server-session";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -22,16 +21,11 @@ function OrdersInboxFallback() {
   );
 }
 
-export default async function OrdersPage() {
-  const auth = await getServerAuthState();
-  const canSyncOrders = Boolean(
-    auth.user?.scopes.includes("integrations:write"),
-  );
-
+export default function OrdersPage() {
   return (
     <div className="space-y-6">
       <Suspense fallback={<OrdersInboxFallback />}>
-        <OrdersInbox canSyncOrders={canSyncOrders} showHeader />
+        <OrdersInbox showHeader />
       </Suspense>
     </div>
   );

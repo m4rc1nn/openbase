@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQueryClient,
@@ -51,6 +52,7 @@ export function useOrdersInfiniteQuery(
         signal,
       ),
     getNextPageParam: (lastPage) => lastPage.pageInfo.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
 }

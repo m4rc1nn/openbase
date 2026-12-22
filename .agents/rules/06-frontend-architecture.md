@@ -56,6 +56,7 @@ The acceptance criteria are enforced by tests in `apps/web/tests/orders-inbox.te
 - **Error Normalization:** `ApiProblemError` normalizes RFC 9457 `application/problem+json` (including `invalidParams` and `correlationId`), unexpected JSON, non-JSON error bodies, network failures, timeouts, and `204 No Content`.
 - **Query Keys:** Centralized key factory in `src/lib/query-keys.ts` for consistent cache invalidation.
 - **Optimistic UI:** User actions (e.g., status transitions) update the UI optimistically and roll back cleanly on API error.
+- **Intent-Based Prefetching & Smooth Tab Transitions:** `src/lib/prefetch.ts` (`useHoverIntent`, `100ms` hover delay cancelled on mouse leave, immediate on keyboard focus, skipped when `navigator.connection.saveData` is enabled) prefetches routes and query-key-matched TanStack Query payloads on sidebar navigation (`AppShell`), `UnderlineTabBar` tabs (`onPrefetch`), and detail links (`/orders/[id]`, `/products/[id]`, `/sets/[id]`, `/deliveries/[id]`, and packing queue items). Tabbed infinite list queries use `placeholderData: keepPreviousData` with subtle `isPlaceholderData` dimming so tab counts never disappear or jump while switching tabs, paired with a `30s` default `staleTime` and `experimental.staleTimes` (`dynamic: 30`, `static: 180`) in `next.config.js`.
 
 ### Data Grid & Table Engine (TanStack Table v8):
 

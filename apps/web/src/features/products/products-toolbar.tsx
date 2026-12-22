@@ -1,8 +1,10 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ProductStatus,
   ProductStockStatus,
+  ProductVariantKind,
   type Integration,
 } from "@openbase/contracts";
 import { AlertTriangle } from "lucide-react";
@@ -10,12 +12,15 @@ import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
   DataTableToolbar,
+  DEFAULT_TABLE_PAGE_SIZE,
   FilterChip,
   FilterOptionButton,
+  resolveQueryLimit,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
+import { prefetchProductsList } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import {
   countActiveProductFilters,
@@ -64,6 +69,7 @@ export function ProductsToolbar({
 }: ProductsToolbarProps) {
   const t = useTranslations("products");
   const tTable = useTranslations("dataTable");
+  const queryClient = useQueryClient();
 
   const activeFilterCount = countActiveProductFilters(filters);
 
@@ -131,6 +137,13 @@ export function ProductsToolbar({
               label: t("toolbar.pillAll"),
               active: isAllActive,
               onSelect: () => onFilterChange({ status: null }, "push"),
+              onPrefetch: () =>
+                prefetchProductsList(queryClient, {
+                  ...filters,
+                  status: undefined,
+                  kind: ProductVariantKind.STANDARD,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
             {
               id: "active",
@@ -138,6 +151,13 @@ export function ProductsToolbar({
               active: isActivePill,
               onSelect: () =>
                 onFilterChange({ status: ProductStatus.ACTIVE }, "push"),
+              onPrefetch: () =>
+                prefetchProductsList(queryClient, {
+                  ...filters,
+                  status: ProductStatus.ACTIVE,
+                  kind: ProductVariantKind.STANDARD,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
             {
               id: "archived",
@@ -145,6 +165,13 @@ export function ProductsToolbar({
               active: isArchivedPill,
               onSelect: () =>
                 onFilterChange({ status: ProductStatus.ARCHIVED }, "push"),
+              onPrefetch: () =>
+                prefetchProductsList(queryClient, {
+                  ...filters,
+                  status: ProductStatus.ARCHIVED,
+                  kind: ProductVariantKind.STANDARD,
+                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
+                }),
             },
           ]}
         />

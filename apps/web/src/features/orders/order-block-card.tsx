@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   extractOrderOperationalSignals,
   parseOrderCompensationFailure,
@@ -22,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatMoney } from "@/lib/formatters";
+import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { computeOrderPricingBreakdown } from "./order-items-table";
 
@@ -60,6 +63,8 @@ export function OrderBlockCard({
 }: OrderBlockCardProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
+  const router = useRouter();
+  const queryClient = useQueryClient();
 
   const signals = extractOrderOperationalSignals(order);
   const buyerLogin = order.buyerLogin ?? signals.buyerLogin;
@@ -99,6 +104,10 @@ export function OrderBlockCard({
   const customerPhone = order.customerPhone?.trim() || null;
   const resolvedDetailHref =
     detailHref ?? `/orders/${encodeURIComponent(order.id)}`;
+  const detailHoverHandlers = useHoverIntent(() => {
+    router.prefetch(resolvedDetailHref);
+    prefetchOrderDetail(queryClient, order.id);
+  });
 
   return (
     <article
@@ -176,6 +185,9 @@ export function OrderBlockCard({
 
         <Link
           href={resolvedDetailHref}
+          onMouseEnter={detailHoverHandlers.onMouseEnter}
+          onMouseLeave={detailHoverHandlers.onMouseLeave}
+          onFocus={detailHoverHandlers.onFocus}
           aria-label={t("table.openDetailsAria", {
             externalOrderId: order.externalOrderId,
           })}

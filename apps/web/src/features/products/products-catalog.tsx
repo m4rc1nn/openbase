@@ -350,32 +350,38 @@ export function ProductsCatalog() {
           onClearFilters={handleClearFilters}
         />
       ) : (
-        <ProductsTable
-          products={loadedProducts}
-          totalCount={totalCount}
-          rowSelection={selection.rowSelection}
-          onRowSelectionChange={selection.onRowSelectionChange}
-          hasNextPage={Boolean(productsQuery.hasNextPage)}
-          isFetchingNextPage={productsQuery.isFetchingNextPage}
-          onLoadMore={() => void productsQuery.fetchNextPage()}
-          expandedProductId={expandedProductId}
-          onToggleExpand={handleToggleExpand}
-          renderExpandedRow={(product) => (
-            <ProductExpandedRow
-              product={product}
-              onDeleteVariant={(p, v) => {
-                deleteVariantMutation.reset();
-                setPendingDeleteVariant({ product: p, variant: v });
-              }}
-              onAdjustStock={(p, v) =>
-                setAdjustingStock({ product: p, variant: v })
-              }
-              onConnectOffer={(p, v) =>
-                setConnectingOffer({ product: p, variant: v })
-              }
-            />
+        <div
+          className={cn(
+            productsQuery.isPlaceholderData && "opacity-60 transition-opacity",
           )}
-        />
+        >
+          <ProductsTable
+            products={loadedProducts}
+            totalCount={totalCount}
+            rowSelection={selection.rowSelection}
+            onRowSelectionChange={selection.onRowSelectionChange}
+            hasNextPage={Boolean(productsQuery.hasNextPage)}
+            isFetchingNextPage={productsQuery.isFetchingNextPage}
+            onLoadMore={() => void productsQuery.fetchNextPage()}
+            expandedProductId={expandedProductId}
+            onToggleExpand={handleToggleExpand}
+            renderExpandedRow={(product) => (
+              <ProductExpandedRow
+                product={product}
+                onDeleteVariant={(p, v) => {
+                  deleteVariantMutation.reset();
+                  setPendingDeleteVariant({ product: p, variant: v });
+                }}
+                onAdjustStock={(p, v) =>
+                  setAdjustingStock({ product: p, variant: v })
+                }
+                onConnectOffer={(p, v) =>
+                  setConnectingOffer({ product: p, variant: v })
+                }
+              />
+            )}
+          />
+        </div>
       )}
 
       <DataTableBulkBar

@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -33,6 +34,7 @@ export interface RowActionItem {
   readonly external?: boolean;
   readonly download?: boolean;
   readonly onSelect?: () => void;
+  readonly onPrefetch?: () => void;
 }
 
 export interface RowActionGroup {
@@ -50,6 +52,49 @@ export interface DataTableRowActionsProps {
 
 const INLINE_ACTION_CLASS =
   "h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
+
+interface InlineLinkActionProps extends ComponentPropsWithoutRef<typeof Link> {
+  readonly accessibleLabel: string;
+  readonly icon: ReactNode;
+  readonly onPrefetch?: () => void;
+}
+
+function InlineLinkAction({
+  href,
+  accessibleLabel,
+  className,
+  icon,
+  onPrefetch,
+  onMouseEnter,
+  onMouseLeave,
+  onFocus,
+  ...rest
+}: InlineLinkActionProps) {
+  const hoverHandlers = useHoverIntent(onPrefetch);
+  return (
+    <Link
+      href={href}
+      aria-label={accessibleLabel}
+      className={className}
+      {...rest}
+      onMouseEnter={(event) => {
+        onMouseEnter?.(event);
+        hoverHandlers.onMouseEnter();
+      }}
+      onMouseLeave={(event) => {
+        onMouseLeave?.(event);
+        hoverHandlers.onMouseLeave();
+      }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        hoverHandlers.onFocus();
+      }}
+    >
+      {icon}
+      <span className="sr-only">{accessibleLabel}</span>
+    </Link>
+  );
+}
 
 function renderInlineAction(action: RowActionItem) {
   if (action.hidden) {
@@ -85,14 +130,13 @@ function renderInlineAction(action: RowActionItem) {
       );
     } else {
       trigger = (
-        <Link
+        <InlineLinkAction
           href={action.href}
-          aria-label={accessibleLabel}
+          accessibleLabel={accessibleLabel}
           className={inlineActionClassName}
-        >
-          {action.icon}
-          <span className="sr-only">{accessibleLabel}</span>
-        </Link>
+          icon={action.icon}
+          onPrefetch={action.onPrefetch}
+        />
       );
     }
   } else {

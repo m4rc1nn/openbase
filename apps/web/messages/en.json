@@ -208,7 +208,6 @@
       "customDatesAria": "Select custom date range",
       "clearDates": "Clear dates",
       "clearFilters": "Clear filters",
-      "timesInZone": "Local time: {timeZone}",
       "integrationsUnavailable": "Channel filter is temporarily unavailable: {reason}",
       "viewModeAria": "Orders view mode",
       "viewMode": {
