@@ -3,13 +3,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/openbase/toast-provider";
 import { BulkEditWorkspace } from "@/features/products/bulk-edit-workspace";
+import { useUiStore } from "@/stores/ui-store";
 import { createTestWrapper } from "./test-utils";
 
 const mockPreviewBulkEditProducts = vi.fn();
 const mockBulkEditProducts = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("ids=prod-1"),
+  useSearchParams: () => new URLSearchParams("ids=prod-1,prod-2"),
 }));
 
 vi.mock("@/lib/api/products", () => ({
@@ -21,21 +22,235 @@ vi.mock("@/lib/api/products", () => ({
 describe("BulkEditWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useUiStore.getState().resetUiPreferences();
   });
 
-  it("tracks dirty rows, validates invalid price, confirms save, and handles conflicts", async () => {
+  it("edits core products with dynamic field toggles, text search, and Excel paste without Revert all or Copy 1st down", async () => {
     mockPreviewBulkEditProducts.mockResolvedValue({
       canEditCatalog: true,
       canEditStock: true,
+      purchaseCostEnabled: false,
+      totalProductsCount: 2,
+      coreProducts: [
+        {
+          productId: "prod-1",
+          name: "Coffee Arabica",
+          category: "Coffee",
+          description: null,
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 1,
+          singleVariantId: "var-1",
+          singleVariantName: "Coffee Arabica",
+          singleVariantUpdatedAt: "2026-12-22T12:00:00.000Z",
+          updatedAt: "2026-12-22T12:00:00.000Z",
+        },
+        {
+          productId: "prod-2",
+          name: "Coffee Robusta",
+          category: "Tea",
+          description: null,
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 2,
+          singleVariantId: null,
+          singleVariantName: null,
+          singleVariantUpdatedAt: null,
+          updatedAt: "2026-12-22T12:00:00.000Z",
+        },
+      ],
+      rows: [
+        {
+          productId: "prod-1",
+          productName: "Coffee Arabica",
+          productStatus: ProductStatus.ACTIVE,
+          productImageUrl: null,
+          variantId: "var-1",
+          variantName: "Coffee Arabica",
+          variantImageUrl: null,
+          sku: "SKU-1",
+          ean: null,
+          vatRate: "23.00",
+          purchasePriceGross: null,
+          priceGross: "49.99",
+          currency: "PLN",
+          updatedAt: "2026-12-22T12:00:00.000Z",
+          stockOnHand: 10,
+          stockReserved: 0,
+          stockVersion: 1,
+        },
+      ],
+    });
+
+    mockBulkEditProducts.mockResolvedValue({
+      replayed: false,
+      updatedCount: 2,
+      conflictCount: 0,
+      errorCount: 0,
+      coreProductResults: [
+        {
+          productId: "prod-1",
+          status: "UPDATED",
+          latestValues: {
+            name: "PalarniaX Arabica",
+            category: "Coffee",
+            description: null,
+            status: ProductStatus.ACTIVE,
+            updatedAt: "2026-12-22T12:05:00.000Z",
+            singleVariantName: "PalarniaX Arabica",
+            singleVariantUpdatedAt: "2026-12-22T12:05:00.000Z",
+          },
+        },
+        {
+          productId: "prod-2",
+          status: "UPDATED",
+          latestValues: {
+            name: "PalarniaX Robusta",
+            category: "Coffee",
+            description: null,
+            status: ProductStatus.ACTIVE,
+            updatedAt: "2026-12-22T12:05:00.000Z",
+            singleVariantName: null,
+            singleVariantUpdatedAt: null,
+          },
+        },
+      ],
+      results: [],
+    });
+
+    render(
+      <ToastProvider>
+        <BulkEditWorkspace />
+      </ToastProvider>,
+      {
+        wrapper: createTestWrapper({ locale: "en" }),
+      },
+    );
+
+    const nameInput1 = await screen.findByLabelText(
+      "Coffee Arabica Product name",
+    );
+    expect((nameInput1 as HTMLInputElement).value).toBe("Coffee Arabica");
+
+    // Toggle Category field pill on
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    expect(
+      await screen.findByLabelText("Coffee Arabica Category"),
+    ).toBeDefined();
+
+    // Shared PageHeader + BackLink rendered
+    const backLink = screen.getByRole("link", { name: "Back to Products" });
+    expect(backLink.getAttribute("href")).toBe("/products");
+
+    // Unsafe/unwanted controls and tab helper text are not rendered
+    expect(screen.queryByRole("button", { name: /Revert all/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copy 1st down/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Modified \(/i })).toBeNull();
+    expect(screen.queryByText(/1 row per product/i)).toBeNull();
+    expect(screen.queryByText(/1 row per sellable variant/i)).toBeNull();
+
+    // Excel paste tip is visible and misleading catalog-only notice is not rendered
+    expect(
+      screen.getByText(
+        "Tip: Paste a column from Excel or Google Sheets (Ctrl+V).",
+      ),
+    ).toBeDefined();
+    expect(
+      screen.queryByText(/Catalog changes apply to OpenBase only/i),
+    ).toBeNull();
+
+    // Table search filters rows and displays "Showing X of Y"
+    const searchInput = screen.getByLabelText("Filter products in this table…");
+    fireEvent.change(searchInput, { target: { value: "Robusta" } });
+    expect(screen.getByText("Showing 1 of 2")).toBeDefined();
+    expect(screen.queryByLabelText("Coffee Arabica Product name")).toBeNull();
+    expect(screen.getByLabelText("Coffee Robusta Product name")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    const restoredNameInput1 = screen.getByLabelText(
+      "Coffee Arabica Product name",
+    ) as HTMLInputElement;
+    expect(restoredNameInput1).toBeDefined();
+
+    // Vertical Excel paste onto Product name fills both rows
+    fireEvent.paste(restoredNameInput1, {
+      clipboardData: {
+        getData: () => "PalarniaX Arabica\nPalarniaX Robusta\n",
+      },
+    });
+    expect(restoredNameInput1.value).toBe("PalarniaX Arabica");
+    expect(
+      (screen.getByLabelText("Coffee Robusta Product name") as HTMLInputElement)
+        .value,
+    ).toBe("PalarniaX Robusta");
+
+    // Edit Category on row 2 directly
+    const catInput2 = screen.getByLabelText("Coffee Robusta Category");
+    fireEvent.change(catInput2, { target: { value: "Coffee" } });
+    expect((catInput2 as HTMLInputElement).value).toBe("Coffee");
+
+    // Save changes
+    const saveButton = screen.getByRole("button", {
+      name: /Save changes \(2\)/i,
+    });
+    fireEvent.click(saveButton);
+    const confirmBtn = await screen.findByRole("button", {
+      name: "Save changes",
+    });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockBulkEditProducts).toHaveBeenCalledTimes(1);
+    });
+    expect(mockBulkEditProducts.mock.calls[0]?.[0]).toMatchObject({
+      coreProducts: [
+        {
+          productId: "prod-1",
+          name: "PalarniaX Arabica",
+          syncSingleVariantName: true,
+        },
+        {
+          productId: "prod-2",
+          name: "PalarniaX Robusta",
+          category: "Coffee",
+        },
+      ],
+    });
+  });
+
+  it("tracks dirty variant rows, validates price, handles conflicts, and respects stock permissions", async () => {
+    mockPreviewBulkEditProducts.mockResolvedValue({
+      canEditCatalog: true,
+      canEditStock: true,
+      purchaseCostEnabled: false,
+      totalProductsCount: 1,
+      coreProducts: [
+        {
+          productId: "prod-1",
+          name: "Apple iPhone 17 Pro",
+          category: null,
+          description: null,
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 1,
+          singleVariantId: "var-1",
+          singleVariantName: "256GB",
+          singleVariantUpdatedAt: "2026-11-28T12:00:00.000Z",
+          updatedAt: "2026-11-28T12:00:00.000Z",
+        },
+      ],
       rows: [
         {
           productId: "prod-1",
           productName: "Apple iPhone 17 Pro",
           productStatus: ProductStatus.ACTIVE,
+          productImageUrl: null,
           variantId: "var-1",
           variantName: "256GB",
+          variantImageUrl: null,
           sku: "SKU-IP17",
           ean: "5901234567890",
+          vatRate: "23.00",
+          purchasePriceGross: null,
           priceGross: "4999.00",
           currency: "PLN",
           updatedAt: "2026-11-28T12:00:00.000Z",
@@ -59,8 +274,11 @@ describe("BulkEditWorkspace", () => {
           conflictFields: ["STOCK"],
           error: "Stale stockVersion",
           latestValues: {
+            variantName: "256GB",
             sku: "SKU-IP17",
             ean: "5901234567890",
+            vatRate: "23.00",
+            purchasePriceGross: null,
             priceGross: "5099.00",
             currency: "PLN",
             updatedAt: "2026-11-28T12:05:00.000Z",
@@ -80,29 +298,37 @@ describe("BulkEditWorkspace", () => {
       },
     );
 
+    // Switch to Variants tab and toggle Price (gross) + Stock (MAIN)
+    const variantsTab = await screen.findByRole("button", {
+      name: /Variants \(1\)/i,
+    });
+    fireEvent.click(variantsTab);
+
+    fireEvent.click(screen.getByRole("button", { name: "Price (gross)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+
     const priceInput = await screen.findByLabelText(
       "Apple iPhone 17 Pro Price (gross)",
     );
     expect((priceInput as HTMLInputElement).value).toBe("4999.00");
 
-    // Enter invalid negative price -> Save button stays disabled & validation message appears
+    // Invalid negative price -> Save disabled
     fireEvent.change(priceInput, { target: { value: "-5" } });
     expect(screen.getByText("Price must be 0 or greater.")).toBeDefined();
     const saveButton = screen.getByRole("button", {
-      name: /save 1 change/i,
+      name: /Save changes \(1\)/i,
     });
     expect((saveButton as HTMLButtonElement).disabled).toBe(true);
 
-    // Fix price and update stock -> delta badge appears & Save button enables
+    // Fix price and update stock -> Save enabled
     fireEvent.change(priceInput, { target: { value: "5199.00" } });
     const stockInput = screen.getByLabelText(
-      "Apple iPhone 17 Pro Stock (On Hand)",
+      "Apple iPhone 17 Pro Stock (MAIN)",
     );
     fireEvent.change(stockInput, { target: { value: "12" } });
-    expect(screen.getByText("+2")).toBeDefined();
+    expect(screen.getByText("was 10")).toBeDefined();
     expect((saveButton as HTMLButtonElement).disabled).toBe(false);
 
-    // Open confirmation dialog and submit
     fireEvent.click(saveButton);
     const confirmBtn = await screen.findByRole("button", {
       name: "Save changes",
@@ -115,10 +341,9 @@ describe("BulkEditWorkspace", () => {
 
     // Conflict banner appears with server baseline apply button
     expect(await screen.findByText("Concurrent edit conflict")).toBeDefined();
-    const applyServerBtn = screen.getByRole("button", {
-      name: "Apply server baseline",
-    });
-    fireEvent.click(applyServerBtn);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apply server values" }),
+    );
 
     await waitFor(() => {
       expect((priceInput as HTMLInputElement).value).toBe("5099.00");
@@ -126,12 +351,13 @@ describe("BulkEditWorkspace", () => {
     });
   });
 
-  it("renders read-only stock column when user lacks inventory:write", async () => {
+  it("hides stock field pill when user lacks inventory:write", async () => {
     mockPreviewBulkEditProducts.mockResolvedValue({
-      warehouseId: "wh-1",
-      warehouseName: "Main Warehouse",
       canEditCatalog: true,
       canEditStock: false,
+      purchaseCostEnabled: false,
+      totalProductsCount: 1,
+      coreProducts: [],
       rows: [
         {
           productId: "prod-1",
@@ -160,8 +386,307 @@ describe("BulkEditWorkspace", () => {
       },
     );
 
-    expect(await screen.findByText("Catalog editable")).toBeDefined();
-    expect(screen.getByText("Stock read-only")).toBeDefined();
-    expect(screen.getByText("No stock access")).toBeDefined();
+    const variantsTab = await screen.findByRole("button", {
+      name: /Variants \(1\)/i,
+    });
+    fireEvent.click(variantsTab);
+
+    expect(screen.queryByRole("button", { name: "Stock (MAIN)" })).toBeNull();
+    expect(screen.queryByText(/items loaded/i)).toBeNull();
+    expect(screen.queryByText("Catalog editable")).toBeNull();
+    expect(screen.queryByText("Stock editable")).toBeNull();
+    expect(screen.queryByText("Stock read-only")).toBeNull();
+  });
+
+  it("discards core product field edits when that field is removed from Fields to edit", async () => {
+    mockPreviewBulkEditProducts.mockResolvedValue({
+      canEditCatalog: true,
+      canEditStock: true,
+      purchaseCostEnabled: false,
+      totalProductsCount: 1,
+      coreProducts: [
+        {
+          productId: "prod-1",
+          name: "Coffee Arabica",
+          category: "Coffee",
+          description: null,
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 1,
+          singleVariantId: "var-1",
+          singleVariantName: "Coffee Arabica",
+          singleVariantUpdatedAt: "2026-12-22T12:00:00.000Z",
+          updatedAt: "2026-12-22T12:00:00.000Z",
+        },
+      ],
+      rows: [
+        {
+          productId: "prod-1",
+          productName: "Coffee Arabica",
+          productStatus: ProductStatus.ACTIVE,
+          productImageUrl: null,
+          variantId: "var-1",
+          variantName: "Coffee Arabica",
+          variantImageUrl: null,
+          sku: "SKU-1",
+          ean: null,
+          vatRate: "23.00",
+          purchasePriceGross: null,
+          priceGross: "49.99",
+          currency: "PLN",
+          updatedAt: "2026-12-22T12:00:00.000Z",
+          stockOnHand: 10,
+          stockReserved: 0,
+          stockVersion: 1,
+        },
+      ],
+    });
+
+    mockBulkEditProducts.mockResolvedValue({
+      replayed: false,
+      updatedCount: 1,
+      conflictCount: 0,
+      errorCount: 0,
+      coreProductResults: [
+        {
+          productId: "prod-1",
+          status: "UPDATED",
+          latestValues: {
+            name: "Coffee Arabica Renamed",
+            category: "Coffee",
+            description: null,
+            status: ProductStatus.ACTIVE,
+            updatedAt: "2026-12-22T12:05:00.000Z",
+            singleVariantName: "Coffee Arabica Renamed",
+            singleVariantUpdatedAt: "2026-12-22T12:05:00.000Z",
+          },
+        },
+      ],
+      results: [],
+    });
+
+    render(
+      <ToastProvider>
+        <BulkEditWorkspace />
+      </ToastProvider>,
+      {
+        wrapper: createTestWrapper({ locale: "en" }),
+      },
+    );
+
+    await screen.findByLabelText("Coffee Arabica Product name");
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    const categoryInput = await screen.findByLabelText(
+      "Coffee Arabica Category",
+    );
+
+    // Edit only Category first, then remove Category -> Save disabled (0 dirty)
+    fireEvent.change(categoryInput, { target: { value: "Beverages" } });
+    expect(
+      screen.getByRole("button", { name: /Save changes \(1\)/i }),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    const saveDisabledBtn = screen.getByRole("button", {
+      name: /Save changes \(0\)/i,
+    }) as HTMLButtonElement;
+    expect(saveDisabledBtn.disabled).toBe(true);
+
+    // Re-enable Category -> original baseline restored, then edit both Name + Category and remove Category
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    const restoredCategory = await screen.findByLabelText(
+      "Coffee Arabica Category",
+    );
+    expect((restoredCategory as HTMLInputElement).value).toBe("Coffee");
+
+    fireEvent.change(screen.getByLabelText("Coffee Arabica Product name"), {
+      target: { value: "Coffee Arabica Renamed" },
+    });
+    fireEvent.change(restoredCategory, { target: { value: "Beverages" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+
+    const saveBtn = screen.getByRole("button", {
+      name: /Save changes \(1\)/i,
+    }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(false);
+    fireEvent.click(saveBtn);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save changes" }),
+    );
+
+    await waitFor(() => {
+      expect(mockBulkEditProducts).toHaveBeenCalledTimes(1);
+    });
+    const payload = mockBulkEditProducts.mock.calls[0]?.[0] as {
+      coreProducts?: Array<Record<string, unknown>>;
+    };
+    expect(payload.coreProducts?.[0]).toMatchObject({
+      productId: "prod-1",
+      name: "Coffee Arabica Renamed",
+    });
+    expect(payload.coreProducts?.[0]).not.toHaveProperty("category");
+  });
+
+  it("hides stock reason, discards stock edit, and clears removed field validation errors in Variants", async () => {
+    mockPreviewBulkEditProducts.mockResolvedValue({
+      canEditCatalog: true,
+      canEditStock: true,
+      purchaseCostEnabled: false,
+      totalProductsCount: 1,
+      coreProducts: [
+        {
+          productId: "prod-1",
+          name: "Apple iPhone 17 Pro",
+          category: null,
+          description: null,
+          imageUrl: null,
+          status: ProductStatus.ACTIVE,
+          variantCount: 1,
+          singleVariantId: "var-1",
+          singleVariantName: "256GB",
+          singleVariantUpdatedAt: "2026-11-28T12:00:00.000Z",
+          updatedAt: "2026-11-28T12:00:00.000Z",
+        },
+      ],
+      rows: [
+        {
+          productId: "prod-1",
+          productName: "Apple iPhone 17 Pro",
+          productStatus: ProductStatus.ACTIVE,
+          productImageUrl: null,
+          variantId: "var-1",
+          variantName: "256GB",
+          variantImageUrl: null,
+          sku: "SKU-IP17",
+          ean: "5901234567890",
+          vatRate: "23.00",
+          purchasePriceGross: null,
+          priceGross: "4999.00",
+          currency: "PLN",
+          updatedAt: "2026-11-28T12:00:00.000Z",
+          stockOnHand: 10,
+          stockReserved: 1,
+          stockVersion: 3,
+        },
+      ],
+    });
+
+    mockBulkEditProducts.mockResolvedValue({
+      replayed: false,
+      updatedCount: 1,
+      conflictCount: 0,
+      errorCount: 0,
+      results: [
+        {
+          productId: "prod-1",
+          variantId: "var-1",
+          status: "UPDATED",
+          latestValues: {
+            variantName: "512GB",
+            sku: "SKU-IP17",
+            ean: "5901234567890",
+            vatRate: "23.00",
+            purchasePriceGross: null,
+            priceGross: "4999.00",
+            currency: "PLN",
+            updatedAt: "2026-11-28T12:05:00.000Z",
+            stockOnHand: 10,
+            stockVersion: 3,
+          },
+        },
+      ],
+    });
+
+    render(
+      <ToastProvider>
+        <BulkEditWorkspace />
+      </ToastProvider>,
+      {
+        wrapper: createTestWrapper({ locale: "en" }),
+      },
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Variants \(1\)/i }),
+    );
+
+    const variantNameInput = await screen.findByLabelText(
+      "Apple iPhone 17 Pro Variant name",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Price (gross)" }));
+
+    // Edit stock -> stock reason input appears
+    const stockInput = await screen.findByLabelText(
+      "Apple iPhone 17 Pro Stock (MAIN)",
+    );
+    fireEvent.change(stockInput, { target: { value: "25" } });
+    const reasonInput = await screen.findByLabelText(
+      /Stock adjustment reason/i,
+    );
+    fireEvent.change(reasonInput, { target: { value: "Cycle count" } });
+
+    // Remove Stock (MAIN) -> stock reason disappears and Save returns to 0 dirty
+    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    expect(screen.queryByLabelText(/Stock adjustment reason/i)).toBeNull();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Save changes \(0\)/i,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    // Re-enable Stock (MAIN) -> baseline value 10 is restored
+    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    const restoredStock = await screen.findByLabelText(
+      "Apple iPhone 17 Pro Stock (MAIN)",
+    );
+    expect((restoredStock as HTMLInputElement).value).toBe("10");
+    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+
+    // Enter invalid price + valid variantName, then remove Price (gross) -> validation clears and Save works
+    fireEvent.change(variantNameInput, { target: { value: "512GB" } });
+    const priceInput = screen.getByLabelText(
+      "Apple iPhone 17 Pro Price (gross)",
+    );
+    fireEvent.change(priceInput, { target: { value: "-5" } });
+    expect(screen.getByText("Price must be 0 or greater.")).toBeDefined();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Save changes \(1\)/i,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Price (gross)" }));
+    expect(screen.queryByText("Price must be 0 or greater.")).toBeNull();
+
+    const saveBtn = screen.getByRole("button", {
+      name: /Save changes \(1\)/i,
+    }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(false);
+    fireEvent.click(saveBtn);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save changes" }),
+    );
+
+    await waitFor(() => {
+      expect(mockBulkEditProducts).toHaveBeenCalledTimes(1);
+    });
+    const payload = mockBulkEditProducts.mock.calls[0]?.[0] as {
+      reason?: string;
+      rows?: Array<Record<string, unknown>>;
+    };
+    expect(payload.reason).toBeUndefined();
+    expect(payload.rows?.[0]).toMatchObject({
+      variantId: "var-1",
+      variantName: "512GB",
+    });
+    expect(payload.rows?.[0]).not.toHaveProperty("stockQuantity");
+    expect(payload.rows?.[0]).not.toHaveProperty("expectedStockVersion");
+    expect(payload.rows?.[0]).not.toHaveProperty("priceGross");
   });
 });

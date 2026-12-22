@@ -9,7 +9,6 @@ import {
   type OrderSummary,
 } from "@openbase/contracts";
 import {
-  ArrowLeft,
   Clock,
   Download,
   ExternalLink,
@@ -19,6 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { BackLink } from "@/components/openbase/back-link";
 import { CopyableId } from "@/components/openbase/copyable-id";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
@@ -122,13 +122,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
     const err = detailQuery.error;
     return (
       <div className="space-y-4">
-        <Link
-          href={backHref}
-          className={buttonVariants({ variant: "ghost", size: "sm" })}
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          <span>{tOrders("detail.backToOrders")}</span>
-        </Link>
+        <BackLink href={backHref} label={tOrders("detail.backToOrders")} />
         <ProblemAlert
           error={err}
           showIcon
@@ -177,13 +171,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
   return (
     <div className="space-y-4">
       <div>
-        <Link
-          href={backHref}
-          className={buttonVariants({ variant: "ghost", size: "sm" })}
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          <span>{tOrders("detail.backToOrders")}</span>
-        </Link>
+        <BackLink href={backHref} label={tOrders("detail.backToOrders")} />
       </div>
 
       {/* Persistent Order Identity Header */}

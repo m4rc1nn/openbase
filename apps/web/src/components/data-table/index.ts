@@ -25,6 +25,25 @@ export {
   type DataTablePaginationProps,
 } from "./data-table-pagination";
 export {
+  DataTablePageSizeSelect,
+  type DataTablePageSizeSelectProps,
+} from "./data-table-page-size-select";
+export {
+  DEFAULT_TABLE_PAGE_SIZE,
+  MAX_LOAD_ALL_ROWS,
+  TABLE_PAGE_SIZE_OPTIONS,
+  parsePageSizeParam,
+  resolveQueryLimit,
+  serializePageSizeParam,
+  type TablePageSizeNumber,
+  type TablePageSizeSetting,
+} from "./table-page-size";
+export {
+  useTablePageSize,
+  type UseTablePageSizeOptions,
+  type UseTablePageSizeResult,
+} from "./use-table-page-size";
+export {
   DataTableRowActions,
   type DataTableRowActionsProps,
   type RowActionGroup,

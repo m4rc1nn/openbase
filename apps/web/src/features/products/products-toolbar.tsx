@@ -8,9 +8,11 @@ import {
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  DataTablePageSizeSelect,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,13 @@ export interface ProductsToolbarProps {
   readonly filters: ProductsUrlFilters;
   readonly marketplaceIntegrations: readonly Integration[];
   readonly nearExpiryProductsCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
+  readonly totalCount?: number;
+  readonly loadedCount?: number;
+  readonly isLoadingAll?: boolean;
+  readonly reachedCap?: boolean;
+  readonly onStopLoadingAll?: () => void;
   readonly onFilterChange: (
     patch: ProductsUrlPatch,
     mode: "push" | "replace",
@@ -43,6 +52,13 @@ export function ProductsToolbar({
   filters,
   marketplaceIntegrations,
   nearExpiryProductsCount = 0,
+  pageSize,
+  onPageSizeChange,
+  totalCount,
+  loadedCount,
+  isLoadingAll,
+  reachedCap,
+  onStopLoadingAll,
   onFilterChange,
   onClearFilters,
 }: ProductsToolbarProps) {
@@ -211,35 +227,49 @@ export function ProductsToolbar({
         </div>
       }
       trailingMeta={
-        nearExpiryProductsCount > 0 || isNearExpiryActive ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={isNearExpiryActive ? "secondary" : "outline"}
-            aria-pressed={isNearExpiryActive}
-            onClick={() =>
-              onFilterChange(
-                { nearExpiryOnly: isNearExpiryActive ? null : true },
-                "push",
-              )
-            }
-            className={cn(
-              "h-10 gap-1.5 border-amber-500/40 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200",
-              isNearExpiryActive && "ring-1 ring-amber-500/50",
-            )}
-          >
-            <AlertTriangle
-              aria-hidden="true"
-              className="size-3.5 text-amber-600 dark:text-amber-300"
+        <div className="flex flex-wrap items-center gap-2">
+          {nearExpiryProductsCount > 0 || isNearExpiryActive ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={isNearExpiryActive ? "secondary" : "outline"}
+              aria-pressed={isNearExpiryActive}
+              onClick={() =>
+                onFilterChange(
+                  { nearExpiryOnly: isNearExpiryActive ? null : true },
+                  "push",
+                )
+              }
+              className={cn(
+                "h-10 gap-1.5 border-amber-500/40 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200",
+                isNearExpiryActive && "ring-1 ring-amber-500/50",
+              )}
+            >
+              <AlertTriangle
+                aria-hidden="true"
+                className="size-3.5 text-amber-600 dark:text-amber-300"
+              />
+              <span className="tabular-nums">
+                {t("toolbar.nearExpiryPill")}
+                {nearExpiryProductsCount > 0
+                  ? ` (${nearExpiryProductsCount})`
+                  : ""}
+              </span>
+            </Button>
+          ) : null}
+
+          {pageSize !== undefined && onPageSizeChange ? (
+            <DataTablePageSizeSelect
+              value={pageSize}
+              onChange={onPageSizeChange}
+              totalCount={totalCount}
+              loadedCount={loadedCount}
+              isLoadingAll={isLoadingAll}
+              reachedCap={reachedCap}
+              onStopLoadingAll={onStopLoadingAll}
             />
-            <span className="tabular-nums">
-              {t("toolbar.nearExpiryPill")}
-              {nearExpiryProductsCount > 0
-                ? ` (${nearExpiryProductsCount})`
-                : ""}
-            </span>
-          </Button>
-        ) : undefined
+          ) : null}
+        </div>
       }
     />
   );

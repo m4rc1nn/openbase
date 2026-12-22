@@ -14,7 +14,9 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   DataTableEmptyState,
   DataTableSkeleton,
+  resolveQueryLimit,
   useEntitySelection,
+  useTablePageSize,
 } from "@/components/data-table";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -76,10 +78,11 @@ export function OrdersInbox({
   const pathname = usePathname() ?? "/orders";
   const searchParams = useSearchParams();
 
-  const { filters, orderId: legacyOrderId } = useMemo(
-    () => parseOrdersSearchParams(searchParams),
-    [searchParams],
-  );
+  const {
+    filters,
+    pageSize,
+    orderId: legacyOrderId,
+  } = useMemo(() => parseOrdersSearchParams(searchParams), [searchParams]);
   const filtersKey = useMemo(
     () => serializeOrderFiltersKey(filters),
     [filters],
@@ -104,7 +107,11 @@ export function OrdersInbox({
     [],
   );
 
-  const ordersQuery = useOrdersInfiniteQuery(filters);
+  const ordersQuery = useOrdersInfiniteQuery({
+    ...filters,
+    limit: resolveQueryLimit(pageSize),
+  });
+  const totalCount = ordersQuery.data?.pages[0]?.pageInfo.totalCount;
   const integrationsQuery = useIntegrationsFilterQuery();
   const singleMutation = useUpdateOrderStatusMutation();
   const batchMutation = useBatchUpdateOrderStatusMutation();
@@ -127,6 +134,14 @@ export function OrdersInbox({
     () => ordersQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [ordersQuery.data],
   );
+  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
+    setting: pageSize,
+    filtersKey,
+    hasNextPage: Boolean(ordersQuery.hasNextPage),
+    isFetchingNextPage: ordersQuery.isFetchingNextPage,
+    loadedCount: loadedOrders.length,
+    fetchNextPage: ordersQuery.fetchNextPage,
+  });
 
   const tabCounts = ordersQuery.data?.pages[0]?.counts;
 
@@ -389,6 +404,15 @@ export function OrdersInbox({
         actions={!showHeader ? syncControl : undefined}
         viewMode={ordersViewMode}
         onViewModeChange={setOrdersViewMode}
+        pageSize={pageSize}
+        onPageSizeChange={(next) =>
+          handleFilterChange({ pageSize: next }, "push")
+        }
+        totalCount={totalCount}
+        loadedCount={loadedOrders.length}
+        isLoadingAll={isLoadingAll}
+        reachedCap={reachedCap}
+        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />

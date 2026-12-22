@@ -129,7 +129,7 @@ export const OrderListQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     limit: Type.Optional(
-      Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
+      Type.Integer({ minimum: 1, maximum: 500, default: 50 }),
     ),
     status: Type.Optional(OrderStatusSchema),
     statusGroup: Type.Optional(OrderStatusGroupSchema),
@@ -325,6 +325,7 @@ export const ListOrdersResponseSchema = Type.Object(
         nextCursor: Type.Union([Type.String(), Type.Null()]),
         hasMore: Type.Boolean(),
         limit: Type.Integer(),
+        totalCount: Type.Optional(Type.Integer({ minimum: 0 })),
       },
       { additionalProperties: false },
     ),

@@ -33,13 +33,14 @@ describe("Orders URL filters and formatters", () => {
         createdTo: "2026-11-28",
       },
       orderId: "ord-99",
+      pageSize: 50,
     });
     expect(hasActiveOrderFilters(parsed.filters)).toBe(true);
 
     const invalid = parseOrdersSearchParams(
       new URLSearchParams("status=BOGUS&paymentStatus=NOPE"),
     );
-    expect(invalid).toEqual({ filters: {}, orderId: null });
+    expect(invalid).toEqual({ filters: {}, orderId: null, pageSize: 50 });
     expect(hasActiveOrderFilters(invalid.filters)).toBe(false);
 
     const cod = parseOrdersSearchParams(
@@ -48,6 +49,7 @@ describe("Orders URL filters and formatters", () => {
     expect(cod).toEqual({
       filters: { paymentStatus: PaymentStatus.CASH_ON_DELIVERY },
       orderId: null,
+      pageSize: 50,
     });
   });
 

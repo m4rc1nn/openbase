@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import {
   and,
-  applyStockAdjustmentInTx,
   asc,
   eq,
   inArray,
-  InventoryDomainError,
   inventoryLevels,
   isNull,
   productBulkEdits,
@@ -15,8 +13,11 @@ import {
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
 import {
+  BulkEditEntityType,
   ProductStatus,
-  type BulkEditProductLatestValues,
+  ProductVariantKind,
+  type BulkEditCoreProductPreviewRow,
+  type BulkEditCoreProductRowResult,
   type BulkEditProductPreviewRow,
   type BulkEditProductRowResult,
   type BulkEditProductsPreviewRequest,
@@ -32,7 +33,22 @@ import {
   UnprocessableEntityError,
 } from "../../lib/errors/domain-errors";
 import { isPgUniqueViolation } from "../../lib/inventory/errors";
+import { resolveSelectionEntityIds } from "../bulk-edit/selections.service";
+import { processCoreProductBulkEditRow } from "./bulk-edit-core";
+import { processVariantBulkEditRow } from "./bulk-edit-variants";
 import { hydrateProductSummaries } from "./hydration";
+
+function isBulkEditProductsResponse(
+  value: unknown,
+): value is BulkEditProductsResponse {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "results" in value &&
+    Array.isArray(value.results) &&
+    "updatedCount" in value
+  );
+}
 
 export async function bulkUpdateProductStatusOperation(
   db: DbClient,
@@ -78,18 +94,36 @@ export async function previewBulkEditProductsOperation(
   const canEditCatalog = auth.scopes.includes("products:write");
   const canEditStock = auth.scopes.includes("inventory:write");
   const canReadStock = canEditStock || auth.scopes.includes("inventory:read");
+  const featureFlags = getFeatureFlags();
+
+  const resolved = await resolveSelectionEntityIds(
+    db,
+    auth,
+    BulkEditEntityType.PRODUCTS,
+    input.productIds,
+    input.selectionId,
+    input.offset,
+    input.limit,
+  );
+
+  if (resolved.ids.length === 0) {
+    return {
+      canEditCatalog,
+      canEditStock,
+      purchaseCostEnabled: featureFlags.purchaseCost,
+      totalProductsCount: resolved.totalCount,
+      coreProducts: [],
+      rows: [],
+    };
+  }
 
   const productRows = await db
-    .select({
-      id: products.id,
-      name: products.name,
-      status: products.status,
-    })
+    .select()
     .from(products)
     .where(
       and(
         eq(products.accountId, auth.accountId),
-        inArray(products.id, input.productIds),
+        inArray(products.id, [...resolved.ids]),
         isNull(products.deletedAt),
       ),
     )
@@ -99,6 +133,9 @@ export async function previewBulkEditProductsOperation(
     return {
       canEditCatalog,
       canEditStock,
+      purchaseCostEnabled: featureFlags.purchaseCost,
+      totalProductsCount: 0,
+      coreProducts: [],
       rows: [],
     };
   }
@@ -114,10 +151,21 @@ export async function previewBulkEditProductsOperation(
           productVariants.productId,
           productRows.map((p) => p.id),
         ),
+        eq(productVariants.kind, ProductVariantKind.STANDARD),
         isNull(productVariants.deletedAt),
       ),
     )
     .orderBy(asc(productVariants.sku));
+
+  const variantsByProductId = new Map<
+    string,
+    (typeof productVariants.$inferSelect)[]
+  >();
+  for (const v of variantRows) {
+    const list = variantsByProductId.get(v.productId) ?? [];
+    list.push(v);
+    variantsByProductId.set(v.productId, list);
+  }
 
   const variantIds = variantRows.map((v) => v.id);
   const levelByVariantId = new Map<
@@ -145,6 +193,29 @@ export async function previewBulkEditProductsOperation(
     }
   }
 
+  const coreProducts: BulkEditCoreProductPreviewRow[] = productRows
+    .filter((p) => (variantsByProductId.get(p.id)?.length ?? 0) > 0)
+    .map((p) => {
+      const pVariants = variantsByProductId.get(p.id) ?? [];
+      const single = pVariants.length === 1 ? pVariants[0] : undefined;
+      return {
+        productId: p.id,
+        name: p.name,
+        category: p.category,
+        description: p.description,
+        imageUrl: p.imageUrl ?? single?.imageUrl ?? null,
+        status:
+          p.status === ProductStatus.ARCHIVED
+            ? ProductStatus.ARCHIVED
+            : ProductStatus.ACTIVE,
+        variantCount: pVariants.length,
+        singleVariantId: single ? single.id : null,
+        singleVariantName: single ? single.name : null,
+        singleVariantUpdatedAt: single ? single.updatedAt.toISOString() : null,
+        updatedAt: p.updatedAt.toISOString(),
+      };
+    });
+
   const rows: BulkEditProductPreviewRow[] = variantRows.map((v) => {
     const product = productById.get(v.productId);
     const level = levelByVariantId.get(v.id);
@@ -155,10 +226,16 @@ export async function previewBulkEditProductsOperation(
         product?.status === ProductStatus.ARCHIVED
           ? ProductStatus.ARCHIVED
           : ProductStatus.ACTIVE,
+      productImageUrl: product?.imageUrl ?? null,
       variantId: v.id,
       variantName: v.name,
+      variantImageUrl: v.imageUrl ?? null,
       sku: v.sku,
       ean: v.ean,
+      vatRate: v.vatRate,
+      purchasePriceGross: featureFlags.purchaseCost
+        ? v.purchasePriceGross
+        : null,
       priceGross: v.priceGross,
       currency: v.currency,
       updatedAt: v.updatedAt.toISOString(),
@@ -171,6 +248,9 @@ export async function previewBulkEditProductsOperation(
   return {
     canEditCatalog,
     canEditStock,
+    purchaseCostEnabled: featureFlags.purchaseCost,
+    totalProductsCount: resolved.totalCount,
+    coreProducts,
     rows,
   };
 }
@@ -182,21 +262,46 @@ export async function bulkEditProductsOperation(
   input: BulkEditProductsRequest,
   idempotencyKey?: string,
 ): Promise<BulkEditProductsResponse> {
-  const hasCatalogEdit = input.rows.some(
+  const coreProductInputs = input.coreProducts ?? [];
+  const variantInputs = input.rows ?? [];
+
+  if (coreProductInputs.length === 0 && variantInputs.length === 0) {
+    throw new UnprocessableEntityError(
+      "At least one product or variant row must be provided.",
+    );
+  }
+
+  const hasCoreEdit = coreProductInputs.some(
+    (p) =>
+      p.name !== undefined ||
+      p.category !== undefined ||
+      p.description !== undefined ||
+      p.status !== undefined,
+  );
+  const hasVariantCatalogEdit = variantInputs.some(
     (r) =>
+      r.variantName !== undefined ||
       r.sku !== undefined ||
       r.ean !== undefined ||
+      r.vatRate !== undefined ||
+      r.purchasePriceGross !== undefined ||
       r.priceGross !== undefined ||
       r.currency !== undefined,
   );
-  const hasStockEdit = input.rows.some((r) => r.stockQuantity !== undefined);
+  const hasStockEdit = variantInputs.some((r) => r.stockQuantity !== undefined);
+  const hasPurchaseCostEdit = variantInputs.some(
+    (r) => r.purchasePriceGross !== undefined,
+  );
 
-  if (!hasCatalogEdit && !hasStockEdit) {
+  if (!hasCoreEdit && !hasVariantCatalogEdit && !hasStockEdit) {
     throw new UnprocessableEntityError(
       "At least one editable field must be provided.",
     );
   }
-  if (hasCatalogEdit && !auth.scopes.includes("products:write")) {
+  if (
+    (hasCoreEdit || hasVariantCatalogEdit) &&
+    !auth.scopes.includes("products:write")
+  ) {
     throw new ForbiddenError(
       "Missing required permission 'products:write' for catalog edits.",
     );
@@ -206,9 +311,14 @@ export async function bulkEditProductsOperation(
       "Missing required permission 'inventory:write' for stock edits.",
     );
   }
+  if (hasPurchaseCostEdit && !getFeatureFlags().purchaseCost) {
+    throw new ForbiddenError(
+      "Purchase cost editing is disabled by configuration.",
+    );
+  }
   if (
     hasStockEdit &&
-    input.rows.some(
+    variantInputs.some(
       (r) =>
         r.stockQuantity !== undefined && r.expectedStockVersion === undefined,
     )
@@ -240,210 +350,38 @@ export async function bulkEditProductsOperation(
           "Idempotency-Key has already been used with a different bulk edit payload.",
         );
       }
-      return {
-        ...existing.responsePayload,
-        replayed: true,
-      };
+      if (isBulkEditProductsResponse(existing.responsePayload)) {
+        return {
+          ...existing.responsePayload,
+          replayed: true,
+        };
+      }
     }
   }
 
-  class RowConflictError extends Error {
-    constructor(
-      readonly conflictFields: ("CATALOG" | "STOCK")[],
-      message: string,
-    ) {
-      super(message);
-    }
-  }
-
-  class RowValidationError extends Error {}
-
-  const loadLatestValues = async (
-    productId: string,
-    variantId: string,
-  ): Promise<BulkEditProductLatestValues | undefined> => {
-    const [variant] = await db
-      .select()
-      .from(productVariants)
-      .where(
-        and(
-          eq(productVariants.accountId, auth.accountId),
-          eq(productVariants.productId, productId),
-          eq(productVariants.id, variantId),
-          isNull(productVariants.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (!variant) return undefined;
-
-    let stockOnHand: number | null = null;
-    let stockVersion: number | null = null;
-    if (hasStockEdit) {
-      const [lvl] = await db
-        .select({
-          onHand: inventoryLevels.onHand,
-          stockVersion: inventoryLevels.stockVersion,
-        })
-        .from(inventoryLevels)
-        .where(
-          and(
-            eq(inventoryLevels.accountId, auth.accountId),
-            eq(inventoryLevels.variantId, variantId),
-          ),
-        )
-        .limit(1);
-      stockOnHand = lvl?.onHand ?? 0;
-      stockVersion = lvl?.stockVersion ?? 0;
-    }
-
-    return {
-      sku: variant.sku,
-      ean: variant.ean,
-      priceGross: variant.priceGross,
-      currency: variant.currency,
-      updatedAt: variant.updatedAt.toISOString(),
-      stockOnHand,
-      stockVersion,
-    };
-  };
-
+  const coreProductResults: BulkEditCoreProductRowResult[] = [];
   const results: BulkEditProductRowResult[] = [];
   let updatedCount = 0;
   let conflictCount = 0;
   let errorCount = 0;
 
-  for (const row of input.rows) {
-    try {
-      await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select()
-          .from(productVariants)
-          .where(
-            and(
-              eq(productVariants.accountId, auth.accountId),
-              eq(productVariants.productId, row.productId),
-              eq(productVariants.id, row.variantId),
-              isNull(productVariants.deletedAt),
-            ),
-          )
-          .for("update");
+  for (const coreRow of coreProductInputs) {
+    const res = await processCoreProductBulkEditRow(db, auth, coreRow);
+    coreProductResults.push(res);
+    if (res.status === "UPDATED") updatedCount += 1;
+    else if (res.status === "CONFLICT") conflictCount += 1;
+    else errorCount += 1;
+  }
 
-        if (!existing) {
-          throw new RowValidationError(`Variant '${row.variantId}' not found.`);
-        }
-
-        const rowHasCatalog =
-          row.sku !== undefined ||
-          row.ean !== undefined ||
-          row.priceGross !== undefined ||
-          row.currency !== undefined;
-
-        if (rowHasCatalog) {
-          if (existing.updatedAt.toISOString() !== row.expectedUpdatedAt) {
-            throw new RowConflictError(
-              ["CATALOG"],
-              "Product variant was modified by another operation.",
-            );
-          }
-
-          await tx
-            .update(productVariants)
-            .set({
-              sku: row.sku ?? existing.sku,
-              ean: row.ean === undefined ? existing.ean : row.ean,
-              priceGross:
-                row.priceGross !== undefined
-                  ? row.priceGross.toFixed(2)
-                  : existing.priceGross,
-              currency: row.currency ?? existing.currency,
-              updatedAt: new Date(),
-            })
-            .where(eq(productVariants.id, existing.id));
-        }
-
-        if (row.stockQuantity !== undefined) {
-          if (existing.kind === "BUNDLE") {
-            throw new RowValidationError(
-              "Stock for a set is calculated automatically from its components.",
-            );
-          }
-          try {
-            await applyStockAdjustmentInTx(tx, {
-              accountId: auth.accountId,
-              actorId: auth.actorId,
-              actorType: auth.actorType,
-              input: {
-                mode: "SET",
-                variantId: row.variantId,
-                quantity: row.stockQuantity,
-                expectedStockVersion: row.expectedStockVersion ?? 0,
-                reason: input.reason ?? "Spreadsheet bulk edit",
-              },
-            });
-          } catch (err) {
-            if (
-              err instanceof InventoryDomainError &&
-              err.code === "STOCK_VERSION_CONFLICT"
-            ) {
-              throw new RowConflictError(["STOCK"], err.message);
-            }
-            if (err instanceof InventoryDomainError) {
-              throw new RowValidationError(err.message);
-            }
-            throw err;
-          }
-        }
-      });
-
-      const latestValues = await loadLatestValues(row.productId, row.variantId);
-      updatedCount += 1;
-      results.push({
-        productId: row.productId,
-        variantId: row.variantId,
-        status: "UPDATED",
-        latestValues,
-      });
-    } catch (err) {
-      const latestValues = await loadLatestValues(row.productId, row.variantId);
-      if (err instanceof RowConflictError) {
-        conflictCount += 1;
-        results.push({
-          productId: row.productId,
-          variantId: row.variantId,
-          status: "CONFLICT",
-          conflictFields: err.conflictFields,
-          error: err.message,
-          latestValues,
-        });
-      } else if (err instanceof RowValidationError) {
-        errorCount += 1;
-        results.push({
-          productId: row.productId,
-          variantId: row.variantId,
-          status: "VALIDATION_ERROR",
-          error: err.message,
-          latestValues,
-        });
-      } else if (isPgUniqueViolation(err)) {
-        errorCount += 1;
-        results.push({
-          productId: row.productId,
-          variantId: row.variantId,
-          status: "VALIDATION_ERROR",
-          error: "A variant with that SKU already exists.",
-          latestValues,
-        });
-      } else {
-        errorCount += 1;
-        results.push({
-          productId: row.productId,
-          variantId: row.variantId,
-          status: "VALIDATION_ERROR",
-          error: err instanceof Error ? err.message : String(err),
-          latestValues,
-        });
-      }
-    }
+  for (const variantRow of variantInputs) {
+    const res = await processVariantBulkEditRow(db, auth, variantRow, {
+      reason: input.reason,
+      hasStockEditInBatch: hasStockEdit,
+    });
+    results.push(res);
+    if (res.status === "UPDATED") updatedCount += 1;
+    else if (res.status === "CONFLICT") conflictCount += 1;
+    else errorCount += 1;
   }
 
   const response: BulkEditProductsResponse = {
@@ -451,6 +389,7 @@ export async function bulkEditProductsOperation(
     updatedCount,
     conflictCount,
     errorCount,
+    ...(coreProductResults.length > 0 ? { coreProductResults } : {}),
     results,
   };
 
@@ -474,7 +413,11 @@ export async function bulkEditProductsOperation(
             ),
           )
           .limit(1);
-        if (concurrent && concurrent.requestHash === requestHash) {
+        if (
+          concurrent &&
+          concurrent.requestHash === requestHash &&
+          isBulkEditProductsResponse(concurrent.responsePayload)
+        ) {
           return { ...concurrent.responsePayload, replayed: true };
         }
       }

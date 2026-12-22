@@ -30,6 +30,7 @@ import type { AuthContext } from "@openbase/authorization";
 import { escapeLikePattern } from "../lib/sql";
 import {
   OrderStatus,
+  OrderStatusGroup,
   parseOrderItemBundleSnapshot,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
@@ -323,6 +324,27 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         });
       }
 
+      const tabCounts = statusCountRows
+        ? computeOrderTabCounts(statusCountRows)
+        : undefined;
+      const totalCount = tabCounts
+        ? query.status
+          ? statusCountRows
+              ?.filter((r) => r.status === query.status)
+              .reduce((sum, r) => sum + (Number(r.count) || 0), 0)
+          : query.statusGroup
+            ? query.statusGroup === OrderStatusGroup.TO_SHIP
+              ? tabCounts.toShip
+              : query.statusGroup === OrderStatusGroup.UNPAID
+                ? tabCounts.unpaid
+                : query.statusGroup === OrderStatusGroup.DISPATCHED
+                  ? tabCounts.dispatched
+                  : query.statusGroup === OrderStatusGroup.DELIVERED
+                    ? tabCounts.delivered
+                    : tabCounts.cancelledReturned
+            : tabCounts.all
+        : undefined;
+
       return {
         data: pageRows.map((row) =>
           toOrderSummary(
@@ -340,10 +362,9 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           nextCursor,
           hasMore,
           limit,
+          ...(totalCount !== undefined ? { totalCount } : {}),
         },
-        ...(statusCountRows
-          ? { counts: computeOrderTabCounts(statusCountRows) }
-          : {}),
+        ...(tabCounts ? { counts: tabCounts } : {}),
       };
     },
 

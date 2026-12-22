@@ -1,6 +1,10 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "@sinclair/typebox";
 import {
+  BulkEditSetsPreviewRequestSchema,
+  BulkEditSetsPreviewResponseSchema,
+  BulkEditSetsRequestSchema,
+  BulkEditSetsResponseSchema,
   CreateSetFromOfferRequestSchema,
   ProblemDetailsSchema,
   ProductListingSchema,
@@ -107,6 +111,71 @@ export const bundlesRoutes: FastifyPluginAsyncTypebox<
         request.body,
       );
       return reply.code(201).send(created);
+    },
+  );
+
+  fastify.post(
+    "/bundles/bulk-edit/preview",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:read"]),
+      ],
+      schema: {
+        tags: ["Products", "Bundles"],
+        summary: "Load sets for bulk editing",
+        body: BulkEditSetsPreviewRequestSchema,
+        response: {
+          200: BulkEditSetsPreviewResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().previewBulkEditSets(request.auth, request.body);
+    },
+  );
+
+  fastify.post(
+    "/bundles/bulk-edit",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:write"]),
+      ],
+      schema: {
+        tags: ["Products", "Bundles"],
+        summary: "Bulk edit sets with optimistic concurrency",
+        headers: Type.Object({
+          "idempotency-key": Type.Optional(
+            Type.String({ minLength: 1, maxLength: 128 }),
+          ),
+        }),
+        body: BulkEditSetsRequestSchema,
+        response: {
+          200: BulkEditSetsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().bulkEditSets(
+        request.auth,
+        request.body,
+        request.headers["idempotency-key"],
+      );
     },
   );
 };

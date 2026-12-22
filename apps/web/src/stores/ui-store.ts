@@ -8,11 +8,16 @@ export interface UiPreferencesState {
   readonly sidebarCollapsed: boolean;
   readonly soundEnabled: boolean;
   readonly ordersViewMode: OrdersViewMode;
+  readonly bulkEditFields: Readonly<Record<string, readonly string[]>>;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly toggleSidebarCollapsed: () => void;
   readonly setSoundEnabled: (enabled: boolean) => void;
   readonly toggleSoundEnabled: () => void;
   readonly setOrdersViewMode: (mode: OrdersViewMode) => void;
+  readonly setBulkEditFields: (
+    scopeKey: string,
+    fields: readonly string[],
+  ) => void;
   readonly resetUiPreferences: () => void;
 }
 
@@ -20,13 +25,35 @@ interface StoredUiPreferences {
   readonly sidebarCollapsed: boolean;
   readonly soundEnabled: boolean;
   readonly ordersViewMode: OrdersViewMode;
+  readonly bulkEditFields: Readonly<Record<string, readonly string[]>>;
 }
 
 const DEFAULT_PREFERENCES: StoredUiPreferences = {
   sidebarCollapsed: false,
   soundEnabled: true,
   ordersViewMode: "blocks",
+  bulkEditFields: {},
 };
+
+function parseBulkEditFieldsRecord(
+  raw: unknown,
+): Readonly<Record<string, readonly string[]>> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, readonly string[]> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (Array.isArray(v)) {
+      const items = v.filter(
+        (item): item is string => typeof item === "string" && item.length > 0,
+      );
+      if (items.length > 0) {
+        result[k] = items;
+      }
+    }
+  }
+  return result;
+}
 
 function readPersistedPreferences(): StoredUiPreferences {
   if (typeof window === "undefined") {
@@ -62,6 +89,10 @@ function readPersistedPreferences(): StoredUiPreferences {
             inner.ordersViewMode === "table")
             ? inner.ordersViewMode
             : DEFAULT_PREFERENCES.ordersViewMode,
+        bulkEditFields:
+          "bulkEditFields" in inner
+            ? parseBulkEditFieldsRecord(inner.bulkEditFields)
+            : DEFAULT_PREFERENCES.bulkEditFields,
       };
     }
   } catch {
@@ -118,6 +149,13 @@ let state: UiPreferencesState = {
   toggleSoundEnabled: () =>
     updatePrefs({ soundEnabled: !currentPrefs.soundEnabled }),
   setOrdersViewMode: (mode) => updatePrefs({ ordersViewMode: mode }),
+  setBulkEditFields: (scopeKey, fields) =>
+    updatePrefs({
+      bulkEditFields: {
+        ...currentPrefs.bulkEditFields,
+        [scopeKey]: [...fields],
+      },
+    }),
   resetUiPreferences: () => updatePrefs({ ...DEFAULT_PREFERENCES }),
 };
 
@@ -128,6 +166,7 @@ const SERVER_STATE: UiPreferencesState = {
   setSoundEnabled: state.setSoundEnabled,
   toggleSoundEnabled: state.toggleSoundEnabled,
   setOrdersViewMode: state.setOrdersViewMode,
+  setBulkEditFields: state.setBulkEditFields,
   resetUiPreferences: state.resetUiPreferences,
 };
 

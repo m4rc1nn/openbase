@@ -6,9 +6,14 @@ import type { DeliverySummary } from "@openbase/contracts";
 import { PackagePlus, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  DEFAULT_TABLE_PAGE_SIZE,
   DataTableEmptyState,
+  DataTablePageSizeSelect,
   DataTableSkeleton,
   DataTableToolbar,
+  resolveQueryLimit,
+  useTablePageSize,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
@@ -60,17 +65,22 @@ export function DeliveriesCatalog() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [datePreset, setDatePreset] = useState<DatePreset>("ALL");
+  const [pageSize, setPageSize] = useState<TablePageSizeSetting>(
+    DEFAULT_TABLE_PAGE_SIZE,
+  );
   const [pendingDelete, setPendingDelete] = useState<DeliverySummary | null>(
     null,
   );
 
   const receivedFrom = computeDateFrom(datePreset);
+  const filtersKey = `${debouncedSearch}:${datePreset}`;
 
   const deliveriesQuery = useInfiniteDeliveries({
     search: debouncedSearch || undefined,
     receivedFrom,
-    limit: 50,
+    limit: resolveQueryLimit(pageSize),
   });
+  const totalCount = deliveriesQuery.data?.pages[0]?.pageInfo.totalCount;
 
   const deleteMutation = useDeleteDeliveryMutation();
 
@@ -78,6 +88,14 @@ export function DeliveriesCatalog() {
     () => deliveriesQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [deliveriesQuery.data],
   );
+  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
+    setting: pageSize,
+    filtersKey,
+    hasNextPage: Boolean(deliveriesQuery.hasNextPage),
+    isFetchingNextPage: deliveriesQuery.isFetchingNextPage,
+    loadedCount: deliveries.length,
+    fetchNextPage: deliveriesQuery.fetchNextPage,
+  });
 
   const activeFilterCount =
     (debouncedSearch ? 1 : 0) + (datePreset !== "ALL" ? 1 : 0);
@@ -172,6 +190,17 @@ export function DeliveriesCatalog() {
             ]}
           />
         }
+        trailingMeta={
+          <DataTablePageSizeSelect
+            value={pageSize}
+            onChange={setPageSize}
+            totalCount={totalCount}
+            loadedCount={deliveries.length}
+            isLoadingAll={isLoadingAll}
+            reachedCap={reachedCap}
+            onStopLoadingAll={stopLoadingAll}
+          />
+        }
       />
 
       {deliveriesQuery.isPending ? (
@@ -215,6 +244,7 @@ export function DeliveriesCatalog() {
       ) : (
         <DeliveriesTable
           deliveries={deliveries}
+          totalCount={totalCount}
           hasNextPage={Boolean(deliveriesQuery.hasNextPage)}
           isFetchingNextPage={deliveriesQuery.isFetchingNextPage}
           onLoadMore={() => void deliveriesQuery.fetchNextPage()}

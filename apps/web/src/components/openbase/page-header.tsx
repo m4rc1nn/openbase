@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { BackLink } from "./back-link";
 
 export interface PageHeaderProps {
   readonly title: string;
   readonly description?: string;
   readonly actions?: ReactNode;
+  readonly backHref?: string;
+  readonly backLabel?: string;
   readonly className?: string;
 }
 
@@ -12,13 +15,15 @@ export function PageHeader({
   title,
   description,
   actions,
+  backHref,
+  backLabel,
   className,
 }: PageHeaderProps) {
-  return (
+  const headerRow = (
     <div
       className={cn(
         "flex flex-wrap items-start justify-between gap-3",
-        className,
+        !(backHref && backLabel) && className,
       )}
     >
       <div className="min-w-0 space-y-1">
@@ -38,4 +43,17 @@ export function PageHeader({
       ) : null}
     </div>
   );
+
+  if (backHref && backLabel) {
+    return (
+      <div className={cn("space-y-2", className)}>
+        <div>
+          <BackLink href={backHref} label={backLabel} className="-ml-2" />
+        </div>
+        {headerRow}
+      </div>
+    );
+  }
+
+  return headerRow;
 }
