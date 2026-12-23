@@ -1,59 +1,27 @@
-import { OrderStatus, PaymentStatus } from "@openbase/contracts";
+import { SalesOverview } from "@/features/sales/sales-overview";
+
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyOverview } from "@/components/openbase/daily-overview";
-import type { NavItem } from "@/components/layout/navigation";
 import { createTestWrapper } from "./test-utils";
-
-const CATALOG_ITEMS: readonly NavItem[] = [
-  { key: "products", href: "/products", icon: "products" },
-  { key: "sets", href: "/sets", icon: "sets" },
-  { key: "deliveries", href: "/deliveries", icon: "deliveries" },
-  {
-    key: "marketplaceOffers",
-    href: "/marketplace-offers",
-    icon: "marketplace-offers",
-  },
-];
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("DailyOverview", () => {
-  it("renders live priority counts, attention links, catalog tiles, and collapsed technical status without raw endpoints", async () => {
+  it("shows live linked alerts without technical status or navigation tiles", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url.includes("/v1/orders")) {
-        return new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: "ord-1",
-                status: OrderStatus.PAID,
-                paymentStatus: PaymentStatus.PAID,
-                dispatchDeadline: new Date().toISOString(),
-              },
-              {
-                id: "ord-2",
-                status: OrderStatus.PACKED,
-                paymentStatus: PaymentStatus.PAID,
-                dispatchDeadline: null,
-              },
-            ],
-            nextCursor: null,
-            counts: {
-              all: 10,
-              toShip: 2,
-              unpaid: 3,
-              dispatched: 4,
-              delivered: 1,
-              cancelledReturned: 0,
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
+      if (url.includes("/v1/orders/dashboard"))
+        return Response.json({
+          queue: { due: 2, unpaid: 3 },
+          asOf: "2026-03-29 12:00",
+          comparisons: [],
+          accounts: [],
+          buckets: [],
+          products: [],
+        });
       if (url.includes("/v1/products")) {
         return new Response(
           JSON.stringify({
@@ -83,37 +51,26 @@ describe("DailyOverview", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
-      if (url.includes("/health/ready")) {
-        return new Response(
-          JSON.stringify({
-            status: "ready",
-            timestamp: "2026-12-20T12:00:00.000Z",
-            checks: {
-              database: { status: "ok", latencyMs: 4 },
-              temporal: { status: "ok", latencyMs: 11 },
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
       return new Response("{}", { status: 404 });
     });
 
     render(
       <DailyOverview
         scopes={["orders:read", "products:read", "inventory:write"]}
-        catalogItems={CATALOG_ITEMS}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("1 due today")).toBeDefined();
-    expect(screen.getByText("1 awaiting label · 1 packed")).toBeDefined();
-    expect(screen.getByText("Unpaid orders")).toBeDefined();
-    expect(screen.getByText("Unlinked marketplace offers")).toBeDefined();
-    expect(screen.getByText("Products near expiry")).toBeDefined();
-    expect(await screen.findByText("All services operational")).toBeDefined();
-
+    expect(
+      await screen.findByRole("link", { name: /Due today or overdue/ }),
+    ).toBeDefined();
+    for (const name of [
+      /Unpaid orders/,
+      /Unlinked marketplace offers/,
+      /Products near expiry/,
+    ])
+      expect(await screen.findByRole("link", { name })).toBeDefined();
+    expect(screen.queryByText("All services operational")).toBeNull();
     // No raw proxy endpoint leaked in operator-facing text
     expect(document.body.textContent).not.toContain("/api/proxy/health/ready");
   });
@@ -121,46 +78,63 @@ describe("DailyOverview", () => {
   it("shows calm all-caught-up state and hides product cards when user lacks products:read", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url.includes("/v1/orders")) {
-        return new Response(
-          JSON.stringify({
-            data: [],
-            nextCursor: null,
-            counts: {
-              all: 0,
-              toShip: 0,
-              unpaid: 0,
-              dispatched: 0,
-              delivered: 0,
-              cancelledReturned: 0,
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      if (url.includes("/health/ready")) {
-        return new Response(
-          JSON.stringify({
-            status: "ready",
-            timestamp: "2026-12-20T12:00:00.000Z",
-            checks: {
-              database: { status: "ok", latencyMs: 3 },
-              temporal: { status: "ok", latencyMs: 8 },
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
+      if (url.includes("/v1/orders/dashboard"))
+        return Response.json({
+          queue: { due: 0, unpaid: 0 },
+          asOf: "2026-03-29 12:00",
+          comparisons: [],
+          accounts: [],
+          buckets: [],
+          products: [],
+        });
       return new Response("{}", { status: 404 });
     });
 
-    render(<DailyOverview scopes={["orders:read"]} catalogItems={[]} />, {
+    render(<DailyOverview scopes={["orders:read"]} />, {
       wrapper: createTestWrapper({ locale: "en" }),
     });
 
-    expect(
-      await screen.findByText("All caught up — no pending alerts."),
-    ).toBeDefined();
+    expect(await screen.findByText("No data for this period.")).toBeDefined();
     expect(screen.queryByText("Catalog & Stock")).toBeNull();
   });
+});
+
+it("shows separate currency totals and bestsellers in Polish", async () => {
+  const bucket = {
+    account: "a",
+    slot: 0,
+    previous: false,
+    orders: 2,
+    gross: 123,
+    units: 5,
+    unpaid: 30,
+    cancelled: 10,
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({
+      queue: { due: 0, unpaid: 0 },
+      asOf: "2026-12-23 14:25",
+      comparisons: [],
+      accounts: [{ id: "a", provider: "ALLEGRO", name: "Sklep" }],
+      buckets: [
+        { ...bucket, currency: "PLN" },
+        { ...bucket, currency: "EUR", gross: 44 },
+      ],
+      products: [
+        {
+          currency: "PLN",
+          sku: "x",
+          name: "Kubek",
+          units: 5,
+          prior: 0,
+          gross: 123,
+        },
+      ],
+    }),
+  );
+  render(<SalesOverview />, { wrapper: createTestWrapper({ locale: "pl" }) });
+  expect(await screen.findByText("Kubek")).toBeDefined();
+  expect(screen.getAllByText("Miesiąc temu")).toHaveLength(2);
+  expect(screen.getByRole("cell", { name: "61,50 PLN" })).toBeDefined();
+  expect(screen.getByRole("cell", { name: "22,00 EUR" })).toBeDefined();
 });

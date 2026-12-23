@@ -10,6 +10,7 @@ import { OrderBlockCard } from "./order-block-card";
 
 export interface OrdersBlockListProps {
   readonly orders: readonly OrderSummary[];
+  readonly allegroIds?: ReadonlySet<string>;
   readonly integrationNames: ReadonlyMap<string, string>;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
@@ -21,6 +22,7 @@ export interface OrdersBlockListProps {
 
 export function OrdersBlockList({
   orders,
+  allegroIds,
   integrationNames,
   rowSelection,
   onRowSelectionChange,
@@ -89,6 +91,7 @@ export function OrdersBlockList({
           <OrderBlockCard
             key={order.id}
             order={order}
+            allegro={allegroIds?.has(order.integrationId)}
             integrationName={integrationNames.get(order.integrationId)}
             isSelected={Boolean(rowSelection[order.id])}
             onToggleSelect={(checked) => handleToggleOne(order.id, checked)}

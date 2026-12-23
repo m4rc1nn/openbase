@@ -238,7 +238,9 @@ describe("PackingStation integration", () => {
     fireEvent.change(lookupInput, { target: { value: "ALG-1001" } });
     fireEvent.click(screen.getByRole("button", { name: /^find$/i }));
 
-    expect(await screen.findByText("Wireless Mouse")).toBeDefined();
+    expect(
+      await screen.findByRole("checkbox", { name: /Wireless Mouse/i }),
+    ).toBeDefined();
     expect(mockRouterReplace).toHaveBeenCalledWith(
       `/packing?orderId=${PAID_ORDER_ID}`,
       { scroll: false },
@@ -248,6 +250,8 @@ describe("PackingStation integration", () => {
     const markPackedBtn = screen.getByRole("button", {
       name: /mark order as packed/i,
     }) as HTMLButtonElement;
+    expect(markPackedBtn.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Wireless Mouse/i }));
     expect(markPackedBtn.disabled).toBe(false);
     fireEvent.click(markPackedBtn);
 

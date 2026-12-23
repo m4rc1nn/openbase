@@ -240,7 +240,7 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
       schema: {
         tags: ["Inventory"],
         summary:
-          "Update expiry date on an inventory lot (and linked delivery line)",
+          "Update lot expiry dates or split a lot and its linked receipt line",
         params: InventoryLotIdParamsSchema,
         body: UpdateInventoryLotRequestSchema,
         response: {
@@ -249,6 +249,7 @@ export const inventoryRoutes: FastifyPluginAsyncTypebox<
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
           404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
           422: ProblemDetailsSchema,
         },
       },

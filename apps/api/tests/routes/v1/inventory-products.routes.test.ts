@@ -171,6 +171,7 @@ describe("Products and Inventory /api/v1 routes", () => {
           reserved: 0,
           unreserved: 10,
           safetyStock: 0,
+          soldLast30Days: 0,
           sellable: 10,
           stockVersion: 1,
           aggregateRevision: 1,
@@ -654,6 +655,7 @@ describe("Products and Inventory /api/v1 routes", () => {
           reserved: 0,
           unreserved: 15,
           safetyStock: 0,
+          soldLast30Days: 0,
           sellable: 15,
           stockVersion: 2,
           aggregateRevision: 2,
@@ -743,10 +745,25 @@ describe("Products and Inventory /api/v1 routes", () => {
 
     const lotsRes = await app.inject({
       method: "GET",
-      url: `/api/v1/inventory/lots?variantId=${VARIANT_ID}`,
+      url: `/api/v1/inventory/lots?variantId=${VARIANT_ID}&search=milk&expiry=30&summary=true&offset=100`,
       headers: { authorization: `Bearer ${token}` },
     });
     expect(lotsRes.statusCode).toBe(200);
+    expect(inventoryService.listInventoryLots).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        search: "milk",
+        expiry: "30",
+        summary: true,
+        offset: 100,
+      }),
+    );
+    const invalidWindow = await app.inject({
+      method: "GET",
+      url: "/api/v1/inventory/lots?expiry=31",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(invalidWindow.statusCode).toBe(400);
     expect(lotsRes.json().data).toHaveLength(2);
     expect(lotsRes.json().data[0].isInherited).toBe(true);
     expect(lotsRes.json().data[1].expiresAt).toBe("2027-01-20");

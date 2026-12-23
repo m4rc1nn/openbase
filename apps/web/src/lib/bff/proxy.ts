@@ -39,6 +39,21 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
+    pattern: /^v1\/orders\/manual$/,
+    methods: ["POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/inventory\/(choices|counts\/[a-f0-9-]+)$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/inventory\/counts$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
     pattern: /^v1\/orders$/,
     methods: ["GET"],
     upstreamPrefix: "/api",
@@ -236,6 +251,16 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
   {
     pattern: /^v1\/deliveries\/[^/]+$/,
     methods: ["GET", "PATCH", "DELETE"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/delivery-orders$/,
+    methods: ["GET", "POST"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/delivery-orders\/[^/]+\/receive$/,
+    methods: ["POST"],
     upstreamPrefix: "/api",
   },
   {
@@ -518,31 +543,30 @@ export async function handleProxyRequest(
     upstreamHeaders.set("x-forwarded-for", forwardedFor);
   }
 
+  const maxBytes =
+    normalizedPath === "v1/inventory/counts" ? 16000000 : MAX_PROXY_BODY_BYTES;
   let bodyBuffer: ArrayBuffer | undefined;
   if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
     const contentLengthHeader = request.headers.get("content-length");
     if (contentLengthHeader) {
       const declaredBytes = Number(contentLengthHeader);
-      if (
-        Number.isFinite(declaredBytes) &&
-        declaredBytes > MAX_PROXY_BODY_BYTES
-      ) {
+      if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
         return createProblemResponse({
           status: 413,
           type: resolveProblemType("payload-too-large"),
           title: "Payload Too Large",
-          detail: `Request body exceeds maximum allowed size of ${MAX_PROXY_BODY_BYTES} bytes.`,
+          detail: `Request body exceeds maximum allowed size of ${maxBytes} bytes.`,
           correlationId,
         });
       }
     }
     const rawBody = await request.arrayBuffer();
-    if (rawBody.byteLength > MAX_PROXY_BODY_BYTES) {
+    if (rawBody.byteLength > maxBytes) {
       return createProblemResponse({
         status: 413,
         type: resolveProblemType("payload-too-large"),
         title: "Payload Too Large",
-        detail: `Request body exceeds maximum allowed size of ${MAX_PROXY_BODY_BYTES} bytes.`,
+        detail: `Request body exceeds maximum allowed size of ${maxBytes} bytes.`,
         correlationId,
       });
     }

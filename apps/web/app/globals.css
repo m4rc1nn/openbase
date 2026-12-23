@@ -98,11 +98,11 @@
   --popover-foreground: oklch(0.984 0.003 247.858);
   --primary: oklch(0.606 0.219 277.117);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.245 0.033 260.0);
+  --secondary: oklch(0.245 0.033 260);
   --secondary-foreground: oklch(0.968 0.007 247.896);
-  --muted: oklch(0.235 0.030 260.0);
+  --muted: oklch(0.235 0.03 260);
   --muted-foreground: oklch(0.704 0.028 256.788);
-  --accent: oklch(0.265 0.055 270.0);
+  --accent: oklch(0.265 0.055 270);
   --accent-foreground: oklch(0.984 0.003 247.858);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 12%);
@@ -113,7 +113,7 @@
   --chart-3: oklch(0.444 0.011 73.639);
   --chart-4: oklch(0.374 0.01 67.558);
   --chart-5: oklch(0.268 0.007 34.298);
-  --sidebar: oklch(0.105 0.028 265.0);
+  --sidebar: oklch(0.105 0.028 265);
   --sidebar-foreground: oklch(0.929 0.013 255.508);
   --sidebar-primary: oklch(0.606 0.219 277.117);
   --sidebar-primary-foreground: oklch(1 0 0);
@@ -193,4 +193,65 @@
   font-size: 0.875rem;
   font-weight: 500;
   box-shadow: 0 4px 12px oklch(0 0 0 / 25%);
+}
+
+@page delivery {
+  size: A4 portrait;
+  margin: 15mm;
+}
+
+@media print {
+  body:has(.delivery-print, .packing-print) {
+    background: white;
+    color: black;
+  }
+  body:has(.delivery-print, .packing-print)
+    :is(
+      [data-slot="sidebar"],
+      header:has([data-slot="sidebar-trigger"]),
+      [data-sonner-toaster],
+      nextjs-portal
+    ),
+  .packing-print button,
+  .packing-print .print\:hidden {
+    display: none !important;
+  }
+  #main-content:has(.delivery-print, .packing-print) {
+    padding: 0;
+  }
+  body:has(.delivery-print, .packing-print) [data-slot="sidebar-wrapper"],
+  .packing-print,
+  .packing-print [data-slot="card"]:not(.print\:hidden) {
+    display: block;
+    overflow: visible;
+  }
+  .delivery-print {
+    page: delivery;
+    color: black;
+    font:
+      11pt/1.5 system-ui,
+      sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .delivery-print h1 {
+    font-size: 18pt;
+    font-weight: 700;
+    margin-bottom: 6mm;
+  }
+  .delivery-print table {
+    width: 100%;
+    margin: 6mm 0;
+    border-collapse: collapse;
+  }
+  .delivery-print tr {
+    break-inside: avoid;
+  }
+  .delivery-print :is(td, th) {
+    text-align: left;
+    padding: 2mm;
+    border: 1px solid #999;
+  }
+  .delivery-print :is(td, th):last-child {
+    text-align: right;
+  }
 }

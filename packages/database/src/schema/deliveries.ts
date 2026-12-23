@@ -16,6 +16,7 @@ import { accounts } from "./accounts";
 import { productVariants } from "./products";
 import { inventoryLots } from "./inventory";
 import { generateUuidV7 } from "../uuid";
+import { deliveryOrderItems } from "./delivery-orders";
 
 export const deliveries = pgTable(
   "deliveries",
@@ -69,6 +70,7 @@ export const deliveryItems = pgTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
     deliveryId: uuid("delivery_id").notNull(),
+    deliveryOrderItemId: uuid("delivery_order_item_id"),
     variantId: uuid("variant_id").notNull(),
     lotId: uuid("lot_id").references(() => inventoryLots.id, {
       onDelete: "set null",
@@ -98,6 +100,11 @@ export const deliveryItems = pgTable(
       name: "delivery_items_variant_fk",
       columns: [table.accountId, table.variantId],
       foreignColumns: [productVariants.accountId, productVariants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "delivery_items_delivery_order_item_fk",
+      columns: [table.accountId, table.deliveryOrderItemId],
+      foreignColumns: [deliveryOrderItems.accountId, deliveryOrderItems.id],
     }).onDelete("restrict"),
     check("delivery_items_quantity_pos_chk", sql`${table.quantity} > 0`),
     index("delivery_items_delivery_sort_idx").on(

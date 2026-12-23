@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  getTableColumns,
   ilike,
   inArray,
   isNull,
@@ -115,7 +116,11 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       }
       if (query.search) {
         const pattern = `%${escapeLikePattern(query.search)}%`;
+        const orderNumber = /^#?\d{1,15}$/.test(query.search)
+          ? Number(query.search.replace(/^#/, ""))
+          : undefined;
         const searchCondition = or(
+          orderNumber ? eq(orders.orderNumber, orderNumber) : undefined,
           ilike(orders.externalOrderId, pattern),
           ilike(orders.customerName, pattern),
           ilike(orders.customerEmail, pattern),
@@ -150,7 +155,8 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       }
       if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
-        const cursorTimestampIso = decoded.createdAt.toISOString();
+        const cursorTimestampIso =
+          decoded.preciseTimestamp ?? decoded.createdAt.toISOString();
         const cursorCondition = or(
           sql`${effectiveOrderCreatedAtSql} < ${cursorTimestampIso}::timestamptz`,
           and(
@@ -165,7 +171,10 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
 
       const [rows, statusCountRows] = await Promise.all([
         db
-          .select()
+          .select({
+            ...getTableColumns(orders),
+            cursorTime: sql<string>`to_char(${effectiveOrderCreatedAtSql} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+          })
           .from(orders)
           .where(and(...conditions))
           .orderBy(desc(effectiveOrderCreatedAtSql), desc(orders.id))
@@ -188,7 +197,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
       const nextCursor =
         hasMore && lastRow
           ? encodeOrdersCursor(
-              resolveOrderEffectiveCreatedAt(lastRow),
+              lastRow.cursorTime ?? resolveOrderEffectiveCreatedAt(lastRow),
               lastRow.id,
             )
           : null;

@@ -1,3 +1,9 @@
+import { stockRoutes } from "./stock-operations";
+import {
+  SalesQuerySchema,
+  SalesReportSchema,
+  ProblemDetailsSchema,
+} from "@openbase/contracts";
 import type { FeatureFlags } from "@openbase/contracts";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { AppServices } from "../../services/index";
@@ -9,6 +15,7 @@ import { productsRoutes } from "./products.routes";
 import { bundlesRoutes } from "./bundles.routes";
 import { inventoryRoutes } from "./inventory.routes";
 import { deliveriesRoutes } from "./deliveries.routes";
+import { deliveryOrdersRoutes } from "./delivery-orders.routes";
 import { importRunsRoutes } from "./import-runs.routes";
 import { marketplaceOffersRoutes } from "./marketplace-offers.routes";
 import { bulkEditSelectionsRoutes } from "./bulk-edit-selections.routes";
@@ -25,6 +32,35 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
   fastify,
   options,
 ) => {
+  fastify.get(
+    "/orders/dashboard",
+    {
+      onRequest: [fastify.authenticate, fastify.requireScopes(["orders:read"])],
+      schema: {
+        tags: ["Orders"],
+        querystring: SalesQuerySchema,
+        response: { 200: SalesReportSchema, 400: ProblemDetailsSchema },
+      },
+    },
+    async (request) => {
+      if (!request.auth) throw fastify.httpErrors.unauthorized();
+      const { from, to } = request.query;
+      if (
+        from > to ||
+        Date.parse(to) - Date.parse(from) >= 366 * 86400000 ||
+        from < "0002-01-01"
+      )
+        throw fastify.httpErrors.badRequest(
+          "Choose a valid range of up to 366 days.",
+        );
+      if (!options.services.salesDashboard)
+        throw fastify.httpErrors.serviceUnavailable();
+      return options.services.salesDashboard(
+        request.auth.accountId,
+        request.query,
+      );
+    },
+  );
   await fastify.register(setupRoutes, {
     service: options.services.setup,
   });
@@ -53,11 +89,16 @@ export const v1Routes: FastifyPluginAsyncTypebox<V1RoutesOptions> = async (
   await fastify.register(bundlesRoutes, {
     service: options.services.bundles,
   });
+  await fastify.register(stockRoutes, { services: options.services });
   await fastify.register(inventoryRoutes, {
     service: options.services.inventory,
   });
   await fastify.register(deliveriesRoutes, {
     service: options.services.deliveries,
+  });
+  await fastify.register(deliveryOrdersRoutes, {
+    service: options.services.deliveryOrders,
+    deliveries: options.services.deliveries,
   });
   await fastify.register(importRunsRoutes, {
     service: options.services.importRuns,

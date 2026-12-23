@@ -35,6 +35,7 @@ export const PAYMENT_STATUS_MAP: Readonly<Record<string, PaymentStatus>> = {
 
 interface DecodedCursor {
   createdAt: Date;
+  preciseTimestamp?: string;
   id: string;
 }
 
@@ -47,9 +48,16 @@ export function resolveOrderEffectiveCreatedAt(order: {
 
 export const effectiveOrderCreatedAtSql = sql<Date>`COALESCE(${orders.externalCreatedAt}, ${orders.createdAt})`;
 
-export function encodeOrdersCursor(createdAt: Date, id: string): string {
+export function encodeOrdersCursor(
+  createdAt: Date | string,
+  id: string,
+): string {
   return Buffer.from(
-    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
+    JSON.stringify({
+      createdAt:
+        typeof createdAt === "string" ? createdAt : createdAt.toISOString(),
+      id,
+    }),
     "utf8",
   ).toString("base64url");
 }
@@ -76,7 +84,16 @@ export function decodeOrdersCursor(cursor: string): DecodedCursor {
       throw new BadRequestError("Invalid pagination cursor timestamp.");
     }
 
-    return { createdAt, id: parsed.id };
+    // PostgreSQL can store another three digits beyond JavaScript milliseconds.
+    // Keep the original value only for the precise UTC format emitted by the list.
+    const precise = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(
+      parsed.createdAt,
+    );
+    return {
+      createdAt,
+      id: parsed.id,
+      ...(precise ? { preciseTimestamp: parsed.createdAt } : {}),
+    };
   } catch (err) {
     if (err instanceof BadRequestError) {
       throw err;
@@ -100,6 +117,7 @@ export function toOrderSummary(
     accountId: row.accountId,
     integrationId: row.integrationId,
     externalOrderId: row.externalOrderId,
+    ...(row.orderNumber ? { orderNumber: row.orderNumber } : {}),
     status: ORDER_STATUS_MAP[row.status] ?? OrderStatus.NEW,
     paymentStatus:
       PAYMENT_STATUS_MAP[row.paymentStatus] ?? PaymentStatus.UNPAID,

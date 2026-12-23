@@ -144,8 +144,13 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL 17 integration suite", () => {
         },
       ]);
 
+      // Keep microseconds for ties. Both rows use the same transaction timestamp.
       const page1 = await db
-        .select()
+        .select({
+          id: orders.id,
+          orderNumber: orders.orderNumber,
+          cursorTime: sql<string>`to_char(${orders.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        })
         .from(orders)
         .where(eq(orders.accountId, account.id))
         .orderBy(desc(orders.createdAt), desc(orders.id))
@@ -162,9 +167,9 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL 17 integration suite", () => {
           and(
             eq(orders.accountId, account.id),
             or(
-              lt(orders.createdAt, firstOrder.createdAt),
+              sql`${orders.createdAt} < ${firstOrder.cursorTime}::timestamptz`,
               and(
-                eq(orders.createdAt, firstOrder.createdAt),
+                sql`${orders.createdAt} = ${firstOrder.cursorTime}::timestamptz`,
                 lt(orders.id, firstOrder.id),
               ),
             ),
@@ -175,6 +180,9 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL 17 integration suite", () => {
 
       expect(page2).toHaveLength(1);
       expect(page2[0]?.id).not.toBe(firstOrder.id);
+      expect(firstOrder.orderNumber).toBeGreaterThanOrEqual(10001);
+      expect(page2[0]?.orderNumber).toBeGreaterThanOrEqual(10001);
+      expect(page2[0]?.orderNumber).not.toBe(firstOrder.orderNumber);
 
       const [outbox] = await db
         .insert(outboxEvents)

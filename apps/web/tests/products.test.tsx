@@ -169,6 +169,12 @@ describe("ProductsToolbar", () => {
       "push",
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(onFilterChange).toHaveBeenLastCalledWith(
+      { status: ProductStatus.ARCHIVED },
+      "push",
+    );
+
     fireEvent.click(screen.getByRole("button", { name: /near expiry/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
       { nearExpiryOnly: true },
@@ -210,7 +216,10 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
     expect(screen.getByText("Allegro Main")).toBeDefined();
     expect(screen.getByText("2 variants")).toBeDefined();
     expect(screen.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: /price/i })).toBeNull();
+    expect(
+      screen.getByRole("columnheader", { name: /gross price/i }),
+    ).toBeDefined();
+    expect(screen.getByText(/129.*–.*149/)).toBeDefined();
 
     // Product title is plain text (not a competing anchor over the clickable row)
     expect(

@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   pgTable,
+  pgSequence,
+  bigint,
   text,
   timestamp,
   uuid,
@@ -32,6 +34,10 @@ export const PAYMENT_STATUSES = [
   "PARTIALLY_REFUNDED",
 ] as const;
 
+export const orderNumberSequence = pgSequence("order_number_seq", {
+  startWith: 10001,
+});
+
 export const orders = pgTable(
   "orders",
   {
@@ -42,6 +48,9 @@ export const orders = pgTable(
     integrationId: uuid("integration_id")
       .notNull()
       .references(() => integrations.id, { onDelete: "restrict" }),
+    orderNumber: bigint("order_number", { mode: "number" }).default(
+      sql`nextval('order_number_seq')`,
+    ),
     externalOrderId: text("external_order_id").notNull(),
     status: text("status", { enum: ORDER_STATUSES }).default("NEW").notNull(),
     paymentStatus: text("payment_status", { enum: PAYMENT_STATUSES })
@@ -69,6 +78,7 @@ export const orders = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
+    uniqueIndex("orders_number_uidx").on(table.orderNumber).concurrently(),
     uniqueIndex("orders_account_id_id_uidx").on(table.accountId, table.id),
     uniqueIndex("orders_integration_external_id_uidx").on(
       table.integrationId,

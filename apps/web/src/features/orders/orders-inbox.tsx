@@ -10,7 +10,7 @@ import {
 } from "@openbase/contracts";
 import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
 import { RefreshCw, ShoppingCart } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   DataTableEmptyState,
   DataTableSkeleton,
@@ -70,6 +70,7 @@ export function OrdersInbox({
   canSyncOrders,
   showHeader = false,
 }: OrdersInboxProps) {
+  const locale = useLocale();
   const { user } = useAuth();
   const resolvedCanSyncOrders =
     canSyncOrders ?? Boolean(user?.scopes.includes("integrations:write"));
@@ -181,6 +182,15 @@ export function OrdersInbox({
     [integrations],
   );
 
+  const allegroIds = useMemo(
+    () =>
+      new Set(
+        integrations
+          .filter((item) => item.provider === "ALLEGRO")
+          .map((item) => item.id),
+      ),
+    [integrations],
+  );
   const integrationNames = useMemo(() => {
     const map = new Map<string, string>();
     for (const integration of integrations) {
@@ -366,13 +376,24 @@ export function OrdersInbox({
       </div>
     ) : null;
 
+  const controls = (
+    <div className="flex flex-wrap gap-2">
+      {user?.scopes.includes("orders:write") &&
+        user.scopes.includes("inventory:read") && (
+          <Button onClick={() => router.push("/orders/new")}>
+            {locale === "pl" ? "Dodaj zamówienie" : "Add order"}
+          </Button>
+        )}
+      {syncControl}
+    </div>
+  );
   return (
     <div className={cn("space-y-6", selectedOrders.length > 0 && "pb-20")}>
       {showHeader ? (
         <PageHeader
           title={tOrders("pageTitle")}
           description={tOrders("pageSubtitle")}
-          actions={syncControl}
+          actions={controls}
         />
       ) : null}
 
@@ -381,7 +402,7 @@ export function OrdersInbox({
         counts={tabCounts}
         integrations={integrations}
         integrationsError={integrationsQuery.error}
-        actions={!showHeader ? syncControl : undefined}
+        actions={!showHeader ? controls : undefined}
         viewMode={ordersViewMode}
         onViewModeChange={setOrdersViewMode}
         pageSize={pageSize}
@@ -447,6 +468,7 @@ export function OrdersInbox({
           <OrdersBlockList
             orders={loadedOrders}
             integrationNames={integrationNames}
+            allegroIds={allegroIds}
             rowSelection={rowSelection}
             onRowSelectionChange={onRowSelectionChange}
             hasNextPage={Boolean(ordersQuery.hasNextPage)}
@@ -466,6 +488,7 @@ export function OrdersInbox({
           <OrdersTable
             orders={loadedOrders}
             integrationNames={integrationNames}
+            allegroIds={allegroIds}
             rowSelection={rowSelection}
             onRowSelectionChange={onRowSelectionChange}
             hasNextPage={Boolean(ordersQuery.hasNextPage)}

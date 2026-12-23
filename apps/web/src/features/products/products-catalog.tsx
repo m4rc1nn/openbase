@@ -33,6 +33,7 @@ import {
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
+import { CatalogSectionNav } from "@/components/openbase/catalog-section-nav";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,7 @@ export function ProductsCatalog() {
   const t = useTranslations("products");
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
+  const tNav = useTranslations("nav");
   const toast = useToast();
   const { user } = useAuth();
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
@@ -290,6 +292,12 @@ export function ProductsCatalog() {
             <span>{t("createButton")}</span>
           </Button>
         }
+      />
+
+      <CatalogSectionNav
+        active="products"
+        productsLabel={t("pageTitle")}
+        setsLabel={tNav("sets.label")}
       />
 
       <ProductsToolbar

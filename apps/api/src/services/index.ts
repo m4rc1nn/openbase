@@ -1,3 +1,5 @@
+import { stockOperations } from "./stock-operations";
+import { createSalesDashboard } from "./sales-dashboard";
 import { parseFeatureFlagsFromEnv } from "@openbase/contracts";
 import { defaultRegistry } from "@openbase/integrations-core";
 import {
@@ -56,6 +58,10 @@ import {
 import { createDrizzleSetupService, type SetupService } from "./setup.service";
 import { createDrizzleAuthService, type AuthService } from "./auth.service";
 import { createDrizzleUsersService, type UsersService } from "./users.service";
+import {
+  createDrizzleDeliveryOrdersService,
+  type DeliveryOrdersService,
+} from "./delivery-orders.service";
 
 export interface AppServices {
   setup?: SetupService;
@@ -63,12 +69,15 @@ export interface AppServices {
   users?: UsersService;
   integrations?: IntegrationsService;
   orders?: OrdersService;
+  salesDashboard?: ReturnType<typeof createSalesDashboard>;
   shipments?: ShipmentsService;
   webhooks?: WebhooksService;
   products?: ProductsService;
   bundles?: BundlesService;
+  stockOperations?: ReturnType<typeof stockOperations>;
   inventory?: InventoryService;
   deliveries?: DeliveriesService;
+  deliveryOrders?: DeliveryOrdersService;
   importRuns?: ImportRunsService;
   marketplaceOffers?: MarketplaceOffersService;
   bulkEditSelections?: BulkEditSelectionsService;
@@ -133,6 +142,7 @@ export function createAppServices(
         temporalInspector: options.temporalInspector,
       }),
     orders: overrides.orders ?? createDrizzleOrdersService(db),
+    salesDashboard: overrides.salesDashboard ?? createSalesDashboard(db),
     shipments:
       overrides.shipments ??
       createDrizzleShipmentsService(db, getVault, defaultRegistry, {
@@ -150,8 +160,11 @@ export function createAppServices(
             FEATURE_PURCHASE_COST: env.FEATURE_PURCHASE_COST,
           }),
       }),
+    stockOperations: overrides.stockOperations ?? stockOperations(db),
     inventory: overrides.inventory ?? createDrizzleInventoryService(db),
     deliveries: overrides.deliveries ?? createDrizzleDeliveriesService(db),
+    deliveryOrders:
+      overrides.deliveryOrders ?? createDrizzleDeliveryOrdersService(db),
     bundles: overrides.bundles ?? createDrizzleBundlesService(db),
     importRuns: overrides.importRuns ?? createDrizzleImportRunsService(db),
     marketplaceOffers:
@@ -181,6 +194,7 @@ export type {
   BundlesService,
   InventoryService,
   DeliveriesService,
+  DeliveryOrdersService,
   ImportRunsService,
   MarketplaceOffersService,
   BulkEditSelectionsService,

@@ -183,3 +183,19 @@ async function main() {
 
 main();
 ```
+
+## Sales reporting
+
+GET /api/v1/orders/dashboard requires orders:read. Scope both integrations and orders to the authenticated account. Accept inclusive from/to dates (up to 366 days), optional provider and integrationId. Group marketplace orders by Warsaw purchase time (external_created_at, falling back to created_at). Exclude soft deletes, report cancelled gross separately and aggregate quantities per order before summing gross. Unpaid means UNPAID only. For today, compare Warsaw local time with yesterday, seven days ago, one calendar month ago and both month-to-date periods. Return up to five best sellers and five highest relative unit increases per currency with positive prior sales. Queue alerts cover all tenant orders regardless of sales filters and include overdue and due-today paid or packed orders.
+
+## Inventory lots and expiry
+
+PATCH /inventory/lots/:id supports expectedUpdatedAt with either additionalLots for atomic date changes or splitOff for up to 99 new lots. Reject stale versions with 409. Expired disposal uses DELTA ADJUSTMENT with lotId, expiredOnly and expectedLotUpdatedAt.
+
+## Order numbers
+
+Order summaries include orderNumber once assigned. List search accepts the number with or without # and retains account isolation. Keep all six fractional second digits from PostgreSQL in the order list cursor. Preserve compatibility with millisecond cursors and compare the UUID for equal timestamps.
+
+## Stocktakes and manual orders
+
+GET /inventory/choices requires inventory:read. GET /inventory/counts, GET /inventory/counts/:id and POST /inventory/counts require inventory:read and inventory:write. POST /orders/manual requires orders:write and inventory:read. Roll back order, lines and reservations together on any reservation warning. COD enters the ready-to-pack queue with payment status CASH_ON_DELIVERY.

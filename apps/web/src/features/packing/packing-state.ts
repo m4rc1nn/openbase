@@ -1,6 +1,9 @@
 import {
   extractOrderOperationalSignals,
   IntegrationStatus,
+  parseOrderItemBundleSnapshot,
+  parseOrderMarketplaceConflict,
+  resolveCodAmountDue,
   IntegrationType,
   OrderStatus,
   type DispatchShipmentPackage,
@@ -252,6 +255,56 @@ export function buildMultiPackagePayloads(
       ...base,
       type: draft.type,
       ...(text.length > 0 ? { textOnLabel: text } : {}),
+    };
+  });
+}
+
+export function requiresReview(order: OrderSummary) {
+  return (
+    Boolean(parseOrderMarketplaceConflict(order.metadata)) ||
+    resolveCodAmountDue(order).status === "BLOCKED"
+  );
+}
+
+export function matchesOrderNumber(order: OrderSummary, query: string) {
+  return (
+    order.externalOrderId.toLowerCase() === query.toLowerCase() ||
+    (!!order.orderNumber &&
+      String(order.orderNumber) === query.replace(/^#/, "")) ||
+    order.shipment?.trackingNumber === query
+  );
+}
+
+export function buildPickGroups(items: readonly OrderLineItemResponse[]) {
+  return items.map((item) => {
+    const bundle =
+      item.bundleSnapshot ?? parseOrderItemBundleSnapshot(item.metadata);
+    const lines = bundle
+      ? bundle.components.map((component) => ({
+          id: component.variantId,
+          sku: component.sku,
+          name:
+            component.productName && component.productName !== component.name
+              ? `${component.productName} · ${component.name}`
+              : component.name,
+          ean: component.ean,
+          imageUrl: component.imageUrl,
+          quantity: item.quantity * component.quantityPerSet,
+        }))
+      : [item];
+    return {
+      item,
+      bundle,
+      lines: lines.map((line) => ({
+        ...line,
+        key: JSON.stringify([
+          item.id,
+          line.id,
+          line.sku,
+          line.ean,
+          line.quantity,
+        ]),
+      })),
     };
   });
 }

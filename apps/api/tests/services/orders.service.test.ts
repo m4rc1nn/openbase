@@ -718,7 +718,7 @@ function createQueryingOrdersMockDb(dataset: readonly DbOrderRow[]) {
   const mockDb = {
     select: vi.fn().mockImplementation((fields?: unknown) => {
       // Enrichment & count queries (pass explicit select field objects)
-      if (fields && typeof fields === "object") {
+      if (fields && typeof fields === "object" && !("cursorTime" in fields)) {
         return {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
@@ -913,6 +913,18 @@ describe("createDrizzleOrdersService newest-first sorting, keyset pagination, an
       createdAt: new Date("2026-12-05T01:00:00.000Z"),
     }),
   ];
+
+  it("preserves PostgreSQL microseconds in the cursor predicate", async () => {
+    const { mockDb, capturedQueries } = createQueryingOrdersMockDb(dataset);
+    const service = createDrizzleOrdersService(mockDb);
+    const timestamp = "2026-12-03T12:00:00.123456Z";
+    const cursor = encodeOrdersCursor(
+      timestamp,
+      "01900000-0000-7000-8000-00000000000c",
+    );
+    await service.listOrders(AUTH, { limit: 2, cursor });
+    expect(capturedQueries[0]?.whereParams).toContain(timestamp);
+  });
 
   it("compiles COALESCE(external_created_at, created_at) DESC, id DESC order, cursor predicate, and date filters", async () => {
     const { mockDb, capturedQueries } = createQueryingOrdersMockDb(dataset);

@@ -105,7 +105,9 @@ export async function createDirectCourierShipment(params: {
   const payload: CreateShipmentPayload = {
     orderId: order.id,
     idempotencyKey: effectiveIdempotencyKey,
-    reference: effectiveIdempotencyKey,
+    reference: order.orderNumber
+      ? `#${order.orderNumber}`
+      : order.externalOrderId,
     sender: senderAddress,
     receiver: {
       ...order.deliveryAddress,

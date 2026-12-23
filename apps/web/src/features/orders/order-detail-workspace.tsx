@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderSource } from "./order-source";
+
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -55,6 +57,12 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const locale = useLocale();
+  const paymentLabels: Record<string, string> = {
+    transfer: locale === "pl" ? "Przelew" : "Bank transfer",
+    cash: locale === "pl" ? "Gotówka" : "Cash",
+    card: locale === "pl" ? "Karta" : "Card",
+    cod: locale === "pl" ? "Pobranie" : "Cash on delivery",
+  };
   const searchParams = useSearchParams();
 
   const backHref = useMemo(
@@ -76,6 +84,14 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
       (item) => item.id === targetIntegrationId,
     );
     return match?.name ?? null;
+  }, [detailQuery.data?.order.integrationId, integrationsQuery.data?.data]);
+
+  const isAllegroOrder = useMemo(() => {
+    const targetIntegrationId = detailQuery.data?.order.integrationId;
+    if (!targetIntegrationId) return false;
+    return (integrationsQuery.data?.data ?? []).some(
+      (item) => item.id === targetIntegrationId && item.provider === "ALLEGRO",
+    );
   }, [detailQuery.data?.order.integrationId, integrationsQuery.data?.data]);
 
   const handleRequestTransition = useCallback(
@@ -188,7 +204,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
                     @{buyerLogin}
                   </span>
                 ) : null}
-                {integrationName ? (
+                {integrationName && order.metadata?.source !== "MANUAL" ? (
                   <Badge variant="secondary">{integrationName}</Badge>
                 ) : null}
                 <StatusBadge
@@ -203,7 +219,14 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
                 />
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                <CopyableId value={order.externalOrderId} />
+                <OrderSource order={order} allegro={isAllegroOrder} />
+                {order.metadata?.source === "MANUAL" ? (
+                  <span>
+                    {paymentLabels[String(order.metadata.paymentMethod)]}
+                  </span>
+                ) : (
+                  <CopyableId value={order.externalOrderId} />
+                )}
                 <span>
                   {tOrders("detail.createdSubtitle", {
                     timestamp: formatTimestamp(

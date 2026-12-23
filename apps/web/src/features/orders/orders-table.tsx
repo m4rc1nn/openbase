@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderSource } from "./order-source";
+
 import { useMemo } from "react";
 import {
   createColumnHelper,
@@ -45,6 +47,7 @@ const ACTIVE_DISPATCH_STATUSES = new Set<OrderStatus>([
 
 export interface OrdersTableProps {
   readonly orders: readonly OrderSummary[];
+  readonly allegroIds?: ReadonlySet<string>;
   readonly integrationNames: ReadonlyMap<string, string>;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
@@ -60,6 +63,7 @@ export interface OrdersTableProps {
 
 export function OrdersTable({
   orders,
+  allegroIds,
   integrationNames,
   rowSelection,
   onRowSelectionChange,
@@ -119,8 +123,12 @@ export function OrdersTable({
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  {primaryItem ? (
-                    <span className="font-mono text-xs text-muted-foreground">
+                  <OrderSource
+                    order={order}
+                    allegro={allegroIds?.has(order.integrationId)}
+                  />
+                  {primaryItem && !order.orderNumber ? (
+                    <span className="break-all font-mono text-xs text-muted-foreground">
                       {order.externalOrderId}
                     </span>
                   ) : null}
@@ -362,6 +370,7 @@ export function OrdersTable({
     ],
     [
       getDetailHref,
+      allegroIds,
       integrationNames,
       locale,
       onRequestStatusTransition,

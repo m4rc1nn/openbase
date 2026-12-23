@@ -5,10 +5,10 @@ export type NavIconName =
   | "orders"
   | "packing"
   | "products"
-  | "sets"
-  | "deliveries"
+  | "inventory"
   | "marketplace-offers"
   | "integrations"
+  | "deliveryOrders"
   | "users";
 
 export type NavTranslationKey =
@@ -16,13 +16,14 @@ export type NavTranslationKey =
   | "orders"
   | "packing"
   | "products"
-  | "sets"
-  | "deliveries"
+  | "inventory"
   | "marketplaceOffers"
   | "integrations"
+  | "deliveryOrders"
   | "users";
 
-export type NavGroupKey = "overview" | "fulfillment" | "catalog" | "settings";
+export type NavGroupKey =
+  "overview" | "fulfillment" | "catalog" | "warehouse" | "settings";
 
 export interface NavItem {
   readonly key: NavTranslationKey;
@@ -74,22 +75,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requiredScope: "products:read",
       },
       {
-        key: "sets",
-        href: "/sets",
-        icon: "sets",
-        requiredScope: "products:read",
-      },
-      {
-        key: "deliveries",
-        href: "/deliveries",
-        icon: "deliveries",
-        requiredScope: "inventory:write",
-      },
-      {
         key: "marketplaceOffers",
         href: "/marketplace-offers",
         icon: "marketplace-offers",
         requiredScope: "products:read",
+      },
+    ],
+  },
+  {
+    key: "warehouse",
+    items: [
+      {
+        key: "inventory",
+        href: "/inventory",
+        icon: "inventory",
+        requiredScope: "inventory:read",
+      },
+      {
+        key: "deliveryOrders",
+        href: "/delivery-orders",
+        icon: "deliveryOrders",
+        requiredScope: "inventory:read",
       },
     ],
   },
@@ -137,6 +143,19 @@ export interface ActiveNavContext {
 }
 
 export function resolveActiveNavContext(pathname: string): ActiveNavContext {
+  if (pathname === "/sets" || pathname.startsWith("/sets/")) {
+    const products = NAV_GROUPS.flatMap((group) => group.items).find(
+      (item) => item.key === "products",
+    );
+    if (products) return { groupKey: "catalog", item: products };
+  }
+  if (pathname === "/deliveries" || pathname.startsWith("/deliveries/")) {
+    const inventory = NAV_GROUPS.flatMap((group) => group.items).find(
+      (item) => item.key === "inventory",
+    );
+    if (inventory) return { groupKey: "warehouse", item: inventory };
+  }
+
   for (const group of NAV_GROUPS) {
     const exact = group.items.find((item) => item.href === pathname);
     if (exact) {
