@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   CourierBindingMode,
@@ -17,7 +17,7 @@ import {
   resolveEligibleCouriersForOrder,
 } from "@openbase/integrations-core/eligibility";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, Info, Truck } from "lucide-react";
+import { AlertOctagon, ArrowRight, Info, Loader2, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   Card,
@@ -26,6 +26,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -57,6 +58,12 @@ import {
 export interface ShipmentDispatchPanelProps {
   readonly detail: OrderDetailResponse;
   readonly soundEnabled?: boolean;
+  readonly packing?: {
+    ready: boolean;
+    pending: boolean;
+    pack: () => Promise<boolean>;
+    next?: () => void;
+  };
 }
 
 const FIELD_ELEMENT_IDS: Readonly<Record<keyof PackageFieldErrors, string>> = {
@@ -78,7 +85,12 @@ const FIELD_FOCUS_ORDER: readonly (keyof PackageFieldErrors)[] = [
 export function ShipmentDispatchPanel({
   detail,
   soundEnabled = false,
+  packing,
 }: ShipmentDispatchPanelProps) {
+  const formId = useId();
+  const workspace = useTranslations("packing.workspace");
+  const needsPacking =
+    detail.order.status === OrderStatus.PAID && Boolean(packing);
   const t = useTranslations("packing.dispatch");
   const queryClient = useQueryClient();
   const integrationsQuery = useIntegrationSummariesQuery();
@@ -303,21 +315,28 @@ export function ShipmentDispatchPanel({
   };
 
   const canAttemptDispatch =
-    detail.order.status === OrderStatus.PACKED &&
+    (detail.order.status === OrderStatus.PACKED || needsPacking) &&
     (activeCouriers.length > 0 || isAllegroOrder) &&
     !hasExistingShipment &&
     !isBlockedByConflict &&
     !isBlockedByCod;
 
   const isInFlight =
+    Boolean(packing?.pending) ||
+    Boolean(activeDispatchId && !dispatchStatus) ||
     dispatchMutation.isPending ||
     dispatchStatus?.status === "PENDING" ||
     dispatchStatus?.status === "PROCESSING" ||
     isAwaitingShipment;
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canAttemptDispatch || isInFlight) {
+    if (
+      !canAttemptDispatch ||
+      isInFlight ||
+      activeDispatchId ||
+      (needsPacking && !packing?.ready)
+    ) {
       return;
     }
 
@@ -362,6 +381,7 @@ export function ShipmentDispatchPanel({
     }
     lastSubmittedPayloadRef.current = payloadSignature;
 
+    if (needsPacking && !(await packing?.pack())) return;
     dispatchMutation.mutate(
       {
         payload: requestPayload,
@@ -398,222 +418,323 @@ export function ShipmentDispatchPanel({
     Boolean(detail.shipment?.hasLabel) ||
     Boolean(dispatchStatus?.shipment?.labelFormat);
 
+  const canPackOnly =
+    needsPacking &&
+    !canAttemptDispatch &&
+    !isBlockedByCod &&
+    !isBlockedByConflict &&
+    !integrationsQuery.isPending;
+  const needsCheck = needsPacking && !packing?.ready;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Truck aria-hidden="true" className="size-4" />
-          <span>{t("heading")}</span>
-        </CardTitle>
-        <CardDescription>{t("subtitle")}</CardDescription>
-      </CardHeader>
+    <>
+      <Card
+        className={
+          hasExistingShipment || activeDispatchId
+            ? "order-first print:hidden"
+            : "print:hidden"
+        }
+      >
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Truck aria-hidden="true" className="size-4" />
+            <span>{t("heading")}</span>
+          </CardTitle>
+          {hasExistingShipment || activeDispatchId ? (
+            <CardDescription className="flex flex-wrap gap-2 text-sm text-foreground">
+              <strong translate="no">
+                {detail.order.orderNumber
+                  ? `#${detail.order.orderNumber}`
+                  : detail.order.externalOrderId}
+              </strong>
+              <span>
+                {[
+                  detail.order.deliveryAddress.name,
+                  detail.order.pickupPointId ||
+                    detail.order.deliveryAddress.city,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </CardDescription>
+          ) : (
+            canAttemptDispatch && (
+              <CardDescription>{t("subtitle")}</CardDescription>
+            )
+          )}
+        </CardHeader>
 
-      <CardContent className="space-y-4">
-        {detail.order.status === OrderStatus.DISPATCHED ||
-        detail.order.status === OrderStatus.DELIVERED ? (
-          <ShipmentSuccessBanner
-            orderId={detail.order.id}
-            heading={
-              detail.order.status === OrderStatus.DELIVERED
-                ? t("alreadyDelivered")
-                : t("alreadyDispatched")
-            }
-            trackingNumber={trackingNumber}
-            trackingUrl={trackingUrl}
-            hasLabel={hasLabel}
-          />
-        ) : detail.order.status !== OrderStatus.PACKED ? (
-          <p role="status" className="text-xs text-muted-foreground">
-            {t("requiresPacked")}
-          </p>
-        ) : null}
-
-        {detail.order.status === OrderStatus.PACKED &&
-        hasExistingShipment &&
-        !activeDispatchId ? (
-          <ShipmentSuccessBanner
-            orderId={detail.order.id}
-            variant={hasLabel ? "success" : "warning"}
-            heading={
-              hasLabel
-                ? t("labelReadyHeading")
-                : t("shipmentCreatedNoLabelHeading")
-            }
-            description={
-              hasLabel
-                ? t("labelReadyDescription")
-                : t("shipmentCreatedNoLabelDescription")
-            }
-            trackingNumber={trackingNumber}
-            trackingUrl={trackingUrl}
-            hasLabel={hasLabel}
-          />
-        ) : null}
-
-        {detail.order.status === OrderStatus.PACKED &&
-        !hasExistingShipment &&
-        isBlockedByConflict ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            <AlertOctagon
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0"
+        <CardContent className="space-y-4">
+          {detail.order.status === OrderStatus.DISPATCHED ||
+          detail.order.status === OrderStatus.DELIVERED ? (
+            <ShipmentSuccessBanner
+              orderId={detail.order.id}
+              heading={
+                detail.order.status === OrderStatus.DELIVERED
+                  ? t("alreadyDelivered")
+                  : t("alreadyDispatched")
+              }
+              trackingNumber={trackingNumber}
+              trackingUrl={trackingUrl}
+              hasLabel={hasLabel}
             />
-            <span>{t("blockedByConflict")}</span>
-          </div>
-        ) : null}
+          ) : !needsPacking && detail.order.status !== OrderStatus.PACKED ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t("requiresPacked")}
+            </p>
+          ) : null}
 
-        {detail.order.status === OrderStatus.PACKED &&
-        !hasExistingShipment &&
-        !isBlockedByConflict &&
-        isBlockedByCod ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            <AlertOctagon
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0"
+          {(detail.order.status === OrderStatus.PACKED || needsPacking) &&
+          !isBlockedByConflict &&
+          !isBlockedByCod &&
+          hasExistingShipment &&
+          !activeDispatchId ? (
+            <ShipmentSuccessBanner
+              orderId={detail.order.id}
+              variant={hasLabel ? "success" : "warning"}
+              heading={
+                hasLabel
+                  ? t("labelReadyHeading")
+                  : t("shipmentCreatedNoLabelHeading")
+              }
+              description={
+                hasLabel
+                  ? t("labelReadyDescription")
+                  : t("shipmentCreatedNoLabelDescription")
+              }
+              trackingNumber={trackingNumber}
+              trackingUrl={trackingUrl}
+              hasLabel={hasLabel}
             />
-            <span>{t("blockedByCod")}</span>
-          </div>
-        ) : null}
+          ) : null}
 
-        {integrationsQuery.error ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
-          >
-            {t("courierLoadError", {
-              reason: isApiProblemError(integrationsQuery.error)
-                ? (integrationsQuery.error.detail ??
-                  integrationsQuery.error.title)
-                : integrationsQuery.error.message,
-            })}
-          </div>
-        ) : !integrationsQuery.isPending &&
-          eligibility.missingBoundCourierForChannel ? (
-          <div
-            role="note"
-            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200"
-          >
-            <Info
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-            />
-            <div className="space-y-1">
-              <p className="font-medium">
-                {t("missingBoundWzaTitle", {
-                  channel: orderIntegration?.name ?? "Allegro",
-                })}
+          {(detail.order.status === OrderStatus.PACKED || needsPacking) &&
+          isBlockedByConflict ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+            >
+              <AlertOctagon
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>{t("blockedByConflict")}</span>
+            </div>
+          ) : null}
+
+          {(detail.order.status === OrderStatus.PACKED || needsPacking) &&
+          !isBlockedByConflict &&
+          isBlockedByCod ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+            >
+              <AlertOctagon
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>{t("blockedByCod")}</span>
+            </div>
+          ) : null}
+
+          {hasExistingShipment ||
+          activeDispatchId ? null : integrationsQuery.error ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
+            >
+              {t("courierLoadError", {
+                reason: isApiProblemError(integrationsQuery.error)
+                  ? (integrationsQuery.error.detail ??
+                    integrationsQuery.error.title)
+                  : integrationsQuery.error.message,
+              })}
+            </div>
+          ) : !integrationsQuery.isPending &&
+            eligibility.missingBoundCourierForChannel ? (
+            <div
+              role="note"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200"
+            >
+              <Info
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+              />
+              <div className="space-y-1">
+                <p className="font-medium">
+                  {t("missingBoundWzaTitle", {
+                    channel: orderIntegration?.name ?? "Allegro",
+                  })}
+                </p>
+                <p className="text-amber-900/90 dark:text-amber-200/90">
+                  {activeCouriers.length > 0
+                    ? t("missingBoundWzaWithFallback")
+                    : t("missingBoundWzaNoFallback")}{" "}
+                  <Link
+                    href="/integrations"
+                    className="font-medium underline underline-offset-2"
+                  >
+                    {t("configureIntegrationsLink")}
+                  </Link>
+                </p>
+              </div>
+            </div>
+          ) : !integrationsQuery.isPending &&
+            activeCouriers.length === 0 &&
+            !isAllegroOrder ? (
+            <div className="rounded-lg border border-dashed p-4 text-xs">
+              <p className="font-medium text-foreground">
+                {t("noCouriersTitle")}
               </p>
-              <p className="text-amber-900/90 dark:text-amber-200/90">
-                {activeCouriers.length > 0
-                  ? t("missingBoundWzaWithFallback")
-                  : t("missingBoundWzaNoFallback")}{" "}
-                <Link
-                  href="/integrations"
-                  className="font-medium underline underline-offset-2"
-                >
-                  {t("configureIntegrationsLink")}
-                </Link>
+              <p className="mt-1 text-muted-foreground">
+                {t("noCouriersDescription")}
               </p>
             </div>
-          </div>
-        ) : !integrationsQuery.isPending &&
-          activeCouriers.length === 0 &&
-          !isAllegroOrder ? (
-          <div className="rounded-lg border border-dashed p-4 text-xs">
-            <p className="font-medium text-foreground">
-              {t("noCouriersTitle")}
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              {t("noCouriersDescription")}
-            </p>
-          </div>
-        ) : null}
+          ) : null}
 
-        {canAttemptDispatch ? (
-          <ShipmentDispatchForm
-            isAllegroOrder={isAllegroOrder}
-            boundParentName={
-              isBoundCourierSelected ? orderIntegration?.name : undefined
-            }
-            activeCouriers={activeCouriers}
-            effectiveCourierId={effectiveCourierId}
-            selectedCourier={selectedCourier}
-            packages={packages}
-            packageErrors={packageErrors}
-            courierError={courierError}
-            wzaProposals={wzaProposalsQuery.data}
-            wzaProposalsLoading={wzaProposalsQuery.isPending}
-            activeDispatchId={activeDispatchId}
-            isInFlight={isInFlight}
-            isSubmitting={dispatchMutation.isPending}
-            submitError={dispatchMutation.error}
-            onSelectCourier={(value) => {
-              setSelectedCourierId(value);
-              setCourierError(undefined);
-            }}
-            onAddPackage={() => {
-              if (packages.length >= MAX_DISPATCH_PACKAGES) {
-                return;
+          {canAttemptDispatch && !activeDispatchId ? (
+            <ShipmentDispatchForm
+              formId={formId}
+              isAllegroOrder={isAllegroOrder}
+              boundParentName={
+                isBoundCourierSelected ? orderIntegration?.name : undefined
               }
-              setPackages((prev) => [
-                ...prev,
-                createDefaultPackageDraft(`pkg-${Date.now()}-${prev.length}`),
-              ]);
-              setPackageErrors((prev) => [...prev, {}]);
-            }}
-            onRemovePackage={(index) => {
-              if (packages.length <= 1) {
-                return;
-              }
-              setPackages((prev) => prev.filter((_, i) => i !== index));
-              setPackageErrors((prev) => prev.filter((_, i) => i !== index));
-            }}
-            onChangePackageField={(index, field, value) => {
-              setPackages((prev) =>
-                prev.map((pkg, i) =>
-                  i === index ? { ...pkg, [field]: value } : pkg,
-                ),
-              );
-              if (
-                field === "weight" ||
-                field === "width" ||
-                field === "height" ||
-                field === "length"
-              ) {
-                setPackageErrors((prev) =>
-                  prev.map((err, i) =>
-                    i === index ? { ...err, [field]: undefined } : err,
+              activeCouriers={activeCouriers}
+              effectiveCourierId={effectiveCourierId}
+              selectedCourier={selectedCourier}
+              packages={packages}
+              packageErrors={packageErrors}
+              courierError={courierError}
+              wzaProposals={wzaProposalsQuery.data}
+              wzaProposalsLoading={wzaProposalsQuery.isPending}
+              isInFlight={isInFlight}
+              submitError={dispatchMutation.error}
+              onSelectCourier={(value) => {
+                setSelectedCourierId(value);
+                setCourierError(undefined);
+              }}
+              onAddPackage={() => {
+                if (packages.length >= MAX_DISPATCH_PACKAGES) {
+                  return;
+                }
+                setPackages((prev) => [
+                  ...prev,
+                  createDefaultPackageDraft(`pkg-${Date.now()}-${prev.length}`),
+                ]);
+                setPackageErrors((prev) => [...prev, {}]);
+              }}
+              onRemovePackage={(index) => {
+                if (packages.length <= 1) {
+                  return;
+                }
+                setPackages((prev) => prev.filter((_, i) => i !== index));
+                setPackageErrors((prev) => prev.filter((_, i) => i !== index));
+              }}
+              onChangePackageField={(index, field, value) => {
+                setPackages((prev) =>
+                  prev.map((pkg, i) =>
+                    i === index ? { ...pkg, [field]: value } : pkg,
                   ),
                 );
-              }
-            }}
-            onBlurPackageField={(index, field) => {
-              validateForm(index, field);
-            }}
-            onSubmit={handleSubmit}
-          />
-        ) : null}
+                if (
+                  field === "weight" ||
+                  field === "width" ||
+                  field === "height" ||
+                  field === "length"
+                ) {
+                  setPackageErrors((prev) =>
+                    prev.map((err, i) =>
+                      i === index ? { ...err, [field]: undefined } : err,
+                    ),
+                  );
+                }
+              }}
+              onBlurPackageField={(index, field) => {
+                validateForm(index, field);
+              }}
+              onSubmit={(event) => void handleSubmit(event)}
+            />
+          ) : null}
 
-        {activeDispatchId && dispatchStatus ? (
-          <ShipmentDispatchStatusCard
-            orderId={detail.order.id}
-            dispatchStatus={dispatchStatus}
-            isAwaitingShipment={isAwaitingShipment}
-            isDispatchComplete={isDispatchComplete}
-            isDispatchTimedOut={isDispatchTimedOut}
-            trackingNumber={trackingNumber}
-            trackingUrl={trackingUrl}
-            hasLabel={hasLabel}
-            onStartFreshDispatchAttempt={handleStartFreshDispatchAttempt}
-          />
-        ) : null}
-      </CardContent>
-    </Card>
+          {activeDispatchId &&
+            !dispatchStatus &&
+            !dispatchStatusQuery.isError && (
+              <p role="status">{t("dispatchAccepted")}</p>
+            )}
+          {activeDispatchId && dispatchStatusQuery.isError && (
+            <p role="alert">{t("statusError")}</p>
+          )}
+          {activeDispatchId && dispatchStatus ? (
+            <ShipmentDispatchStatusCard
+              orderId={detail.order.id}
+              dispatchStatus={dispatchStatus}
+              isAwaitingShipment={isAwaitingShipment}
+              isDispatchComplete={isDispatchComplete}
+              isDispatchTimedOut={isDispatchTimedOut}
+              trackingNumber={trackingNumber}
+              trackingUrl={trackingUrl}
+              hasLabel={hasLabel}
+              onStartFreshDispatchAttempt={handleStartFreshDispatchAttempt}
+            />
+          ) : null}
+          {detail.order.status === OrderStatus.PACKED &&
+            packing?.next &&
+            !isInFlight &&
+            !dispatchMutation.isError &&
+            (!activeDispatchId || isDispatchComplete) && (
+              <div className="flex justify-end">
+                <Button type="button" variant="outline" onClick={packing.next}>
+                  {workspace("next")} <ArrowRight aria-hidden="true" />
+                </Button>
+              </div>
+            )}
+        </CardContent>
+      </Card>
+      {!activeDispatchId && (canPackOnly || canAttemptDispatch) && (
+        <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 shadow-md print:hidden">
+          <div className="min-w-36 flex-1 text-sm">
+            {detail.order.orderNumber && (
+              <strong className="mr-2 tabular-nums">
+                #{detail.order.orderNumber}
+              </strong>
+            )}
+            <span className="text-muted-foreground">
+              {needsCheck
+                ? workspace("checkFirst")
+                : canAttemptDispatch
+                  ? [selectedCourier?.name, t("idempotencyNote")]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : detail.order.customerName}
+            </span>
+          </div>
+          {canAttemptDispatch ? (
+            <Button
+              type="submit"
+              form={formId}
+              disabled={isInFlight || needsCheck}
+            >
+              {isInFlight && (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              )}
+              {packing?.pending
+                ? workspace("markingPacked")
+                : dispatchMutation.isPending
+                  ? t("submittingDispatch")
+                  : needsPacking
+                    ? t("packAndLabel")
+                    : t("submitDispatch")}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={needsCheck || isInFlight}
+              onClick={() => void packing?.pack()}
+            >
+              {workspace("markPackedButton")}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
   );
 }

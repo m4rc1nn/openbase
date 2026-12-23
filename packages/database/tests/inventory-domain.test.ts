@@ -858,6 +858,53 @@ describe("Inventory Virtual FEFO Lots & Expiry Date Semantics", () => {
     expect(state.lots.map((l) => l.remainingQuantity)).toEqual([0, 2]);
   });
 
+  it("guards expired lot disposal against stale quantity and timestamp", async () => {
+    const now = new Date("2026-03-01T10:00:00Z");
+    const state = createInitialState({
+      onHand: 4,
+      lots: [
+        {
+          id: "past",
+          accountId: ACCOUNT_ID,
+          variantId: VARIANT_ID,
+          sourceMovementId: null,
+          receivedAt: now,
+          expiresAt: "2026-01-01",
+          initialQuantity: 4,
+          remainingQuantity: 4,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    });
+    const tx = makeMockTx(state);
+    const params = {
+      accountId: ACCOUNT_ID,
+      variantId: VARIANT_ID,
+      quantity: 4,
+      now,
+      lotId: "past",
+      includeExpired: true,
+      expiredOnly: true,
+      expectedLotUpdatedAt: now.toISOString(),
+    };
+    await expect(
+      deductInventoryLotsFefoInTx(tx, { ...params, quantity: 3 }),
+    ).rejects.toMatchObject({ code: "STOCK_VERSION_CONFLICT" });
+    await expect(
+      deductInventoryLotsFefoInTx(tx, {
+        ...params,
+        expectedLotUpdatedAt: "2026-02-01T00:00:00Z",
+      }),
+    ).rejects.toMatchObject({ code: "STOCK_VERSION_CONFLICT" });
+    expect(state.lots[0]?.remainingQuantity).toBe(4);
+    expect(await deductInventoryLotsFefoInTx(tx, params)).toEqual({
+      deducted: 4,
+      shortfall: 0,
+    });
+    expect(state.lots[0]?.remainingQuantity).toBe(0);
+  });
+
   it("deducts available lot quantity cleanly on historical drift without failing or inventing lots", async () => {
     const state = createInitialState({
       onHand: 10,

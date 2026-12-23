@@ -111,6 +111,7 @@ export type DeliveryPrefillVariant = Static<
 
 export const CreateDeliveryItemInputSchema = Type.Object(
   {
+    deliveryOrderItemId: Type.Optional(Type.String({ format: "uuid" })),
     variantId: Type.String({ format: "uuid" }),
     quantity: Type.Integer({ minimum: 1, maximum: MAX_PG_INT32 }),
     expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
@@ -130,6 +131,7 @@ export type CreateDeliveryItemInput = Static<
 
 export const CreateDeliveryRequestSchema = Type.Object(
   {
+    deliveryOrderId: Type.Optional(Type.String({ format: "uuid" })),
     supplierName: Type.Optional(
       Type.Union([Type.String({ maxLength: 200 }), Type.Null()]),
     ),

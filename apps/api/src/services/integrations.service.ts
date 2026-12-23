@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { ne, and, desc, eq, isNull } from "drizzle-orm";
 import {
   auditLogs,
   integrations,
@@ -126,7 +126,12 @@ export function createDrizzleIntegrationsService(
           updatedAt: integrations.updatedAt,
         })
         .from(integrations)
-        .where(eq(integrations.accountId, auth.accountId))
+        .where(
+          and(
+            eq(integrations.accountId, auth.accountId),
+            ne(integrations.provider, "MANUAL"),
+          ),
+        )
         .orderBy(desc(integrations.createdAt));
 
       return rows.map(toIntegrationDto);
@@ -185,6 +190,7 @@ export function createDrizzleIntegrationsService(
         .where(
           and(
             eq(integrations.id, id),
+            ne(integrations.provider, "MANUAL"),
             eq(integrations.accountId, auth.accountId),
           ),
         )
@@ -202,6 +208,8 @@ export function createDrizzleIntegrationsService(
       input: CreateIntegrationRequest,
     ): Promise<Integration> {
       const normalizedProvider = input.provider.trim().toUpperCase();
+      if (normalizedProvider === "MANUAL")
+        throw new UnprocessableEntityError("Reserved provider");
       const expectedType =
         getExpectedIntegrationTypeForProvider(normalizedProvider);
       if (expectedType && input.type !== expectedType) {
@@ -342,6 +350,7 @@ export function createDrizzleIntegrationsService(
             .where(
               and(
                 eq(integrations.id, id),
+                ne(integrations.provider, "MANUAL"),
                 eq(integrations.accountId, auth.accountId),
               ),
             )
@@ -422,6 +431,7 @@ export function createDrizzleIntegrationsService(
           try {
             const optimisticConditions = [
               eq(integrations.id, id),
+              ne(integrations.provider, "MANUAL"),
               eq(integrations.accountId, auth.accountId),
               eq(integrations.status, existing.status),
               existing.parentIntegrationId === null ||
@@ -478,6 +488,7 @@ export function createDrizzleIntegrationsService(
               .where(
                 and(
                   eq(integrations.id, id),
+                  ne(integrations.provider, "MANUAL"),
                   eq(integrations.accountId, auth.accountId),
                 ),
               )
@@ -551,6 +562,7 @@ export function createDrizzleIntegrationsService(
           .where(
             and(
               eq(integrations.id, id),
+              ne(integrations.provider, "MANUAL"),
               eq(integrations.accountId, auth.accountId),
             ),
           )
@@ -574,6 +586,7 @@ export function createDrizzleIntegrationsService(
           .where(
             and(
               eq(integrations.id, id),
+              ne(integrations.provider, "MANUAL"),
               eq(integrations.accountId, auth.accountId),
             ),
           );

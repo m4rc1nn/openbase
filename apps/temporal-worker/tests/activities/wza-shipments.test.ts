@@ -214,7 +214,7 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
             step += 1;
             const rows =
               step === 1
-                ? [makeOrder()]
+                ? [makeOrder({ orderNumber: 10038 })]
                 : step === 2
                   ? [] // existingByIdempotency
                   : step === 3
@@ -323,7 +323,6 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
             widthMm: 200,
             heightMm: 100,
             weightKg: 2.5,
-            textOnLabel: "P2",
           },
         ],
       },
@@ -333,6 +332,10 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
     const inputSent = createBodies[0]?.["input"] as Record<string, unknown>;
     expect(Array.isArray(inputSent["packages"])).toBe(true);
     expect((inputSent["packages"] as unknown[]).length).toBe(2);
+    expect(inputSent["packages"]).toMatchObject([
+      { textOnLabel: "P1" },
+      { textOnLabel: "#10038" },
+    ]);
     // COD is 120.00 from suggestedInput, NOT 999.00 from order.totalGross
     expect(inputSent["cashOnDelivery"]).toEqual({
       amount: "120.00",

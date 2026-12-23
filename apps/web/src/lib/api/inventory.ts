@@ -24,15 +24,7 @@ export function listInventoryLevels(
 ): Promise<ListInventoryLevelsResponse> {
   return apiRequest<ListInventoryLevelsResponse>("/v1/inventory/levels", {
     method: "GET",
-    query: {
-      cursor: query.cursor,
-      limit: query.limit,
-      variantId: query.variantId,
-      sku: query.sku,
-      search: query.search,
-      hasLowStock: query.hasLowStock,
-      hasShortage: query.hasShortage,
-    },
+    query: { ...query },
     signal,
   });
 }
@@ -68,12 +60,7 @@ export function listInventoryMovements(
 ): Promise<ListInventoryMovementsResponse> {
   return apiRequest<ListInventoryMovementsResponse>("/v1/inventory/movements", {
     method: "GET",
-    query: {
-      cursor: query.cursor,
-      limit: query.limit,
-      variantId: query.variantId,
-      type: query.type,
-    },
+    query: { ...query },
     signal,
   });
 }
@@ -102,12 +89,7 @@ export function listInventoryLots(
 ): Promise<ListInventoryLotsResponse> {
   return apiRequest<ListInventoryLotsResponse>("/v1/inventory/lots", {
     method: "GET",
-    query: {
-      variantId: query.variantId,
-      activeOnly: query.activeOnly,
-      depletedOnly: query.depletedOnly,
-      limit: query.limit,
-    },
+    query: { ...query },
     signal,
   });
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderSource } from "./order-source";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,6 +50,7 @@ function formatAddressLine(address: Address): string | null {
 
 export interface OrderBlockCardProps {
   readonly order: OrderSummary;
+  readonly allegro?: boolean;
   readonly integrationName?: string;
   readonly isSelected: boolean;
   readonly onToggleSelect: (checked: boolean) => void;
@@ -56,6 +59,7 @@ export interface OrderBlockCardProps {
 
 export function OrderBlockCard({
   order,
+  allegro,
   integrationName,
   isSelected,
   onToggleSelect,
@@ -128,6 +132,7 @@ export function OrderBlockCard({
               externalOrderId: order.externalOrderId,
             })}
           />
+          <OrderSource order={order} allegro={allegro} />
           <span className="text-base font-semibold text-foreground">
             {order.customerName}
           </span>

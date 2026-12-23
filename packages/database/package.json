@@ -23,7 +23,7 @@
     "test": "vitest run",
     "test:integration": "RUN_PG_INTEGRATION=true vitest run tests/integration/postgres.integration.test.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "drizzle-kit migrate && node --env-file-if-exists=.env scripts/number-orders.mjs",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },

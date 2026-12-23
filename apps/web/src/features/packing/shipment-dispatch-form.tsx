@@ -7,7 +7,7 @@ import type {
   WzaDeliveryProposalsResponse,
 } from "@openbase/contracts";
 import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
-import { Loader2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ export interface PackageFieldErrors {
 }
 
 export interface ShipmentDispatchFormProps {
+  readonly formId: string;
   readonly isAllegroOrder: boolean;
   readonly boundParentName?: string;
   readonly activeCouriers: readonly IntegrationSummary[];
@@ -43,9 +44,7 @@ export interface ShipmentDispatchFormProps {
   readonly courierError?: string;
   readonly wzaProposals?: WzaDeliveryProposalsResponse;
   readonly wzaProposalsLoading?: boolean;
-  readonly activeDispatchId: string | null;
   readonly isInFlight: boolean;
-  readonly isSubmitting: boolean;
   readonly submitError: Error | null;
   readonly onSelectCourier: (courierId: string) => void;
   readonly onAddPackage: () => void;
@@ -63,6 +62,7 @@ export interface ShipmentDispatchFormProps {
 }
 
 export function ShipmentDispatchForm({
+  formId,
   isAllegroOrder,
   boundParentName,
   activeCouriers,
@@ -73,9 +73,7 @@ export function ShipmentDispatchForm({
   courierError,
   wzaProposals,
   wzaProposalsLoading = false,
-  activeDispatchId,
   isInFlight,
-  isSubmitting,
   submitError,
   onSelectCourier,
   onAddPackage,
@@ -102,7 +100,7 @@ export function ShipmentDispatchForm({
     : wzaProposals?.deliveryOptions[0];
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <form id={formId} onSubmit={onSubmit} noValidate className="space-y-4">
       {isAllegroOrder && !isWzaSelected ? (
         <div
           role="note"
@@ -141,14 +139,14 @@ export function ShipmentDispatchForm({
             >
               <SelectValue>
                 {selectedCourier
-                  ? `${selectedCourier.name} (${selectedCourier.provider})`
+                  ? selectedCourier.name
                   : t("courierPlaceholder")}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {activeCouriers.map((courier) => (
                 <SelectItem key={courier.id} value={courier.id}>
-                  {courier.name} ({courier.provider})
+                  {courier.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -507,24 +505,6 @@ export function ShipmentDispatchForm({
             </Button>
           }
         />
-      ) : null}
-
-      {!activeDispatchId ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">
-            {t("idempotencyNote")}
-          </span>
-          <Button type="submit" disabled={isInFlight}>
-            {isSubmitting ? (
-              <>
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                <span>{t("submittingDispatch")}</span>
-              </>
-            ) : (
-              <span>{t("submitDispatch")}</span>
-            )}
-          </Button>
-        </div>
       ) : null}
     </form>
   );

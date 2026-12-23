@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-table";
 import type { ProductSummary } from "@openbase/contracts";
 import { Layers, Pencil } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
@@ -28,7 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
-import { summarizeProductStock } from "./price-summary";
+import { summarizeProductStock, summarizeProductPrices } from "./price-summary";
 
 const columnHelper = createColumnHelper<ProductSummary>();
 
@@ -57,6 +57,7 @@ export function ProductsTable({
   onToggleExpand,
   renderExpandedRow,
 }: ProductsTableProps) {
+  const locale = useLocale();
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
@@ -85,7 +86,6 @@ export function ProductsTable({
         cell: ({ row }) => {
           const product = row.original;
           const primary = product.variants[0];
-          const variantCount = product.variants.length;
           const channels = product.linkedIntegrations ?? [];
           const expirySummary = summarizeProductExpiry(product.variants);
           const distinctBundleIds = new Set<string>();
@@ -105,23 +105,17 @@ export function ProductsTable({
               : fallbackMaxBundles;
 
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
+            <div className="flex min-w-0 max-w-60 items-center gap-3 2xl:max-w-md">
               <EntityThumbnail
                 src={product.imageUrl ?? primary?.imageUrl}
                 alt={product.name}
                 size="sm"
               />
               <div className="min-w-0 space-y-0.5">
-                <div className="truncate text-sm font-medium text-foreground">
+                <div className="line-clamp-2 whitespace-normal text-sm font-medium text-foreground [overflow-wrap:anywhere]">
                   {product.name}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                  <Badge
-                    variant="outline"
-                    className="px-1.5 py-0 text-[11px] tabular-nums"
-                  >
-                    {t("table.variantCount", { count: variantCount })}
-                  </Badge>
                   {setsCount > 0 ? (
                     <Badge
                       variant="secondary"
@@ -164,25 +158,38 @@ export function ProductsTable({
         },
       }),
       columnHelper.display({
-        id: "onHand",
-        header: () => (
-          <span className="block text-right">{t("columns.onHand")}</span>
-        ),
+        id: "sku",
+        header: t("columns.sku"),
         cell: ({ row }) => {
-          const stock = summarizeProductStock(row.original.variants);
-          return <div className="text-right tabular-nums">{stock.onHand}</div>;
+          const variants = row.original.variants;
+          return variants.length === 1 ? (
+            <span
+              translate="no"
+              className="block max-w-32 whitespace-normal break-all font-mono text-xs"
+            >
+              {variants[0]?.sku}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {t("table.variantCount", { count: variants.length })}
+            </span>
+          );
         },
       }),
       columnHelper.display({
-        id: "reserved",
+        id: "price",
         header: () => (
-          <span className="block text-right">{t("columns.reserved")}</span>
+          <span className="block text-right">{t("columns.price")}</span>
         ),
         cell: ({ row }) => {
-          const stock = summarizeProductStock(row.original.variants);
+          const ranges = summarizeProductPrices(row.original.variants, locale);
           return (
-            <div className="text-right text-muted-foreground tabular-nums">
-              {stock.reserved}
+            <div className="text-right font-medium tabular-nums">
+              {ranges.length
+                ? ranges.map((item) => (
+                    <p key={item.currency}>{item.formatted}</p>
+                  ))
+                : "—"}
             </div>
           );
         },
@@ -257,7 +264,15 @@ export function ProductsTable({
         },
       }),
     ],
-    [expandedProductId, onToggleExpand, queryClient, t, tBundles, tTable],
+    [
+      locale,
+      expandedProductId,
+      onToggleExpand,
+      queryClient,
+      t,
+      tBundles,
+      tTable,
+    ],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -276,6 +291,7 @@ export function ProductsTable({
   return (
     <div className="space-y-3">
       <DataTable
+        className="max-2xl:[&_tr>td]:px-2 max-2xl:[&_tr>th]:px-2 max-2xl:[&_tr>th]:whitespace-normal"
         table={table}
         caption={t("table.caption")}
         captionId="products-table-caption"

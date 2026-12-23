@@ -24,7 +24,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 const initialCursor: string | undefined = undefined;
 
-export function useInfiniteProducts(filters: ProductListQuery) {
+export function useInfiniteProducts(filters: ProductListQuery, enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.products.list(filters),
     initialPageParam: initialCursor,
@@ -41,6 +41,7 @@ export function useInfiniteProducts(filters: ProductListQuery) {
         ? (lastPage.pageInfo.nextCursor ?? undefined)
         : undefined,
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

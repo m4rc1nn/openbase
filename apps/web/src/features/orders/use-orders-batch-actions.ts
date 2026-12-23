@@ -135,7 +135,7 @@ export function useOrdersBatchActions(params: {
           order.shipment?.carrier ??
           "—";
         return `<tr>
-          <td>${escapeHtml(order.externalOrderId)}</td>
+          <td>${order.orderNumber ? `#${order.orderNumber}` : escapeHtml(order.externalOrderId)}</td>
           <td>${escapeHtml(order.customerName)}</td>
           <td>${escapeHtml(productText)}</td>
           <td style="text-align:right;font-weight:700">${units}</td>

@@ -5,6 +5,7 @@ import {
   InventoryReferenceType,
   type InventoryMovement,
 } from "@openbase/contracts";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -126,7 +127,17 @@ export function ProductMovementsTable({
               </TableCell>
               <TableCell className="max-w-[260px] py-2">
                 <div className="truncate text-foreground">
-                  {mov.reason ?? "-"}
+                  {mov.referenceType === InventoryReferenceType.ORDER &&
+                  mov.referenceId ? (
+                    <Link
+                      className="font-medium text-primary underline-offset-4 hover:underline"
+                      href={`/orders/${encodeURIComponent(mov.referenceId)}`}
+                    >
+                      {mov.reason || t("references.ORDER")}
+                    </Link>
+                  ) : (
+                    (mov.reason ?? "-")
+                  )}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span>{t(getReferenceTypeKey(mov.referenceType))}</span>

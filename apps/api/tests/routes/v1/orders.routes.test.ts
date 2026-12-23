@@ -184,3 +184,34 @@ describe("Orders /api/v1/orders routes", () => {
     await app.close();
   });
 });
+
+it("scopes sales to the authenticated tenant and rejects reversed ranges", async () => {
+  const ctx = await createJwtTestContext();
+  const salesDashboard = vi.fn().mockResolvedValue({
+    queue: { due: 0, unpaid: 0 },
+    asOf: "2026-03-29 12:00",
+    comparisons: [],
+    accounts: [],
+    products: [],
+    buckets: [],
+  });
+  const app = await ctx.createApp({ salesDashboard });
+  try {
+    const token = await ctx.signUserToken({ scopes: ["orders:read"] });
+    const headers = { authorization: "Bearer " + token };
+    const url = "/api/v1/orders/dashboard?from=2026-03-29&to=";
+    expect(
+      (await app.inject({ url: url + "2026-03-28", headers })).statusCode,
+    ).toBe(400);
+    expect(
+      (await app.inject({ url: url + "2026-03-29", headers })).statusCode,
+    ).toBe(200);
+    expect(salesDashboard).toHaveBeenCalledTimes(1);
+    expect(salesDashboard).toHaveBeenCalledWith(ACCOUNT_ID, {
+      from: "2026-03-29",
+      to: "2026-03-29",
+    });
+  } finally {
+    await app.close();
+  }
+});

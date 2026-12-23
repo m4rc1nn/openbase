@@ -296,3 +296,7 @@ packages/integration-<provider>/src/
 ```
 
 ```
+
+## Order numbers
+
+Pass the OpenBase #number as the InPost reference and default Allegro WzA package text. Custom per-package text takes precedence. Templates support {{orderNumber}} (OpenBase number, external ID during transition) and {{externalOrderId}}. Existing waybills stay unchanged.

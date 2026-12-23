@@ -48,7 +48,7 @@ export function mapCreateShipmentToInPostRequest(
       },
     },
     parcels: payload.packages.map(mapParcel),
-    reference: payload.orderId,
+    reference: payload.reference ?? payload.orderId,
   };
 
   if (isLocker && payload.receiver.pickupPointId) {

@@ -448,9 +448,16 @@ export async function createWzaShipment(params: {
           typeof wzaConfig["textOnLabelTemplate"] === "string"
             ? wzaConfig["textOnLabelTemplate"].trim()
             : "";
+        const labelNumber = order.orderNumber
+          ? `#${order.orderNumber}`
+          : order.externalOrderId;
         const defaultTextOnLabel = rawTemplate
-          ? rawTemplate.replace(/\{\{orderNumber\}\}/g, order.externalOrderId)
-          : undefined;
+          ? rawTemplate
+              .replaceAll("{{orderNumber}}", labelNumber)
+              .replaceAll("{{externalOrderId}}", order.externalOrderId)
+          : order.orderNumber
+            ? labelNumber
+            : undefined;
 
         const carrierId = matchedOption?.carrierId?.trim().toUpperCase() || "";
         const isDpdMultiPackage =

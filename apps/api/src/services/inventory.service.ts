@@ -62,6 +62,7 @@ import {
   type UpdateInventoryLotRequest,
 } from "@openbase/contracts";
 import {
+  ConflictError,
   NotFoundError,
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
@@ -70,6 +71,24 @@ import {
   mapInventoryDomainError,
 } from "../lib/inventory/errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
+
+function productSearch(value: string) {
+  const pattern = `%${escapeLikePattern(value)}%`;
+  return sql`(${productVariants.sku} ilike ${pattern} or ${productVariants.ean} ilike ${pattern} or ${productVariants.name} ilike ${pattern} or ${products.name} ilike ${pattern})`;
+}
+
+function lotExpiry(filter: NonNullable<InventoryLotsQuery["expiry"]>) {
+  if (filter === "expired")
+    return sql`${inventoryLots.expiresAt} < current_date`;
+  if (filter === "undated") return isNull(inventoryLots.expiresAt);
+  return sql`${inventoryLots.expiresAt} between current_date and current_date + ${Number(filter)}::integer`;
+}
+
+function lotSum(filter: NonNullable<InventoryLotsQuery["expiry"]>) {
+  return sql<number>`coalesce(sum(${inventoryLots.remainingQuantity}) filter (where ${lotExpiry(filter)}),0)`.mapWith(
+    Number,
+  );
+}
 
 export interface InventoryService {
   listInventoryLevels(
@@ -166,18 +185,40 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           ilike(productVariants.sku, `%${escapeLikePattern(query.sku)}%`),
         );
       }
-      if (query.search) {
-        const pattern = `%${escapeLikePattern(query.search)}%`;
-        const searchCond = or(
-          ilike(productVariants.sku, pattern),
-          ilike(productVariants.ean, pattern),
-          ilike(productVariants.name, pattern),
-          ilike(products.name, pattern),
+      if (query.search) conditions.push(productSearch(query.search));
+      if (query.stock === "empty")
+        conditions.push(eq(inventoryLevels.onHand, 0));
+      if (query.stock === "low")
+        conditions.push(
+          lt(inventoryLevels.onHand, inventoryLevels.safetyStock),
         );
-        if (searchCond) {
-          conditions.push(searchCond);
-        }
-      }
+      const activeLots = and(
+        eq(inventoryLots.accountId, auth.accountId),
+        eq(inventoryLots.variantId, inventoryLevels.variantId),
+        gt(inventoryLots.remainingQuantity, 0),
+      );
+      if (query.expiry)
+        conditions.push(
+          sql`exists (select 1 from ${inventoryLots} where ${activeLots} and ${lotExpiry(query.expiry)})`,
+        );
+      const expiring30 =
+        sql<number>`(select ${lotSum("30")} from ${inventoryLots} where ${activeLots})`.mapWith(
+          Number,
+        );
+      const sold =
+        sql<number>`(select coalesce(sum(-${inventoryMovements.deltaOnHand}),0) from ${inventoryMovements} where ${inventoryMovements.accountId}=${auth.accountId} and ${inventoryMovements.variantId}=${inventoryLevels.variantId} and ${inventoryMovements.type}='DISPATCH' and ${inventoryMovements.createdAt} >= now() - interval '30 days')`.mapWith(
+          Number,
+        );
+      const sortColumns = {
+        productName: products.name,
+        soldLast30Days: sold,
+        onHand: inventoryLevels.onHand,
+        reserved: inventoryLevels.reserved,
+        safetyStock: inventoryLevels.safetyStock,
+        expiring30,
+      };
+      const direction = query.direction === "desc" ? desc : asc;
+      let offset = 0;
       if (query.hasLowStock) {
         conditions.push(
           sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0`,
@@ -189,7 +230,11 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         );
       }
 
-      if (query.cursor) {
+      if (query.sort && query.cursor) {
+        if (!/^page-[0-9]{1,9}$/.test(query.cursor))
+          throw new UnprocessableEntityError("Invalid sorted inventory cursor");
+        offset = Number(query.cursor.slice(5));
+      } else if (query.cursor) {
         const decoded = decodeOrdersCursor(query.cursor);
         const cursorCond = or(
           lt(inventoryLevels.updatedAt, decoded.createdAt),
@@ -205,6 +250,8 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
 
       const rows = await db
         .select({
+          sold,
+          expiring30,
           level: inventoryLevels,
           variant: productVariants,
           productName: products.name,
@@ -233,7 +280,13 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           ),
         )
         .where(and(...conditions))
-        .orderBy(desc(inventoryLevels.updatedAt), desc(inventoryLevels.id))
+        .orderBy(
+          query.sort
+            ? direction(sortColumns[query.sort])
+            : desc(inventoryLevels.updatedAt),
+          desc(inventoryLevels.id),
+        )
+        .offset(offset)
         .limit(limit + 1);
 
       const hasMore = rows.length > limit;
@@ -256,6 +309,8 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           row.level.reserved,
         ),
         safetyStock: row.level.safetyStock,
+        soldLast30Days: row.sold,
+        expiring30: row.expiring30,
         sellable: computeSellableStock(
           row.level.onHand,
           row.level.reserved,
@@ -271,7 +326,9 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         pageInfo: {
           nextCursor:
             hasMore && lastRow
-              ? encodeOrdersCursor(lastRow.level.updatedAt, lastRow.level.id)
+              ? query.sort
+                ? `page-${offset + limit}`
+                : encodeOrdersCursor(lastRow.level.updatedAt, lastRow.level.id)
               : null,
           hasMore,
           limit,
@@ -425,6 +482,15 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       if (query.variantId) {
         conditions.push(eq(inventoryMovements.variantId, query.variantId));
       }
+      if (query.search) conditions.push(productSearch(query.search));
+      if (query.from)
+        conditions.push(
+          sql`${inventoryMovements.createdAt} >= ${query.from}::date`,
+        );
+      if (query.to)
+        conditions.push(
+          sql`${inventoryMovements.createdAt} < ${query.to}::date + 1`,
+        );
       if (query.type) {
         conditions.push(eq(inventoryMovements.type, query.type));
       }
@@ -583,6 +649,36 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         conditions.push(gt(inventoryLots.remainingQuantity, 0));
       }
 
+      if (query.search) conditions.push(productSearch(query.search));
+      const totals = query.summary
+        ? (
+            await db
+              .select({
+                expired: lotSum("expired"),
+                week: lotSum("7"),
+                fortnight: lotSum("14"),
+                month: lotSum("30"),
+                undated: lotSum("undated"),
+              })
+              .from(inventoryLots)
+              .innerJoin(
+                productVariants,
+                and(
+                  eq(productVariants.id, inventoryLots.variantId),
+                  eq(productVariants.accountId, inventoryLots.accountId),
+                ),
+              )
+              .innerJoin(
+                products,
+                and(
+                  eq(products.id, productVariants.productId),
+                  eq(products.accountId, inventoryLots.accountId),
+                ),
+              )
+              .where(and(...conditions))
+          )[0]
+        : undefined;
+      if (query.expiry) conditions.push(lotExpiry(query.expiry));
       const orderClauses =
         query.depletedOnly === true
           ? [desc(inventoryLots.receivedAt), desc(inventoryLots.id)]
@@ -594,12 +690,32 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
 
       const rows = await db
         .select({
+          productName: products.name,
+          variantName: productVariants.name,
+          sku: productVariants.sku,
+          daysLeft: sql<
+            number | null
+          >`${inventoryLots.expiresAt} - current_date`,
           lot: inventoryLots,
           deliveryId: deliveries.id,
           deliveryItemId: deliveryItems.id,
           deliveryNumber: deliveries.number,
         })
         .from(inventoryLots)
+        .innerJoin(
+          productVariants,
+          and(
+            eq(productVariants.id, inventoryLots.variantId),
+            eq(productVariants.accountId, inventoryLots.accountId),
+          ),
+        )
+        .innerJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.accountId, inventoryLots.accountId),
+          ),
+        )
         .leftJoin(
           deliveryItems,
           and(
@@ -617,18 +733,25 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         )
         .where(and(...conditions))
         .orderBy(...orderClauses)
-        .limit(limit);
+        .offset(query.offset ?? 0)
+        .limit(limit + 1);
 
       return {
-        data: rows.map((row) =>
-          toInventoryLotDto(row.lot, {
+        totals,
+        hasMore: rows.length > limit,
+        data: rows.slice(0, limit).map((row) => ({
+          productName: row.productName,
+          variantName: row.variantName,
+          sku: row.sku,
+          daysLeft: row.daysLeft,
+          ...toInventoryLotDto(row.lot, {
             deliveryId: row.deliveryId ?? null,
             deliveryItemId: row.deliveryId
               ? (row.deliveryItemId ?? null)
               : null,
             deliveryNumber: row.deliveryNumber ?? null,
           }),
-        ),
+        })),
       };
     },
 
@@ -637,26 +760,32 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       lotId: string,
       input: UpdateInventoryLotRequest,
     ): Promise<InventoryLot> {
-      const normalizedExpiresAt =
-        input.expiresAt !== null ? input.expiresAt.trim() : null;
+      const { expiresAt, splitOff = [], additionalLots = [] } = input;
+      const requested = [
+        { id: lotId, expectedUpdatedAt: input.expectedUpdatedAt },
+        ...additionalLots,
+      ];
+      const ids = requested.map((row) => row.id.toLowerCase());
       if (
-        normalizedExpiresAt !== null &&
-        !isValidIsoCalendarDate(normalizedExpiresAt)
+        new Set(ids).size !== ids.length ||
+        (splitOff.length && additionalLots.length) ||
+        ((splitOff.length || additionalLots.length) && !input.expectedUpdatedAt)
       ) {
         throw new UnprocessableEntityError(
-          `Invalid expiry date '${normalizedExpiresAt}'. Expected YYYY-MM-DD.`,
+          "Select distinct lots for date changes or one versioned lot for splitting.",
         );
       }
-
+      if (
+        [expiresAt, ...splitOff.map((row) => row.expiresAt)].some(
+          (date) => date !== null && !isValidIsoCalendarDate(date),
+        )
+      ) {
+        throw new UnprocessableEntityError("Invalid calendar date.");
+      }
       return db.transaction(async (tx) => {
-        // Lock the linked active delivery before locking the lot to match
-        // updateDelivery/deleteDelivery lock order.
-        const [linkedDelivery] = await tx
-          .select({
-            deliveryItemId: deliveryItems.id,
-            deliveryId: deliveries.id,
-            deliveryNumber: deliveries.number,
-          })
+        // Follow receipt editing lock order, then lock lots in stable order.
+        const links = await tx
+          .select({ item: deliveryItems, number: deliveries.number })
           .from(deliveryItems)
           .innerJoin(
             deliveries,
@@ -669,77 +798,133 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           .where(
             and(
               eq(deliveryItems.accountId, auth.accountId),
-              eq(deliveryItems.lotId, lotId),
+              inArray(deliveryItems.lotId, ids),
             ),
           )
-          .limit(1)
+          .orderBy(asc(deliveries.id))
           .for("update", { of: deliveries });
-
-        const [existingLot] = await tx
+        const scope = and(
+          eq(inventoryLots.accountId, auth.accountId),
+          inArray(inventoryLots.id, ids),
+        );
+        const locked = await tx
           .select()
           .from(inventoryLots)
-          .where(
-            and(
-              eq(inventoryLots.accountId, auth.accountId),
-              eq(inventoryLots.id, lotId),
-            ),
-          )
+          .where(scope)
+          .orderBy(asc(inventoryLots.id))
           .for("update");
-
-        if (!existingLot) {
-          throw new NotFoundError(`Inventory lot '${lotId}' not found.`);
+        if (locked.length !== ids.length)
+          throw new NotFoundError("Inventory lot not found.");
+        for (const [index, id] of ids.entries()) {
+          const row = locked.find((lot) => lot.id === id);
+          const expected = requested[index]?.expectedUpdatedAt;
+          if (
+            !row ||
+            (expected &&
+              (row.remainingQuantity === 0 ||
+                row.updatedAt.getTime() !== Date.parse(expected)))
+          )
+            throw new ConflictError("Stock lot changed. Refresh and retry.");
         }
-
-        const now = new Date();
-        const [updatedLot] = await tx
+        const original = locked.find((row) => row.id === lotId.toLowerCase());
+        if (!original) throw new NotFoundError("Inventory lot not found.");
+        const moved = splitOff.reduce((sum, row) => sum + row.quantity, 0);
+        if (moved && moved >= original.remainingQuantity)
+          throw new UnprocessableEntityError(
+            "Keep at least one unit in the original lot.",
+          );
+        const now = new Date(
+          Math.max(
+            Date.now(),
+            ...locked.map((row) => row.updatedAt.getTime() + 1),
+          ),
+        );
+        const changed = await tx
           .update(inventoryLots)
           .set({
-            expiresAt: normalizedExpiresAt,
+            expiresAt,
             updatedAt: now,
+            ...(moved
+              ? {
+                  initialQuantity: original.initialQuantity - moved,
+                  remainingQuantity: original.remainingQuantity - moved,
+                }
+              : {}),
           })
-          .where(
-            and(
-              eq(inventoryLots.accountId, auth.accountId),
-              eq(inventoryLots.id, lotId),
-            ),
-          )
+          .where(scope)
           .returning();
-
-        if (!updatedLot) {
-          throw new Error("Failed to update inventory lot.");
-        }
-
-        if (linkedDelivery) {
+        const updated = changed.find((row) => row.id === original.id);
+        if (!updated) throw new ConflictError("Stock lot changed.");
+        const link = links.find((row) => row.item.lotId === original.id);
+        if (links.length) {
+          if (moved && link && link.item.quantity !== original.initialQuantity)
+            throw new ConflictError("Receipt and lot quantities differ.");
           await tx
             .update(deliveryItems)
             .set({
-              expiresAt: normalizedExpiresAt,
+              expiresAt,
               updatedAt: now,
+              ...(moved ? { quantity: original.initialQuantity - moved } : {}),
             })
             .where(
               and(
                 eq(deliveryItems.accountId, auth.accountId),
-                eq(deliveryItems.id, linkedDelivery.deliveryItemId),
+                inArray(
+                  deliveryItems.id,
+                  links.map((row) => row.item.id),
+                ),
               ),
             );
-
           await tx
             .update(deliveries)
-            .set({
-              updatedAt: now,
-            })
+            .set({ updatedAt: now })
             .where(
               and(
                 eq(deliveries.accountId, auth.accountId),
-                eq(deliveries.id, linkedDelivery.deliveryId),
+                inArray(
+                  deliveries.id,
+                  links.map((row) => row.item.deliveryId),
+                ),
               ),
             );
         }
-
-        return toInventoryLotDto(updatedLot, {
-          deliveryId: linkedDelivery?.deliveryId ?? null,
-          deliveryItemId: linkedDelivery?.deliveryItemId ?? null,
-          deliveryNumber: linkedDelivery?.deliveryNumber ?? null,
+        // Already consumed units stay on the original line. No stock movement is created.
+        for (const part of splitOff) {
+          const [created] = await tx
+            .insert(inventoryLots)
+            .values({
+              accountId: auth.accountId,
+              variantId: original.variantId,
+              sourceMovementId: original.sourceMovementId,
+              receivedAt: original.receivedAt,
+              expiresAt: part.expiresAt,
+              initialQuantity: part.quantity,
+              remainingQuantity: part.quantity,
+              updatedAt: now,
+            })
+            .returning();
+          if (!created) throw new Error("Missing split lot.");
+          if (link) {
+            const item = link.item;
+            await tx.insert(deliveryItems).values({
+              accountId: auth.accountId,
+              deliveryId: item.deliveryId,
+              deliveryOrderItemId: item.deliveryOrderItemId,
+              variantId: item.variantId,
+              lotId: created.id,
+              quantity: part.quantity,
+              expiresAt: part.expiresAt,
+              unitPurchasePriceGross: item.unitPurchasePriceGross,
+              currency: item.currency,
+              sortOrder: item.sortOrder,
+              updatedAt: now,
+            });
+          }
+        }
+        return toInventoryLotDto(updated, {
+          deliveryId: link?.item.deliveryId ?? null,
+          deliveryItemId: link?.item.id ?? null,
+          deliveryNumber: link?.number ?? null,
         });
       });
     },

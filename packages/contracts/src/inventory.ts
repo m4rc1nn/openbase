@@ -34,6 +34,8 @@ export const InventoryLevelSchema = Type.Object(
     reserved: Type.Integer(),
     unreserved: Type.Integer(),
     safetyStock: Type.Integer(),
+    expiring30: Type.Optional(Type.Integer({ minimum: 0 })),
+    soldLast30Days: Type.Integer({ minimum: 0 }),
     sellable: Type.Integer(),
     stockVersion: Type.Integer(),
     aggregateRevision: Type.Integer(),
@@ -42,6 +44,21 @@ export const InventoryLevelSchema = Type.Object(
   { additionalProperties: false },
 );
 export type InventoryLevel = Static<typeof InventoryLevelSchema>;
+
+const expiryFilter = Type.Optional(
+  Type.Union([
+    Type.Literal("expired"),
+    Type.Literal("7"),
+    Type.Literal("14"),
+    Type.Literal("30"),
+    Type.Literal("60"),
+    Type.Literal("90"),
+    Type.Literal("undated"),
+  ]),
+);
+const inventorySearch = Type.Optional(
+  Type.String({ minLength: 1, maxLength: 120 }),
+);
 
 export const InventoryLevelsQuerySchema = Type.Object(
   {
@@ -52,6 +69,23 @@ export const InventoryLevelsQuerySchema = Type.Object(
     variantId: Type.Optional(Type.String({ format: "uuid" })),
     sku: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    expiry: expiryFilter,
+    stock: Type.Optional(
+      Type.Union([Type.Literal("low"), Type.Literal("empty")]),
+    ),
+    sort: Type.Optional(
+      Type.Union([
+        Type.Literal("productName"),
+        Type.Literal("soldLast30Days"),
+        Type.Literal("onHand"),
+        Type.Literal("reserved"),
+        Type.Literal("safetyStock"),
+        Type.Literal("expiring30"),
+      ]),
+    ),
+    direction: Type.Optional(
+      Type.Union([Type.Literal("asc"), Type.Literal("desc")]),
+    ),
     hasLowStock: Type.Optional(Type.Boolean()),
     hasShortage: Type.Optional(Type.Boolean()),
   },
@@ -115,6 +149,9 @@ export const DeltaStockAdjustmentRequestSchema = Type.Object(
   {
     mode: Type.Literal("DELTA"),
     variantId: Type.String({ format: "uuid" }),
+    lotId: Type.Optional(Type.String({ format: "uuid" })),
+    expiredOnly: Type.Optional(Type.Boolean()),
+    expectedLotUpdatedAt: Type.Optional(Type.String({ format: "date-time" })),
     movementType: Type.Union([
       Type.Literal(InventoryMovementType.ADJUSTMENT),
       Type.Literal(InventoryMovementType.RECEIPT),
@@ -228,6 +265,9 @@ export const InventoryMovementsQuerySchema = Type.Object(
       Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
     ),
     variantId: Type.Optional(Type.String({ format: "uuid" })),
+    search: inventorySearch,
+    from: Type.Optional(Type.String({ format: "date" })),
+    to: Type.Optional(Type.String({ format: "date" })),
     type: Type.Optional(InventoryMovementTypeSchema),
   },
   { additionalProperties: false },
@@ -339,6 +379,10 @@ export const InventoryLotSchema = Type.Object(
     id: Type.String({ format: "uuid" }),
     accountId: Type.String({ format: "uuid" }),
     variantId: Type.String({ format: "uuid" }),
+    productName: Type.Optional(Type.String()),
+    variantName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    sku: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    daysLeft: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
     sourceMovementId: Type.Union([
       Type.String({ format: "uuid" }),
       Type.Null(),
@@ -366,6 +410,10 @@ export const InventoryLotsQuerySchema = Type.Object(
   {
     variantId: Type.Optional(Type.String({ format: "uuid" })),
     activeOnly: Type.Optional(Type.Boolean({ default: true })),
+    search: inventorySearch,
+    expiry: expiryFilter,
+    offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
+    summary: Type.Optional(Type.Boolean()),
     depletedOnly: Type.Optional(Type.Boolean()),
     limit: Type.Optional(
       Type.Integer({ minimum: 1, maximum: 100, default: 50 }),
@@ -378,6 +426,16 @@ export type InventoryLotsQuery = Static<typeof InventoryLotsQuerySchema>;
 export const ListInventoryLotsResponseSchema = Type.Object(
   {
     data: Type.Array(InventoryLotSchema),
+    hasMore: Type.Optional(Type.Boolean()),
+    totals: Type.Optional(
+      Type.Object({
+        expired: Type.Integer(),
+        week: Type.Integer(),
+        fortnight: Type.Integer(),
+        month: Type.Integer(),
+        undated: Type.Integer(),
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -387,6 +445,31 @@ export type ListInventoryLotsResponse = Static<
 
 export const UpdateInventoryLotRequestSchema = Type.Object(
   {
+    expectedUpdatedAt: Type.Optional(Type.String({ format: "date-time" })),
+    additionalLots: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            id: Type.String({ format: "uuid" }),
+            expectedUpdatedAt: Type.String({ format: "date-time" }),
+          },
+          { additionalProperties: false },
+        ),
+        { minItems: 1, maxItems: 99 },
+      ),
+    ),
+    splitOff: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            quantity: Type.Integer({ minimum: 1, maximum: 2147483647 }),
+            expiresAt: Type.Union([IsoDateSchema, Type.Null()]),
+          },
+          { additionalProperties: false },
+        ),
+        { minItems: 1, maxItems: 99 },
+      ),
+    ),
     expiresAt: Type.Union([IsoDateSchema, Type.Null()]),
   },
   { additionalProperties: false },

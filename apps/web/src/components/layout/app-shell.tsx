@@ -12,6 +12,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
   ChevronsUpDown,
+  Settings,
+  ClipboardList,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -20,7 +22,6 @@ import {
   Moon,
   Package,
   PackageCheck,
-  PackagePlus,
   Plug,
   ShoppingCart,
   Sun,
@@ -83,10 +84,10 @@ function renderNavIcon(icon: NavIconName): ReactNode {
       return <PackageCheck aria-hidden="true" className="size-4" />;
     case "products":
       return <Package aria-hidden="true" className="size-4" />;
-    case "sets":
+    case "deliveryOrders":
+      return <ClipboardList aria-hidden="true" className="size-4" />;
+    case "inventory":
       return <Layers aria-hidden="true" className="size-4" />;
-    case "deliveries":
-      return <PackagePlus aria-hidden="true" className="size-4" />;
     case "marketplace-offers":
       return <Link2 aria-hidden="true" className="size-4" />;
     case "integrations":
@@ -191,6 +192,7 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   const visibleGroups = filterNavGroupsByScopes(user?.scopes);
+  const settings = visibleGroups.find((group) => group.key === "settings");
   const activeContext = resolveActiveNavContext(pathname);
   const activeItem = activeContext.item;
 
@@ -258,51 +260,93 @@ export function AppShell({ children }: AppShellProps) {
 
         <SidebarContent>
           <nav aria-label={tCommon("primaryNavigation")}>
-            {visibleGroups.map((group, index) => (
-              <SidebarGroup key={group.key}>
-                {index > 0 ? (
-                  <div
-                    aria-hidden="true"
-                    className="mx-auto my-0.5 hidden h-px w-6 bg-sidebar-border group-data-[collapsible=icon]:block"
-                  />
-                ) : null}
-                {group.key !== "overview" ? (
-                  <SidebarGroupLabel>
-                    {tCommon(`navGroups.${group.key}`)}
-                  </SidebarGroupLabel>
-                ) : null}
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {group.items.map((item) => {
-                      const isActive =
-                        item.href === "/"
-                          ? pathname === "/"
-                          : pathname === item.href ||
-                            pathname.startsWith(`${item.href}/`);
-                      const label = tNav(`${item.key}.label`);
+            {visibleGroups
+              .filter((group) => group.key !== "settings")
+              .map((group, index) => (
+                <SidebarGroup key={group.key}>
+                  {index > 0 ? (
+                    <div
+                      aria-hidden="true"
+                      className="mx-auto my-0.5 hidden h-px w-6 bg-sidebar-border group-data-[collapsible=icon]:block"
+                    />
+                  ) : null}
+                  {group.key !== "overview" ? (
+                    <SidebarGroupLabel>
+                      {tCommon(`navGroups.${group.key}`)}
+                    </SidebarGroupLabel>
+                  ) : null}
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {group.items.map((item) => {
+                        const isActive = activeItem.key === item.key;
+                        const label = tNav(`${item.key}.label`);
 
-                      return (
-                        <SidebarNavMenuItem
-                          key={item.href}
-                          href={item.href}
-                          icon={item.icon}
-                          label={label}
-                          isActive={isActive}
-                          onPrefetch={() => {
-                            router.prefetch(item.href);
-                            prefetchRouteData(queryClient, item.href);
-                          }}
-                        />
-                      );
-                    })}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            ))}
+                        return (
+                          <SidebarNavMenuItem
+                            key={item.href}
+                            href={item.href}
+                            icon={item.icon}
+                            label={label}
+                            isActive={isActive}
+                            onPrefetch={() => {
+                              router.prefetch(item.href);
+                              prefetchRouteData(queryClient, item.href);
+                            }}
+                          />
+                        );
+                      })}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              ))}
           </nav>
         </SidebarContent>
 
         <SidebarFooter className="border-t border-sidebar-border p-2 group-data-[collapsible=icon]:px-0">
+          {settings && (
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <SidebarMenuButton
+                        isActive={activeContext.groupKey === "settings"}
+                        tooltip={tCommon("navGroups.settings")}
+                        aria-label={tCommon("navGroups.settings")}
+                      />
+                    }
+                  >
+                    <Settings aria-hidden="true" />
+                    <span className="group-data-[collapsible=icon]:hidden">
+                      {tCommon("navGroups.settings")}
+                    </span>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side="top"
+                    align="start"
+                    className="w-56"
+                  >
+                    {settings.items.map((item) => (
+                      <DropdownMenuItem
+                        key={item.key}
+                        render={
+                          <Link
+                            href={item.href}
+                            aria-current={
+                              activeItem.key === item.key ? "page" : undefined
+                            }
+                          />
+                        }
+                      >
+                        {renderNavIcon(item.icon)}
+                        {tNav(`${item.key}.label`)}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          )}
           {user ? (
             <SidebarMenu>
               <SidebarMenuItem>
@@ -472,7 +516,8 @@ export function AppShell({ children }: AppShellProps) {
               aria-label={tCommon("breadcrumbAria")}
               className="flex min-w-0 items-center gap-1.5 text-sm"
             >
-              {activeContext.groupKey !== "overview" ? (
+              {activeContext.groupKey !== "overview" &&
+              activeItem.key !== "inventory" ? (
                 <>
                   <span className="hidden truncate text-muted-foreground sm:inline">
                     {tCommon(`navGroups.${activeContext.groupKey}`)}

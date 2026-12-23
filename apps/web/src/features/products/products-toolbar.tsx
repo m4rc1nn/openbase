@@ -7,7 +7,7 @@ import {
   ProductVariantKind,
   type Integration,
 } from "@openbase/contracts";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Archive } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
@@ -131,6 +131,7 @@ export function ProductsToolbar({
       pills={
         <UnderlineTabBar
           ariaLabel={t("pageTitle")}
+          className="[&>button:last-child]:ml-auto max-sm:[&>button]:px-1.5"
           items={[
             {
               id: "all",
@@ -147,7 +148,7 @@ export function ProductsToolbar({
             },
             {
               id: "active",
-              label: t("statusActive"),
+              label: t("toolbar.pillActive"),
               active: isActivePill,
               onSelect: () =>
                 onFilterChange({ status: ProductStatus.ACTIVE }, "push"),
@@ -161,7 +162,8 @@ export function ProductsToolbar({
             },
             {
               id: "archived",
-              label: t("statusArchived"),
+              label: t("toolbar.pillArchive"),
+              icon: <Archive aria-hidden="true" className="size-4" />,
               active: isArchivedPill,
               onSelect: () =>
                 onFilterChange({ status: ProductStatus.ARCHIVED }, "push"),

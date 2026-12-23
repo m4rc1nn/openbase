@@ -135,3 +135,7 @@ To prevent race conditions where an older inventory snapshot overwrites a newer 
    - Large activity modules are decomposed into focused subpackages while keeping entry points thin: `src/activities/orders/{types,status-resolution,runs,persist}.ts`, `src/activities/shipments/{types,helpers,direct-courier,persist,cancel,wza-create}.ts`, and `src/activities/offers/import-domain.ts`.
 4. **Graceful Shutdown:**
    - Workers must listen for `SIGTERM` and `SIGINT` to stop the embedded outbox loop and complete in-flight activities or cancel cleanly before process exit.
+
+## Order numbers
+
+The shipping activities use the persisted order number for label text or reference only. Keep the original shipment idempotency key and marketplace ID for routing and retries.

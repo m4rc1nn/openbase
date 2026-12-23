@@ -20,6 +20,8 @@ import {
   productVariants,
   deliveries,
   deliveryItems,
+  deliveryOrderItems,
+  deliveryOrders,
   sql,
   variantInventoryRevisions,
   type DbClient,
@@ -196,6 +198,7 @@ export function computeDeliveryPurchaseTotal(
 
 function computeCreateRequestHash(input: CreateDeliveryRequest): string {
   const canonical = {
+    deliveryOrderId: input.deliveryOrderId,
     supplierName: normalizeOptionalText(input.supplierName),
     externalDocumentNumber: normalizeOptionalText(input.externalDocumentNumber),
     receivedAt: input.receivedAt
@@ -204,6 +207,7 @@ function computeCreateRequestHash(input: CreateDeliveryRequest): string {
     notes: normalizeOptionalText(input.notes),
     updateVariantPurchasePrices: input.updateVariantPurchasePrices !== false,
     items: input.items.map((item) => ({
+      deliveryOrderItemId: item.deliveryOrderItemId,
       variantId: item.variantId,
       quantity: item.quantity,
       expiresAt: item.expiresAt ?? null,
@@ -269,7 +273,7 @@ async function generateNextDeliveryNumberInTx(
     .select({
       maxSeq: sql<
         number | null
-      >`MAX(CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer))`,
+      >`MAX(CAST(substring(${deliveries.number} from ${prefix.length + 1}::integer) AS integer))`,
     })
     .from(deliveries)
     .where(
@@ -279,7 +283,7 @@ async function generateNextDeliveryNumberInTx(
       ),
     );
 
-  const nextSeq = (maxRow?.maxSeq ?? 0) + 1;
+  const nextSeq = Number(maxRow?.maxSeq ?? 0) + 1;
 
   return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
@@ -970,6 +974,7 @@ export function createDrizzleDeliveriesService(
       }
 
       const normalizedItems = input.items.map((item, idx) => ({
+        deliveryOrderItemId: item.deliveryOrderItemId,
         variantId: item.variantId,
         quantity: item.quantity,
         expiresAt: validateExpiresAt(item.expiresAt),
@@ -1005,6 +1010,70 @@ export function createDrizzleDeliveriesService(
             }
             return hydrateDeliveryDetailInTx(tx, auth.accountId, existingByKey);
           }
+        }
+
+        if (input.deliveryOrderId) {
+          const [sourceOrder] = await tx
+            .select()
+            .from(deliveryOrders)
+            .where(
+              and(
+                eq(deliveryOrders.accountId, auth.accountId),
+                eq(deliveryOrders.id, input.deliveryOrderId),
+                isNull(deliveryOrders.deletedAt),
+              ),
+            )
+            .for("update")
+            .limit(1);
+          if (!sourceOrder)
+            throw new NotFoundError("Delivery order was not found.");
+          const lineIds = normalizedItems
+            .map((item) => item.deliveryOrderItemId)
+            .filter((id): id is string => Boolean(id));
+          if (
+            lineIds.length !== normalizedItems.length ||
+            new Set(lineIds).size !== lineIds.length
+          ) {
+            throw new UnprocessableEntityError(
+              "Each received quantity must point to a unique delivery order line.",
+            );
+          }
+          const sourceLines = await tx
+            .select()
+            .from(deliveryOrderItems)
+            .where(
+              and(
+                eq(deliveryOrderItems.accountId, auth.accountId),
+                eq(deliveryOrderItems.deliveryOrderId, sourceOrder.id),
+                inArray(deliveryOrderItems.id, lineIds),
+              ),
+            )
+            .for("update");
+          if (sourceLines.length !== normalizedItems.length)
+            throw new UnprocessableEntityError(
+              "One or more delivery order lines are invalid.",
+            );
+          const sourceById = new Map(
+            sourceLines.map((line) => [line.id, line]),
+          );
+          for (const item of normalizedItems) {
+            const source = item.deliveryOrderItemId
+              ? sourceById.get(item.deliveryOrderItemId)
+              : undefined;
+            if (
+              !source ||
+              source.variantId !== item.variantId ||
+              source.receivedQuantity + item.quantity > source.quantity
+            ) {
+              throw new UnprocessableEntityError(
+                "Received quantity exceeds the remaining amount on the delivery order.",
+              );
+            }
+          }
+        } else if (normalizedItems.some((item) => item.deliveryOrderItemId)) {
+          throw new UnprocessableEntityError(
+            "A delivery order is required for linked receipt lines.",
+          );
         }
 
         const now = new Date();
@@ -1163,6 +1232,7 @@ export function createDrizzleDeliveriesService(
             accountId: auth.accountId,
             deliveryId: createdDelivery.id,
             variantId: item.variantId,
+            deliveryOrderItemId: item.deliveryOrderItemId ?? null,
             lotId: lot.id,
             quantity: item.quantity,
             expiresAt: item.expiresAt,
@@ -1172,6 +1242,20 @@ export function createDrizzleDeliveriesService(
             createdAt: now,
             updatedAt: now,
           });
+
+          if (input.deliveryOrderId && item.deliveryOrderItemId) {
+            await tx
+              .update(deliveryOrderItems)
+              .set({
+                receivedQuantity: sql`${deliveryOrderItems.receivedQuantity} + ${item.quantity}`,
+              })
+              .where(
+                and(
+                  eq(deliveryOrderItems.accountId, auth.accountId),
+                  eq(deliveryOrderItems.id, item.deliveryOrderItemId),
+                ),
+              );
+          }
 
           if (shouldUpdatePrices && item.unitPurchasePriceGross !== null) {
             latestPriceByVariant.set(
@@ -1196,6 +1280,34 @@ export function createDrizzleDeliveriesService(
                 ),
               );
           }
+        }
+
+        if (input.deliveryOrderId) {
+          const [remaining] = await tx
+            .select({ count: sql<number>`count(*)` })
+            .from(deliveryOrderItems)
+            .where(
+              and(
+                eq(deliveryOrderItems.accountId, auth.accountId),
+                eq(deliveryOrderItems.deliveryOrderId, input.deliveryOrderId),
+                sql`${deliveryOrderItems.receivedQuantity} < ${deliveryOrderItems.quantity}`,
+              ),
+            );
+          await tx
+            .update(deliveryOrders)
+            .set({
+              status:
+                Number(remaining?.count ?? 0) === 0
+                  ? "RECEIVED"
+                  : "PARTIALLY_RECEIVED",
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(deliveryOrders.accountId, auth.accountId),
+                eq(deliveryOrders.id, input.deliveryOrderId),
+              ),
+            );
         }
 
         await tx.insert(auditLogs).values({
@@ -1277,6 +1389,12 @@ export function createDrizzleDeliveriesService(
             ),
           )
           .orderBy(asc(deliveryItems.id));
+
+        if (existingItems.some((item) => item.deliveryOrderItemId)) {
+          throw new ConflictError(
+            "Edit this receipt from its delivery order to keep received quantities in sync.",
+          );
+        }
 
         const existingById = new Map(
           existingItems.map((item) => [item.id, item]),
@@ -1831,6 +1949,12 @@ export function createDrizzleDeliveriesService(
             ),
           )
           .orderBy(asc(deliveryItems.id));
+
+        if (existingItems.some((item) => item.deliveryOrderItemId)) {
+          throw new ConflictError(
+            "This receipt is linked to a delivery order and cannot be deleted here.",
+          );
+        }
 
         const totalByVariant = new Map<string, number>();
         for (const item of existingItems) {

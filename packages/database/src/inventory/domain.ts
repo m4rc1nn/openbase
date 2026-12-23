@@ -37,7 +37,9 @@ export type InventoryDomainErrorCode =
   | "INVALID_ADJUSTMENT_DELTA"
   | "INVALID_EXPIRY_DATE"
   | "IDEMPOTENCY_KEY_REUSED"
-  | "BUNDLE_STOCK_IS_COMPUTED";
+  | "BUNDLE_STOCK_IS_COMPUTED"
+  | "LOT_NOT_FOUND"
+  | "INSUFFICIENT_LOT_STOCK";
 
 export class InventoryDomainError extends Error {
   readonly code: InventoryDomainErrorCode;
@@ -93,6 +95,13 @@ export function hashStockAdjustmentRequest(
           variantId: input.variantId,
           movementType: input.movementType,
           delta: input.delta,
+          lotId: input.lotId ?? null,
+          ...(input.expiredOnly
+            ? {
+                expiredOnly: true,
+                expectedLotUpdatedAt: input.expectedLotUpdatedAt,
+              }
+            : {}),
           expiresAt: input.expiresAt ?? null,
           reason: input.reason,
         };
@@ -228,6 +237,7 @@ function toInventoryLevelDto(params: {
     reserved: level.reserved,
     unreserved: computeUnreservedStock(level.onHand, level.reserved),
     safetyStock: level.safetyStock,
+    soldLast30Days: 0,
     sellable: computeSellableStock(
       level.onHand,
       level.reserved,
@@ -428,6 +438,9 @@ export async function deductInventoryLotsFefoInTx(
     quantity: number;
     now: Date;
     includeExpired: boolean;
+    lotId?: string;
+    expiredOnly?: boolean;
+    expectedLotUpdatedAt?: string;
   },
 ): Promise<{ deducted: number; shortfall: number }> {
   if (params.quantity <= 0) {
@@ -440,7 +453,13 @@ export async function deductInventoryLotsFefoInTx(
     eq(inventoryLots.variantId, params.variantId),
     gt(inventoryLots.remainingQuantity, 0),
   ];
+  if (params.lotId) {
+    eligibilityConditions.push(eq(inventoryLots.id, params.lotId));
+  }
 
+  if (params.expiredOnly) {
+    eligibilityConditions.push(sql`${inventoryLots.expiresAt} < current_date`);
+  }
   if (!params.includeExpired) {
     const nonExpiredPredicate = or(
       isNull(inventoryLots.expiresAt),
@@ -471,6 +490,35 @@ export async function deductInventoryLotsFefoInTx(
           lot.expiresAt >= todayIso),
     )
     .sort(compareInventoryLotsFefo);
+
+  if (params.lotId && eligibleLots.length === 0) {
+    throw new InventoryDomainError(
+      "LOT_NOT_FOUND",
+      "The selected stock batch is no longer available.",
+    );
+  }
+  const selectedQuantity = eligibleLots.reduce(
+    (total, lot) => total + lot.remainingQuantity,
+    0,
+  );
+  if (
+    params.expiredOnly &&
+    (selectedQuantity !== params.quantity ||
+      !params.expectedLotUpdatedAt ||
+      eligibleLots[0]?.updatedAt.getTime() !==
+        Date.parse(params.expectedLotUpdatedAt))
+  ) {
+    throw new InventoryDomainError(
+      "STOCK_VERSION_CONFLICT",
+      "The expired lot changed. Refresh stock before disposal.",
+    );
+  }
+  if (params.lotId && selectedQuantity < params.quantity) {
+    throw new InventoryDomainError(
+      "INSUFFICIENT_LOT_STOCK",
+      "The selected stock batch does not contain enough units.",
+    );
+  }
 
   let remainingToDeduct = params.quantity;
   let deducted = 0;
@@ -709,6 +757,16 @@ export async function applyStockAdjustmentInTx(
     movementType = params.movementTypeOverride ?? input.movementType;
   }
 
+  if (
+    input.mode === "DELTA" &&
+    input.expiredOnly &&
+    (!input.lotId || input.delta >= 0 || input.movementType !== "ADJUSTMENT")
+  ) {
+    throw new InventoryDomainError(
+      "INVALID_ADJUSTMENT_DELTA",
+      "Expired stock disposal requires a negative adjustment on a specific lot.",
+    );
+  }
   const newOnHand = level.onHand + deltaOnHand;
   if (newOnHand < 0) {
     throw new InventoryDomainError(
@@ -789,6 +847,10 @@ export async function applyStockAdjustmentInTx(
       quantity: Math.abs(deltaOnHand),
       now,
       includeExpired: true,
+      lotId: input.mode === "DELTA" ? input.lotId : undefined,
+      expiredOnly: input.mode === "DELTA" && input.expiredOnly,
+      expectedLotUpdatedAt:
+        input.mode === "DELTA" ? input.expectedLotUpdatedAt : undefined,
     });
   }
 

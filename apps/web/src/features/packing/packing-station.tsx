@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { OrderStatus } from "@openbase/contracts";
-import { PackageCheck, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, PackageCheck, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@/components/openbase/empty-state";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -11,6 +11,7 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUiStore } from "@/stores/ui-store";
+import { requiresReview } from "./packing-state";
 import { PackingQueue } from "./packing-queue";
 import { PackingWorkspace } from "./packing-workspace";
 import { ShipmentDispatchPanel } from "./shipment-dispatch-panel";
@@ -20,6 +21,7 @@ import {
 } from "./sound-feedback";
 import {
   useIntegrationSummariesQuery,
+  usePackableOrdersQuery,
   useOrderDetailQuery,
   useUpdateOrderStatusMutation,
 } from "./use-packing-queries";
@@ -38,14 +40,26 @@ export function PackingStation() {
   );
   const activeOrderId = urlOrderId ?? selectedOrderId;
 
+  const [selectedIntegrationId, setSelectedIntegrationId] = useState("all");
+  const [activeSearchTerm, setActiveSearchTerm] = useState<string>();
+  const queue = usePackableOrdersQuery(activeSearchTerm);
+  const nextOrder = queue.orders.find(
+    (order) =>
+      order.id !== activeOrderId &&
+      order.status === OrderStatus.PAID &&
+      !requiresReview(order) &&
+      (selectedIntegrationId === "all" ||
+        order.integrationId === selectedIntegrationId),
+  );
   const detailQuery = useOrderDetailQuery(activeOrderId);
   const integrationsQuery = useIntegrationSummariesQuery();
   const statusMutation = useUpdateOrderStatusMutation();
 
-  const sourceIntegrationName = detailQuery.data
+  const detail = detailQuery.data;
+  const sourceIntegration = detail
     ? (integrationsQuery.data?.data ?? []).find(
-        (item) => item.id === detailQuery.data.order.integrationId,
-      )?.name
+        (item) => item.id === detail.order.integrationId,
+      )
     : undefined;
 
   const handleSelectOrder = (orderId: string) => {
@@ -56,34 +70,42 @@ export function PackingStation() {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  const handleMarkAsPacked = () => {
-    if (!activeOrderId) {
-      return;
-    }
-    statusMutation.mutate(
-      {
+  const handleMarkAsPacked = async () => {
+    if (
+      !activeOrderId ||
+      statusMutation.isPending ||
+      detail?.order.id !== activeOrderId ||
+      detail.order.status !== OrderStatus.PAID ||
+      requiresReview(detail.order)
+    )
+      return false;
+    try {
+      const updated = await statusMutation.mutateAsync({
         orderId: activeOrderId,
         payload: {
           status: OrderStatus.PACKED,
           reason: "Packed at warehouse packing station",
         },
-      },
-      {
-        onSuccess: () => {
-          playPackingConfirmSound(soundEnabled);
-        },
-        onError: () => {
-          playPackingErrorSound(soundEnabled);
-        },
-      },
-    );
+      });
+      if (updated.status !== OrderStatus.PACKED || updated.id !== activeOrderId)
+        return false;
+      playPackingConfirmSound(soundEnabled);
+      return true;
+    } catch {
+      playPackingErrorSound(soundEnabled);
+      return false;
+    }
+  };
+
+  const startNext = () => {
+    if (nextOrder) handleSelectOrder(nextOrder.id);
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t("pageTitle")}
-        description={t("pageSubtitle")}
+        className="print:hidden"
         actions={
           <Button
             type="button"
@@ -107,18 +129,31 @@ export function PackingStation() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]">
+      <div className="packing-print grid items-start gap-4 lg:grid-cols-[305px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)]">
         <PackingQueue
+          queueQuery={queue}
+          activeSearchTerm={activeSearchTerm}
+          setActiveSearchTerm={setActiveSearchTerm}
+          selectedIntegrationId={selectedIntegrationId}
+          setSelectedIntegrationId={setSelectedIntegrationId}
           selectedOrderId={activeOrderId}
           onSelectOrder={handleSelectOrder}
+          integrations={integrationsQuery.data?.data ?? []}
         />
 
-        <div className="space-y-6">
+        <div className="flex min-w-0 flex-col gap-3">
           {!activeOrderId ? (
             <EmptyState
               icon={<PackageCheck className="size-5" />}
               title={t("workspace.noOrderTitle")}
               description={t("workspace.noOrderDescription")}
+              action={
+                nextOrder && !queue.isFetching ? (
+                  <Button onClick={startNext}>
+                    {t("workspace.start")} <ArrowRight aria-hidden="true" />
+                  </Button>
+                ) : undefined
+              }
             />
           ) : detailQuery.isPending ? (
             <div aria-busy="true" className="space-y-4">
@@ -132,23 +167,30 @@ export function PackingStation() {
               title={t("workspace.orderErrorTitle")}
               className="rounded-xl p-4"
             />
-          ) : detailQuery.data ? (
-            <>
-              <PackingWorkspace
-                key={detailQuery.data.order.id}
-                detail={detailQuery.data}
-                sourceIntegrationName={sourceIntegrationName}
-                isMarkingPacked={statusMutation.isPending}
-                markPackedError={statusMutation.error}
-                onMarkAsPacked={handleMarkAsPacked}
-              />
-
-              <ShipmentDispatchPanel
-                key={`dispatch-${detailQuery.data.order.id}`}
-                detail={detailQuery.data}
-                soundEnabled={soundEnabled}
-              />
-            </>
+          ) : detail ? (
+            <PackingWorkspace
+              key={detail.order.id}
+              detail={detail}
+              sourceIntegrationName={sourceIntegration?.name}
+              sourceIntegrationProvider={sourceIntegration?.provider}
+              isMarkingPacked={statusMutation.isPending}
+              markPackedError={statusMutation.error}
+              soundEnabled={soundEnabled}
+              onMarkAsPacked={() => void handleMarkAsPacked()}
+              renderDispatch={(ready) => (
+                <ShipmentDispatchPanel
+                  detail={detail}
+                  soundEnabled={soundEnabled}
+                  packing={{
+                    ready,
+                    pending: statusMutation.isPending,
+                    pack: handleMarkAsPacked,
+                    next:
+                      nextOrder && !queue.isFetching ? startNext : undefined,
+                  }}
+                />
+              )}
+            />
           ) : null}
         </div>
       </div>

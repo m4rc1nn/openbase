@@ -9,9 +9,11 @@ export function mapInventoryDomainError(err: unknown): never {
   if (err instanceof InventoryDomainError) {
     switch (err.code) {
       case "VARIANT_NOT_FOUND":
+      case "LOT_NOT_FOUND":
         throw new NotFoundError(err.message);
       case "STOCK_VERSION_CONFLICT":
       case "INSUFFICIENT_PHYSICAL_STOCK":
+      case "INSUFFICIENT_LOT_STOCK":
         throw new ConflictError(err.message);
       case "NEGATIVE_ON_HAND":
       case "INVALID_ADJUSTMENT_DELTA":

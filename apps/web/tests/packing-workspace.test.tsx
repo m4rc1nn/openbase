@@ -5,6 +5,7 @@ import {
 } from "@openbase/contracts";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { OrderSource } from "@/features/orders/order-source";
 import { PackingWorkspace } from "@/features/packing/packing-workspace";
 import { ApiProblemError } from "@/lib/api/errors";
 import { createTestWrapper } from "./test-utils";
@@ -64,7 +65,58 @@ afterEach(() => {
 });
 
 describe("PackingWorkspace", () => {
-  it("renders read-only line items with SKU, EAN, quantity, and direct Mark order as Packed action", () => {
+  it("shows item prices, shipping cost, and the source account", () => {
+    const detail = makeDetail();
+    const pricedDetail = {
+      ...detail,
+      order: {
+        ...detail.order,
+        metadata: { deliveryCostAmount: "12.00", deliveryCostCurrency: "PLN" },
+      },
+    };
+
+    render(
+      <PackingWorkspace
+        detail={pricedDetail}
+        sourceIntegrationName="Allegro Sklep Główny"
+        sourceIntegrationProvider="ALLEGRO"
+        isMarkingPacked={false}
+        markPackedError={null}
+        onMarkAsPacked={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "pl" }) },
+    );
+
+    expect(screen.getByText("Źródło:")).toBeDefined();
+    expect(screen.getByText("Konto:")).toBeDefined();
+    expect(screen.getByText("Allegro (Marketplace)")).toBeDefined();
+    expect(screen.getByText("Allegro Sklep Główny")).toBeDefined();
+    expect(screen.getByText(/Cena sztuki:/)).toBeDefined();
+    expect(screen.getByText(/Razem:.*199,00/)).toBeDefined();
+    expect(screen.getByText("Wartość produktów")).toBeDefined();
+    expect(screen.getByText("Koszt wysyłki")).toBeDefined();
+    expect(screen.getByText("Razem z zamówienia")).toBeDefined();
+    expect(screen.getByText("12,00 zł")).toBeDefined();
+  });
+
+  it("links only Allegro orders to the source by escaped external ID", () => {
+    const order = {
+      ...makeDetail(OrderStatus.PAID).order,
+      orderNumber: 10038,
+      externalOrderId: "a+b/123&limit=1",
+    };
+    const { rerender } = render(<OrderSource order={order} allegro />, {
+      wrapper: createTestWrapper({ locale: "pl" }),
+    });
+    expect(screen.getByText("#10038")).toBeDefined();
+    expect(screen.getByRole("link").getAttribute("href")).toBe(
+      "https://salescenter.allegro.com/orders?query=a%2Bb%2F123%26limit%3D1",
+    );
+    rerender(<OrderSource order={order} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("counts one unit per scan, rejects wrong and surplus codes and gates packing", () => {
     const onMarkAsPacked = vi.fn();
 
     render(
@@ -82,7 +134,9 @@ describe("PackingWorkspace", () => {
       screen.getByRole("button", { name: "ID: ALG-PACK-1" }),
     ).toBeDefined();
     expect(screen.getByText("WAW22M")).toBeDefined();
-    expect(screen.getByText("Mechanical Keyboard")).toBeDefined();
+    expect(
+      screen.getByRole("checkbox", { name: /Mechanical Keyboard/i }),
+    ).toBeDefined();
     expect(screen.getByText("SKU: KB-01")).toBeDefined();
     expect(screen.getByText("EAN: 5900000000011")).toBeDefined();
     expect(screen.getByText("Qty: 2")).toBeDefined();
@@ -91,7 +145,21 @@ describe("PackingWorkspace", () => {
     const markPackedBtn = screen.getByRole("button", {
       name: /mark order as packed/i,
     }) as HTMLButtonElement;
+    expect(markPackedBtn.disabled).toBe(true);
+    const field = screen.getByRole("textbox", { name: /scan ean/i });
+    function scan(code: string) {
+      fireEvent.change(field, { target: { value: code } });
+      fireEvent.submit(field);
+    }
+    scan("wrong");
+    expect(screen.getByRole("alert").textContent).toMatch(/not found/i);
+    scan("5900000000011");
+    expect(screen.getByText("1 of 2 units")).toBeDefined();
+    expect(markPackedBtn.disabled).toBe(true);
+    scan("KB-01");
     expect(markPackedBtn.disabled).toBe(false);
+    scan("KB-01");
+    expect(screen.getByRole("alert").textContent).toMatch(/already/i);
 
     fireEvent.click(markPackedBtn);
     expect(onMarkAsPacked).toHaveBeenCalledTimes(1);

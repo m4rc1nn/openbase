@@ -22,6 +22,7 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 ### Mandatory Indexes:
 
 - **Tenant / Organization ID:** Every multi-account table must index `organization_id` / `account_id`.
+- **Order numbers:** Migration 0026 adds a nullable bigint with a separate sequence default starting at 10001. Use `pnpm run db:migrate` to backfill missing numbers in committed batches of 1000 and create the unique index concurrently. Numbers are instance-wide, may have gaps, and never replace tenant-scoped IDs.
 - **External Order Identifiers:** Fast lookups by marketplace reference:
   - `UNIQUE INDEX ON orders (integration_id, external_order_id)`
 - **Order Status & Workflow State:**
@@ -40,6 +41,7 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - Partial indexes: `inventory_lots_fifo_active_idx (account_id, variant_id, received_at ASC, id ASC) WHERE remaining_quantity > 0` and `inventory_lots_expiry_active_idx (account_id, variant_id, expires_at ASC) WHERE remaining_quantity > 0 AND expires_at IS NOT NULL`.
   - **Deployment order & backfill:** Complete migration `0013_purple_omega_flight.sql` (including its idempotent, tenant-isolated remainder backfill) before starting lot-aware application instances.
   - **FEFO & reconciliation invariant:** `inventory_levels` remains the authoritative source of truth for stock, reservations, and marketplace sync. New positive `onHand` mutations (`DELTA > 0`, `SET` increase, `OPENING_BALANCE`, explicit offer stock initialization) create lots, while negative `onHand` mutations deduct active lots in deterministic FEFO order (`expires_at ASC NULLS LAST, received_at ASC, id ASC` with `FOR UPDATE`) in the same transaction:
+    - Manual stock receipts may carry an expiry date and create a distinct lot. Manual stock removals may optionally target one active lot by `lotId`; the selected lot is locked and the transaction rejects stale or insufficient lot quantities. When no lot is selected, manual removals retain the FEFO deduction behavior.
     - **Order `DISPATCHED` / `DELIVERED`** excludes already-expired lots (`expires_at < CURRENT_DATE` UTC) completely so customer sales only consume non-expired stock (soonest-expiring valid dated lots first, then undated lots oldest-received first). Every path transitioning an order into `DISPATCHED` or `DELIVERED` from a non-fulfilled status (REST single/batch status updates, Temporal handover confirmation `confirmOrderDispatched`, and inbound marketplace sync) MUST execute `fulfillOrderInventoryInTx` atomically inside the same PostgreSQL transaction (`SELECT ... FOR UPDATE` on `orders` and `inventory_reservations`) for strictly `exactly-once` fulfillment safe against retries. `OrderStatus.DELIVERED` is reached automatically when all active (non-cancelled) shipments on a `DISPATCHED` order report `DELIVERED` via carrier tracking, when Allegro `fulfillment.status` is `PICKED_UP`, or via manual operator transition.
     - **Order `RETURNED`** does NOT automatically restore stock or mutate `inventory_levels`; physical returns require a separate manual inspection and stock receipt/adjustment workflow.
     - **Manual stock reductions** (`DELTA < 0`, `SET` decrease) include already-expired lots so operators clear expired stock first (earliest expiry first, then undated lots oldest-received first).
@@ -79,6 +81,9 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 - **Short-Lived Bulk-Edit Selection Sessions (`0023_gorgeous_union_jack.sql`):**
   - `bulk_edit_selections` stores `(id, account_id, created_by_user_id, entity_type, entity_ids, expires_at, created_at)` indexed by `(account_id, expires_at)` so selecting more than 50 rows (`50 < N <= 2500`) across `/products`, `/sets`, or `/marketplace-offers` passes a compact `?selectionId=<uuid>` to bulk-edit workspaces without overflowing browser/proxy URL length limits.
   - `product_bulk_edits.response_payload` stores idempotent bulk-edit responses across products, sets (`sets:` key prefix), and marketplace offers (`offers:` key prefix).
+- **Delivery Orders (`0024_hesitant_rocket_racer.sql`):**
+  - `delivery_orders` and `delivery_order_items` persist supplier purchase order documents separately from `deliveries` goods receipts. Documents use tenant-scoped sequential `ZD/YYYY/NNNN` numbers and FK-bound catalog variants; creating an order does not change inventory quantities.
+  - Migration `0025_military_wither.sql` adds `received_quantity` and a tenant-safe link from `delivery_items` to source order lines. Receiving creates inventory movements, lots, goods receipt rows, and received-quantity progress in one transaction. Linked receipts cannot be edited or deleted from the generic delivery workspace because that would desynchronize the source order.
 
 ---
 
@@ -90,3 +95,11 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 2. **Breaking Changes Pattern (Expand/Contract):**
    - If renaming a column: Step 1: Add new column. Step 2: Write to both. Step 3: Backfill. Step 4: Read from new. Step 5: Remove old column in a subsequent release.
 3. **Review Migration SQL:** Before applying any migration, agents must inspect the generated `.sql` file in `packages/database/drizzle/` to confirm safety.
+
+## Inventory lots and expiry
+
+Lot splits redistribute initial and remaining quantities equally, retaining consumed units on the original lot. Copy receipt provenance, unit cost, currency, delivery order item and movement reference. Lock receipts before lots in stable order. No stock ledger entry for a split. Disposal is a negative, idempotent adjustment against a locked, still expired lot with matching timestamp and remaining quantity.
+
+## Stocktakes and manual orders
+
+Migration 0027 adds account-scoped stocktakes with versioned JSONB lines. Posting is final. Physical differences use the shared SET operation with the captured stock version. Manual orders reference one inactive MANUAL source per account, created under an account advisory lock. Never synchronize this source. The external request UUID and payload digest protect retries.

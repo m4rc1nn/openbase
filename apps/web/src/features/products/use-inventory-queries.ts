@@ -48,8 +48,12 @@ export function useInventoryLots(
   });
 }
 
-export function useInfiniteInventoryLevels(filters: InventoryLevelsQuery) {
+export function useInfiniteInventoryLevels(
+  filters: InventoryLevelsQuery,
+  enabled = true,
+) {
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.inventory.levels(filters),
     initialPageParam: initialCursor,
     queryFn: ({ pageParam, signal }) =>
@@ -69,8 +73,10 @@ export function useInfiniteInventoryLevels(filters: InventoryLevelsQuery) {
 
 export function useInfiniteInventoryMovements(
   filters: InventoryMovementsQuery,
+  enabled = true,
 ) {
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.inventory.movements(filters),
     initialPageParam: initialCursor,
     queryFn: ({ pageParam, signal }) =>

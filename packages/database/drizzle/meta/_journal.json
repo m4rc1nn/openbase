@@ -169,6 +169,34 @@
       "when": 1797971376614,
       "tag": "0023_gorgeous_union_jack",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798020479779,
+      "tag": "0024_hesitant_rocket_racer",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798021678237,
+      "tag": "0025_military_wither",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798031060390,
+      "tag": "0026_order_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798058588094,
+      "tag": "0027_stocktakes",
+      "breakpoints": true
     }
   ]
 }

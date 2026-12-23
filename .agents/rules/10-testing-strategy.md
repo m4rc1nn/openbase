@@ -145,3 +145,11 @@ Before reporting any code task complete, the agent must verify:
 2. `pnpm run check-types` (Zero TypeScript errors)
 3. `pnpm run lint` (Zero ESLint warnings)
 4. `pnpm run format` (Prettier clean)
+
+### Picking and delivery documents
+
+Cover per-unit scanning, rejected codes, component quantities, packing guards, gross price ranges and partial receipts. A receipt retry must retain its key for unchanged lines. Verify print isolation for delivery orders. With DATABASE_URL set to a migrated disposable database, run `pnpm run test:integration` and `RUN_PG_INTEGRATION=true pnpm --filter @openbase/api run test tests/services/delivery-orders.integration.test.ts`. Check timestamp ties, unique order numbers, partial and full receipts, duplicate request handling and the stock balance after an excessive receipt is refused.
+
+## Stocktakes and manual orders
+
+Set RUN_PG_INTEGRATION=true and DATABASE_URL to a disposable migrated PostgreSQL database to exercise tests/routes/v1/stock-operations.test.ts in apps/api. Verify draft isolation, stale counts, shortage rollback, retries, release and dispatch. The test creates a dedicated account.

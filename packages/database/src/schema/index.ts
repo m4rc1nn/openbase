@@ -18,6 +18,7 @@ export * from "./bulk-edit-selections";
 export * from "./bundles";
 export * from "./inventory";
 export * from "./deliveries";
+export * from "./delivery-orders";
 export * from "./product-listings";
 export * from "./import-runs";
 export * from "./marketplace-offers";

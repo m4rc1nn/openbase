@@ -40,6 +40,7 @@ import {
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
+import { CatalogSectionNav } from "@/components/openbase/catalog-section-nav";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
@@ -100,6 +101,7 @@ function buildSetsUrl(
 export function SetsCatalog() {
   const t = useTranslations("bundles");
   const tCommon = useTranslations("common");
+  const tNav = useTranslations("nav");
   const tTable = useTranslations("dataTable");
   const toast = useToast();
   const router = useRouter();
@@ -316,6 +318,12 @@ export function SetsCatalog() {
             <span>{t("newSetButton")}</span>
           </Button>
         }
+      />
+
+      <CatalogSectionNav
+        active="sets"
+        productsLabel={tNav("products.label")}
+        setsLabel={t("pageTitle")}
       />
 
       <DataTableToolbar

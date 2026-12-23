@@ -304,3 +304,36 @@ export const inventoryBulkAdjustments = pgTable(
     ),
   ],
 );
+
+export const stocktakes = pgTable(
+  "stocktakes",
+  {
+    id: uuid("id").defaultRandom().$defaultFn(generateUuidV7).primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    actor: text("actor").notNull(),
+    scope: text("scope", { enum: ["full", "partial"] }).notNull(),
+    lines: jsonb("lines")
+      .$type<
+        Array<{
+          id: string;
+          name: string;
+          sku: string;
+          ean: string | null;
+          onHand: number;
+          version: number;
+          count: number | null;
+        }>
+      >()
+      .notNull(),
+    revision: integer("revision").default(1).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("stocktakes_account_updated_idx").on(t.accountId, t.updatedAt.desc()),
+  ],
+);

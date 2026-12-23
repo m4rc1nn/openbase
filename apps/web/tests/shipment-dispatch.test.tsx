@@ -83,6 +83,91 @@ afterEach(() => {
 });
 
 describe("ShipmentDispatchPanel", () => {
+  it("waits for packing to succeed and never dispatches when the status update failed", async () => {
+    const pack = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const post = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/v1/integrations/summaries"))
+        return Response.json({ data: SAMPLE_INTEGRATIONS });
+      if (init?.method === "POST") post(input);
+      return Response.json(
+        { title: "Unavailable", status: 503 },
+        { status: 503 },
+      );
+    });
+    render(
+      <ShipmentDispatchPanel
+        detail={makeDetail(OrderStatus.PAID)}
+        packing={{ ready: true, pending: false, pack }}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+    const action = await screen.findByRole("button", {
+      name: /pack and prepare label/i,
+    });
+    fireEvent.click(action);
+    await waitFor(() => expect(pack).toHaveBeenCalledTimes(1));
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(action);
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(pack).toHaveBeenCalledTimes(2);
+  });
+
+  it("preloads an existing PDF for printing and releases it on exit", async () => {
+    const revokeObjectURL = vi.fn();
+    class LabelURL extends URL {
+      static override createObjectURL = vi.fn(() => "blob:packing-pdf");
+      static override revokeObjectURL = revokeObjectURL;
+    }
+    vi.stubGlobal("URL", LabelURL);
+    try {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input) =>
+          String(input).includes("/label?")
+            ? new Response("%PDF-1.7", {
+                headers: { "content-type": "application/pdf" },
+              })
+            : Response.json({ data: SAMPLE_INTEGRATIONS }),
+        );
+      const { unmount } = render(
+        <ShipmentDispatchPanel
+          detail={{
+            ...makeDetail(),
+            shipment: {
+              id: "s1",
+              carrier: "INPOST",
+              trackingNumber: "INP-1",
+              trackingUrl: null,
+              status: "CREATED",
+              labelFormat: "PDF",
+              hasLabel: true,
+            },
+          }}
+        />,
+        { wrapper: createTestWrapper({ locale: "en" }) },
+      );
+      await waitFor(() =>
+        expect(
+          screen
+            .getByRole("link", { name: /open to print/i })
+            .getAttribute("href"),
+        ).toBe("blob:packing-pdf"),
+      );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/api/proxy/v1/shipments/${ORDER_ID}/label?disposition=inline`,
+        expect.objectContaining({ cache: "no-store" }),
+      );
+      unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:packing-pdf");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("filters active courier integrations and validates package constraints before dispatching", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ data: SAMPLE_INTEGRATIONS }), {
@@ -99,7 +184,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
+    expect(await screen.findByText("InPost ShipX")).toBeDefined();
     expect(screen.queryByText(/inpost disabled/i)).toBeNull();
     expect(screen.queryByText("Allegro Store (ALLEGRO)")).toBeNull();
     expect(
@@ -193,7 +278,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    await screen.findByText("InPost ShipX (INPOST)");
+    await screen.findByText("InPost ShipX");
 
     const confirmSoundSpy = vi
       .spyOn(soundModule, "playPackingConfirmSound")
@@ -297,7 +382,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    await screen.findByText("InPost ShipX (INPOST)");
+    await screen.findByText("InPost ShipX");
     fireEvent.click(
       screen.getByRole("button", { name: /create \/ get shipping label/i }),
     );
@@ -589,7 +674,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("WzA Konto A (ALLEGRO_WZA)")).toBeDefined();
+    expect(await screen.findByText("WzA Konto A")).toBeDefined();
     expect(
       screen.getByText(/linked to sales channel: allegro konto a/i),
     ).toBeDefined();
@@ -598,12 +683,12 @@ describe("ShipmentDispatchPanel", () => {
     const allegroOptionTexts = allegroOptions.map(
       (opt) => opt.textContent ?? "",
     );
-    expect(
-      allegroOptionTexts.some((t) => t.includes("WzA Konto A (ALLEGRO_WZA)")),
-    ).toBe(true);
-    expect(
-      allegroOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
-    ).toBe(true);
+    expect(allegroOptionTexts.some((t) => t.includes("WzA Konto A"))).toBe(
+      true,
+    );
+    expect(allegroOptionTexts.some((t) => t.includes("InPost ShipX"))).toBe(
+      true,
+    );
     expect(allegroOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
     unmount();
 
@@ -619,15 +704,15 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
+    expect(await screen.findByText("InPost ShipX")).toBeDefined();
     fireEvent.click(screen.getByRole("combobox", { name: /courier/i }));
     const shopifyOptions = await screen.findAllByRole("option");
     const shopifyOptionTexts = shopifyOptions.map(
       (opt) => opt.textContent ?? "",
     );
-    expect(
-      shopifyOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
-    ).toBe(true);
+    expect(shopifyOptionTexts.some((t) => t.includes("InPost ShipX"))).toBe(
+      true,
+    );
     expect(shopifyOptionTexts.some((t) => /wza konto a/i.test(t))).toBe(false);
     expect(shopifyOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
   });

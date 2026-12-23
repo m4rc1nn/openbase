@@ -28,7 +28,11 @@ import {
   useTablePageSize,
 } from "@/components/data-table";
 import { parseVerticalClipboard } from "@/components/bulk-edit";
-import { NAV_GROUPS, PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
+import {
+  NAV_GROUPS,
+  PRIMARY_NAV_ITEMS,
+  resolveActiveNavContext,
+} from "@/components/layout/navigation";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { ToastProvider, useToast } from "@/components/openbase/toast-provider";
 import { createTestWrapper } from "./test-utils";
@@ -568,11 +572,12 @@ describe("ToastProvider and grouped navigation", () => {
     expect(screen.getByRole("alert").textContent).toContain("Sync failed");
   });
 
-  it("organizes primary navigation into four operational groups without inventory or warehouses", () => {
+  it("keeps Products and Inventory separate and places sets under Products", () => {
     expect(NAV_GROUPS.map((g) => g.key)).toEqual([
       "overview",
       "fulfillment",
       "catalog",
+      "warehouse",
       "settings",
     ]);
     expect(PRIMARY_NAV_ITEMS.map((item) => item.href)).toEqual([
@@ -580,12 +585,14 @@ describe("ToastProvider and grouped navigation", () => {
       "/orders",
       "/packing",
       "/products",
-      "/sets",
-      "/deliveries",
       "/marketplace-offers",
+      "/inventory",
+      "/delivery-orders",
       "/integrations",
       "/settings/users",
     ]);
+    expect(resolveActiveNavContext("/sets").item.href).toBe("/products");
+    expect(resolveActiveNavContext("/deliveries").item.href).toBe("/inventory");
   });
 });
 

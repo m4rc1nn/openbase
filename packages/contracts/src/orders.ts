@@ -183,6 +183,7 @@ export const OrderSummarySchema = Type.Object(
     accountId: Type.String({ format: "uuid" }),
     integrationId: Type.String({ format: "uuid" }),
     externalOrderId: Type.String(),
+    orderNumber: Type.Optional(Type.Integer({ minimum: 1 })),
     status: OrderStatusSchema,
     paymentStatus: PaymentStatusSchema,
     customerName: Type.String(),

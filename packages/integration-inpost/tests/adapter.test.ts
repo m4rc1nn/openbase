@@ -91,6 +91,7 @@ describe("InPostCourierAdapter (Fixture Replay)", () => {
     const adapter = new InPostCourierAdapter({ fetcher: mockFetcher });
     const result = await adapter.createShipment(credentials, {
       orderId: "018d4d7a-1234-7000-8000-000000000001",
+      reference: "#10038",
       sender: {
         name: "Magazyn Centralny",
         street: "Magazynowa",
@@ -134,6 +135,7 @@ describe("InPostCourierAdapter (Fixture Replay)", () => {
       parsedPayload.parcels[0] &&
       isRecord(parsedPayload.parcels[0])
     ) {
+      expect(parsedPayload.reference).toBe("#10038");
       expect(parsedPayload.service).toBe("inpost_locker_standard");
       expect(parsedPayload.custom_attributes.target_point).toBe("WAW01M");
       expect(parsedPayload.parcels[0].template).toBe("medium");

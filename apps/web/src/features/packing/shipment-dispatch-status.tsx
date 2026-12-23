@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ShipmentDispatchStatusResponse } from "@openbase/contracts";
 import {
   AlertCircle,
@@ -15,6 +15,55 @@ import { useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { toSafeExternalUrl } from "@/lib/safe-url";
+
+function LabelPrintLink({ orderId }: { orderId: string }) {
+  const t = useTranslations("packing.dispatch");
+  const source = getShipmentLabelUrl(orderId, "inline");
+  const [pdfUrl, setPdfUrl] = useState<string>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let localUrl: string | undefined;
+    async function prepareLabel() {
+      try {
+        const response = await fetch(source, {
+          signal: controller.signal,
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (
+          !response.ok ||
+          response.headers.get("content-type")?.split(";")[0]?.trim() !==
+            "application/pdf"
+        )
+          return;
+        const pdf = await response.blob();
+        if (controller.signal.aborted || !pdf.size) return;
+        localUrl = URL.createObjectURL(pdf);
+        setPdfUrl(localUrl);
+      } catch {
+        // The original link still opens the authenticated endpoint on demand.
+      }
+    }
+    void prepareLabel();
+    return () => {
+      controller.abort();
+      if (localUrl) URL.revokeObjectURL(localUrl);
+    };
+  }, [source]);
+
+  return (
+    <a
+      href={pdfUrl ?? source}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={buttonVariants({ variant: "default", size: "sm" })}
+    >
+      <Printer aria-hidden="true" className="size-3.5" />
+      <span>{t("openToPrintLabel")}</span>
+    </a>
+  );
+}
 
 export interface ShipmentSuccessBannerProps {
   readonly orderId: string;
@@ -73,15 +122,10 @@ export function ShipmentSuccessBanner({
       <div className="flex flex-wrap items-center gap-2">
         {hasLabel ? (
           <>
-            <a
-              href={getShipmentLabelUrl(orderId, "inline")}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({ variant: "default", size: "sm" })}
-            >
-              <Printer aria-hidden="true" className="size-3.5" />
-              <span>{t("openToPrintLabel")}</span>
-            </a>
+            <LabelPrintLink
+              key={`${orderId}:${trackingNumber}`}
+              orderId={orderId}
+            />
             <a
               href={getShipmentLabelUrl(orderId, "attachment")}
               download
