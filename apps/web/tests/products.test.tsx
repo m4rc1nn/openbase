@@ -438,6 +438,7 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
         totalOnHand: 8,
         totalReserved: 2,
         totalSellable: 6,
+        purchasePriceGross: "29.99",
         minStockAlert: 10,
         isBelowMinStock: true,
         plannedIncomingQuantity: 25,
@@ -478,7 +479,8 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
     expect(screen.getByText("Min 10")).toBeDefined();
     expect(screen.getByText("+25 planned")).toBeDefined();
     expect(screen.getByText("18 sold")).toBeDefined();
-    expect(screen.getByText("~10 d. left")).toBeDefined();
+    expect(screen.queryByText("~10 d. left")).toBeNull();
+    expect(screen.queryByText(/PLN/)).toBeNull();
     expect(screen.getByText("6 avail.")).toBeDefined();
   });
 

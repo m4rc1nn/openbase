@@ -18,7 +18,7 @@ import {
   Pencil,
   SlidersHorizontal,
 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
@@ -29,7 +29,6 @@ import {
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Badge } from "@/components/ui/badge";
-import { formatMoney } from "@/lib/formatters";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
@@ -68,11 +67,8 @@ export function StorageVariantsTable({
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
-  const locale = useLocale();
   const queryClient = useQueryClient();
-  const { user, features } = useAuth();
-  const canViewCost =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+  const { user } = useAuth();
   const canWriteInventory = Boolean(
     !user || user.scopes.includes("inventory:write"),
   );
@@ -207,7 +203,6 @@ export function StorageVariantsTable({
         cell: ({ row }) => {
           const v = row.original;
           const sold30d = v.sold30d ?? 0;
-          const daysLeft = v.daysOfStockLeft ?? null;
 
           return (
             <div className="space-y-0.5 text-xs tabular-nums">
@@ -218,21 +213,7 @@ export function StorageVariantsTable({
                 <div className="font-medium text-destructive">
                   {t("variantsTable.outOfStockLabel")}
                 </div>
-              ) : daysLeft !== null ? (
-                <div
-                  className={cn(
-                    daysLeft <= 7
-                      ? "font-medium text-destructive"
-                      : daysLeft <= 14
-                        ? "font-medium text-amber-700 dark:text-amber-300"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  {t("variantsTable.daysLeft", { days: daysLeft })}
-                </div>
-              ) : (
-                <div className="text-muted-foreground">—</div>
-              )}
+              ) : null}
             </div>
           );
         },
@@ -273,11 +254,6 @@ export function StorageVariantsTable({
                   {t("variantsTable.offersCount", { count: v.listingsCount })}
                 </span>
               </div>
-              {canViewCost && v.purchasePriceGross !== null ? (
-                <div className="text-muted-foreground">
-                  {formatMoney(v.purchasePriceGross, v.currency, locale)}
-                </div>
-              ) : null}
             </div>
           );
         },
@@ -344,10 +320,8 @@ export function StorageVariantsTable({
       }),
     ],
     [
-      canViewCost,
       canWriteInventory,
       expandedVariantId,
-      locale,
       onAdjustStock,
       onConnectOffer,
       onToggleExpand,
