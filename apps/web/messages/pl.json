@@ -5,7 +5,7 @@
     "overviewTitle": "Przegląd operacji",
     "ordersTitle": "Zamówienia",
     "packingTitle": "Stanowisko pakowania",
-    "productsTitle": "Magazyn",
+    "productsTitle": "Produkty",
     "setsTitle": "Zestawy",
     "deliveriesTitle": "Dostawy",
     "marketplaceOffersTitle": "Oferty",
@@ -58,7 +58,7 @@
       "description": "Stanowisko pakowania, nadawanie przesyłek i etykiety."
     },
     "products": {
-      "label": "Magazyn",
+      "label": "Produkty",
       "description": "Katalog produktów, SKU, ceny i powiązane oferty."
     },
     "sets": {
@@ -149,8 +149,7 @@
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Brak danych",
     "apiNotRespondingTitle": "Usługa OpenBase API nie odpowiada",
-    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna.",
-    "belowMinStockVariants": "Warianty poniżej stanu minimalnego"
+    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna."
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -812,8 +811,8 @@
     }
   },
   "products": {
-    "pageTitle": "Magazyn",
-    "pageSubtitle": "Warianty, stany magazynowe, planowane dostawy i tempo sprzedaży.",
+    "pageTitle": "Produkty",
+    "pageSubtitle": "Zarządzaj centralnym katalogiem produktów, SKU, cenami oraz powiązaniami z ofertami marketplace.",
     "createButton": "Nowy produkt",
     "importButton": "Importuj z Allegro",
     "searchPlaceholder": "Szukaj po nazwie, SKU lub EAN…",
@@ -827,9 +826,7 @@
     "stockStatus": {
       "IN_STOCK": "Dostępne",
       "LOW_STOCK": "Niski stan",
-      "OUT_OF_STOCK": "Brak na stanie",
-      "BELOW_MIN_ALERT": "Poniżej stanu min.",
-      "PLANNED_INCOMING": "W planowanej dostawie"
+      "OUT_OF_STOCK": "Brak na stanie"
     },
     "toolbar": {
       "pillAll": "Wszystkie",
@@ -842,12 +839,7 @@
       "stockStatusAriaLabel": "Filtruj po dostępności magazynowej",
       "warehouseAriaLabel": "Filtruj po magazynie",
       "channelLabel": "Kanał sprzedaży",
-      "channelAriaLabel": "Filtruj po kanale sprzedaży",
-      "viewModeAria": "Tryb widoku magazynu",
-      "viewMode": {
-        "variants": "Warianty",
-        "products": "Produkty"
-      }
+      "channelAriaLabel": "Filtruj po kanale sprzedaży"
     },
     "table": {
       "caption": "Tabela katalogu produktów",
@@ -1327,9 +1319,7 @@
       "inheritedLotLabel": "Odziedziczony stan początkowy (migracja)",
       "inheritedLotHint": "Przybliżona data ze stanu magazynowego ({date}); nie jest potwierdzoną datą dostawy.",
       "noExpiry": "Bez daty ważności",
-      "lotRemaining": "{remaining} / {initial} szt.",
-      "plannedIncomingHeading": "Planowane dostawy: +{count} szt.",
-      "plannedDeliveryBadge": "Szkic {number}"
+      "lotRemaining": "{remaining} / {initial} szt."
     },
     "stockCap": {
       "title": "Limit ilości na ofercie",
@@ -1352,33 +1342,6 @@
       "setAction": "Ustaw limit",
       "editAction": "Limit: {max}",
       "pullWarning": "Uwaga: ta oferta ma aktywny limit ilości (maks. {max}). Pobranie stanu z oferty nadpisze rzeczywisty stan magazynowy tą ograniczoną wartością."
-    },
-    "expiryFilter": {
-      "label": "Termin ważności",
-      "ALL": "Wszystkie terminy",
-      "NEAR_EXPIRY": "Krótki termin (<= 30 dni)",
-      "EXPIRED": "Przeterminowane",
-      "WITH_EXPIRY": "Z terminem ważności",
-      "NO_EXPIRY": "Bez terminu ważności"
-    },
-    "variantsTable": {
-      "caption": "Tabela wariantów magazynowych",
-      "belowMinBadge": "Min. {min}",
-      "sellableCount": "{count} dost.",
-      "stockBreakdown": "Stan {onHand} · Rez. {reserved}",
-      "plannedIncoming": "+{count} planowane",
-      "soldCount": "{count} sprzed.",
-      "outOfStockLabel": "Brak na stanie",
-      "daysLeft": "~{days} dni zapasu",
-      "offersCount": "{count} ofert",
-      "planDeliveryAction": "Zaplanuj dostawę",
-      "columns": {
-        "variant": "Wariant",
-        "stock": "Stan",
-        "sales30d": "Sprzedaż 30 dni",
-        "expiry": "Ważność",
-        "offersAndCost": "Oferty / koszt"
-      }
     }
   },
   "marketplaceOffers": {
@@ -1423,8 +1386,7 @@
       "publicationStatusAriaLabel": "Filtruj po statusie publikacji",
       "syncPendingPill": "Oczekuje na synchronizację",
       "syncFailedPill": "Błędy synchronizacji",
-      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace",
-      "pairingStatusLabel": "Powiązanie i synchronizacja"
+      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace"
     },
     "syncStatus": {
       "SYNCED": "Zsynchronizowana",

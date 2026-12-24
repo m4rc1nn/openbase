@@ -567,7 +567,7 @@ describe("OrderDetailWorkspace", () => {
 
     const consoleErrorSpy = vi
       .spyOn(console, "error")
-      .mockImplementation(() => {});
+      .mockImplementation(() => { });
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/integrations")) {
@@ -609,7 +609,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
     const Wrapper = createTestWrapper({ locale: "en" });
     const consoleErrorSpy = vi
       .spyOn(console, "error")
-      .mockImplementation(() => {});
+      .mockImplementation(() => { });
 
     const OriginalDateTimeFormat = Intl.DateTimeFormat;
     let currentTimeZone = "UTC";
