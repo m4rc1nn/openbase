@@ -177,6 +177,33 @@ export type OrderPrimaryItemPreview = Static<
   typeof OrderPrimaryItemPreviewSchema
 >;
 
+export const OrderEstimatedMarginStatusSchema = Type.Union([
+  Type.Literal("COMPLETE"),
+  Type.Literal("ESTIMATED"),
+  Type.Literal("PARTIAL"),
+  Type.Literal("UNAVAILABLE"),
+]);
+export type OrderEstimatedMarginStatus = Static<
+  typeof OrderEstimatedMarginStatusSchema
+>;
+
+export const OrderEstimatedMarginSummarySchema = Type.Object(
+  {
+    status: OrderEstimatedMarginStatusSchema,
+    coveredItemCount: Type.Integer({ minimum: 0 }),
+    totalItemCount: Type.Integer({ minimum: 0 }),
+    coveredRevenue: Type.Number(),
+    coveredCost: Type.Number(),
+    estimatedProfit: Type.Number(),
+    marginPercent: Type.Union([Type.Number(), Type.Null()]),
+    isLossOrZero: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type OrderEstimatedMarginSummary = Static<
+  typeof OrderEstimatedMarginSummarySchema
+>;
+
 export const OrderSummarySchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
@@ -199,6 +226,7 @@ export const OrderSummarySchema = Type.Object(
       Type.Union([OrderPrimaryItemPreviewSchema, Type.Null()]),
     ),
     itemsPreview: Type.Optional(Type.Array(OrderPrimaryItemPreviewSchema)),
+    estimatedMargin: Type.Optional(OrderEstimatedMarginSummarySchema),
     buyerLogin: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     deliveryMethod: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     hasInvoiceRequest: Type.Optional(Type.Boolean()),

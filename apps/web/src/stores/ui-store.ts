@@ -3,17 +3,20 @@ import { useSyncExternalStore } from "react";
 export const UI_STORE_STORAGE_KEY = "openbase:ui:v1";
 
 export type OrdersViewMode = "blocks" | "table";
+export type StorageViewMode = "variants" | "products";
 
 export interface UiPreferencesState {
   readonly sidebarCollapsed: boolean;
   readonly soundEnabled: boolean;
   readonly ordersViewMode: OrdersViewMode;
+  readonly storageViewMode: StorageViewMode;
   readonly bulkEditFields: Readonly<Record<string, readonly string[]>>;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly toggleSidebarCollapsed: () => void;
   readonly setSoundEnabled: (enabled: boolean) => void;
   readonly toggleSoundEnabled: () => void;
   readonly setOrdersViewMode: (mode: OrdersViewMode) => void;
+  readonly setStorageViewMode: (mode: StorageViewMode) => void;
   readonly setBulkEditFields: (
     scopeKey: string,
     fields: readonly string[],
@@ -25,6 +28,7 @@ interface StoredUiPreferences {
   readonly sidebarCollapsed: boolean;
   readonly soundEnabled: boolean;
   readonly ordersViewMode: OrdersViewMode;
+  readonly storageViewMode: StorageViewMode;
   readonly bulkEditFields: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -32,6 +36,7 @@ const DEFAULT_PREFERENCES: StoredUiPreferences = {
   sidebarCollapsed: false,
   soundEnabled: true,
   ordersViewMode: "blocks",
+  storageViewMode: "variants",
   bulkEditFields: {},
 };
 
@@ -89,6 +94,12 @@ function readPersistedPreferences(): StoredUiPreferences {
             inner.ordersViewMode === "table")
             ? inner.ordersViewMode
             : DEFAULT_PREFERENCES.ordersViewMode,
+        storageViewMode:
+          "storageViewMode" in inner &&
+          (inner.storageViewMode === "variants" ||
+            inner.storageViewMode === "products")
+            ? inner.storageViewMode
+            : DEFAULT_PREFERENCES.storageViewMode,
         bulkEditFields:
           "bulkEditFields" in inner
             ? parseBulkEditFieldsRecord(inner.bulkEditFields)
@@ -149,6 +160,7 @@ let state: UiPreferencesState = {
   toggleSoundEnabled: () =>
     updatePrefs({ soundEnabled: !currentPrefs.soundEnabled }),
   setOrdersViewMode: (mode) => updatePrefs({ ordersViewMode: mode }),
+  setStorageViewMode: (mode) => updatePrefs({ storageViewMode: mode }),
   setBulkEditFields: (scopeKey, fields) =>
     updatePrefs({
       bulkEditFields: {
@@ -166,6 +178,7 @@ const SERVER_STATE: UiPreferencesState = {
   setSoundEnabled: state.setSoundEnabled,
   toggleSoundEnabled: state.toggleSoundEnabled,
   setOrdersViewMode: state.setOrdersViewMode,
+  setStorageViewMode: state.setStorageViewMode,
   setBulkEditFields: state.setBulkEditFields,
   resetUiPreferences: state.resetUiPreferences,
 };

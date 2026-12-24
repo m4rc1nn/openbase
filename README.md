@@ -147,7 +147,7 @@ PostgreSQL schemas and relational client built on Drizzle ORM:
 - `audit_logs` - Immutable audit trail tracking actors, resources, and payload changes
 - `shipments` - Courier and Allegro WzA shipment records (`external_shipment_id`, `tracking_number`, `label_format`, `dispatch_confirmed_at`, `cancelled_at`; labels streamed live without object storage)
 - `products`, `product_variants`, `product_bundle_components` - Product catalog with partial unique SKU indexes, composite tenant foreign keys, and flat 1-level sets/multipacks (`kind = 'BUNDLE'`) whose stock is computed from limiting physical components and snapshotted onto orders at reservation time
-- `variant_inventory_revisions`, `inventory_levels`, `inventory_lots`, `inventory_movements`, `inventory_reservations`, `marketplace_offers`, `product_listings` - Single-warehouse (`MAIN`) per-account inventory engine with versioned stock levels, FIFO/lot records, immutable movement ledger, order reservations, and marketplace offer/listing sync tracking (no multi-warehouse transfers or full WMS)
+- `variant_inventory_revisions`, `inventory_levels`, `inventory_lots`, `inventory_movements`, `inventory_reservations`, `deliveries`, `delivery_items`, `marketplace_offers`, `product_listings` - Single-warehouse (`MAIN`) per-account inventory engine with versioned stock levels, per-variant minimum stock alerts (`min_stock_alert`), virtual FEFO lot records, planned deliveries (`DRAFT` `ZD/YYYY/NNNN`) and goods receipts (`RECEIVED` `PZ/YYYY/NNNN`), immutable movement ledger, order reservations, and marketplace offer/listing sync tracking (no multi-warehouse transfers or full WMS)
 
 Database CLI commands:
 

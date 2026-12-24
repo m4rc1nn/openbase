@@ -7,18 +7,18 @@ import {
 } from "../src/index";
 
 describe("Feature flags parsing", () => {
-  it("defaults both flags to false", () => {
+  it("defaults both flags to true", () => {
     expect(DEFAULT_FEATURE_FLAGS).toEqual({
-      offerMaxStock: false,
-      purchaseCost: false,
+      offerMaxStock: true,
+      purchaseCost: true,
     });
     expect(parseFeatureFlagsFromEnv({})).toEqual({
-      offerMaxStock: false,
-      purchaseCost: false,
+      offerMaxStock: true,
+      purchaseCost: true,
     });
   });
 
-  it("enables flags only for true or 1 (case-insensitive, trimmed)", () => {
+  it("supports explicit opt-out with false or 0 and opt-in with true or 1", () => {
     expect(
       parseFeatureFlagsFromEnv({
         FEATURE_OFFER_MAX_STOCK: " true ",
@@ -32,10 +32,20 @@ describe("Feature flags parsing", () => {
     expect(
       parseFeatureFlagsFromEnv({
         FEATURE_OFFER_MAX_STOCK: "false",
-        FEATURE_PURCHASE_COST: "yes",
+        FEATURE_PURCHASE_COST: "0",
       }),
     ).toEqual({
       offerMaxStock: false,
+      purchaseCost: false,
+    });
+
+    expect(
+      parseFeatureFlagsFromEnv({
+        FEATURE_OFFER_MAX_STOCK: "  ",
+        FEATURE_PURCHASE_COST: "yes",
+      }),
+    ).toEqual({
+      offerMaxStock: true,
       purchaseCost: false,
     });
   });

@@ -1,11 +1,18 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type {
   BulkUpdateProductStatusRequest,
   CreateProductListingRequest,
   CreateProductVariantInput,
   StartImportOffersRequest,
+  StorageVariantsQuery,
   TriggerInventorySyncRequest,
   UpdateProductRequest,
   UpdateProductVariantRequest,
@@ -25,6 +32,7 @@ import {
   duplicateProduct,
   getImportRun,
   getProductDetail,
+  listStorageVariants,
   startImportOffers,
   triggerInventorySync,
   updateProduct,
@@ -37,6 +45,32 @@ export {
   useInfiniteProducts,
   useUpdateListingMutation,
 };
+
+const initialVariantsCursor: string | undefined = undefined;
+
+export function useInfiniteStorageVariants(
+  filters: StorageVariantsQuery,
+  enabled = true,
+) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.products.variants(filters),
+    enabled,
+    initialPageParam: initialVariantsCursor,
+    queryFn: ({ pageParam, signal }) =>
+      listStorageVariants(
+        {
+          ...filters,
+          cursor: pageParam,
+        },
+        signal,
+      ),
+    getNextPageParam: (lastPage) =>
+      lastPage.pageInfo.hasMore
+        ? (lastPage.pageInfo.nextCursor ?? undefined)
+        : undefined,
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useProductDetail(productId: string | null) {
   return useQuery({

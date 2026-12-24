@@ -41,6 +41,7 @@ import {
   OfferSyncStatus,
   OUTBOX_WORKFLOW_MAP,
   parseFeatureFlagsFromEnv,
+  ProductVariantKind,
   type AutoPairMarketplaceOffersRequest,
   type AutoPairMarketplaceOffersResponse,
   type BulkEditOffersPreviewRequest,
@@ -68,6 +69,10 @@ import {
   UnprocessableEntityError,
 } from "../lib/errors/domain-errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
+import {
+  loadRolledUpBundleCosts,
+  type ResolvedVariantCost,
+} from "./orders/cost-resolution";
 
 export interface MarketplaceOffersService {
   listOffers(
@@ -243,10 +248,28 @@ function mapLinkedVariant(
   listing: typeof productListings.$inferSelect | null,
   variant: typeof productVariants.$inferSelect | null,
   productName: string | null,
+  costOptions?: {
+    readonly includePurchaseCost: boolean;
+    readonly rolledUpBundleCost: ResolvedVariantCost | null;
+  },
 ): MarketplaceOfferLinkedVariant | null {
   if (!listing || !variant) {
     return null;
   }
+  const kind =
+    variant.kind === "BUNDLE"
+      ? ProductVariantKind.BUNDLE
+      : ProductVariantKind.STANDARD;
+  const includePurchaseCost = costOptions?.includePurchaseCost ?? false;
+  const purchasePriceGross =
+    kind === ProductVariantKind.BUNDLE
+      ? (costOptions?.rolledUpBundleCost?.purchasePriceGross ?? null)
+      : variant.purchasePriceGross;
+  const currency =
+    kind === ProductVariantKind.BUNDLE
+      ? (costOptions?.rolledUpBundleCost?.currency ?? variant.currency)
+      : variant.currency;
+
   return {
     listingId: listing.id,
     variantId: variant.id,
@@ -270,6 +293,13 @@ function mapLinkedVariant(
       lastSyncedVersion: listing.lastSyncedVersion,
       lastSyncError: listing.lastSyncError,
     }),
+    kind,
+    ...(includePurchaseCost
+      ? {
+          purchasePriceGross,
+          currency,
+        }
+      : {}),
   };
 }
 
@@ -478,6 +508,19 @@ export function createDrizzleMarketplaceOffersService(
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
       const lastRow = pageRows[pageRows.length - 1];
+      const includePurchaseCost =
+        getFeatureFlags().purchaseCost &&
+        auth.scopes.includes("analytics:read");
+      const bundleVariantIds = includePurchaseCost
+        ? pageRows
+            .filter((row) => row.variant?.kind === "BUNDLE")
+            .map((row) => row.variant?.id)
+            .filter((id): id is string => Boolean(id))
+        : [];
+      const rolledUpBundleCosts =
+        bundleVariantIds.length > 0
+          ? await loadRolledUpBundleCosts(db, auth.accountId, bundleVariantIds)
+          : new Map<string, ResolvedVariantCost>();
 
       const data: MarketplaceOfferSummary[] = pageRows.map((row) => ({
         id: row.offer.id,
@@ -504,6 +547,12 @@ export function createDrizzleMarketplaceOffersService(
           row.listing,
           row.variant,
           row.productName,
+          {
+            includePurchaseCost,
+            rolledUpBundleCost: row.variant
+              ? (rolledUpBundleCosts.get(row.variant.id) ?? null)
+              : null,
+          },
         ),
       }));
 
@@ -589,6 +638,14 @@ export function createDrizzleMarketplaceOffersService(
         throw new NotFoundError(`Marketplace offer '${offerId}' not found.`);
       }
 
+      const includePurchaseCost =
+        getFeatureFlags().purchaseCost &&
+        auth.scopes.includes("analytics:read");
+      const rolledUpBundleCosts =
+        includePurchaseCost && row.variant?.kind === "BUNDLE"
+          ? await loadRolledUpBundleCosts(db, auth.accountId, [row.variant.id])
+          : new Map<string, ResolvedVariantCost>();
+
       return {
         id: row.offer.id,
         accountId: row.offer.accountId,
@@ -617,6 +674,12 @@ export function createDrizzleMarketplaceOffersService(
           row.listing,
           row.variant,
           row.productName,
+          {
+            includePurchaseCost,
+            rolledUpBundleCost: row.variant
+              ? (rolledUpBundleCosts.get(row.variant.id) ?? null)
+              : null,
+          },
         ),
       };
     },

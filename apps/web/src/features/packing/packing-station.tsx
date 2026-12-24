@@ -21,6 +21,7 @@ import {
 import {
   useIntegrationSummariesQuery,
   useOrderDetailQuery,
+  usePackableOrdersQuery,
   useUpdateOrderStatusMutation,
 } from "./use-packing-queries";
 
@@ -39,8 +40,29 @@ export function PackingStation() {
   const activeOrderId = urlOrderId ?? selectedOrderId;
 
   const detailQuery = useOrderDetailQuery(activeOrderId);
+  const packableOrdersQuery = usePackableOrdersQuery();
   const integrationsQuery = useIntegrationSummariesQuery();
   const statusMutation = useUpdateOrderStatusMutation();
+
+  const nextOrder = (() => {
+    const queue = packableOrdersQuery.orders;
+    if (queue.length === 0) return undefined;
+    const isUnfinished = (item: (typeof queue)[number]) =>
+      item.status === OrderStatus.PAID || !item.shipment?.hasLabel;
+    const activeIndex = activeOrderId
+      ? queue.findIndex((item) => item.id === activeOrderId)
+      : -1;
+    if (activeIndex >= 0) {
+      const nextUnfinishedAfter = queue
+        .slice(activeIndex + 1)
+        .find(isUnfinished);
+      if (nextUnfinishedAfter) return nextUnfinishedAfter;
+      const unfinishedBefore = queue.slice(0, activeIndex).find(isUnfinished);
+      if (unfinishedBefore) return unfinishedBefore;
+      return queue[activeIndex + 1];
+    }
+    return queue.find(isUnfinished) ?? queue[0];
+  })();
 
   const sourceIntegrationName = detailQuery.data
     ? (integrationsQuery.data?.data ?? []).find(
@@ -77,6 +99,26 @@ export function PackingStation() {
         },
       },
     );
+  };
+
+  const handleEnsureOrderPacked = async (): Promise<boolean> => {
+    if (!activeOrderId) {
+      return false;
+    }
+    try {
+      await statusMutation.mutateAsync({
+        orderId: activeOrderId,
+        payload: {
+          status: OrderStatus.PACKED,
+          reason: "Packed at warehouse packing station",
+        },
+      });
+      playPackingConfirmSound(soundEnabled);
+      return true;
+    } catch {
+      playPackingErrorSound(soundEnabled);
+      return false;
+    }
   };
 
   return (
@@ -147,6 +189,11 @@ export function PackingStation() {
                 key={`dispatch-${detailQuery.data.order.id}`}
                 detail={detailQuery.data}
                 soundEnabled={soundEnabled}
+                onEnsureOrderPacked={handleEnsureOrderPacked}
+                hasNextOrder={Boolean(nextOrder)}
+                onSelectNextOrder={
+                  nextOrder ? () => handleSelectOrder(nextOrder.id) : undefined
+                }
               />
             </>
           ) : null}

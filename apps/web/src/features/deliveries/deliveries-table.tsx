@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,7 +9,7 @@ import {
   getCoreRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import type { DeliverySummary } from "@openbase/contracts";
+import { DeliveryStatus, type DeliverySummary } from "@openbase/contracts";
 import { Pencil, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -16,15 +17,24 @@ import {
   DataTablePagination,
   DataTableRowActions,
 } from "@/components/data-table";
+import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Badge } from "@/components/ui/badge";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  formatLocalDate,
+  formatMoney,
+  formatTimestamp,
+} from "@/lib/formatters";
 import { prefetchDeliveryDetail } from "@/lib/prefetch";
+import { cn } from "@/lib/utils";
 
 const columnHelper = createColumnHelper<DeliverySummary>();
 
 export interface DeliveriesTableProps {
   readonly deliveries: readonly DeliverySummary[];
   readonly totalCount?: number;
+  readonly canWriteInventory?: boolean;
+  readonly canReceiveDeliveries?: boolean;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
@@ -34,6 +44,8 @@ export interface DeliveriesTableProps {
 export function DeliveriesTable({
   deliveries,
   totalCount,
+  canWriteInventory = true,
+  canReceiveDeliveries = true,
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
@@ -54,13 +66,27 @@ export function DeliveriesTable({
         header: t("columns.delivery"),
         cell: ({ row }) => {
           const delivery = row.original;
+          const isDraft = delivery.status === DeliveryStatus.DRAFT;
           return (
-            <div className="min-w-0 space-y-0.5">
-              <div
-                translate="no"
-                className="font-mono text-sm font-semibold text-foreground"
-              >
-                {delivery.number}
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  translate="no"
+                  className="font-mono text-sm font-semibold text-foreground"
+                >
+                  {delivery.number}
+                </span>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "px-1.5 py-0 text-[11px] font-medium",
+                    isDraft
+                      ? "border-blue-500/35 bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                      : "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                  )}
+                >
+                  {isDraft ? t("status.DRAFT") : t("status.RECEIVED")}
+                </Badge>
               </div>
               {delivery.externalDocumentNumber ? (
                 <div
@@ -69,6 +95,50 @@ export function DeliveriesTable({
                 >
                   {delivery.externalDocumentNumber}
                 </div>
+              ) : delivery.plannedNumber ? (
+                <div
+                  translate="no"
+                  className="truncate font-mono text-[11px] text-muted-foreground"
+                >
+                  {t("table.fromPlanned", { number: delivery.plannedNumber })}
+                </div>
+              ) : null}
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "contents",
+        header: t("columns.contents"),
+        cell: ({ row }) => {
+          const delivery = row.original;
+          const visibleItems = delivery.previewItems.slice(0, 2);
+          const remaining = delivery.itemsCount - visibleItems.length;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {visibleItems.map((item, idx) => (
+                <span
+                  key={`${delivery.id}-${item.sku}-${idx}`}
+                  className="inline-flex max-w-[200px] items-center gap-1.5 rounded-md border bg-muted/40 px-1.5 py-0.5 text-xs text-foreground"
+                >
+                  <EntityThumbnail
+                    src={item.imageUrl}
+                    alt={item.productName}
+                    size="sm"
+                    className="size-4 shrink-0 rounded"
+                  />
+                  <span className="truncate tabular-nums">
+                    {item.quantity}x {item.productName}
+                  </span>
+                </span>
+              ))}
+              {remaining > 0 ? (
+                <Badge
+                  variant="outline"
+                  className="px-1.5 py-0 text-[11px] text-muted-foreground tabular-nums"
+                >
+                  {t("table.moreItems", { count: remaining })}
+                </Badge>
               ) : null}
             </div>
           );
@@ -89,67 +159,70 @@ export function DeliveriesTable({
         },
       }),
       columnHelper.display({
-        id: "receivedAt",
-        header: t("columns.receivedAt"),
-        cell: ({ row }) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
-            {formatTimestamp(row.original.receivedAt, locale)}
-          </span>
-        ),
-      }),
-      columnHelper.display({
-        id: "items",
-        header: t("columns.items"),
-        cell: ({ row }) => {
-          const delivery = row.original;
-          const previewTitle = delivery.previewItems
-            .map(
-              (item) => `${item.quantity}x ${item.productName} (${item.sku})`,
-            )
-            .join("\n");
-
-          return (
-            <div
-              className="flex flex-wrap items-center gap-2 text-sm tabular-nums"
-              title={previewTitle || undefined}
-            >
-              <span className="whitespace-nowrap text-foreground">
-                {t("table.itemsSummary", {
-                  items: delivery.itemsCount,
-                  qty: delivery.totalQuantity,
-                })}
-              </span>
-              {delivery.consumedQuantity > 0 ? (
-                <Badge
-                  variant="secondary"
-                  className="px-1.5 py-0 text-[11px] font-normal tabular-nums"
-                >
-                  {t("table.consumedBadge", {
-                    count: delivery.consumedQuantity,
-                  })}
-                </Badge>
-              ) : null}
-            </div>
-          );
-        },
-      }),
-      columnHelper.display({
         id: "totalValue",
         header: () => (
           <span className="block text-right">{t("columns.totalValue")}</span>
         ),
         cell: ({ row }) => {
-          const { totalPurchaseGross, currency } = row.original;
+          const delivery = row.original;
+          const { totalPurchaseGross, currency } = delivery;
           return (
-            <div className="whitespace-nowrap text-right text-sm font-medium tabular-nums">
-              {totalPurchaseGross !== null && currency ? (
-                formatMoney(totalPurchaseGross, currency, locale)
-              ) : (
-                <span className="text-xs font-normal text-muted-foreground">
-                  {t("table.noValue")}
+            <div className="space-y-0.5 text-right tabular-nums">
+              <div className="whitespace-nowrap text-xs text-muted-foreground">
+                {t("table.itemsSummary", {
+                  items: delivery.itemsCount,
+                  qty: delivery.totalQuantity,
+                })}
+              </div>
+              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap text-sm font-medium">
+                <span>
+                  {totalPurchaseGross !== null && currency
+                    ? formatMoney(totalPurchaseGross, currency, locale)
+                    : t("table.noValue")}
                 </span>
-              )}
+                {delivery.consumedQuantity > 0 ? (
+                  <Badge
+                    variant="secondary"
+                    className="px-1.5 py-0 text-[10px] font-normal tabular-nums"
+                  >
+                    {t("table.consumedBadge", {
+                      count: delivery.consumedQuantity,
+                    })}
+                  </Badge>
+                ) : null}
+              </div>
             </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "date",
+        header: t("columns.date"),
+        cell: ({ row }) => {
+          const delivery = row.original;
+          const isDraft = delivery.status === DeliveryStatus.DRAFT;
+          if (isDraft) {
+            return delivery.plannedAt ? (
+              <Badge
+                variant="outline"
+                className="border-blue-500/30 bg-blue-500/5 px-2 py-0.5 text-xs font-normal text-blue-700 tabular-nums dark:text-blue-300"
+              >
+                {t("table.etaDate", {
+                  date: formatLocalDate(delivery.plannedAt, locale),
+                })}
+              </Badge>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                {t("table.noEta")}
+              </span>
+            );
+          }
+          return (
+            <span className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
+              {delivery.receivedAt
+                ? formatTimestamp(delivery.receivedAt, locale)
+                : "-"}
+            </span>
           );
         },
       }),
@@ -158,45 +231,77 @@ export function DeliveriesTable({
         header: () => <span className="sr-only">{t("columns.actions")}</span>,
         cell: ({ row }) => {
           const delivery = row.original;
+          const isDraft = delivery.status === DeliveryStatus.DRAFT;
           const editHref = `/deliveries/${encodeURIComponent(delivery.id)}`;
-          const isDeleteBlocked = delivery.consumedQuantity > 0;
+          const receiveHref = `/deliveries/${encodeURIComponent(delivery.id)}?mode=receive`;
+          const isDeleteBlocked = !isDraft && delivery.consumedQuantity > 0;
 
           return (
-            <DataTableRowActions
-              ariaLabel={tTable("rowActionsLabel", { label: delivery.number })}
-              primaryAction={{
-                id: "edit",
-                label: t("editDelivery"),
-                ariaLabel: t("editDeliveryAria", { number: delivery.number }),
-                icon: <Pencil aria-hidden="true" className="size-4" />,
-                href: editHref,
-                onPrefetch: () =>
-                  prefetchDeliveryDetail(queryClient, delivery.id),
-              }}
-              groups={[
-                {
-                  id: "destructive",
-                  items: [
-                    {
-                      id: "delete",
-                      label: t("deleteDelivery"),
-                      icon: <Trash2 aria-hidden="true" className="size-4" />,
-                      variant: "destructive",
-                      disabled: isDeleteBlocked,
-                      disabledReason: isDeleteBlocked
-                        ? t("deleteDisabledConsumed")
-                        : undefined,
-                      onSelect: () => onDelete(delivery),
-                    },
-                  ],
-                },
-              ]}
-            />
+            <div className="flex items-center justify-end gap-1.5">
+              {isDraft && canReceiveDeliveries ? (
+                <Link
+                  href={receiveHref}
+                  onClick={(event) => event.stopPropagation()}
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" }),
+                    "h-8 px-2.5 text-xs",
+                  )}
+                >
+                  {t("table.receiveAction")}
+                </Link>
+              ) : null}
+              <DataTableRowActions
+                ariaLabel={tTable("rowActionsLabel", {
+                  label: delivery.number,
+                })}
+                primaryAction={{
+                  id: "edit",
+                  label: t("editDelivery"),
+                  ariaLabel: t("editDeliveryAria", { number: delivery.number }),
+                  icon: <Pencil aria-hidden="true" className="size-4" />,
+                  href: editHref,
+                  onPrefetch: () =>
+                    prefetchDeliveryDetail(queryClient, delivery.id),
+                }}
+                groups={
+                  canWriteInventory
+                    ? [
+                        {
+                          id: "destructive",
+                          items: [
+                            {
+                              id: "delete",
+                              label: t("deleteDelivery"),
+                              icon: (
+                                <Trash2 aria-hidden="true" className="size-4" />
+                              ),
+                              variant: "destructive",
+                              disabled: isDeleteBlocked,
+                              disabledReason: isDeleteBlocked
+                                ? t("deleteDisabledConsumed")
+                                : undefined,
+                              onSelect: () => onDelete(delivery),
+                            },
+                          ],
+                        },
+                      ]
+                    : []
+                }
+              />
+            </div>
           );
         },
       }),
     ],
-    [locale, onDelete, queryClient, t, tTable],
+    [
+      canReceiveDeliveries,
+      canWriteInventory,
+      locale,
+      onDelete,
+      queryClient,
+      t,
+      tTable,
+    ],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

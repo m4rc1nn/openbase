@@ -1,4 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { ProductVariantKindSchema } from "./bundles";
 import { CursorPageInfoSchema } from "./common";
 
 export enum OfferLinkFilter {
@@ -103,6 +104,9 @@ export const MarketplaceOfferLinkedVariantSchema = Type.Object(
     ]),
     lastSyncError: Type.Union([Type.String(), Type.Null()]),
     syncStatus: OfferSyncStatusSchema,
+    kind: Type.Optional(ProductVariantKindSchema),
+    purchasePriceGross: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    currency: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   },
   { additionalProperties: false },
 );

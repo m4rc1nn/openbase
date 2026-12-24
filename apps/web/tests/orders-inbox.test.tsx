@@ -16,6 +16,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -263,8 +264,8 @@ describe("OrdersTable", () => {
   });
 });
 
-describe("Orders list 50-year-old acceptance (task tabs and essential signals)", () => {
-  it("shows task tabs with counts, switches via statusGroup, and has no duplicate status dropdown", () => {
+describe("Orders list 50-year-old acceptance (status filters in popover and essential signals)", () => {
+  it("shows task statuses with counts inside the Filters popover and switches via statusGroup", () => {
     const onFilterChange = vi.fn();
     render(
       <OrdersToolbar
@@ -285,25 +286,36 @@ describe("Orders list 50-year-old acceptance (task tabs and essential signals)",
       { wrapper: createTestWrapper({ locale: "pl" }) },
     );
 
-    const toShip = screen.getByRole("button", { name: /do wysłania/i });
+    // No top-level underline status tabs; all status filters live inside the Filters popover
+    expect(screen.queryByRole("button", { name: /^wysłane/i })).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: /status zamówienia/i }),
+    ).toBeNull();
+
+    // Open Filters popover
+    fireEvent.click(screen.getByRole("button", { name: /^filtry/i }));
+
+    const statusGroup = screen.getByRole("group", {
+      name: /widoki listy zamówień/i,
+    });
+    const toShip = within(statusGroup).getByRole("button", {
+      name: /do wysłania/i,
+    });
     expect(toShip.getAttribute("aria-pressed")).toBe("true");
     expect(toShip.textContent).toContain("12");
     expect(
-      screen.getByRole("button", { name: /nieopłacone/i }).textContent,
+      within(statusGroup).getByRole("button", { name: /nieopłacone/i })
+        .textContent,
     ).toContain("3");
 
-    fireEvent.click(screen.getByRole("button", { name: /^wysłane/i }));
+    fireEvent.click(
+      within(statusGroup).getByRole("button", { name: /^wysłane/i }),
+    );
     expect(onFilterChange).toHaveBeenCalledWith(
       { status: null, statusGroup: OrderStatusGroup.DISPATCHED },
       "push",
     );
 
-    // Duplicate order-status dropdown was removed in favour of the task tabs
-    expect(
-      screen.queryByRole("combobox", { name: /status zamówienia/i }),
-    ).toBeNull();
-    // Single Filters trigger opens the floating popover with direct pill options & date inputs
-    fireEvent.click(screen.getByRole("button", { name: /^filtry$/i }));
     expect(screen.getByLabelText(/^od$/i)).toBeDefined();
     expect(screen.getByLabelText(/^do$/i)).toBeDefined();
     const codBtn = screen.getByRole("button", {
@@ -637,7 +649,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
         root = hydrateRoot(container, element);
       });
 
-      expect(container.textContent).toContain("To Ship");
+      expect(container.textContent).toContain("Filters");
       expect(container.textContent).not.toContain("Local time:");
       const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
         args.some((arg) => String(arg).toLowerCase().includes("hydrat")),

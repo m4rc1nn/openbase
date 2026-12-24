@@ -11,6 +11,7 @@ import type {
   CreateDeliveryRequest,
   DeliveriesQuery,
   DeliveryPrefillQuery,
+  ReceiveDeliveryRequest,
   UpdateDeliveryRequest,
 } from "@openbase/contracts";
 import {
@@ -20,13 +21,17 @@ import {
   listDeliveries,
   listDeliverySuppliers,
   prefillDeliveryVariants,
+  receiveDelivery,
   updateDelivery,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 const initialCursor: string | undefined = undefined;
 
-export function useInfiniteDeliveries(filters: DeliveriesQuery) {
+export function useInfiniteDeliveries(
+  filters: DeliveriesQuery,
+  enabled = true,
+) {
   return useInfiniteQuery({
     queryKey: queryKeys.deliveries.list(filters),
     initialPageParam: initialCursor,
@@ -42,6 +47,7 @@ export function useInfiniteDeliveries(filters: DeliveriesQuery) {
       lastPage.pageInfo.hasMore
         ? (lastPage.pageInfo.nextCursor ?? undefined)
         : undefined,
+    enabled,
     placeholderData: keepPreviousData,
   });
 }
@@ -113,6 +119,26 @@ export function useUpdateDeliveryMutation(deliveryId: string) {
       queryClient.setQueryData(
         queryKeys.deliveries.detail(deliveryId),
         updated,
+      );
+      invalidateAfterDeliveryChange(queryClient, deliveryId);
+    },
+  });
+}
+
+export function useReceiveDeliveryMutation(deliveryId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: ReceiveDeliveryRequest;
+      idempotencyKey: string;
+    }) => receiveDelivery(deliveryId, payload, idempotencyKey),
+    onSuccess: (received) => {
+      queryClient.setQueryData(
+        queryKeys.deliveries.detail(deliveryId),
+        received,
       );
       invalidateAfterDeliveryChange(queryClient, deliveryId);
     },

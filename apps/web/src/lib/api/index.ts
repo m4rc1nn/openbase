@@ -12,3 +12,4 @@ export * from "./bundles";
 export * from "./inventory";
 export * from "./deliveries";
 export * from "./marketplace-offers";
+export * from "./analytics";

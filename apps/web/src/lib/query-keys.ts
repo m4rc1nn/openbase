@@ -1,4 +1,5 @@
 import type {
+  AnalyticsOverviewQuery,
   DeliveriesQuery,
   DeliveryPrefillQuery,
   InventoryLevelsQuery,
@@ -8,9 +9,20 @@ import type {
   MarketplaceOffersQuery,
   OrderListQuery,
   ProductListQuery,
+  StorageVariantsQuery,
 } from "@openbase/contracts";
 
 export const queryKeys = {
+  analytics: {
+    all: (): readonly ["analytics"] => ["analytics"],
+    overview: (
+      filters: AnalyticsOverviewQuery = {},
+    ): readonly ["analytics", "overview", AnalyticsOverviewQuery] => [
+      "analytics",
+      "overview",
+      filters,
+    ],
+  },
   users: {
     all: (): readonly ["users"] => ["users"],
     list: (): readonly ["users", "list"] => ["users", "list"],
@@ -102,6 +114,13 @@ export const queryKeys = {
     ): readonly ["products", "list", ProductListQuery] => [
       "products",
       "list",
+      filters,
+    ],
+    variants: (
+      filters: StorageVariantsQuery = {},
+    ): readonly ["products", "variants", StorageVariantsQuery] => [
+      "products",
+      "variants",
       filters,
     ],
     detail: (productId: string): readonly ["products", "detail", string] => [

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import {
   OfferLinkFilter,
   OfferSyncStatus,
@@ -11,15 +10,11 @@ import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
   DataTableToolbar,
-  DEFAULT_TABLE_PAGE_SIZE,
   FilterChip,
   FilterOptionButton,
-  resolveQueryLimit,
   type TablePageSizeSetting,
 } from "@/components/data-table";
-import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
-import { prefetchMarketplaceOffersList } from "@/lib/prefetch";
 import {
   OFFER_PUBLICATION_STATUSES,
   countActiveOfferFilters,
@@ -87,7 +82,6 @@ export function MarketplaceOffersToolbar({
 }: MarketplaceOffersToolbarProps) {
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
-  const queryClient = useQueryClient();
 
   const activeFilterCount = countActiveOfferFilters(filters);
   const selectedIntegration = filters.integrationId
@@ -110,12 +104,44 @@ export function MarketplaceOffersToolbar({
   const isSyncFailedActive = filters.syncStatus === OfferSyncStatus.FAILED;
 
   const syncBusy = isTriggeringSync || isSyncRunning;
+  const syncStatusLabel =
+    filters.syncStatus === OfferSyncStatus.FAILED
+      ? t("toolbar.syncFailedPill")
+      : filters.syncStatus === OfferSyncStatus.PENDING
+        ? t("toolbar.syncPendingPill")
+        : filters.syncStatus === OfferSyncStatus.SYNCED
+          ? t("syncStatus.SYNCED")
+          : filters.syncStatus === OfferSyncStatus.DISABLED
+            ? t("syncStatus.DISABLED")
+            : null;
+  const pairingChipLabel =
+    syncStatusLabel ??
+    (isLinkedActive
+      ? t("filterLinked")
+      : isUnlinkedActive
+        ? t("filterUnlinked")
+        : null);
   const panelFilterCount =
-    (filters.integrationId ? 1 : 0) + (filters.publicationStatus ? 1 : 0);
+    (!isAllActive ? 1 : 0) +
+    (filters.integrationId ? 1 : 0) +
+    (filters.publicationStatus ? 1 : 0);
 
   const activeFilterChips =
     panelFilterCount > 0 ? (
       <>
+        {!isAllActive && pairingChipLabel ? (
+          <FilterChip
+            label={t("toolbar.pairingStatusLabel")}
+            value={pairingChipLabel}
+            removeAriaLabel={tTable("removeFilter", {
+              label: pairingChipLabel,
+            })}
+            onRemove={() =>
+              onFilterChange({ linkStatus: null, syncStatus: null }, "push")
+            }
+          />
+        ) : null}
+
         {filters.integrationId ? (
           <FilterChip
             label={t("toolbar.channelLabel")}
@@ -150,86 +176,6 @@ export function MarketplaceOffersToolbar({
       searchAriaLabel={t("searchPlaceholder")}
       activeFilterCount={activeFilterCount}
       onClearFilters={onClearFilters}
-      pills={
-        <UnderlineTabBar
-          ariaLabel={t("pageTitle")}
-          items={[
-            {
-              id: "all",
-              label: t("filterAll"),
-              count: summary.total,
-              active: isAllActive,
-              onSelect: () =>
-                onFilterChange({ linkStatus: null, syncStatus: null }, "push"),
-              onPrefetch: () =>
-                prefetchMarketplaceOffersList(queryClient, {
-                  ...filters,
-                  linkStatus: undefined,
-                  syncStatus: undefined,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-            {
-              id: "linked",
-              label: t("filterLinked"),
-              count: summary.linked,
-              active: isLinkedActive,
-              onSelect: () =>
-                onFilterChange(
-                  { linkStatus: OfferLinkFilter.LINKED, syncStatus: null },
-                  "push",
-                ),
-              onPrefetch: () =>
-                prefetchMarketplaceOffersList(queryClient, {
-                  ...filters,
-                  linkStatus: OfferLinkFilter.LINKED,
-                  syncStatus: undefined,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-            {
-              id: "unlinked",
-              label: t("filterUnlinked"),
-              count: summary.unlinked,
-              active: isUnlinkedActive,
-              onSelect: () =>
-                onFilterChange(
-                  { linkStatus: OfferLinkFilter.UNLINKED, syncStatus: null },
-                  "push",
-                ),
-              onPrefetch: () =>
-                prefetchMarketplaceOffersList(queryClient, {
-                  ...filters,
-                  linkStatus: OfferLinkFilter.UNLINKED,
-                  syncStatus: undefined,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-            {
-              id: "sync-failed",
-              label: t("toolbar.syncFailedPill"),
-              count: summary.syncFailed,
-              active: isSyncFailedActive,
-              tone: "danger",
-              onSelect: () =>
-                onFilterChange(
-                  {
-                    linkStatus: OfferLinkFilter.LINKED,
-                    syncStatus: OfferSyncStatus.FAILED,
-                  },
-                  "push",
-                ),
-              onPrefetch: () =>
-                prefetchMarketplaceOffersList(queryClient, {
-                  ...filters,
-                  linkStatus: OfferLinkFilter.LINKED,
-                  syncStatus: OfferSyncStatus.FAILED,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-          ]}
-        />
-      }
       actions={
         onTriggerSync || onOpenAutoPairAll ? (
           <>
@@ -277,6 +223,70 @@ export function MarketplaceOffersToolbar({
       filterPanel={
         <div className="space-y-4">
           <div className="space-y-2">
+            <span className="block text-xs font-semibold text-foreground">
+              {t("toolbar.pairingStatusLabel")}
+            </span>
+            <div
+              role="group"
+              aria-label={t("toolbar.pairingStatusLabel")}
+              className="flex flex-wrap gap-1.5"
+            >
+              <FilterOptionButton
+                label={`${t("filterAll")} (${summary.total})`}
+                selected={isAllActive}
+                onClick={() =>
+                  onFilterChange({ linkStatus: null, syncStatus: null }, "push")
+                }
+              />
+              <FilterOptionButton
+                label={`${t("filterLinked")} (${summary.linked})`}
+                selected={isLinkedActive}
+                onClick={() =>
+                  onFilterChange(
+                    isLinkedActive
+                      ? { linkStatus: null, syncStatus: null }
+                      : {
+                          linkStatus: OfferLinkFilter.LINKED,
+                          syncStatus: null,
+                        },
+                    "push",
+                  )
+                }
+              />
+              <FilterOptionButton
+                label={`${t("filterUnlinked")} (${summary.unlinked})`}
+                selected={isUnlinkedActive}
+                onClick={() =>
+                  onFilterChange(
+                    isUnlinkedActive
+                      ? { linkStatus: null, syncStatus: null }
+                      : {
+                          linkStatus: OfferLinkFilter.UNLINKED,
+                          syncStatus: null,
+                        },
+                    "push",
+                  )
+                }
+              />
+              <FilterOptionButton
+                label={`${t("toolbar.syncFailedPill")} (${summary.syncFailed})`}
+                selected={isSyncFailedActive}
+                onClick={() =>
+                  onFilterChange(
+                    isSyncFailedActive
+                      ? { linkStatus: null, syncStatus: null }
+                      : {
+                          linkStatus: OfferLinkFilter.LINKED,
+                          syncStatus: OfferSyncStatus.FAILED,
+                        },
+                    "push",
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t pt-3.5">
             <span className="block text-xs font-semibold text-foreground">
               {t("toolbar.publicationStatusLabel")}
             </span>

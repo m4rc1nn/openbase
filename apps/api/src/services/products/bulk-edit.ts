@@ -140,21 +140,24 @@ export async function previewBulkEditProductsOperation(
     };
   }
 
+  const variantConditions = [
+    eq(productVariants.accountId, auth.accountId),
+    inArray(
+      productVariants.productId,
+      productRows.map((p) => p.id),
+    ),
+    eq(productVariants.kind, ProductVariantKind.STANDARD),
+    isNull(productVariants.deletedAt),
+  ];
+  if (input.variantIds && input.variantIds.length > 0) {
+    variantConditions.push(inArray(productVariants.id, input.variantIds));
+  }
+
   const productById = new Map(productRows.map((p) => [p.id, p]));
   const variantRows = await db
     .select()
     .from(productVariants)
-    .where(
-      and(
-        eq(productVariants.accountId, auth.accountId),
-        inArray(
-          productVariants.productId,
-          productRows.map((p) => p.id),
-        ),
-        eq(productVariants.kind, ProductVariantKind.STANDARD),
-        isNull(productVariants.deletedAt),
-      ),
-    )
+    .where(and(...variantConditions))
     .orderBy(asc(productVariants.sku));
 
   const variantsByProductId = new Map<
@@ -170,7 +173,13 @@ export async function previewBulkEditProductsOperation(
   const variantIds = variantRows.map((v) => v.id);
   const levelByVariantId = new Map<
     string,
-    { onHand: number; reserved: number; stockVersion: number }
+    {
+      onHand: number;
+      reserved: number;
+      stockVersion: number;
+      safetyStock: number;
+      minStockAlert: number | null;
+    }
   >();
 
   if (canReadStock && variantIds.length > 0) {
@@ -180,6 +189,8 @@ export async function previewBulkEditProductsOperation(
         onHand: inventoryLevels.onHand,
         reserved: inventoryLevels.reserved,
         stockVersion: inventoryLevels.stockVersion,
+        safetyStock: inventoryLevels.safetyStock,
+        minStockAlert: inventoryLevels.minStockAlert,
       })
       .from(inventoryLevels)
       .where(
@@ -242,6 +253,8 @@ export async function previewBulkEditProductsOperation(
       stockOnHand: canReadStock ? (level?.onHand ?? 0) : null,
       stockReserved: canReadStock ? (level?.reserved ?? 0) : null,
       stockVersion: canReadStock ? (level?.stockVersion ?? 0) : null,
+      safetyStock: canReadStock ? (level?.safetyStock ?? 0) : null,
+      minStockAlert: canReadStock ? (level?.minStockAlert ?? null) : null,
     };
   });
 
@@ -288,7 +301,12 @@ export async function bulkEditProductsOperation(
       r.priceGross !== undefined ||
       r.currency !== undefined,
   );
-  const hasStockEdit = variantInputs.some((r) => r.stockQuantity !== undefined);
+  const hasStockEdit = variantInputs.some(
+    (r) =>
+      r.stockQuantity !== undefined ||
+      r.safetyStock !== undefined ||
+      r.minStockAlert !== undefined,
+  );
   const hasPurchaseCostEdit = variantInputs.some(
     (r) => r.purchasePriceGross !== undefined,
   );
@@ -320,11 +338,14 @@ export async function bulkEditProductsOperation(
     hasStockEdit &&
     variantInputs.some(
       (r) =>
-        r.stockQuantity !== undefined && r.expectedStockVersion === undefined,
+        (r.stockQuantity !== undefined ||
+          r.safetyStock !== undefined ||
+          r.minStockAlert !== undefined) &&
+        r.expectedStockVersion === undefined,
     )
   ) {
     throw new UnprocessableEntityError(
-      "expectedStockVersion is required when editing stockQuantity.",
+      "expectedStockVersion is required when editing stock, safety stock, or minimum stock alert.",
     );
   }
 

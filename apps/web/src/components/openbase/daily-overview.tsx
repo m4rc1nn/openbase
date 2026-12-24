@@ -10,6 +10,7 @@ import {
 } from "@openbase/contracts";
 import {
   ArrowRight,
+  BarChart3,
   Bell,
   CheckCircle2,
   ChevronRight,
@@ -115,6 +116,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
   const tNav = useTranslations("nav");
   const canReadOrders = hasScope(scopes, "orders:read");
   const canReadProducts = hasScope(scopes, "products:read");
+  const canReadAnalytics = hasScope(scopes, "analytics:read");
 
   const ordersSummaryQuery = useQuery({
     queryKey: [
@@ -187,6 +189,8 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
 
   const nearExpiryCount =
     productsSummaryQuery.data?.summary?.nearExpiryProductsCount ?? 0;
+  const belowMinStockCount =
+    productsSummaryQuery.data?.summary?.belowMinStockVariantsCount ?? 0;
   const unlinkedOffersCount = offersSummaryQuery.data?.summary?.unlinked ?? 0;
 
   const attentionItems = useMemo(() => {
@@ -218,10 +222,20 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
           "bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-200",
       });
     }
+    if (canReadProducts && belowMinStockCount > 0) {
+      items.push({
+        id: "below-min-stock",
+        href: "/products?stockStatus=BELOW_MIN_ALERT",
+        count: belowMinStockCount,
+        label: tOverview("belowMinStockVariants"),
+        pillClass:
+          "bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
+      });
+    }
     if (canReadProducts && nearExpiryCount > 0) {
       items.push({
         id: "near-expiry-products",
-        href: "/products?nearExpiry=true",
+        href: "/products?expiryStatus=NEAR_EXPIRY",
         count: nearExpiryCount,
         label: tOverview("nearExpiryProducts"),
         pillClass:
@@ -231,6 +245,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
 
     return items;
   }, [
+    belowMinStockCount,
     canReadOrders,
     canReadProducts,
     nearExpiryCount,
@@ -274,6 +289,29 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
 
   return (
     <div className="space-y-6">
+      {canReadAnalytics ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+          <div className="flex items-center gap-2.5 text-sm">
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            >
+              <BarChart3 className="size-4" />
+            </span>
+            <span className="font-medium text-foreground">
+              {tOverview("analyticsShortcutTitle")}
+            </span>
+          </div>
+          <Link
+            href="/analytics"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <span>{tOverview("openAnalytics")}</span>
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        </div>
+      ) : null}
+
       {(canReadOrders || canReadProducts) && (
         <section aria-labelledby="priority-heading" className="space-y-4">
           <h2 id="priority-heading" className="sr-only">

@@ -9,7 +9,7 @@ import {
 } from "@openbase/contracts";
 import { Layers } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useFeatureFlags } from "@/components/layout/auth-context";
+import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { getMarginToneClass } from "@/features/products/margin";
 import { computeOrderEstimatedMargin } from "./order-margin";
 
 export function getOrderItemCatalogHref(
@@ -148,7 +149,9 @@ export function OrderItemsTable({
   const tOrders = useTranslations("orders");
   const tBundles = useTranslations("bundles");
   const locale = useLocale();
-  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
+  const { user, features } = useAuth();
+  const canViewMargin =
+    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
 
   if (items.length === 0) {
     return (
@@ -174,7 +177,7 @@ export function OrderItemsTable({
       : null;
 
   const estimatedMargin =
-    purchaseCostEnabled && breakdown
+    canViewMargin && breakdown
       ? computeOrderEstimatedMargin(items, currency)
       : null;
 
@@ -332,7 +335,7 @@ export function OrderItemsTable({
                   <div>
                     {formatMoney(item.unitPriceGross, currency, locale)}
                   </div>
-                  {purchaseCostEnabled &&
+                  {canViewMargin &&
                   item.unitPurchasePriceGross !== null &&
                   item.unitPurchasePriceGross !== undefined ? (
                     <div className="text-[11px] text-muted-foreground">
@@ -430,7 +433,9 @@ export function OrderItemsTable({
               </dd>
             </div>
           </dl>
-          {estimatedMargin && estimatedMargin.status !== "UNAVAILABLE" ? (
+          {canViewMargin &&
+          estimatedMargin &&
+          estimatedMargin.status !== "UNAVAILABLE" ? (
             <div
               data-testid="order-estimated-margin"
               className="mt-3 ml-auto max-w-sm border-t pt-2.5 text-xs tabular-nums"
@@ -474,9 +479,10 @@ export function OrderItemsTable({
                   </dt>
                   <dd
                     className={cn(
-                      estimatedMargin.isLossOrZero
-                        ? "text-amber-700 dark:text-amber-400"
-                        : "text-emerald-700 dark:text-emerald-400",
+                      getMarginToneClass(
+                        estimatedMargin.estimatedProfit,
+                        estimatedMargin.marginPercent,
+                      ),
                     )}
                   >
                     {`${estimatedMargin.estimatedProfit > 0 ? "+" : ""}${formatMoney(
@@ -495,6 +501,17 @@ export function OrderItemsTable({
                 {tOrders("detail.margin.disclaimer")}
               </p>
             </div>
+          ) : canViewMargin &&
+            estimatedMargin &&
+            estimatedMargin.status === "UNAVAILABLE" ? (
+            <p
+              data-testid="order-estimated-margin-unavailable"
+              className="mt-3 ml-auto max-w-sm border-t pt-2 text-right text-[11px] text-muted-foreground"
+            >
+              {estimatedMargin.hasCurrencyMismatch
+                ? tOrders("detail.margin.unavailableCurrencyMismatchHint")
+                : tOrders("detail.margin.unavailableHint")}
+            </p>
           ) : null}
         </div>
       ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   BulkEditFieldBar,
   BulkEditGrid,
@@ -33,11 +33,13 @@ export function BulkEditWorkspace() {
   const tBulk = useTranslations("bulkEdit");
   const tProductStatus = useTranslations("products.status");
   const tErrors = useTranslations("products.errors");
-
-  const [activeTab, setActiveTab] = useState<BulkEditLevelTab>("core");
-  const [search, setSearch] = useState("");
+  const locale = useLocale();
 
   const state = useProductsBulkEdit();
+  const [activeTab, setActiveTab] = useState<BulkEditLevelTab>(() =>
+    state.variantIds.length > 0 ? "variants" : "core",
+  );
+  const [search, setSearch] = useState("");
 
   const getCoreValidationMessage = useCallback(
     (
@@ -93,6 +95,7 @@ export function BulkEditWorkspace() {
         canEditCatalog: state.canEditCatalog,
         canEditStock: state.canEditStock,
         purchaseCostEnabled: state.purchaseCostEnabled,
+        locale,
         onUpdateField: state.updateVariantField,
         getValidationError: getVariantValidationMessage,
         labels: {
@@ -103,6 +106,8 @@ export function BulkEditWorkspace() {
           vatRate: t("fields.vatRate"),
           purchasePriceGross: t("fields.purchasePrice"),
           stock: t("columnStock"),
+          safetyStock: t("fields.safetyStock"),
+          minStockAlert: t("fields.minStockAlert"),
           wasStock: (qty) => t("wasStock", { count: qty }),
         },
       }),
@@ -111,6 +116,7 @@ export function BulkEditWorkspace() {
       state.canEditCatalog,
       state.canEditStock,
       state.purchaseCostEnabled,
+      locale,
       state.updateVariantField,
       t,
     ],
@@ -375,7 +381,9 @@ export function BulkEditWorkspace() {
                   fieldId === "vatRate" ||
                   fieldId === "priceGross" ||
                   fieldId === "purchasePriceGross" ||
-                  fieldId === "stockQuantity"
+                  fieldId === "stockQuantity" ||
+                  fieldId === "safetyStock" ||
+                  fieldId === "minStockAlert"
                 ) {
                   state.updateVariantField(target.variantId, fieldId, val);
                 }

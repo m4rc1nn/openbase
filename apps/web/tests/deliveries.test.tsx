@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {
+  DeliveryStatus,
   ProductStatus,
   ProductVariantKind,
   type DeliveryDetail,
@@ -188,6 +189,7 @@ describe("Deliveries UI", () => {
     const summary: DeliverySummary = {
       id: sampleDetail.id,
       accountId: sampleDetail.accountId,
+      status: DeliveryStatus.RECEIVED,
       number: sampleDetail.number,
       supplierName: sampleDetail.supplierName,
       externalDocumentNumber: sampleDetail.externalDocumentNumber,
@@ -222,9 +224,17 @@ describe("Deliveries UI", () => {
     expect(editLink.getAttribute("href")).toBe(`/deliveries/${summary.id}`);
   });
 
-  it("supports bulk Add all variants and bulk expiry apply in DeliveryItemsEditor", async () => {
+  it("supports bulk Add all variants via search and collapsible bulk expiry apply in DeliveryItemsEditor", async () => {
     const onChange = vi.fn();
     renderWithProviders(<DeliveryItemsEditor value={[]} onChange={onChange} />);
+
+    expect(
+      screen.queryByRole("button", { name: "Add all variants (2)" }),
+    ).toBeNull();
+    fireEvent.change(
+      screen.getByPlaceholderText("Scan EAN / SKU or type to add variant…"),
+      { target: { value: "Cotton" } },
+    );
 
     const addAllBtn = await screen.findByRole("button", {
       name: "Add all variants (2)",
@@ -241,6 +251,7 @@ describe("Deliveries UI", () => {
     renderWithProviders(
       <DeliveryItemsEditor value={addedLines} onChange={onChangeBulk} />,
     );
+    fireEvent.click(screen.getByText("Bulk apply expiry / quantity"));
     const expiryInputs = screen.getAllByLabelText("Expiry date");
     const bulkExpiryInput = expiryInputs.find(
       (el) => el.getAttribute("aria-label") === "Expiry date",
@@ -451,7 +462,7 @@ describe("Deliveries UI", () => {
     );
 
     const searchInput = screen.getByPlaceholderText(
-      "Search physical products by name, SKU, or scan EAN…",
+      "Scan EAN / SKU or type to add variant…",
     );
 
     // Empty Enter must not submit parent form

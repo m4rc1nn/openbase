@@ -21,6 +21,7 @@ import {
   useBulkEditSelection,
   useUnsavedChangesGuard,
 } from "@/components/bulk-edit";
+import { useAuth } from "@/components/layout/auth-context";
 import { useToast } from "@/components/openbase/toast-provider";
 import { bulkEditProducts, previewBulkEditProducts } from "@/lib/api/products";
 import { queryKeys } from "@/lib/query-keys";
@@ -83,13 +84,17 @@ async function fetchAllPreviewChunks(
   params: {
     readonly selectionId: string | null;
     readonly productIds: readonly string[];
+    readonly variantIds: readonly string[];
   },
   signal?: AbortSignal,
 ): Promise<BulkEditProductsPreviewResponse> {
+  const variantIdsParam =
+    params.variantIds.length > 0 ? { variantIds: [...params.variantIds] } : {};
   if (params.selectionId) {
     const first = await previewBulkEditProducts(
       {
         selectionId: params.selectionId,
+        ...variantIdsParam,
         offset: 0,
         limit: MAX_BULK_EDIT_PREVIEW_CHUNK,
       },
@@ -103,6 +108,7 @@ async function fetchAllPreviewChunks(
       const next = await previewBulkEditProducts(
         {
           selectionId: params.selectionId,
+          ...variantIdsParam,
           offset,
           limit: MAX_BULK_EDIT_PREVIEW_CHUNK,
         },
@@ -134,7 +140,7 @@ async function fetchAllPreviewChunks(
     return { canEditCatalog: false, canEditStock: false, rows: [] };
   }
   const first = await previewBulkEditProducts(
-    { productIds: firstChunk },
+    { productIds: firstChunk, ...variantIdsParam },
     signal,
   );
   const allCore = [...(first.coreProducts ?? [])];
@@ -142,7 +148,10 @@ async function fetchAllPreviewChunks(
   for (let i = 1; i < chunks.length; i += 1) {
     const chunk = chunks[i];
     if (!chunk) continue;
-    const next = await previewBulkEditProducts({ productIds: chunk }, signal);
+    const next = await previewBulkEditProducts(
+      { productIds: chunk, ...variantIdsParam },
+      signal,
+    );
     if (next.coreProducts) {
       allCore.push(...next.coreProducts);
     }
@@ -158,10 +167,12 @@ async function fetchAllPreviewChunks(
 export function useProductsBulkEdit() {
   const t = useTranslations("products.bulkEdit");
   const toast = useToast();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const {
     selectionId,
     ids: productIds,
+    variantIds,
     hasSelection,
     previewKey,
   } = useBulkEditSelection();
@@ -197,7 +208,7 @@ export function useProductsBulkEdit() {
   const previewQuery = useQuery({
     queryKey: queryKeys.bulkEdit.productsPreview(previewKey),
     queryFn: ({ signal }) =>
-      fetchAllPreviewChunks({ selectionId, productIds }, signal),
+      fetchAllPreviewChunks({ selectionId, productIds, variantIds }, signal),
     enabled: hasSelection,
   });
 
@@ -206,7 +217,9 @@ export function useProductsBulkEdit() {
 
   const canEditCatalog = previewQuery.data?.canEditCatalog ?? false;
   const canEditStock = previewQuery.data?.canEditStock ?? false;
-  const purchaseCostEnabled = previewQuery.data?.purchaseCostEnabled ?? false;
+  const canViewMargin = !user || user.scopes.includes("analytics:read");
+  const purchaseCostEnabled =
+    (previewQuery.data?.purchaseCostEnabled ?? false) && canViewMargin;
 
   const activeCoreFields = useMemo(() => {
     const saved = storedFields["products:core"];
@@ -218,7 +231,14 @@ export function useProductsBulkEdit() {
     const base =
       saved && saved.length > 0 ? saved : [...DEFAULT_VARIANT_FIELDS];
     const filtered = base.filter((id) => {
-      if (id === "stockQuantity" && !canEditStock) return false;
+      if (
+        (id === "stockQuantity" ||
+          id === "safetyStock" ||
+          id === "minStockAlert") &&
+        !canEditStock
+      ) {
+        return false;
+      }
       if (id === "purchasePriceGross" && !purchaseCostEnabled) return false;
       return true;
     });
@@ -361,10 +381,17 @@ export function useProductsBulkEdit() {
 
   const hasStockEdits = useMemo(
     () =>
-      activeVariantFields.includes("stockQuantity") &&
       dirtyVariantRows.some((row) => {
         const draft = variantDrafts[row.variantId];
-        return draft ? isVariantFieldDirty("stockQuantity", draft, row) : false;
+        if (!draft) return false;
+        return (
+          (activeVariantFields.includes("stockQuantity") &&
+            isVariantFieldDirty("stockQuantity", draft, row)) ||
+          (activeVariantFields.includes("safetyStock") &&
+            isVariantFieldDirty("safetyStock", draft, row)) ||
+          (activeVariantFields.includes("minStockAlert") &&
+            isVariantFieldDirty("minStockAlert", draft, row))
+        );
       }),
     [activeVariantFields, dirtyVariantRows, variantDrafts],
   );
@@ -623,6 +650,8 @@ export function useProductsBulkEdit() {
           priceGross?: number;
           currency?: string;
           stockQuantity?: number;
+          safetyStock?: number;
+          minStockAlert?: number | null;
           expectedStockVersion?: number;
         } = {
           productId: row.productId,
@@ -680,14 +709,31 @@ export function useProductsBulkEdit() {
           }
         }
 
-        if (
-          canEditStock &&
-          activeVariantSet.has("stockQuantity") &&
-          isVariantFieldDirty("stockQuantity", draft, row) &&
-          row.stockVersion !== null
-        ) {
-          item.stockQuantity = Number(draft.stockQuantity.trim());
-          item.expectedStockVersion = row.stockVersion;
+        if (canEditStock && row.stockVersion !== null) {
+          const stockDirty =
+            activeVariantSet.has("stockQuantity") &&
+            isVariantFieldDirty("stockQuantity", draft, row);
+          const safetyDirty =
+            activeVariantSet.has("safetyStock") &&
+            isVariantFieldDirty("safetyStock", draft, row);
+          const minAlertDirty =
+            activeVariantSet.has("minStockAlert") &&
+            isVariantFieldDirty("minStockAlert", draft, row);
+
+          if (stockDirty) {
+            item.stockQuantity = Number(draft.stockQuantity.trim());
+          }
+          if (safetyDirty) {
+            item.safetyStock = Number(draft.safetyStock.trim());
+          }
+          if (minAlertDirty) {
+            const trimmedAlert = draft.minStockAlert.trim();
+            item.minStockAlert =
+              trimmedAlert.length > 0 ? Number(trimmedAlert) : null;
+          }
+          if (stockDirty || safetyDirty || minAlertDirty) {
+            item.expectedStockVersion = row.stockVersion;
+          }
         }
 
         variantPayloads.push(item);
@@ -863,6 +909,7 @@ export function useProductsBulkEdit() {
 
   return {
     hasSelection,
+    variantIds,
     previewQuery,
     canEditCatalog,
     canEditStock,

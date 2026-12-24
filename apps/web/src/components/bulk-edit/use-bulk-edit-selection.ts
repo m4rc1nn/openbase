@@ -11,14 +11,21 @@ export function useBulkEditSelection() {
     () => parseIdsParam(searchParams.get("ids")),
     [searchParams],
   );
+  const variantIds = useMemo(
+    () => parseIdsParam(searchParams.get("variantIds")),
+    [searchParams],
+  );
   const hasSelection = Boolean(selectionId) || ids.length > 0;
+  const variantSuffix =
+    variantIds.length > 0 ? `:vars:${variantIds.join(",")}` : "";
   const previewKey = selectionId
-    ? `sel:${selectionId}`
-    : `ids:${ids.join(",")}`;
+    ? `sel:${selectionId}${variantSuffix}`
+    : `ids:${ids.join(",")}${variantSuffix}`;
 
   return {
     selectionId,
     ids,
+    variantIds,
     hasSelection,
     previewKey,
   };

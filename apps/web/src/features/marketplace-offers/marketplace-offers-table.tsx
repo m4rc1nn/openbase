@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-table";
 import {
   OfferSyncStatus,
+  ProductVariantKind,
   type MarketplaceOfferSummary,
 } from "@openbase/contracts";
 import {
@@ -23,7 +24,7 @@ import {
   Unlink,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useFeatureFlags } from "@/components/layout/auth-context";
+import { useAuth } from "@/components/layout/auth-context";
 import {
   DataTable,
   DataTablePagination,
@@ -38,7 +39,12 @@ import {
   mapOfferSyncStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
+import {
+  computeVariantMargin,
+  getMarginToneClass,
+} from "@/features/products/margin";
 import { formatMoney } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
 import { OFFER_PUBLICATION_STATUSES } from "./filters";
 
 type KnownPublicationStatus = (typeof OFFER_PUBLICATION_STATUSES)[number];
@@ -93,7 +99,10 @@ export function MarketplaceOffersTable({
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
-  const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
+  const { user, features } = useAuth();
+  const offerMaxStockEnabled = features.offerMaxStock;
+  const canViewMargin =
+    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
   const data = useMemo(() => [...offers], [offers]);
 
   const columns = useMemo(
@@ -245,15 +254,76 @@ export function MarketplaceOffersTable({
         header: () => (
           <span className="block text-right">{t("columns.price")}</span>
         ),
-        cell: ({ row }) => (
-          <div className="text-right font-medium tabular-nums">
-            {formatMoney(
-              row.original.priceGross,
-              row.original.currency,
-              locale,
-            )}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const offer = row.original;
+          const linked = offer.linkedVariant;
+          const hasCost =
+            canViewMargin &&
+            linked !== null &&
+            linked.purchasePriceGross !== null &&
+            linked.purchasePriceGross !== undefined;
+          const costCurrency = (
+            linked?.currency ?? offer.currency
+          ).toUpperCase();
+          const currencyMatches =
+            hasCost && costCurrency === offer.currency.toUpperCase();
+          const margin = currencyMatches
+            ? computeVariantMargin(offer.priceGross, linked?.purchasePriceGross)
+            : null;
+
+          return (
+            <div className="space-y-0.5 text-right whitespace-nowrap tabular-nums">
+              <div className="font-medium text-foreground">
+                {formatMoney(offer.priceGross, offer.currency, locale)}
+              </div>
+              {hasCost && margin ? (
+                <div
+                  title={t("table.marginTooltip")}
+                  className={cn(
+                    "text-xs font-medium",
+                    getMarginToneClass(
+                      margin.profitPerUnit,
+                      margin.marginPercent,
+                    ),
+                  )}
+                >
+                  {`${margin.profitPerUnit > 0 ? "+" : ""}${formatMoney(
+                    margin.profitPerUnit,
+                    offer.currency,
+                    locale,
+                  )}${
+                    margin.marginPercent !== null
+                      ? ` (${margin.marginPercent.toFixed(1)}%)`
+                      : ""
+                  }`}
+                </div>
+              ) : null}
+              {hasCost && currencyMatches && linked?.purchasePriceGross ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {linked.kind === ProductVariantKind.BUNDLE
+                    ? t("table.setCostLabel", {
+                        cost: formatMoney(
+                          linked.purchasePriceGross,
+                          costCurrency,
+                          locale,
+                        ),
+                      })
+                    : t("table.costLabel", {
+                        cost: formatMoney(
+                          linked.purchasePriceGross,
+                          costCurrency,
+                          locale,
+                        ),
+                      })}
+                </div>
+              ) : hasCost && !currencyMatches ? (
+                <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                  {t("table.currencyMismatch")}
+                </div>
+              ) : null}
+            </div>
+          );
+        },
       }),
       columnHelper.display({
         id: "actions",
@@ -414,6 +484,7 @@ export function MarketplaceOffersTable({
       }),
     ],
     [
+      canViewMargin,
       expandedOfferId,
       isSyncingStock,
       isTogglingSyncStock,

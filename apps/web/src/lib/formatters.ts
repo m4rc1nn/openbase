@@ -20,6 +20,23 @@ export function formatMoney(
   }
 }
 
+export function formatLocalDate(
+  iso: string | null | undefined,
+  locale?: string,
+): string {
+  if (!iso) {
+    return "-";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+  }).format(date);
+}
+
 export function formatTimestamp(
   iso: string | null | undefined,
   locale?: string,

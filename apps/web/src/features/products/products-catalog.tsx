@@ -4,11 +4,13 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  BULK_EDIT_DIRECT_URL_IDS_LIMIT,
   BulkEditEntityType,
   ProductStatus,
   ProductVariantKind,
   type ProductSummary,
   type ProductVariant,
+  type StorageVariantRow,
 } from "@openbase/contracts";
 import {
   Archive,
@@ -41,6 +43,7 @@ import { useIntegrationsListQuery } from "@/features/integrations/use-integratio
 import { isApiProblemError } from "@/lib/api/errors";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui-store";
 import {
   buildProductsUrl,
   countActiveProductFilters,
@@ -53,13 +56,18 @@ import { ProductExpandedRow } from "./product-expanded-row";
 import { ProductFormDialog } from "./product-form-dialog";
 import { ProductsTable } from "./products-table";
 import { ProductsToolbar } from "./products-toolbar";
+import { StorageVariantsTable } from "./storage-variants-table";
 import {
   useBulkUpdateProductStatusMutation,
   useDeleteVariantMutation,
   useInfiniteProducts,
+  useInfiniteStorageVariants,
 } from "./use-products-queries";
+import { VariantLotsList } from "./variant-lots-list";
+import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
 import { VariantStockAdjustmentDialog } from "./variant-stock-adjustment-dialog";
+import { VariantStockCounters } from "./variant-stock-counters";
 
 type PendingBulkStatus = {
   readonly status: ProductStatus;
@@ -67,7 +75,9 @@ type PendingBulkStatus = {
 };
 
 type ActiveVariantAction = {
-  readonly product: ProductSummary;
+  readonly productId: string;
+  readonly productName: string;
+  readonly productImageUrl?: string | null;
   readonly variant: ProductVariant;
 };
 
@@ -82,13 +92,16 @@ export function ProductsCatalog() {
   const pathname = usePathname() ?? "/products";
   const searchParams = useSearchParams();
 
+  const storageViewMode = useUiStore((s) => s.storageViewMode);
+  const setStorageViewMode = useUiStore((s) => s.setStorageViewMode);
+
   const { filters, pageSize, productId } = useMemo(
     () => parseProductsSearchParams(searchParams),
     [searchParams],
   );
   const filtersKey = useMemo(
-    () => serializeProductFiltersKey(filters),
-    [filters],
+    () => `${storageViewMode}:${serializeProductFiltersKey(filters)}`,
+    [filters, storageViewMode],
   );
   const activeFilterCount = useMemo(
     () => countActiveProductFilters(filters),
@@ -100,6 +113,9 @@ export function ProductsCatalog() {
   const [expandedProductId, setExpandedProductId] = useState<string | null>(
     () => productId ?? null,
   );
+  const [expandedVariantId, setExpandedVariantId] = useState<string | null>(
+    null,
+  );
   const [adjustingStock, setAdjustingStock] =
     useState<ActiveVariantAction | null>(null);
   const [connectingOffer, setConnectingOffer] =
@@ -109,12 +125,29 @@ export function ProductsCatalog() {
   const [pendingBulkStatus, setPendingBulkStatus] =
     useState<PendingBulkStatus | null>(null);
 
-  const productsQuery = useInfiniteProducts({
-    ...filters,
-    limit: resolveQueryLimit(pageSize),
-    kind: ProductVariantKind.STANDARD,
-  });
-  const totalCount = productsQuery.data?.pages[0]?.pageInfo.totalCount;
+  const isVariantsMode = storageViewMode === "variants";
+
+  const productsQuery = useInfiniteProducts(
+    {
+      ...filters,
+      limit: resolveQueryLimit(pageSize),
+      kind: ProductVariantKind.STANDARD,
+    },
+    !isVariantsMode,
+  );
+  const variantsQuery = useInfiniteStorageVariants(
+    {
+      status: filters.status,
+      stockStatus: filters.stockStatus,
+      expiryStatus: filters.expiryStatus,
+      nearExpiryOnly: filters.nearExpiryOnly,
+      integrationId: filters.integrationId,
+      search: filters.search,
+      limit: resolveQueryLimit(pageSize),
+    },
+    isVariantsMode,
+  );
+
   const { openBulkEdit, isPreparing: isPreparingBulkEdit } = useBulkEditHandoff(
     {
       entityType: BulkEditEntityType.PRODUCTS,
@@ -124,7 +157,7 @@ export function ProductsCatalog() {
   const integrationsQuery = useIntegrationsListQuery();
   const bulkStatusMutation = useBulkUpdateProductStatusMutation();
   const deleteVariantMutation = useDeleteVariantMutation(
-    pendingDeleteVariant?.product.id ?? "",
+    pendingDeleteVariant?.productId ?? "",
   );
 
   const loadedProducts = useMemo(
@@ -139,17 +172,33 @@ export function ProductsCatalog() {
         .filter((product) => product.variants.length > 0),
     [productsQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
+  const loadedVariants = useMemo(
+    () => variantsQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    [variantsQuery.data],
+  );
+
+  const totalCount = isVariantsMode
+    ? variantsQuery.data?.pages[0]?.pageInfo.totalCount
+    : productsQuery.data?.pages[0]?.pageInfo.totalCount;
+
+  const pageSizeState = useTablePageSize({
     setting: pageSize,
     filtersKey,
-    hasNextPage: Boolean(productsQuery.hasNextPage),
-    isFetchingNextPage: productsQuery.isFetchingNextPage,
-    isFetchNextPageError: productsQuery.isFetchNextPageError,
-    loadedCount: loadedProducts.length,
-    fetchNextPage: productsQuery.fetchNextPage,
+    hasNextPage: isVariantsMode
+      ? Boolean(variantsQuery.hasNextPage)
+      : Boolean(productsQuery.hasNextPage),
+    isFetchingNextPage: isVariantsMode
+      ? variantsQuery.isFetchingNextPage
+      : productsQuery.isFetchingNextPage,
+    isFetchNextPageError: isVariantsMode
+      ? variantsQuery.isFetchNextPageError
+      : productsQuery.isFetchNextPageError,
+    loadedCount: isVariantsMode ? loadedVariants.length : loadedProducts.length,
+    fetchNextPage: isVariantsMode
+      ? variantsQuery.fetchNextPage
+      : productsQuery.fetchNextPage,
   });
-  const catalogSummary = productsQuery.data?.pages[0]?.summary;
-  const nearExpiryProductsCount = catalogSummary?.nearExpiryProductsCount ?? 0;
+
   const marketplaceIntegrations = useMemo(
     () =>
       (integrationsQuery.data?.data ?? []).filter(
@@ -159,19 +208,38 @@ export function ProductsCatalog() {
   );
 
   const selectedProducts = useMemo(
-    () => loadedProducts.filter((p) => Boolean(selection.rowSelection[p.id])),
-    [loadedProducts, selection.rowSelection],
+    () =>
+      isVariantsMode
+        ? []
+        : loadedProducts.filter((p) => Boolean(selection.rowSelection[p.id])),
+    [isVariantsMode, loadedProducts, selection.rowSelection],
+  );
+  const selectedVariants = useMemo(
+    () =>
+      isVariantsMode
+        ? loadedVariants.filter((v) => Boolean(selection.rowSelection[v.id]))
+        : [],
+    [isVariantsMode, loadedVariants, selection.rowSelection],
   );
   const selectedActiveCount = useMemo(
     () =>
-      selectedProducts.filter((p) => p.status === ProductStatus.ACTIVE).length,
-    [selectedProducts],
+      isVariantsMode
+        ? selectedVariants.filter(
+            (v) => v.productStatus === ProductStatus.ACTIVE,
+          ).length
+        : selectedProducts.filter((p) => p.status === ProductStatus.ACTIVE)
+            .length,
+    [isVariantsMode, selectedProducts, selectedVariants],
   );
   const selectedArchivedCount = useMemo(
     () =>
-      selectedProducts.filter((p) => p.status === ProductStatus.ARCHIVED)
-        .length,
-    [selectedProducts],
+      isVariantsMode
+        ? selectedVariants.filter(
+            (v) => v.productStatus === ProductStatus.ARCHIVED,
+          ).length
+        : selectedProducts.filter((p) => p.status === ProductStatus.ARCHIVED)
+            .length,
+    [isVariantsMode, selectedProducts, selectedVariants],
   );
 
   const handleFilterChange = useCallback(
@@ -190,6 +258,7 @@ export function ProductsCatalog() {
     const nextUrl = buildProductsUrl(pathname, searchParams, {
       status: null,
       stockStatus: null,
+      expiryStatus: null,
       nearExpiryOnly: null,
       integrationId: null,
       search: null,
@@ -197,9 +266,15 @@ export function ProductsCatalog() {
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const handleToggleExpand = useCallback((targetProductId: string) => {
+  const handleToggleExpandProduct = useCallback((targetProductId: string) => {
     setExpandedProductId((prev) =>
       prev === targetProductId ? null : targetProductId,
+    );
+  }, []);
+
+  const handleToggleExpandVariant = useCallback((targetVariantId: string) => {
+    setExpandedVariantId((prev) =>
+      prev === targetVariantId ? null : targetVariantId,
     );
   }, []);
 
@@ -238,6 +313,32 @@ export function ProductsCatalog() {
   }, [bulkStatusMutation, pendingBulkStatus, selection, t, toast]);
 
   const handleExportSelectedCsv = useCallback(() => {
+    if (isVariantsMode) {
+      if (selectedVariants.length === 0) return;
+      const csv = serializeCsv(selectedVariants, [
+        { header: "Product", accessor: (v) => v.productName },
+        { header: "Variant", accessor: (v) => v.name },
+        { header: "SKU", accessor: (v) => v.sku },
+        { header: "EAN", accessor: (v) => v.ean ?? "" },
+        { header: "On Hand", accessor: (v) => v.totalOnHand },
+        { header: "Reserved", accessor: (v) => v.totalReserved },
+        { header: "Sellable", accessor: (v) => v.totalSellable },
+        {
+          header: "Planned Incoming",
+          accessor: (v) => v.plannedIncomingQuantity ?? 0,
+        },
+        { header: "Sold 30d", accessor: (v) => v.sold30d ?? 0 },
+        { header: "Min Stock Alert", accessor: (v) => v.minStockAlert ?? "" },
+        { header: "Nearest Expiry", accessor: (v) => v.nearestExpiresAt ?? "" },
+      ]);
+      downloadCsv("openbase-storage-variants.csv", csv);
+      toast.success(
+        t("toasts.exportedTitle"),
+        t("toasts.exportedDescription", { count: selectedVariants.length }),
+      );
+      return;
+    }
+
     if (selectedProducts.length === 0) return;
     const csv = serializeCsv(selectedProducts, [
       { header: "Product ID", accessor: (p) => p.id },
@@ -272,15 +373,45 @@ export function ProductsCatalog() {
       t("toasts.exportedTitle"),
       t("toasts.exportedDescription", { count: selectedProducts.length }),
     );
-  }, [selectedProducts, t, toast]);
+  }, [isVariantsMode, selectedProducts, selectedVariants, t, toast]);
 
-  const activeError = productsQuery.error;
+  const activeQuery = isVariantsMode ? variantsQuery : productsQuery;
+  const activeError = activeQuery.error;
   const isForbiddenError =
     isApiProblemError(activeError) &&
     (activeError.status === 401 || activeError.status === 403);
+  const selectedCount = isVariantsMode
+    ? selectedVariants.length
+    : selectedProducts.length;
+  const loadedCount = isVariantsMode
+    ? loadedVariants.length
+    : loadedProducts.length;
+
+  const selectedProductIdsForBulkEdit = isVariantsMode
+    ? Array.from(new Set(selectedVariants.map((v) => v.productId)))
+    : selectedProducts.map((p) => p.id);
+
+  const deliveryLinkHref = useMemo(() => {
+    if (isVariantsMode) {
+      const ids = selectedVariants
+        .filter((v) => v.productStatus === ProductStatus.ACTIVE)
+        .map((v) => v.id);
+      if (ids.length === 0 || ids.length > 100) return null;
+      return `/deliveries/new?variantIds=${encodeURIComponent(ids.join(","))}`;
+    }
+    const ids = Array.from(
+      new Set(
+        selectedProducts
+          .filter((p) => p.status === ProductStatus.ACTIVE)
+          .map((p) => p.id),
+      ),
+    );
+    if (ids.length === 0 || ids.length > 100) return null;
+    return `/deliveries/new?productIds=${encodeURIComponent(ids.join(","))}`;
+  }, [isVariantsMode, selectedProducts, selectedVariants]);
 
   return (
-    <div className={cn("space-y-6", selection.selectedCount > 0 && "pb-20")}>
+    <div className={cn("space-y-6", selectedCount > 0 && "pb-20")}>
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
@@ -295,21 +426,22 @@ export function ProductsCatalog() {
       <ProductsToolbar
         filters={filters}
         marketplaceIntegrations={marketplaceIntegrations}
-        nearExpiryProductsCount={nearExpiryProductsCount}
+        viewMode={storageViewMode}
+        onViewModeChange={setStorageViewMode}
         pageSize={pageSize}
         onPageSizeChange={(next) =>
           handleFilterChange({ pageSize: next }, "push")
         }
         totalCount={totalCount}
-        loadedCount={loadedProducts.length}
-        isLoadingAll={isLoadingAll}
-        reachedCap={reachedCap}
-        onStopLoadingAll={stopLoadingAll}
+        loadedCount={loadedCount}
+        isLoadingAll={pageSizeState.isLoadingAll}
+        reachedCap={pageSizeState.reachedCap}
+        onStopLoadingAll={pageSizeState.stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
 
-      {productsQuery.isPending ? (
+      {activeQuery.isPending ? (
         <DataTableSkeleton loadingLabel={t("pageTitle")} />
       ) : activeError ? (
         <ProblemAlert
@@ -328,14 +460,14 @@ export function ProductsCatalog() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void productsQuery.refetch()}
+              onClick={() => void activeQuery.refetch()}
             >
               <RefreshCw aria-hidden="true" className="size-3.5" />
               <span>{tCommon("retry")}</span>
             </Button>
           }
         />
-      ) : loadedProducts.length === 0 ? (
+      ) : loadedCount === 0 ? (
         <DataTableEmptyState
           icon={<Package aria-hidden="true" className="size-5" />}
           hasActiveFilters={activeFilterCount > 0}
@@ -349,6 +481,78 @@ export function ProductsCatalog() {
           }
           onClearFilters={handleClearFilters}
         />
+      ) : isVariantsMode ? (
+        <div
+          className={cn(
+            variantsQuery.isPlaceholderData && "opacity-60 transition-opacity",
+          )}
+        >
+          <StorageVariantsTable
+            variants={loadedVariants}
+            totalCount={totalCount}
+            rowSelection={selection.rowSelection}
+            onRowSelectionChange={selection.onRowSelectionChange}
+            hasNextPage={Boolean(variantsQuery.hasNextPage)}
+            isFetchingNextPage={variantsQuery.isFetchingNextPage}
+            onLoadMore={() => void variantsQuery.fetchNextPage()}
+            expandedVariantId={expandedVariantId}
+            onToggleExpand={handleToggleExpandVariant}
+            onAdjustStock={(row: StorageVariantRow) =>
+              setAdjustingStock({
+                productId: row.productId,
+                productName: row.productName,
+                productImageUrl: row.productImageUrl,
+                variant: row,
+              })
+            }
+            onConnectOffer={(row: StorageVariantRow) =>
+              setConnectingOffer({
+                productId: row.productId,
+                productName: row.productName,
+                productImageUrl: row.productImageUrl,
+                variant: row,
+              })
+            }
+            renderExpandedRow={(row) => (
+              <div className="space-y-4 p-4 text-xs md:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    {t("detail.stockHeading")} —{" "}
+                    <span translate="no" className="font-mono">
+                      {row.sku}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setAdjustingStock({
+                        productId: row.productId,
+                        productName: row.productName,
+                        productImageUrl: row.productImageUrl,
+                        variant: row,
+                      })
+                    }
+                  >
+                    {t("detail.adjustStock")}
+                  </Button>
+                </div>
+                <VariantStockCounters variant={row} />
+                <div className="border-t pt-3">
+                  <VariantLotsList
+                    variantId={row.id}
+                    variantSku={row.sku}
+                    plannedIncomingQuantity={row.plannedIncomingQuantity}
+                  />
+                </div>
+                <div className="border-t pt-3">
+                  <VariantMovementsSection variantId={row.id} limit={10} />
+                </div>
+              </div>
+            )}
+          />
+        </div>
       ) : (
         <div
           className={cn(
@@ -364,19 +568,34 @@ export function ProductsCatalog() {
             isFetchingNextPage={productsQuery.isFetchingNextPage}
             onLoadMore={() => void productsQuery.fetchNextPage()}
             expandedProductId={expandedProductId}
-            onToggleExpand={handleToggleExpand}
+            onToggleExpand={handleToggleExpandProduct}
             renderExpandedRow={(product) => (
               <ProductExpandedRow
                 product={product}
                 onDeleteVariant={(p, v) => {
                   deleteVariantMutation.reset();
-                  setPendingDeleteVariant({ product: p, variant: v });
+                  setPendingDeleteVariant({
+                    productId: p.id,
+                    productName: p.name,
+                    productImageUrl: p.imageUrl,
+                    variant: v,
+                  });
                 }}
                 onAdjustStock={(p, v) =>
-                  setAdjustingStock({ product: p, variant: v })
+                  setAdjustingStock({
+                    productId: p.id,
+                    productName: p.name,
+                    productImageUrl: p.imageUrl,
+                    variant: v,
+                  })
                 }
                 onConnectOffer={(p, v) =>
-                  setConnectingOffer({ product: p, variant: v })
+                  setConnectingOffer({
+                    productId: p.id,
+                    productName: p.name,
+                    productImageUrl: p.imageUrl,
+                    variant: v,
+                  })
                 }
               />
             )}
@@ -385,8 +604,8 @@ export function ProductsCatalog() {
       )}
 
       <DataTableBulkBar
-        selectedCount={selectedProducts.length}
-        loadedCount={loadedProducts.length}
+        selectedCount={selectedCount}
+        loadedCount={loadedCount}
         isPending={bulkStatusMutation.isPending}
         onClearSelection={selection.clearSelection}
         primaryActions={
@@ -396,9 +615,19 @@ export function ProductsCatalog() {
               size="sm"
               variant="default"
               disabled={isPreparingBulkEdit}
-              onClick={() =>
-                void openBulkEdit(selectedProducts.map((p) => p.id))
-              }
+              onClick={() => {
+                if (isVariantsMode) {
+                  const selectedVariantIds = selectedVariants.map((v) => v.id);
+                  const extra =
+                    selectedVariantIds.length > 0 &&
+                    selectedVariantIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT
+                      ? { variantIds: selectedVariantIds.join(",") }
+                      : undefined;
+                  void openBulkEdit(selectedProductIdsForBulkEdit, extra);
+                } else {
+                  void openBulkEdit(selectedProductIdsForBulkEdit);
+                }
+              }}
             >
               {isPreparingBulkEdit ? (
                 <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
@@ -408,49 +637,30 @@ export function ProductsCatalog() {
               <span>{t("bulk.editSelected")}</span>
             </Button>
 
-            {(() => {
-              if (!canWriteInventory || selectedActiveCount === 0) {
-                return null;
-              }
-              const activeProductIds = Array.from(
-                new Set(
-                  selectedProducts
-                    .filter((p) => p.status === ProductStatus.ACTIVE)
-                    .map((p) => p.id),
-                ),
-              );
-              if (activeProductIds.length > 100) {
-                return (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled
-                    title={t("bulk.receiveDeliveryLimit", { max: 100 })}
-                  >
-                    <PackagePlus aria-hidden="true" className="size-3.5" />
-                    <span>{t("bulk.receiveDelivery")}</span>
-                  </Button>
-                );
-              }
-              return (
+            {canWriteInventory && selectedActiveCount > 0 ? (
+              deliveryLinkHref ? (
                 <Button
                   size="sm"
                   variant="outline"
                   nativeButton={false}
-                  render={
-                    <Link
-                      href={`/deliveries/new?productIds=${encodeURIComponent(
-                        activeProductIds.join(","),
-                      )}`}
-                    />
-                  }
+                  render={<Link href={deliveryLinkHref} />}
                 >
                   <PackagePlus aria-hidden="true" className="size-3.5" />
                   <span>{t("bulk.receiveDelivery")}</span>
                 </Button>
-              );
-            })()}
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled
+                  title={t("bulk.receiveDeliveryLimit", { max: 100 })}
+                >
+                  <PackagePlus aria-hidden="true" className="size-3.5" />
+                  <span>{t("bulk.receiveDelivery")}</span>
+                </Button>
+              )
+            ) : null}
           </>
         }
         operationGroups={[
@@ -464,34 +674,40 @@ export function ProductsCatalog() {
                 icon: <Download aria-hidden="true" className="size-4" />,
                 onSelect: handleExportSelectedCsv,
               },
-              {
-                id: "archive",
-                label: t("bulk.archiveSelected"),
-                icon: <Archive aria-hidden="true" className="size-4" />,
-                disabled: selectedActiveCount === 0,
-                disabledReason: t("bulk.noActiveSelected"),
-                onSelect: () => {
-                  bulkStatusMutation.reset();
-                  setPendingBulkStatus({
-                    status: ProductStatus.ARCHIVED,
-                    products: selectedProducts,
-                  });
-                },
-              },
-              {
-                id: "restore",
-                label: t("bulk.restoreSelected"),
-                icon: <ArchiveRestore aria-hidden="true" className="size-4" />,
-                disabled: selectedArchivedCount === 0,
-                disabledReason: t("bulk.noArchivedSelected"),
-                onSelect: () => {
-                  bulkStatusMutation.reset();
-                  setPendingBulkStatus({
-                    status: ProductStatus.ACTIVE,
-                    products: selectedProducts,
-                  });
-                },
-              },
+              ...(isVariantsMode
+                ? []
+                : [
+                    {
+                      id: "archive",
+                      label: t("bulk.archiveSelected"),
+                      icon: <Archive aria-hidden="true" className="size-4" />,
+                      disabled: selectedActiveCount === 0,
+                      disabledReason: t("bulk.noActiveSelected"),
+                      onSelect: () => {
+                        bulkStatusMutation.reset();
+                        setPendingBulkStatus({
+                          status: ProductStatus.ARCHIVED,
+                          products: selectedProducts,
+                        });
+                      },
+                    },
+                    {
+                      id: "restore",
+                      label: t("bulk.restoreSelected"),
+                      icon: (
+                        <ArchiveRestore aria-hidden="true" className="size-4" />
+                      ),
+                      disabled: selectedArchivedCount === 0,
+                      disabledReason: t("bulk.noArchivedSelected"),
+                      onSelect: () => {
+                        bulkStatusMutation.reset();
+                        setPendingBulkStatus({
+                          status: ProductStatus.ACTIVE,
+                          products: selectedProducts,
+                        });
+                      },
+                    },
+                  ]),
             ],
           },
         ]}
@@ -500,17 +716,17 @@ export function ProductsCatalog() {
       <ProductFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       <VariantStockAdjustmentDialog
-        productId={adjustingStock?.product.id ?? ""}
-        productName={adjustingStock?.product.name ?? ""}
+        productId={adjustingStock?.productId ?? ""}
+        productName={adjustingStock?.productName ?? ""}
         variant={adjustingStock?.variant ?? null}
         onClose={() => setAdjustingStock(null)}
       />
 
       <VariantOfferPickerDialog
         open={Boolean(connectingOffer)}
-        productId={connectingOffer?.product.id ?? ""}
-        productName={connectingOffer?.product.name ?? ""}
-        productImageUrl={connectingOffer?.product.imageUrl}
+        productId={connectingOffer?.productId ?? ""}
+        productName={connectingOffer?.productName ?? ""}
+        productImageUrl={connectingOffer?.productImageUrl}
         variant={connectingOffer?.variant ?? null}
         marketplaceIntegrations={marketplaceIntegrations}
         onOpenChange={(open) => {

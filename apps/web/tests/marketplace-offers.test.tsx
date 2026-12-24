@@ -124,6 +124,10 @@ describe("MarketplaceOffersToolbar", () => {
       { wrapper },
     );
 
+    // No top-level pairing underline tabs; pairing & sync filters live inside the Filters popover
+    expect(screen.queryByRole("button", { name: /sync errors/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
     fireEvent.click(screen.getByRole("button", { name: /sync errors/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
       {

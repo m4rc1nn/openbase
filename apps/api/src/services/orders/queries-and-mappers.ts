@@ -5,6 +5,7 @@ import {
   OrderStatusGroup,
   PaymentStatus,
   extractOrderOperationalSignals,
+  type OrderEstimatedMarginSummary,
   type OrderShipmentSummary,
   type OrderTabCounts,
   type OrderSummary,
@@ -89,6 +90,7 @@ export function toOrderSummary(
   row: typeof orders.$inferSelect,
   shipment: OrderShipmentSummary | null = null,
   itemTotals?: OrderItemPreviewSummary,
+  estimatedMargin?: OrderEstimatedMarginSummary,
 ): OrderSummary {
   const signals = extractOrderOperationalSignals({
     invoiceAddress: row.invoiceAddress,
@@ -121,6 +123,7 @@ export function toOrderSummary(
             : {}),
         }
       : {}),
+    ...(estimatedMargin !== undefined ? { estimatedMargin } : {}),
     buyerLogin: signals.buyerLogin,
     deliveryMethod: signals.deliveryMethod,
     hasInvoiceRequest: signals.hasInvoiceRequest,

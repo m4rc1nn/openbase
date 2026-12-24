@@ -13,7 +13,7 @@ import {
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
-import { ArrowUpRight, Layers, Plus } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTable, createExpandColumn } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -314,14 +314,6 @@ export function ProductExpandedRow({
                     {tExpanded("tabs.parameters")}
                   </Button>
                 </div>
-
-                <Link
-                  href={`/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`}
-                  className={buttonVariants({ variant: "ghost", size: "sm" })}
-                >
-                  <span>{tExpanded("openVariantWorkspace")}</span>
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                </Link>
               </div>
 
               {activeTab === "offers" ? (
@@ -367,7 +359,11 @@ export function ProductExpandedRow({
                   </div>
                   <VariantStockCounters variant={variant} />
                   <div className="border-t pt-3">
-                    <VariantLotsList variantId={variant.id} />
+                    <VariantLotsList
+                      variantId={variant.id}
+                      variantSku={variant.sku}
+                      plannedIncomingQuantity={variant.plannedIncomingQuantity}
+                    />
                   </div>
                   <div className="border-t pt-3">
                     <VariantMovementsSection

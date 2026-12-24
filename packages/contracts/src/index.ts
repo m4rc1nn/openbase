@@ -25,3 +25,4 @@ export * from "./inventory";
 export * from "./deliveries";
 export * from "./import-runs";
 export * from "./marketplace-offers";
+export * from "./analytics";

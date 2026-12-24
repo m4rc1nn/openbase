@@ -19,6 +19,7 @@ import {
   orderItems,
   orders,
   orderStatusHistory,
+  productBundleComponents,
   productListings,
   products,
   productVariants,
@@ -111,6 +112,22 @@ export async function persistOrdersInTx(
       }
     }
 
+    const bundleIdsToRollUp = new Set<string>();
+    const bundleCurrencyById = new Map<string, string>();
+    const bundleOfferKeys = new Map<string, string[]>();
+    const bundleSkuKeys = new Map<string, string[]>();
+    const bundleEanKeys = new Map<string, string[]>();
+
+    const registerBundleKey = (
+      map: Map<string, string[]>,
+      key: string,
+      bundleId: string,
+    ) => {
+      const list = map.get(key) ?? [];
+      list.push(bundleId);
+      map.set(key, list);
+    };
+
     if (offerIds.size > 0) {
       const [offerRows, listingCostRows] = await Promise.all([
         tx
@@ -129,6 +146,8 @@ export async function persistOrdersInTx(
         tx
           .select({
             externalOfferId: productListings.externalOfferId,
+            variantId: productVariants.id,
+            kind: productVariants.kind,
             purchasePriceGross: productVariants.purchasePriceGross,
             currency: productVariants.currency,
           })
@@ -160,6 +179,10 @@ export async function persistOrdersInTx(
             price: r.purchasePriceGross,
             currency: r.currency,
           });
+        } else if (r.kind === "BUNDLE") {
+          bundleIdsToRollUp.add(r.variantId);
+          bundleCurrencyById.set(r.variantId, r.currency);
+          registerBundleKey(bundleOfferKeys, r.externalOfferId, r.variantId);
         }
       }
     }
@@ -167,6 +190,8 @@ export async function persistOrdersInTx(
     if (skus.size > 0) {
       const variantRows = await tx
         .select({
+          variantId: productVariants.id,
+          kind: productVariants.kind,
           sku: productVariants.sku,
           variantImageUrl: productVariants.imageUrl,
           productImageUrl: products.imageUrl,
@@ -198,6 +223,10 @@ export async function persistOrdersInTx(
             price: r.purchasePriceGross,
             currency: r.currency,
           });
+        } else if (r.kind === "BUNDLE") {
+          bundleIdsToRollUp.add(r.variantId);
+          bundleCurrencyById.set(r.variantId, r.currency);
+          registerBundleKey(bundleSkuKeys, r.sku, r.variantId);
         }
       }
     }
@@ -205,6 +234,8 @@ export async function persistOrdersInTx(
     if (eans.size > 0) {
       const eanRows = await tx
         .select({
+          variantId: productVariants.id,
+          kind: productVariants.kind,
           ean: productVariants.ean,
           purchasePriceGross: productVariants.purchasePriceGross,
           currency: productVariants.currency,
@@ -227,6 +258,122 @@ export async function persistOrdersInTx(
             price: r.purchasePriceGross,
             currency: r.currency,
           });
+        } else if (
+          r.ean &&
+          r.kind === "BUNDLE" &&
+          !purchaseCostByEan.has(r.ean)
+        ) {
+          bundleIdsToRollUp.add(r.variantId);
+          bundleCurrencyById.set(r.variantId, r.currency);
+          registerBundleKey(bundleEanKeys, r.ean, r.variantId);
+        }
+      }
+    }
+
+    if (bundleIdsToRollUp.size > 0) {
+      const componentRows = await tx
+        .select({
+          bundleVariantId: productBundleComponents.bundleVariantId,
+          quantity: productBundleComponents.quantity,
+          purchasePriceGross: productVariants.purchasePriceGross,
+          currency: productVariants.currency,
+        })
+        .from(productBundleComponents)
+        .innerJoin(
+          productVariants,
+          and(
+            eq(productVariants.id, productBundleComponents.componentVariantId),
+            eq(productVariants.accountId, productBundleComponents.accountId),
+            isNull(productVariants.deletedAt),
+          ),
+        )
+        .where(
+          and(
+            eq(productBundleComponents.accountId, accountId),
+            inArray(productBundleComponents.bundleVariantId, [
+              ...bundleIdsToRollUp,
+            ]),
+          ),
+        );
+
+      const componentsByBundle = new Map<
+        string,
+        {
+          quantity: number;
+          purchasePriceGross: string | null;
+          currency: string;
+        }[]
+      >();
+      for (const row of componentRows) {
+        const list = componentsByBundle.get(row.bundleVariantId) ?? [];
+        list.push({
+          quantity: row.quantity,
+          purchasePriceGross: row.purchasePriceGross,
+          currency: row.currency,
+        });
+        componentsByBundle.set(row.bundleVariantId, list);
+      }
+
+      const rolledUpByBundleId = new Map<
+        string,
+        { price: string; currency: string }
+      >();
+      for (const [bundleId, comps] of componentsByBundle.entries()) {
+        const bundleCurrency = bundleCurrencyById.get(bundleId);
+        if (!bundleCurrency || comps.length === 0) continue;
+        let total = 0;
+        let complete = true;
+        for (const comp of comps) {
+          if (
+            comp.purchasePriceGross === null ||
+            comp.currency !== bundleCurrency
+          ) {
+            complete = false;
+            break;
+          }
+          const parsed = Number(comp.purchasePriceGross);
+          if (!Number.isFinite(parsed) || parsed < 0) {
+            complete = false;
+            break;
+          }
+          total += comp.quantity * parsed;
+        }
+        if (complete) {
+          rolledUpByBundleId.set(bundleId, {
+            price: total.toFixed(2),
+            currency: bundleCurrency,
+          });
+        }
+      }
+
+      for (const [offerId, bIds] of bundleOfferKeys.entries()) {
+        if (purchaseCostByOfferId.has(offerId)) continue;
+        for (const bId of bIds) {
+          const cost = rolledUpByBundleId.get(bId);
+          if (cost) {
+            purchaseCostByOfferId.set(offerId, cost);
+            break;
+          }
+        }
+      }
+      for (const [sku, bIds] of bundleSkuKeys.entries()) {
+        if (purchaseCostBySku.has(sku)) continue;
+        for (const bId of bIds) {
+          const cost = rolledUpByBundleId.get(bId);
+          if (cost) {
+            purchaseCostBySku.set(sku, cost);
+            break;
+          }
+        }
+      }
+      for (const [ean, bIds] of bundleEanKeys.entries()) {
+        if (purchaseCostByEan.has(ean)) continue;
+        for (const bId of bIds) {
+          const cost = rolledUpByBundleId.get(bId);
+          if (cost) {
+            purchaseCostByEan.set(ean, cost);
+            break;
+          }
         }
       }
     }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
+  AnalyticsPeriod,
   OrderStatus,
   ProductVariantKind,
   type DeliveriesQuery,
@@ -11,6 +12,7 @@ import {
   type ProductListQuery,
 } from "@openbase/contracts";
 import {
+  getAnalyticsOverview,
   getDelivery,
   getOrderDetail,
   getProductDetail,
@@ -376,6 +378,18 @@ export function prefetchRouteData(
       void queryClient.prefetchQuery({
         queryKey: queryKeys.users.list(),
         queryFn: () => listUsers(),
+      });
+      return;
+    case "/analytics":
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.analytics.overview({
+          period: AnalyticsPeriod.LAST_30_DAYS,
+        }),
+        queryFn: ({ signal }) =>
+          getAnalyticsOverview(
+            { period: AnalyticsPeriod.LAST_30_DAYS },
+            signal,
+          ),
       });
       return;
     default:

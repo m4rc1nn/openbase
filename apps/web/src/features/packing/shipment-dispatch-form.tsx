@@ -34,6 +34,7 @@ export interface PackageFieldErrors {
 
 export interface ShipmentDispatchFormProps {
   readonly isAllegroOrder: boolean;
+  readonly isPackAndDispatch?: boolean;
   readonly boundParentName?: string;
   readonly activeCouriers: readonly IntegrationSummary[];
   readonly effectiveCourierId: string;
@@ -64,6 +65,7 @@ export interface ShipmentDispatchFormProps {
 
 export function ShipmentDispatchForm({
   isAllegroOrder,
+  isPackAndDispatch = false,
   boundParentName,
   activeCouriers,
   effectiveCourierId,
@@ -521,7 +523,11 @@ export function ShipmentDispatchForm({
                 <span>{t("submittingDispatch")}</span>
               </>
             ) : (
-              <span>{t("submitDispatch")}</span>
+              <span>
+                {isPackAndDispatch
+                  ? t("packAndDispatchButton")
+                  : t("submitDispatch")}
+              </span>
             )}
           </Button>
         </div>

@@ -5,11 +5,12 @@
     "overviewTitle": "Przegląd operacji",
     "ordersTitle": "Zamówienia",
     "packingTitle": "Stanowisko pakowania",
-    "productsTitle": "Produkty",
+    "productsTitle": "Magazyn",
     "setsTitle": "Zestawy",
     "deliveriesTitle": "Dostawy",
     "marketplaceOffersTitle": "Oferty",
-    "integrationsTitle": "Integracje"
+    "integrationsTitle": "Integracje",
+    "analyticsTitle": "Statystyki"
   },
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
@@ -58,7 +59,7 @@
       "description": "Stanowisko pakowania, nadawanie przesyłek i etykiety."
     },
     "products": {
-      "label": "Produkty",
+      "label": "Magazyn",
       "description": "Katalog produktów, SKU, ceny i powiązane oferty."
     },
     "sets": {
@@ -80,6 +81,10 @@
     "users": {
       "label": "Użytkownicy",
       "description": "Zarządzaj kontami zespołu, rolami i linkami resetu hasła."
+    },
+    "analytics": {
+      "label": "Statystyki",
+      "description": "Trendy sprzedaży, szacowana marża produktowa i priorytety zatowarowania."
     }
   },
   "theme": {
@@ -149,7 +154,10 @@
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Brak danych",
     "apiNotRespondingTitle": "Usługa OpenBase API nie odpowiada",
-    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna."
+    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna.",
+    "belowMinStockVariants": "Warianty poniżej stanu minimalnego",
+    "analyticsShortcutTitle": "Przegląd sprzedaży, marży i zatowarowania",
+    "openAnalytics": "Otwórz statystyki"
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -270,6 +278,11 @@
       "compensationBadge": "Sprawdź kuriera",
       "codBlockedBadge": "Sprawdź kwotę pobrania",
       "codAmountBadge": "POBRANIE: {amount}",
+      "marginPositive": "Szac. {amount} ({percent}%)",
+      "marginPositiveNoPct": "Szac. {amount}",
+      "marginLoss": "Strata {amount} ({percent}%)",
+      "marginLossNoPct": "Strata {amount}",
+      "marginPartialSuffix": "({covered}/{total})",
       "showingLoaded": "{count, plural, one {Wyświetlono # zamówienie} few {Wyświetlono # zamówienia} many {Wyświetlono # zamówień} other {Wyświetlono # zamówienia}}",
       "loadMore": "Wczytaj więcej zamówień",
       "loadingMore": "Wczytywanie…",
@@ -387,7 +400,9 @@
         "coveredRevenue": "Przychód z objętych pozycji",
         "purchaseCost": "Koszt zakupu",
         "estimatedMargin": "Szacowana marża",
-        "disclaimer": "Bez kosztów wysyłki i prowizji marketplace. Nie stanowi zysku księgowego."
+        "disclaimer": "Bez kosztów wysyłki i prowizji marketplace. Nie stanowi zysku księgowego.",
+        "unavailableHint": "Brak ustawionego kosztu zakupu dla pozycji w tym zamówieniu.",
+        "unavailableCurrencyMismatchHint": "Koszty zakupu są ustawione w innej walucie niż to zamówienie."
       },
       "changedBy": "({actor})",
       "technicalDetails": "Szczegóły techniczne",
@@ -619,7 +634,9 @@
       "downloadLabel": "Pobierz PDF",
       "printHint": "W oknie druku przeglądarki wybierz drukarkę etykiet, rozmiar 100x150 mm (A6) i skalę 100%.",
       "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
-      "idempotencyNote": "Ochrona przed duplikacją: aktywna"
+      "idempotencyNote": "Ochrona przed duplikacją: aktywna",
+      "packAndDispatchButton": "Spakuj i utwórz etykietę",
+      "nextOrderButton": "Następne zamówienie"
     }
   },
   "integrations": {
@@ -811,8 +828,8 @@
     }
   },
   "products": {
-    "pageTitle": "Produkty",
-    "pageSubtitle": "Zarządzaj centralnym katalogiem produktów, SKU, cenami oraz powiązaniami z ofertami marketplace.",
+    "pageTitle": "Magazyn",
+    "pageSubtitle": "Warianty, stany magazynowe, planowane dostawy i tempo sprzedaży.",
     "createButton": "Nowy produkt",
     "importButton": "Importuj z Allegro",
     "searchPlaceholder": "Szukaj po nazwie, SKU lub EAN…",
@@ -826,7 +843,9 @@
     "stockStatus": {
       "IN_STOCK": "Dostępne",
       "LOW_STOCK": "Niski stan",
-      "OUT_OF_STOCK": "Brak na stanie"
+      "OUT_OF_STOCK": "Brak na stanie",
+      "BELOW_MIN_ALERT": "Poniżej stanu min.",
+      "PLANNED_INCOMING": "W planowanej dostawie"
     },
     "toolbar": {
       "pillAll": "Wszystkie",
@@ -839,7 +858,12 @@
       "stockStatusAriaLabel": "Filtruj po dostępności magazynowej",
       "warehouseAriaLabel": "Filtruj po magazynie",
       "channelLabel": "Kanał sprzedaży",
-      "channelAriaLabel": "Filtruj po kanale sprzedaży"
+      "channelAriaLabel": "Filtruj po kanale sprzedaży",
+      "viewModeAria": "Tryb widoku magazynu",
+      "viewMode": {
+        "variants": "Warianty",
+        "products": "Produkty"
+      }
     },
     "table": {
       "caption": "Tabela katalogu produktów",
@@ -990,7 +1014,9 @@
         "descriptionPlaceholder": "Krótki opis produktu…",
         "variantName": "Nazwa wariantu",
         "vatRate": "VAT (%)",
-        "purchasePrice": "Cena zakupu"
+        "purchasePrice": "Cena zakupu",
+        "safetyStock": "Zapas bezpieczeństwa",
+        "minStockAlert": "Alert min. stanu"
       },
       "columns": {
         "productVariant": "Produkt / Wariant",
@@ -1011,7 +1037,9 @@
         "currencyInvalid": "Podaj 3-literowy kod waluty.",
         "vatInvalid": "Stawka VAT musi wynosić od 0 do 100.",
         "purchasePriceInvalid": "Cena zakupu musi wynosić co najmniej 0.",
-        "stockInvalid": "Stan musi być liczbą całkowitą >= 0."
+        "stockInvalid": "Stan musi być liczbą całkowitą >= 0.",
+        "safetyStockInvalid": "Zapas bezpieczeństwa musi być liczbą całkowitą >= 0.",
+        "minStockAlertInvalid": "Alert min. stanu musi być liczbą całkowitą >= 0."
       }
     },
     "lowStockOnly": "Tylko niskie / zerowe stany",
@@ -1319,7 +1347,9 @@
       "inheritedLotLabel": "Odziedziczony stan początkowy (migracja)",
       "inheritedLotHint": "Przybliżona data ze stanu magazynowego ({date}); nie jest potwierdzoną datą dostawy.",
       "noExpiry": "Bez daty ważności",
-      "lotRemaining": "{remaining} / {initial} szt."
+      "lotRemaining": "{remaining} / {initial} szt.",
+      "plannedIncomingHeading": "Planowane dostawy: +{count} szt.",
+      "plannedDeliveryBadge": "Szkic {number}"
     },
     "stockCap": {
       "title": "Limit ilości na ofercie",
@@ -1342,6 +1372,33 @@
       "setAction": "Ustaw limit",
       "editAction": "Limit: {max}",
       "pullWarning": "Uwaga: ta oferta ma aktywny limit ilości (maks. {max}). Pobranie stanu z oferty nadpisze rzeczywisty stan magazynowy tą ograniczoną wartością."
+    },
+    "expiryFilter": {
+      "label": "Termin ważności",
+      "ALL": "Wszystkie terminy",
+      "NEAR_EXPIRY": "Krótki termin (<= 30 dni)",
+      "EXPIRED": "Przeterminowane",
+      "WITH_EXPIRY": "Z terminem ważności",
+      "NO_EXPIRY": "Bez terminu ważności"
+    },
+    "variantsTable": {
+      "caption": "Tabela wariantów magazynowych",
+      "belowMinBadge": "Min. {min}",
+      "sellableCount": "{count} dost.",
+      "stockBreakdown": "Stan {onHand} · Rez. {reserved}",
+      "plannedIncoming": "+{count} planowane",
+      "soldCount": "{count} sprzed.",
+      "outOfStockLabel": "Brak na stanie",
+      "daysLeft": "~{days} dni zapasu",
+      "offersCount": "{count} ofert",
+      "planDeliveryAction": "Zaplanuj dostawę",
+      "columns": {
+        "variant": "Wariant",
+        "stock": "Stan",
+        "sales30d": "Sprzedaż 30 dni",
+        "expiry": "Ważność",
+        "offersAndCost": "Oferty"
+      }
     }
   },
   "marketplaceOffers": {
@@ -1386,7 +1443,8 @@
       "publicationStatusAriaLabel": "Filtruj po statusie publikacji",
       "syncPendingPill": "Oczekuje na synchronizację",
       "syncFailedPill": "Błędy synchronizacji",
-      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace"
+      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace",
+      "pairingStatusLabel": "Powiązanie i synchronizacja"
     },
     "syncStatus": {
       "SYNCED": "Zsynchronizowana",
@@ -1405,6 +1463,10 @@
       "caption": "Tabela ofert marketplace",
       "notLinked": "Niepowiązana",
       "syncedStock": "Zsynch.: {stock}",
+      "costLabel": "Koszt: {cost}",
+      "setCostLabel": "Koszt zestawu: {cost}",
+      "marginTooltip": "Szacowana marża brutto przed prowizją marketplace i wysyłką.",
+      "currencyMismatch": "Inna waluta kosztu",
       "expandColumn": "Rozwiń szczegóły oferty",
       "expandOffer": "Rozwiń szczegóły oferty {id}",
       "collapseOffer": "Zwiń szczegóły oferty {id}"
@@ -1803,7 +1865,16 @@
       "quantity": "Docelowy stan fizyczny",
       "reason": "Powód",
       "submit": "Zastosuj korektę",
-      "submitting": "Zapisywanie…"
+      "submitting": "Zapisywanie…",
+      "safetyStockLabel": "Zapas bezpieczeństwa",
+      "safetyStockHint": "Rezerwowane przed wysyłką na marketplace.",
+      "minStockAlertLabel": "Alert min. stanu",
+      "minStockAlertHint": "Tylko alert; nie blokuje sprzedaży.",
+      "movementTypes": {
+        "RECEIPT": "Przyjęcie towaru",
+        "ADJUSTMENT": "Korekta stanu",
+        "RETURN": "Zwrot od klienta"
+      }
     }
   },
   "bundles": {
@@ -1816,6 +1887,8 @@
     "emptyHint": "Dodaj co najmniej jeden produkt fizyczny, aby obliczyć dostępność zestawu.",
     "summaryWeight": "Waga: {grams} g",
     "summaryCost": "Koszt: {cost}",
+    "summaryMargin": "Szac. zysk: {profit} ({percent}%)",
+    "summaryMarginNoPct": "Szac. zysk: {profit}",
     "bottleneckBadge": "Ogranicza",
     "outOfStockBadge": "Brak stanu",
     "outOfStockHint": "Brak stanu: {name} ({stock} szt.)",
@@ -1965,14 +2038,30 @@
   },
   "deliveries": {
     "pageTitle": "Dostawy",
-    "pageDescription": "Rejestruj przyjęcia towaru od dostawców, terminy ważności i ceny zakupu oraz edytuj zapisane dostawy.",
+    "pageDescription": "Planowane zamówienia do dostawców oraz przyjęte dostawy magazynowe.",
     "newDelivery": "Nowa dostawa",
     "newDeliveryTitle": "Nowa dostawa",
-    "newDeliveryDescription": "Dodaj produkty lub wiele wariantów, wpisz ilości i opcjonalne daty ważności. Stany aktualizują się od razu po zapisaniu.",
+    "newDeliveryDescription": "Przygotuj planowaną dostawę (szkic) lub przyjmij towar od razu na magazyn.",
     "editDeliveryTitle": "Edycja dostawy {number}",
     "editDeliveryDescription": "Zmiany ilości lub dat ważności automatycznie aktualizują partie magazynowe, oferty oraz zestawy.",
+    "editDraftTitle": "Planowana dostawa {number}",
+    "editDraftDescription": "Sprawdź pozycje, dostosuj ilości lub daty ważności i potwierdź przyjęcie na magazyn.",
+    "receiveDraftTitle": "Przyjęcie dostawy {number}",
+    "receiveDraftDescription": "Zweryfikuj faktyczne ilości, daty ważności i ceny zakupu przed dodaniem towaru na magazyn.",
     "backToDeliveries": "Wróć do dostaw",
     "searchPlaceholder": "Szukaj po numerze, dostawcy, fakturze, produkcie lub SKU…",
+    "status": {
+      "DRAFT": "Planowana",
+      "RECEIVED": "Przyjęta"
+    },
+    "filters": {
+      "statusLabel": "Status",
+      "dateLabel": "Data",
+      "allStatuses": "Wszystkie",
+      "allWithCount": "Wszystkie ({count})",
+      "plannedWithCount": "Planowane ({count})",
+      "receivedWithCount": "Przyjęte ({count})"
+    },
     "dateFilters": {
       "all": "Wszystkie",
       "today": "Dzisiaj",
@@ -1981,8 +2070,10 @@
     },
     "columns": {
       "delivery": "Dostawa",
+      "contents": "Zawartość",
       "supplier": "Dostawca",
       "receivedAt": "Data przyjęcia",
+      "date": "Data",
       "items": "Pozycje",
       "totalValue": "Wartość",
       "actions": "Akcje"
@@ -1992,38 +2083,61 @@
       "noSupplier": "—",
       "itemsSummary": "{items} poz. · {qty} szt.",
       "consumedBadge": "{count} wydano",
-      "noValue": "—"
+      "noValue": "—",
+      "moreItems": "+{count} więcej",
+      "etaDate": "Plan {date}",
+      "noEta": "Brak terminu",
+      "fromPlanned": "z {number}",
+      "receiveAction": "Przyjmij"
     },
     "emptyTitle": "Brak zapisanych dostaw",
-    "emptyDescription": "Dodaj pierwszą dostawę od dostawcy, aby przyjąć stany magazynowe, terminy ważności i ceny zakupu w jednym miejscu.",
+    "emptyDescription": "Utwórz planowane zamówienie do dostawcy lub przyjmij towar bezpośrednio na magazyn.",
     "loadErrorTitle": "Nie udało się załadować dostaw",
     "notFoundTitle": "Nie znaleziono dostawy",
     "noAccessTitle": "Brak dostępu",
-    "noAccessDescription": "Tylko kierownik i administrator mogą rejestrować lub edytować dostawy.",
+    "noAccessDescription": "Nie masz uprawnień do przeglądania lub przyjmowania dostaw.",
     "editDelivery": "Edytuj dostawę",
     "editDeliveryAria": "Edytuj dostawę {number}",
     "deleteDelivery": "Usuń dostawę",
+    "deleteDraft": "Usuń szkic",
     "deleteDisabledConsumed": "Nie można usunąć, ponieważ część sztuk z tej dostawy została już sprzedana lub zużyta.",
     "deleteConfirmTitle": "Usunąć dostawę {number}?",
     "deleteConfirmDescription": "Wszystkie przyjęte sztuki ({qty} szt.) zostaną odjęte ze stanu i zsynchronizowane z ofertami oraz zestawami. Dostawę można usunąć tylko, gdy nic z niej nie zostało jeszcze sprzedane.",
+    "deleteDraftConfirmDescription": "Planowana dostawa zostanie usunięta. Bieżące stany magazynowe nie ulegną zmianie.",
     "deleteConfirmButton": "Usuń dostawę",
     "deletingButton": "Usuwanie…",
     "deleteSuccessTitle": "Dostawa usunięta",
     "deleteSuccessDescription": "Dostawa {number} została usunięta, a stany magazynowe cofnięte.",
+    "deleteDraftSuccessDescription": "Planowana dostawa {number} została usunięta.",
     "deleteErrorTitle": "Nie udało się usunąć dostawy",
     "detailsCardTitle": "Dane dostawy",
     "supplierLabel": "Dostawca",
     "supplierPlaceholder": "np. Hurtownia ABC",
-    "documentNumberLabel": "Nr faktury / dokumentu WZ",
-    "documentNumberPlaceholder": "np. FV/2026/0412",
-    "receivedAtLabel": "Data i godzina przyjęcia",
+    "documentNumberLabel": "Nr dokumentu / zamówienia",
+    "documentNumberPlaceholder": "np. PO-2026-119",
+    "plannedAtLabel": "Planowana data dostawy",
+    "receivedAtLabel": "Data planowana / przyjęcia",
     "notesLabel": "Notatki",
-    "notesPlaceholder": "Opcjonalne uwagi do dostawy, palet lub uszkodzeń…",
-    "updatePricesLabel": "Zaktualizuj ceny zakupu wariantów na podstawie tej dostawy",
+    "notesPlaceholder": "Opcjonalne uwagi do palet, okna dostawy lub uszkodzeń…",
+    "updatePricesLabel": "Zaktualizuj ceny zakupu wariantów przy przyjęciu",
     "updatePricesHint": "Zapisuje podaną niżej cenę zakupu przy wariancie, aby kolejne zamówienia korzystały z najnowszego kosztu.",
-    "itemsCardTitle": "Przyjęte pozycje",
-    "itemsCardDescription": "Szukaj po nazwie, SKU lub zeskanuj kod EAN i naciśnij Enter.",
-    "addSearchPlaceholder": "Szukaj produktów fizycznych po nazwie, SKU lub zeskanuj EAN…",
+    "splitRemainingLabel": "Utwórz planowaną dostawę na brakującą resztę",
+    "splitRemainingHint": "Niektóre pozycje mają mniejszą ilość niż planowana. Brakujące sztuki pozostaną otwarte w nowym szkicu dostawy.",
+    "itemsCardTitle": "Pozycje dostawy",
+    "itemsCardDescription": "Zeskanuj kod EAN / SKU, wpisz nazwę lub wybierz warianty z magazynu.",
+    "addSearchPlaceholder": "Zeskanuj EAN / SKU lub wpisz, aby dodać wariant…",
+    "browseStorage": "Wybierz z magazynu",
+    "picker": {
+      "title": "Wybierz z magazynu",
+      "description": "Zaznacz jeden lub więcej wariantów fizycznych, aby dodać je do tej dostawy.",
+      "searchPlaceholder": "Szukaj po nazwie produktu, wariancie, SKU lub EAN…",
+      "lowStockFilter": "Tylko niski stan",
+      "allStockFilter": "Cały stan",
+      "empty": "Brak aktywnych wariantów fizycznych pasujących do filtrów.",
+      "addSelected": "Dodaj zaznaczone ({count})",
+      "stockLabel": "Stan: {count}",
+      "loadErrorTitle": "Nie udało się załadować wariantów z magazynu"
+    },
     "addAllVariants": "Dodaj wszystkie warianty ({count})",
     "addVariant": "Dodaj",
     "noMatchingProducts": "Brak aktywnych produktów fizycznych pasujących do wyszukiwania.",
@@ -2033,7 +2147,9 @@
     "prefillErrorTitle": "Nie udało się załadować wybranych wariantów produktów",
     "prefillEmptyNotice": "Nie znaleziono aktywnych wariantów fizycznych dla wybranych produktów.",
     "barcodeNoMatch": "Brak aktywnego produktu fizycznego dla kodu lub SKU \"{code}\".",
+    "barcodeIncremented": "Zwiększono ilość dla {sku}.",
     "bulkHelpers": {
+      "toggle": "Ustaw datę ważności / ilość dla wszystkich",
       "label": "Zastosuj do wszystkich pozycji",
       "expiryPlaceholder": "Data ważności",
       "applyExpiry": "Ustaw datę wszystkim",
@@ -2044,6 +2160,7 @@
       "appliedQuantityTitle": "Zastosowano ilość"
     },
     "line": {
+      "variant": "Wariant / SKU",
       "quantity": "Ilość",
       "quantityAria": "Ilość dla {name} ({sku})",
       "decreaseQtyAria": "Zmniejsz ilość: {name}",
@@ -2051,21 +2168,23 @@
       "expiryDate": "Data ważności",
       "expiryAria": "Data ważności dla {name} ({sku})",
       "clearExpiryAria": "Wyczyść datę ważności: {name}",
-      "unitPrice": "Cena zakupu ({currency})",
+      "optionalExpiry": "Opcjonalne",
+      "unitPrice": "Cena zakupu (brutto)",
       "unitPriceAria": "Cena zakupu ({currency}) dla {name} ({sku})",
       "subtotal": "Suma",
       "currentStock": "Na stanie: {count}",
+      "plannedQtyHint": "Plan: {qty}",
       "consumedHint": "{consumed} wydano · {remaining} zostało",
       "minConsumedHint": "Min. {min} (już wydano)",
       "duplicateForExpiry": "Dodaj inną datę ważności",
       "removeLine": "Usuń pozycję",
       "removeDisabledConsumed": "Nie można usunąć: {count} szt. już wydano. Zmniejsz ilość do {count}."
     },
-    "emptyItems": "Brak pozycji. Wyszukaj produkt powyżej lub zeskanuj kod kreskowy, aby rozpocząć.",
+    "emptyItems": "Brak pozycji. Zeskanuj kod kreskowy, wpisz nazwę lub kliknij Wybierz z magazynu.",
     "summary": {
       "lines": "{count} poz.",
       "totalUnits": "Łącznie {count} szt.",
-      "totalCost": "Wartość: {amount}"
+      "totalCost": "Wartość zakupu: {amount}"
     },
     "deltaPreview": {
       "title": "Zmiany stanów do zastosowania",
@@ -2075,8 +2194,13 @@
     "conflictTitle": "Ta dostawa została zmieniona przez kogoś innego",
     "conflictDescription": "Odśwież najnowszą wersję przed zapisaniem swoich zmian.",
     "reloadButton": "Odśwież dostawę",
-    "saveCreate": "Zapisz i przyjmij na stan",
-    "savingCreate": "Przyjmowanie na stan…",
+    "saveDraft": "Zapisz jako planowaną",
+    "savingDraft": "Zapisywanie szkicu…",
+    "saveDraftEdit": "Zapisz szkic",
+    "saveCreate": "Przyjmij na magazyn",
+    "savingCreate": "Przyjmowanie na magazyn…",
+    "receiveIntoStorage": "Przyjmij na magazyn",
+    "receivingIntoStorage": "Przyjmowanie…",
     "saveEdit": "Zapisz zmiany",
     "savingEdit": "Zapisywanie zmian…",
     "unsavedChangesHint": "Masz niezapisane zmiany",
@@ -2084,9 +2208,83 @@
     "validationInvalidPrice": "Podaj poprawną, nieujemną cenę zakupu.",
     "createSuccessTitle": "Zapisano dostawę {number}",
     "createSuccessDescription": "Dodano {qty} szt. na stan ({lines} poz.).",
+    "createDraftSuccessTitle": "Zapisano planowaną dostawę {number}",
+    "createDraftSuccessDescription": "Zaplanowano {qty} szt. ({lines} poz.). Stany magazynowe nie uległy zmianie.",
+    "receiveSuccessTitle": "Przyjęto dostawę {number}",
+    "receiveSuccessDescription": "Dodano {qty} szt. na magazyn ({lines} poz.).",
     "updateSuccessTitle": "Zaktualizowano dostawę {number}",
     "updateSuccessDescription": "Partie magazynowe oraz powiązane oferty zostały zaktualizowane.",
+    "updateDraftSuccessDescription": "Zaktualizowano planowaną dostawę.",
     "saveErrorTitle": "Nie udało się zapisać dostawy",
     "noChangesNotice": "Brak zmian do zapisania."
+  },
+  "analytics": {
+    "pageTitle": "Statystyki",
+    "pageSubtitle": "Tempo sprzedaży, szacowany zysk na towarze (bez prowizji marketplace) i wartość magazynu.",
+    "periodAria": "Okres statystyk",
+    "periods": {
+      "7d": "7 dni",
+      "30d": "30 dni",
+      "90d": "90 dni"
+    },
+    "allChannels": "Wszystkie kanały",
+    "exportCsv": "Eksport CSV",
+    "permissionDeniedTitle": "Brak dostępu do statystyk",
+    "loadErrorTitle": "Nie udało się załadować statystyk",
+    "multiCurrencyNote": "Pokazano sumy w walucie {currency}; pominięto {count} zamówień w innych walutach.",
+    "kpis": {
+      "grossSales": "Sprzedaż brutto",
+      "netSalesSubtitle": "Szac. netto: {amount}",
+      "ordersAndAov": "Zamówienia i śr. koszyk",
+      "aovSubtitle": "Średnia: {aov} · {units} szt.",
+      "estimatedProfit": "Szac. zysk na towarze",
+      "profitCoverageNote": "Pokrycie kosztów: {coverage}% · Bez prowizji i wysyłki.",
+      "storageValue": "Wartość magazynu (zakup)",
+      "storageRetailSubtitle": "Wartość detaliczna: {retail}",
+      "plannedSubtitle": "Planowane dostawy: {amount} ({count} szkiców)"
+    },
+    "trend": {
+      "title": "Dzienny trend sprzedaży i zysku",
+      "subtitle": "Anulowane i zwrócone zamówienia są pominięte.",
+      "empty": "Brak zamówień w wybranym okresie.",
+      "grossLegend": "Sprzedaż brutto",
+      "profitLegend": "Szac. zysk",
+      "ordersValue": "{count} zam."
+    },
+    "channels": {
+      "title": "Sprzedaż według kanałów",
+      "subtitle": "Udział brutto i szacowany zysk produktowy (bez prowizji marketplace).",
+      "empty": "Brak sprzedaży w kanałach w wybranym okresie.",
+      "ordersShare": "{orders} zam. · {share}%",
+      "profitNote": "Szac. zysk: {profit} ({coverage}% kosztów)"
+    },
+    "variants": {
+      "title": "Wyniki wariantów i zdrowie magazynu",
+      "subtitle": "Przełącz między bestsellerami, pilnym uzupełnieniem i wolnym zapasem.",
+      "viewToggleAria": "Widok statystyk wariantów",
+      "tabs": {
+        "top": "Top warianty",
+        "restock": "Do uzupełnienia",
+        "slow": "Wolna rotacja"
+      },
+      "emptyTop": "Brak sprzedaży wariantów w wybranym okresie.",
+      "emptyRestock": "Brak wariantów poniżej stanu minimalnego lub na wyczerpaniu.",
+      "emptySlow": "Brak zalegającego towaru ze stanem dodatnim.",
+      "minLabel": "Min. {min}",
+      "planDelivery": "Zaplanuj dostawę",
+      "columns": {
+        "variant": "Wariant",
+        "sold": "Sprzed.",
+        "revenue": "Przychód",
+        "profit": "Szac. zysk",
+        "stock": "Stan",
+        "sold30d": "Sprzedaż 30d",
+        "daysLeft": "Dni zapasu",
+        "action": "Akcja",
+        "onHand": "Na stanie",
+        "stockValue": "Wartość zakupu",
+        "expiry": "Ważność"
+      }
+    }
   }
 }

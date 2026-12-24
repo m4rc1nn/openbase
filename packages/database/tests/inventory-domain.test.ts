@@ -978,4 +978,26 @@ describe("Inventory Virtual FEFO Lots & Expiry Date Semantics", () => {
     expect(updateStateRef.current.movements).toHaveLength(0);
     expect(updateStateRef.current.lots[0]?.remainingQuantity).toBe(10);
   });
+
+  it("distinguishes omitted, null, and numeric minStockAlert in hashStockAdjustmentRequest", () => {
+    const base = {
+      mode: "SET" as const,
+      variantId: VARIANT_ID,
+      quantity: 10,
+      expectedStockVersion: 1,
+      reason: "Threshold update",
+    };
+    const omittedHash = hashStockAdjustmentRequest(base);
+    const nullHash = hashStockAdjustmentRequest({
+      ...base,
+      minStockAlert: null,
+    });
+    const zeroHash = hashStockAdjustmentRequest({
+      ...base,
+      minStockAlert: 0,
+    });
+    expect(omittedHash).not.toBe(nullHash);
+    expect(omittedHash).not.toBe(zeroHash);
+    expect(nullHash).not.toBe(zeroHash);
+  });
 });

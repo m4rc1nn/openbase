@@ -27,15 +27,28 @@ export function useBulkEditHandoff({
   const [isPreparing, setIsPreparing] = useState(false);
 
   const openBulkEdit = useCallback(
-    async (ids: readonly string[]) => {
+    async (
+      ids: readonly string[],
+      extraQuery?: Readonly<Record<string, string>>,
+    ) => {
       const uniqueIds = Array.from(new Set(ids));
       if (uniqueIds.length === 0) {
         return;
       }
 
+      const extraSuffix = extraQuery
+        ? Object.entries(extraQuery)
+            .filter(([, val]) => val.length > 0)
+            .map(
+              ([key, val]) =>
+                `&${encodeURIComponent(key)}=${encodeURIComponent(val)}`,
+            )
+            .join("")
+        : "";
+
       if (uniqueIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT) {
         router.push(
-          `${targetPath}?ids=${encodeURIComponent(uniqueIds.join(","))}`,
+          `${targetPath}?ids=${encodeURIComponent(uniqueIds.join(","))}${extraSuffix}`,
         );
         return;
       }
@@ -57,7 +70,7 @@ export function useBulkEditHandoff({
           entityIds: uniqueIds,
         });
         router.push(
-          `${targetPath}?selectionId=${encodeURIComponent(selection.id)}`,
+          `${targetPath}?selectionId=${encodeURIComponent(selection.id)}${extraSuffix}`,
         );
       } catch (err) {
         toast.error(

@@ -16,6 +16,19 @@ function toCents(value: string | number | null | undefined): number | null {
  * Computes estimated per-unit product margin from gross selling price and gross
  * purchase cost using integer cents. Returns null when purchase cost is unset.
  */
+export function getMarginToneClass(
+  profit: number,
+  marginPercent: number | null,
+): string {
+  if (profit < 0) {
+    return "text-red-700 dark:text-red-400";
+  }
+  if (profit === 0 || (marginPercent !== null && marginPercent < 15)) {
+    return "text-amber-700 dark:text-amber-400";
+  }
+  return "text-emerald-700 dark:text-emerald-400";
+}
+
 export function computeVariantMargin(
   priceGross: string | number | null | undefined,
   purchasePriceGross: string | number | null | undefined,

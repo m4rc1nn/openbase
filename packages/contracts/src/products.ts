@@ -17,9 +17,25 @@ export const ProductStatusSchema = Type.Enum(ProductStatus);
 export enum ProductStockStatus {
   IN_STOCK = "IN_STOCK",
   LOW_STOCK = "LOW_STOCK",
+  BELOW_MIN_ALERT = "BELOW_MIN_ALERT",
   OUT_OF_STOCK = "OUT_OF_STOCK",
+  PLANNED_INCOMING = "PLANNED_INCOMING",
 }
 export const ProductStockStatusSchema = Type.Enum(ProductStockStatus);
+
+export enum ProductExpiryFilter {
+  NEAR_EXPIRY = "NEAR_EXPIRY",
+  EXPIRED = "EXPIRED",
+  WITH_EXPIRY = "WITH_EXPIRY",
+  NO_EXPIRY = "NO_EXPIRY",
+}
+export const ProductExpiryFilterSchema = Type.Enum(ProductExpiryFilter);
+
+export enum StorageVariantSort {
+  CREATED_AT = "createdAt",
+  SELLABLE_ASC = "sellableAsc",
+}
+export const StorageVariantSortSchema = Type.Enum(StorageVariantSort);
 
 export const ProductLinkedIntegrationSummarySchema = Type.Object(
   {
@@ -269,6 +285,24 @@ export const ProductVariantSchema = Type.Object(
     totalReserved: Type.Integer(),
     totalUnreserved: Type.Integer(),
     totalSellable: Type.Integer(),
+    safetyStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    minStockAlert: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
+    isBelowMinStock: Type.Optional(Type.Boolean()),
+    plannedIncomingQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
+    plannedDeliveriesCount: Type.Optional(Type.Integer({ minimum: 0 })),
+    nextPlannedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
+    sold7d: Type.Optional(Type.Integer({ minimum: 0 })),
+    sold30d: Type.Optional(Type.Integer({ minimum: 0 })),
+    daysOfStockLeft: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
+    lastSoldAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
     nearestExpiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     nearExpiryQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
     listingsCount: Type.Integer(),
@@ -431,6 +465,7 @@ export const ProductListQuerySchema = Type.Object(
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     hasLowStock: Type.Optional(Type.Boolean()),
     nearExpiryOnly: Type.Optional(Type.Boolean()),
+    expiryStatus: Type.Optional(ProductExpiryFilterSchema),
     stockStatus: Type.Optional(ProductStockStatusSchema),
     integrationId: Type.Optional(Type.String({ format: "uuid" })),
     kind: Type.Optional(ProductVariantKindSchema),
@@ -465,15 +500,62 @@ export type BulkUpdateProductStatusResponse = Static<
   typeof BulkUpdateProductStatusResponseSchema
 >;
 
+export const StorageVariantsQuerySchema = Type.Object(
+  {
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+    limit: Type.Optional(
+      Type.Integer({ minimum: 1, maximum: 500, default: 50 }),
+    ),
+    status: Type.Optional(ProductStatusSchema),
+    search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    nearExpiryOnly: Type.Optional(Type.Boolean()),
+    expiryStatus: Type.Optional(ProductExpiryFilterSchema),
+    stockStatus: Type.Optional(ProductStockStatusSchema),
+    integrationId: Type.Optional(Type.String({ format: "uuid" })),
+    sort: Type.Optional(StorageVariantSortSchema),
+  },
+  { additionalProperties: false },
+);
+export type StorageVariantsQuery = Static<typeof StorageVariantsQuerySchema>;
+
+export const StorageVariantRowSchema = Type.Composite(
+  [
+    ProductVariantSchema,
+    Type.Object({
+      productName: Type.String(),
+      productStatus: ProductStatusSchema,
+      productCategory: Type.Union([Type.String(), Type.Null()]),
+      productImageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+      productVariantCount: Type.Integer({ minimum: 1 }),
+      linkedIntegrations: Type.Array(ProductLinkedIntegrationSummarySchema),
+    }),
+  ],
+  { additionalProperties: false },
+);
+export type StorageVariantRow = Static<typeof StorageVariantRowSchema>;
+
 export const ProductsCatalogSummarySchema = Type.Object(
   {
     nearExpiryProductsCount: Type.Integer({ minimum: 0 }),
     nearExpiryVariantsCount: Type.Integer({ minimum: 0 }),
+    belowMinStockVariantsCount: Type.Optional(Type.Integer({ minimum: 0 })),
   },
   { additionalProperties: false },
 );
 export type ProductsCatalogSummary = Static<
   typeof ProductsCatalogSummarySchema
+>;
+
+export const ListStorageVariantsResponseSchema = Type.Object(
+  {
+    data: Type.Array(StorageVariantRowSchema),
+    pageInfo: CursorPageInfoSchema,
+    summary: Type.Optional(ProductsCatalogSummarySchema),
+  },
+  { additionalProperties: false },
+);
+export type ListStorageVariantsResponse = Static<
+  typeof ListStorageVariantsResponseSchema
 >;
 
 export const ListProductsResponseSchema = Type.Object(
@@ -498,6 +580,13 @@ export type ProductDetailResponse = Static<typeof ProductDetailResponseSchema>;
 export const BulkEditProductsPreviewRequestSchema = Type.Object(
   {
     productIds: Type.Optional(
+      Type.Array(Type.String({ format: "uuid" }), {
+        minItems: 1,
+        maxItems: 500,
+        uniqueItems: true,
+      }),
+    ),
+    variantIds: Type.Optional(
       Type.Array(Type.String({ format: "uuid" }), {
         minItems: 1,
         maxItems: 500,
@@ -556,6 +645,12 @@ export const BulkEditProductPreviewRowSchema = Type.Object(
     stockOnHand: Type.Union([Type.Integer(), Type.Null()]),
     stockReserved: Type.Union([Type.Integer(), Type.Null()]),
     stockVersion: Type.Union([Type.Integer(), Type.Null()]),
+    safetyStock: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
+    minStockAlert: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -621,7 +716,18 @@ export const BulkEditProductRowInputSchema = Type.Object(
     ),
     priceGross: Type.Optional(Type.Number({ minimum: 0 })),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
-    stockQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
+    stockQuantity: Type.Optional(
+      Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
+    ),
+    safetyStock: Type.Optional(
+      Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
+    ),
+    minStockAlert: Type.Optional(
+      Type.Union([
+        Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
+        Type.Null(),
+      ]),
+    ),
     expectedStockVersion: Type.Optional(Type.Integer({ minimum: 0 })),
   },
   { additionalProperties: false },
@@ -699,6 +805,12 @@ export const BulkEditProductLatestValuesSchema = Type.Object(
     updatedAt: Type.String({ format: "date-time" }),
     stockOnHand: Type.Union([Type.Integer(), Type.Null()]),
     stockVersion: Type.Union([Type.Integer(), Type.Null()]),
+    safetyStock: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
+    minStockAlert: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
   },
   { additionalProperties: false },
 );
