@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { exists, gte, lte, ne } from "drizzle-orm";
+import { exists, ne } from "drizzle-orm";
 import {
   and,
   asc,
@@ -559,13 +559,13 @@ async function hydrateDeliveryDetailInTx(
   let consumedQuantity = 0;
 
   const items: DeliveryItem[] = rows.map((row) => {
-    const remainingQuantity =
-      row.lotRemainingQuantity !== null ? row.lotRemainingQuantity : 0;
-    const initialQuantity =
-      row.lotInitialQuantity !== null
-        ? row.lotInitialQuantity
-        : row.item.quantity;
-    const consumed = Math.max(0, initialQuantity - remainingQuantity);
+    const hasLot =
+      row.lotInitialQuantity !== null && row.lotRemainingQuantity !== null;
+    const remainingQuantity = hasLot ? (row.lotRemainingQuantity ?? 0) : 0;
+    const initialQuantity = hasLot ? (row.lotInitialQuantity ?? 0) : 0;
+    const consumed = hasLot
+      ? Math.max(0, initialQuantity - remainingQuantity)
+      : 0;
 
     totalQuantity += row.item.quantity;
     consumedQuantity += consumed;
@@ -653,14 +653,22 @@ export function createDrizzleDeliveriesService(
       }
 
       if (query.receivedFrom) {
+        const fromDate = new Date(query.receivedFrom);
+        if (Number.isNaN(fromDate.getTime())) {
+          throw new UnprocessableEntityError("Invalid receivedFrom timestamp.");
+        }
         conditions.push(
-          gte(effectiveDeliveryDateSql, new Date(query.receivedFrom)),
+          sql`${effectiveDeliveryDateSql} >= ${fromDate.toISOString()}::timestamptz`,
         );
       }
 
       if (query.receivedTo) {
+        const toDate = new Date(query.receivedTo);
+        if (Number.isNaN(toDate.getTime())) {
+          throw new UnprocessableEntityError("Invalid receivedTo timestamp.");
+        }
         conditions.push(
-          lte(effectiveDeliveryDateSql, new Date(query.receivedTo)),
+          sql`${effectiveDeliveryDateSql} <= ${toDate.toISOString()}::timestamptz`,
         );
       }
 
@@ -715,11 +723,11 @@ export function createDrizzleDeliveriesService(
         if (!decoded) {
           throw new UnprocessableEntityError("Invalid pagination cursor.");
         }
-        const cursorDate = new Date(decoded.receivedAt);
+        const cursorIso = new Date(decoded.receivedAt).toISOString();
         const cursorCond = or(
-          lt(effectiveDeliveryDateSql, cursorDate),
+          sql`${effectiveDeliveryDateSql} < ${cursorIso}::timestamptz`,
           and(
-            eq(effectiveDeliveryDateSql, cursorDate),
+            sql`${effectiveDeliveryDateSql} = ${cursorIso}::timestamptz`,
             lt(deliveries.id, decoded.id),
           ),
         );
@@ -824,11 +832,14 @@ export function createDrizzleDeliveriesService(
 
         for (const row of itemRows) {
           const list = itemsByDeliveryId.get(row.deliveryId) ?? [];
-          const remaining = row.lotRemainingQuantity ?? 0;
-          const initial = row.lotInitialQuantity ?? row.quantity;
+          const hasLot =
+            row.lotInitialQuantity !== null &&
+            row.lotRemainingQuantity !== null;
+          const remaining = hasLot ? (row.lotRemainingQuantity ?? 0) : 0;
+          const initial = hasLot ? (row.lotInitialQuantity ?? 0) : 0;
           list.push({
             quantity: row.quantity,
-            consumed: Math.max(0, initial - remaining),
+            consumed: hasLot ? Math.max(0, initial - remaining) : 0,
             unitPurchasePriceGross: row.unitPurchasePriceGross,
             currency: row.currency,
             productName: row.productName,

@@ -520,20 +520,20 @@ export const StorageVariantsQuerySchema = Type.Object(
 );
 export type StorageVariantsQuery = Static<typeof StorageVariantsQuerySchema>;
 
-export const StorageVariantRowSchema = Type.Intersect([
-  ProductVariantSchema,
-  Type.Object(
-    {
+export const StorageVariantRowSchema = Type.Composite(
+  [
+    ProductVariantSchema,
+    Type.Object({
       productName: Type.String(),
       productStatus: ProductStatusSchema,
       productCategory: Type.Union([Type.String(), Type.Null()]),
       productImageUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
       productVariantCount: Type.Integer({ minimum: 1 }),
       linkedIntegrations: Type.Array(ProductLinkedIntegrationSummarySchema),
-    },
-    { additionalProperties: false },
-  ),
-]);
+    }),
+  ],
+  { additionalProperties: false },
+);
 export type StorageVariantRow = Static<typeof StorageVariantRowSchema>;
 
 export const ProductsCatalogSummarySchema = Type.Object(

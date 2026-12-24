@@ -785,4 +785,96 @@ describe("deliveries service rules", () => {
     expect(created.number).toBe("PZ/2026/10000");
     expect(insertedNumber).toBe("PZ/2026/10000");
   });
+
+  it("reports consumedQuantity 0 and remainingQuantity 0 for DRAFT deliveries without lots", async () => {
+    const now = new Date("2026-12-24T10:00:00.000Z");
+    const makeSelectChain = (rows: unknown[]) => {
+      const chain: Record<string, unknown> = {
+        from: () => chain,
+        innerJoin: () => chain,
+        leftJoin: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        groupBy: () => chain,
+        limit: () => chain,
+        then: (resolve: (value: unknown) => unknown) => resolve(rows),
+      };
+      return chain;
+    };
+
+    const draftRow = {
+      id: DELIVERY_ID,
+      accountId: ACCOUNT_ID,
+      status: "DRAFT",
+      number: "ZD/2026/0001",
+      plannedNumber: null,
+      supplierName: "Test Supplier",
+      externalDocumentNumber: null,
+      plannedAt: now,
+      receivedAt: null,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    const itemRow = {
+      deliveryId: DELIVERY_ID,
+      quantity: 12,
+      unitPurchasePriceGross: "15.00",
+      currency: "PLN",
+      productName: "Coffee",
+      productImageUrl: null,
+      variantName: "1 kg",
+      sku: "COF-1KG",
+      variantImageUrl: null,
+      lotInitialQuantity: null,
+      lotRemainingQuantity: null,
+      item: {
+        id: ITEM_ID_1,
+        deliveryId: DELIVERY_ID,
+        variantId: VARIANT_ID_1,
+        lotId: null,
+        quantity: 12,
+        expiresAt: null,
+        unitPurchasePriceGross: "15.00",
+        currency: "PLN",
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+      },
+      productId: "550e8400-e29b-41d4-a716-446655440099",
+      ean: null,
+      levelOnHand: 3,
+    };
+
+    let callIndex = 0;
+    const mockDb = {
+      select: () => {
+        callIndex += 1;
+        // listDeliveries: 1=deliveries, 2=totalCount, 3=statusCounts, 4=itemRows
+        if (callIndex === 1) return makeSelectChain([draftRow]);
+        if (callIndex === 2) return makeSelectChain([{ count: 1 }]);
+        if (callIndex === 3)
+          return makeSelectChain([{ status: "DRAFT", count: 1 }]);
+        if (callIndex === 4) return makeSelectChain([itemRow]);
+        // getDelivery: 5=delivery, 6=detailItems
+        if (callIndex === 5) return makeSelectChain([draftRow]);
+        return makeSelectChain([itemRow]);
+      },
+    };
+
+    const service = createDrizzleDeliveriesService(
+      mockDb as unknown as DbClient,
+    );
+
+    const listed = await service.listDeliveries(managerAuth, { limit: 50 });
+    expect(listed.data[0]?.consumedQuantity).toBe(0);
+    expect(listed.data[0]?.totalQuantity).toBe(12);
+
+    const detail = await service.getDelivery(managerAuth, DELIVERY_ID);
+    expect(detail.consumedQuantity).toBe(0);
+    expect(detail.items[0]?.consumedQuantity).toBe(0);
+    expect(detail.items[0]?.remainingQuantity).toBe(0);
+  });
 });

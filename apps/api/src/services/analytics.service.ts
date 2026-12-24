@@ -17,7 +17,6 @@ import {
   deliveries,
   deliveryItems,
   eq,
-  gte,
   inArray,
   integrations,
   inventoryLevels,
@@ -25,7 +24,6 @@ import {
   inventoryReservations,
   isNotNull,
   isNull,
-  lt,
   notInArray,
   orderItems,
   orders,
@@ -132,8 +130,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           .where(
             and(
               ...baseOrderWhere,
-              gte(effectiveOrderDate, fromDate),
-              lt(effectiveOrderDate, endOfToday),
+              sql`${effectiveOrderDate} >= ${fromDate.toISOString()}::timestamptz`,
+              sql`${effectiveOrderDate} < ${endOfToday.toISOString()}::timestamptz`,
             ),
           ),
         db
@@ -146,8 +144,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           .where(
             and(
               ...baseOrderWhere,
-              gte(effectiveOrderDate, prevFromDate),
-              lt(effectiveOrderDate, fromDate),
+              sql`${effectiveOrderDate} >= ${prevFromDate.toISOString()}::timestamptz`,
+              sql`${effectiveOrderDate} < ${fromDate.toISOString()}::timestamptz`,
             ),
           ),
         db
@@ -246,7 +244,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           .where(
             and(
               eq(inventoryReservations.accountId, auth.accountId),
-              gte(effectiveOrderDate, thirtyDaysAgo),
+              inArray(inventoryReservations.status, ["ACTIVE", "FULFILLED"]),
+              sql`${effectiveOrderDate} >= ${thirtyDaysAgo.toISOString()}::timestamptz`,
             ),
           )
           .groupBy(inventoryReservations.variantId),

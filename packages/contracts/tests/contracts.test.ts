@@ -22,6 +22,9 @@ import {
   resolveIntegrationBaseUrl,
   validateAllegroCredentials,
   validateInPostCredentials,
+  ListStorageVariantsResponseSchema,
+  ProductStatus,
+  ProductVariantKind,
 } from "../src/index";
 
 describe("OpenBase Contracts & DTOs Validation", () => {
@@ -331,6 +334,76 @@ describe("OpenBase Contracts & DTOs Validation", () => {
           .valid,
       ).toBe(true);
       expect(validateInPostCredentials({ token: "tok-1" }).valid).toBe(false);
+    });
+  });
+
+  describe("ListStorageVariantsResponseSchema", () => {
+    it("validates a flat storage variant row without Intersect additionalProperties conflict", () => {
+      const payload = {
+        data: [
+          {
+            id: "018d4d7a-1234-7000-8000-000000000001",
+            accountId: "018d4d7a-1234-7000-8000-000000000002",
+            productId: "018d4d7a-1234-7000-8000-000000000003",
+            kind: ProductVariantKind.STANDARD,
+            sku: "SKU-1",
+            ean: null,
+            name: "Default",
+            imageUrl: null,
+            priceGross: "19.99",
+            purchasePriceGross: "10.00",
+            currency: "PLN",
+            vatRate: "23.00",
+            weightGrams: null,
+            lengthMm: null,
+            widthMm: null,
+            heightMm: null,
+            attributes: {},
+            aggregateRevision: 1,
+            totalOnHand: 5,
+            totalReserved: 1,
+            totalUnreserved: 4,
+            totalSellable: 4,
+            safetyStock: 0,
+            minStockAlert: 10,
+            isBelowMinStock: true,
+            plannedIncomingQuantity: 20,
+            plannedDeliveriesCount: 1,
+            nextPlannedAt: "2026-12-30T10:00:00.000Z",
+            sold7d: 2,
+            sold30d: 8,
+            daysOfStockLeft: 15,
+            lastSoldAt: "2026-12-24T10:00:00.000Z",
+            nearestExpiresAt: null,
+            nearExpiryQuantity: 0,
+            listingsCount: 1,
+            usedInBundlesCount: 0,
+            createdAt: "2026-12-01T10:00:00.000Z",
+            updatedAt: "2026-12-24T10:00:00.000Z",
+            productName: "Coffee",
+            productStatus: ProductStatus.ACTIVE,
+            productCategory: null,
+            productImageUrl: null,
+            productVariantCount: 1,
+            linkedIntegrations: [],
+          },
+        ],
+        pageInfo: {
+          hasMore: false,
+          nextCursor: null,
+          limit: 50,
+          totalCount: 1,
+        },
+        summary: {
+          nearExpiryProductsCount: 0,
+          nearExpiryVariantsCount: 0,
+          belowMinStockVariantsCount: 1,
+        },
+      };
+
+      expect(Value.Check(ListStorageVariantsResponseSchema, payload)).toBe(
+        true,
+      );
     });
   });
 });
