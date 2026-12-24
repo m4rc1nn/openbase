@@ -522,29 +522,21 @@ export function ProductsCatalog() {
                       {row.sku}
                     </span>
                   </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setAdjustingStock({
-                          productId: row.productId,
-                          productName: row.productName,
-                          productImageUrl: row.productImageUrl,
-                          variant: row,
-                        })
-                      }
-                    >
-                      {t("detail.adjustStock")}
-                    </Button>
-                    <Link
-                      href={`/products/${encodeURIComponent(row.productId)}?variantId=${encodeURIComponent(row.id)}`}
-                      className="text-xs font-medium text-primary hover:underline"
-                    >
-                      {t("expandedRow.openVariantWorkspace")}
-                    </Link>
-                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setAdjustingStock({
+                        productId: row.productId,
+                        productName: row.productName,
+                        productImageUrl: row.productImageUrl,
+                        variant: row,
+                      })
+                    }
+                  >
+                    {t("detail.adjustStock")}
+                  </Button>
                 </div>
                 <VariantStockCounters variant={row} />
                 <div className="border-t pt-3">
