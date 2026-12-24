@@ -93,11 +93,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
 
       const now = new Date();
       const endOfToday = new Date(
-        Date.UTC(
-          now.getUTCFullYear(),
-          now.getUTCMonth(),
-          now.getUTCDate() + 1,
-        ),
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
       );
       const fromDate = new Date(endOfToday.getTime() - days * MS_PER_DAY);
       const prevFromDate = new Date(fromDate.getTime() - days * MS_PER_DAY);
@@ -346,7 +342,11 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
       // Daily series scaffold covering every UTC calendar day in range.
       const dailyMap = new Map<
         string,
-        { ordersCount: number; grossRevenue: number; estimatedGrossProfit: number }
+        {
+          ordersCount: number;
+          grossRevenue: number;
+          estimatedGrossProfit: number;
+        }
       >();
       for (let i = 0; i < days; i += 1) {
         const day = new Date(fromDate.getTime() + i * MS_PER_DAY);
@@ -431,7 +431,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         if (!ord) continue;
         const lineGross = safeMoney(line.unitPriceGross) * line.quantity;
         const vatRate = safeMoney(line.vatRate);
-        const lineNet = vatRate > 0 ? lineGross / (1 + vatRate / 100) : lineGross;
+        const lineNet =
+          vatRate > 0 ? lineGross / (1 + vatRate / 100) : lineGross;
         netRevenue += lineNet;
         unitsSold += line.quantity;
         totalItemRevenue += lineGross;
@@ -500,7 +501,9 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           : 0;
       const estimatedMarginPct =
         coveredItemRevenue > 0
-          ? Number(((estimatedGrossProfit / coveredItemRevenue) * 100).toFixed(1))
+          ? Number(
+              ((estimatedGrossProfit / coveredItemRevenue) * 100).toFixed(1),
+            )
           : null;
 
       let storageCostValue = 0;
@@ -579,7 +582,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
               totalOnHand: onHand,
               sold30d: 0,
               stockCostValue: costNum.toFixed(2),
-              nearestExpiresAt: nearestExpiryByVariantId.get(variant.id) ?? null,
+              nearestExpiresAt:
+                nearestExpiryByVariantId.get(variant.id) ?? null,
             },
           });
         }
@@ -609,9 +613,10 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
             marginPct:
               agg.coveredRevenue > 0
                 ? Number(
-                    ((agg.estimatedGrossProfit / agg.coveredRevenue) * 100).toFixed(
-                      1,
-                    ),
+                    (
+                      (agg.estimatedGrossProfit / agg.coveredRevenue) *
+                      100
+                    ).toFixed(1),
                   )
                 : null,
             totalSellable: sellable,

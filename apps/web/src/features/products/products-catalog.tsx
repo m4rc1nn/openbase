@@ -192,9 +192,7 @@ export function ProductsCatalog() {
     isFetchNextPageError: isVariantsMode
       ? variantsQuery.isFetchNextPageError
       : productsQuery.isFetchNextPageError,
-    loadedCount: isVariantsMode
-      ? loadedVariants.length
-      : loadedProducts.length,
+    loadedCount: isVariantsMode ? loadedVariants.length : loadedProducts.length,
     fetchNextPage: isVariantsMode
       ? variantsQuery.fetchNextPage
       : productsQuery.fetchNextPage,

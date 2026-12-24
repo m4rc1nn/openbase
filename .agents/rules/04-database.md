@@ -79,6 +79,11 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
 - **Short-Lived Bulk-Edit Selection Sessions (`0023_gorgeous_union_jack.sql`):**
   - `bulk_edit_selections` stores `(id, account_id, created_by_user_id, entity_type, entity_ids, expires_at, created_at)` indexed by `(account_id, expires_at)` so selecting more than 50 rows (`50 < N <= 2500`) across `/products`, `/sets`, or `/marketplace-offers` passes a compact `?selectionId=<uuid>` to bulk-edit workspaces without overflowing browser/proxy URL length limits.
   - `product_bulk_edits.response_payload` stores idempotent bulk-edit responses across products, sets (`sets:` key prefix), and marketplace offers (`offers:` key prefix).
+- **Planned Delivery Orders & Minimum Stock Alerts (`0024_planned_deliveries.sql`):**
+  - `deliveries.status` (`'DRAFT' | 'RECEIVED'`, default `'RECEIVED'` with `CHECK` constraint `deliveries_status_chk`) lets operators prepare planned deliveries (`planned_number` `ZD/YYYY/NNNN`, `planned_at` nullable timestamptz) without mutating `inventory_levels`, `inventory_lots`, or marketplace stock sync.
+  - `deliveries.received_at` and `delivery_items.lot_id` are nullable for `DRAFT` rows; confirming receipt (`POST /api/v1/deliveries/:id/receive`, permitted for `deliveries:receive` including `warehouse_picker` and `inventory:write`) atomically assigns `PZ/YYYY/NNNN`, creates `inventory_lots`, updates `inventory_levels`, and optionally splits unreceived remainders to a new `ZD` draft (`splitRemainingToDraft`).
+  - Partial index `deliveries_account_status_effective_idx (account_id, status, (COALESCE(received_at, planned_at, created_at)) DESC, id DESC) WHERE deleted_at IS NULL`.
+  - `inventory_levels.min_stock_alert`: nullable integer (`>= 0`, CHECK constraint `inventory_levels_min_stock_alert_chk`), distinct from `safety_stock` so it triggers operator restock alerts (`isBelowMinStock`, `BELOW_MIN_ALERT`, `/` Overview, `/analytics`) without holding stock back from marketplace sales.
 
 ---
 

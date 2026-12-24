@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AnalyticsPeriod, type AnalyticsOverviewResponse } from "@openbase/contracts";
+import {
+  AnalyticsPeriod,
+  type AnalyticsOverviewResponse,
+} from "@openbase/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { AnalyticsDashboard } from "@/features/analytics/analytics-dashboard";
 import * as analyticsApi from "@/lib/api/analytics";

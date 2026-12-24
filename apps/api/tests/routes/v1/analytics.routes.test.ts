@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { AnalyticsPeriod, type AnalyticsOverviewResponse } from "@openbase/contracts";
+import {
+  AnalyticsPeriod,
+  type AnalyticsOverviewResponse,
+} from "@openbase/contracts";
 import type { AnalyticsService } from "../../../src/services/analytics.service";
 import { createJwtTestContext } from "./test-helpers";
 

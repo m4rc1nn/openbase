@@ -1461,7 +1461,9 @@ export function createDrizzleDeliveriesService(
           );
         }
 
-        if (existingDelivery.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+        if (
+          existingDelivery.updatedAt.getTime() !== expectedUpdatedAt.getTime()
+        ) {
           throw new ConflictError(
             "Delivery was modified by another user. Reload and try again.",
           );

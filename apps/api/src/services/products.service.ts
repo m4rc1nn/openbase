@@ -438,9 +438,7 @@ export function createDrizzleProductsService(
               isNotNull(inventoryLots.expiresAt),
             ),
           );
-        conditions.push(
-          sql`${products.id} NOT IN (${withExpiryIds})`,
-        );
+        conditions.push(sql`${products.id} NOT IN (${withExpiryIds})`);
       }
 
       const baseConditions = [...conditions];
@@ -1070,7 +1068,10 @@ export function createDrizzleProductsService(
         pageInfo: {
           nextCursor:
             hasMore && lastRow
-              ? encodeOrdersCursor(lastRow.variant.createdAt, lastRow.variant.id)
+              ? encodeOrdersCursor(
+                  lastRow.variant.createdAt,
+                  lastRow.variant.id,
+                )
               : null,
           hasMore,
           limit,

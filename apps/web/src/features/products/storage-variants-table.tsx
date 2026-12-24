@@ -167,7 +167,11 @@ export function StorageVariantsTable({
                     })}
                   </Badge>
                 ) : (
-                  <span className={cn(v.isBelowMinStock && "text-amber-700 dark:text-amber-300")}>
+                  <span
+                    className={cn(
+                      v.isBelowMinStock && "text-amber-700 dark:text-amber-300",
+                    )}
+                  >
                     {t("variantsTable.sellableCount", {
                       count: v.totalSellable,
                     })}

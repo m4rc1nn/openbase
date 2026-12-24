@@ -81,7 +81,10 @@ export function AnalyticsDashboard() {
     const csv = serializeCsv(data.dailySeries, [
       { header: "Date", accessor: (row) => row.date },
       { header: "Orders", accessor: (row) => row.ordersCount },
-      { header: `Gross Revenue (${data.currency})`, accessor: (row) => row.grossRevenue },
+      {
+        header: `Gross Revenue (${data.currency})`,
+        accessor: (row) => row.grossRevenue,
+      },
       {
         header: `Est. Gross Profit (${data.currency})`,
         accessor: (row) => row.estimatedGrossProfit,
@@ -95,8 +98,12 @@ export function AnalyticsDashboard() {
     (analyticsQuery.error.status === 401 ||
       analyticsQuery.error.status === 403);
 
-  const revenueDelta = data ? formatDeltaBadge(data.kpis.grossRevenueDeltaPct) : null;
-  const ordersDelta = data ? formatDeltaBadge(data.kpis.ordersCountDeltaPct) : null;
+  const revenueDelta = data
+    ? formatDeltaBadge(data.kpis.grossRevenueDeltaPct)
+    : null;
+  const ordersDelta = data
+    ? formatDeltaBadge(data.kpis.ordersCountDeltaPct)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -180,11 +187,7 @@ export function AnalyticsDashboard() {
           error={analyticsQuery.error}
           showIcon
           className="rounded-xl p-4 text-sm"
-          title={
-            isForbidden
-              ? t("permissionDeniedTitle")
-              : t("loadErrorTitle")
-          }
+          title={isForbidden ? t("permissionDeniedTitle") : t("loadErrorTitle")}
           action={
             isForbidden ? undefined : (
               <Button

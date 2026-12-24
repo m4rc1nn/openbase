@@ -5,9 +5,10 @@ import {
   ProblemDetailsSchema,
 } from "@openbase/contracts";
 import {
-  ServiceUnavailableError,
+  DomainError,
   UnauthorizedError,
 } from "../../lib/errors/domain-errors";
+import { PROBLEM_TYPES } from "../../lib/errors/problem-details";
 import type { AnalyticsService } from "../../services/analytics.service";
 
 export interface AnalyticsRoutesOptions {
@@ -41,9 +42,12 @@ export const analyticsRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       if (!options.service) {
-        throw new ServiceUnavailableError(
-          "Analytics service is currently unavailable.",
-        );
+        throw new DomainError({
+          statusCode: 503,
+          type: PROBLEM_TYPES.SERVICE_UNAVAILABLE,
+          title: "Service Unavailable",
+          detail: "Analytics service is currently unavailable.",
+        });
       }
       return options.service.getOverview(request.auth, request.query);
     },

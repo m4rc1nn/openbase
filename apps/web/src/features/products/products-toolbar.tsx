@@ -233,7 +233,8 @@ export function ProductsToolbar({
                   onClick={() =>
                     onFilterChange(
                       {
-                        expiryStatus: effectiveExpiry === option ? null : option,
+                        expiryStatus:
+                          effectiveExpiry === option ? null : option,
                         nearExpiryOnly: null,
                       },
                       "push",

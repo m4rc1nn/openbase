@@ -258,7 +258,11 @@ export async function persistOrdersInTx(
             price: r.purchasePriceGross,
             currency: r.currency,
           });
-        } else if (r.ean && r.kind === "BUNDLE" && !purchaseCostByEan.has(r.ean)) {
+        } else if (
+          r.ean &&
+          r.kind === "BUNDLE" &&
+          !purchaseCostByEan.has(r.ean)
+        ) {
           bundleIdsToRollUp.add(r.variantId);
           bundleCurrencyById.set(r.variantId, r.currency);
           registerBundleKey(bundleEanKeys, r.ean, r.variantId);
@@ -294,7 +298,11 @@ export async function persistOrdersInTx(
 
       const componentsByBundle = new Map<
         string,
-        { quantity: number; purchasePriceGross: string | null; currency: string }[]
+        {
+          quantity: number;
+          purchasePriceGross: string | null;
+          currency: string;
+        }[]
       >();
       for (const row of componentRows) {
         const list = componentsByBundle.get(row.bundleVariantId) ?? [];

@@ -50,7 +50,11 @@ export function AnalyticsTrendChart({
   const profits = series.map(
     (point) => Number(point.estimatedGrossProfit) || 0,
   );
-  const maxVal = Math.max(1, ...revenues, ...profits.map((v) => Math.max(0, v)));
+  const maxVal = Math.max(
+    1,
+    ...revenues,
+    ...profits.map((v) => Math.max(0, v)),
+  );
   const minProfit = Math.min(0, ...profits);
   const valueSpan = Math.max(1, maxVal - minProfit);
 

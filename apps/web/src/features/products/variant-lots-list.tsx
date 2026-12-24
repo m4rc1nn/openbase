@@ -2,10 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import {
-  DeliveryStatus,
-  type InventoryLot,
-} from "@openbase/contracts";
+import { DeliveryStatus, type InventoryLot } from "@openbase/contracts";
 import { CalendarClock, Layers, PackagePlus, Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";

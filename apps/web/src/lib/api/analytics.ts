@@ -13,11 +13,8 @@ export function getAnalyticsOverview(
   if (query.integrationId) params.set("integrationId", query.integrationId);
   const encoded = params.toString();
   const qs = encoded.length > 0 ? `?${encoded}` : "";
-  return apiRequest<AnalyticsOverviewResponse>(
-    `/v1/analytics/overview${qs}`,
-    {
-      method: "GET",
-      signal,
-    },
-  );
+  return apiRequest<AnalyticsOverviewResponse>(`/v1/analytics/overview${qs}`, {
+    method: "GET",
+    signal,
+  });
 }

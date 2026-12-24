@@ -386,7 +386,10 @@ export function prefetchRouteData(
           period: AnalyticsPeriod.LAST_30_DAYS,
         }),
         queryFn: ({ signal }) =>
-          getAnalyticsOverview({ period: AnalyticsPeriod.LAST_30_DAYS }, signal),
+          getAnalyticsOverview(
+            { period: AnalyticsPeriod.LAST_30_DAYS },
+            signal,
+          ),
       });
       return;
     default:
