@@ -4,10 +4,7 @@ import {
   AnalyticsOverviewResponseSchema,
   ProblemDetailsSchema,
 } from "@openbase/contracts";
-import {
-  DomainError,
-  UnauthorizedError,
-} from "../../lib/errors/domain-errors";
+import { DomainError, UnauthorizedError } from "../../lib/errors/domain-errors";
 import { PROBLEM_TYPES } from "../../lib/errors/problem-details";
 import type { AnalyticsService } from "../../services/analytics.service";
 

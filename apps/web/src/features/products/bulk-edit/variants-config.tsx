@@ -3,6 +3,11 @@ import type {
   BulkEditProductPreviewRow,
 } from "@openbase/contracts";
 import { Input } from "@/components/ui/input";
+import {
+  computeVariantMargin,
+  getMarginToneClass,
+} from "@/features/products/margin";
+import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { BulkEditFieldDef } from "@/components/bulk-edit";
 
@@ -293,6 +298,7 @@ export interface CreateVariantFieldsOptions {
   readonly canEditCatalog: boolean;
   readonly canEditStock: boolean;
   readonly purchaseCostEnabled: boolean;
+  readonly locale?: string;
   readonly onUpdateField: (
     variantId: string,
     field: keyof VariantDraft,
@@ -320,6 +326,7 @@ export function createVariantFields({
   canEditCatalog,
   canEditStock,
   purchaseCostEnabled,
+  locale = "en",
   onUpdateField,
   getValidationError,
   labels,
@@ -535,29 +542,63 @@ export function createVariantFields({
         errorMessage,
         onKeyDown,
         onPaste,
-      }) => (
-        <Input
-          type="number"
-          step="0.01"
-          min="0"
-          value={draft.purchasePriceGross}
-          disabled={!canEditCatalog}
-          aria-label={`${row.productName} ${labels.purchasePriceGross}`}
-          aria-invalid={Boolean(errorMessage)}
-          data-bulk-col="purchasePriceGross"
-          data-bulk-row-idx={rowIndex}
-          onChange={(e) =>
-            onUpdateField(rowId, "purchasePriceGross", e.target.value)
-          }
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          className={cn(
-            "h-9 text-right text-sm tabular-nums",
-            isDirty && "border-primary/70 ring-1 ring-primary/20",
-            errorMessage && "border-destructive",
-          )}
-        />
-      ),
+      }) => {
+        const margin =
+          draft.purchasePriceGross.trim().length > 0 && !errorMessage
+            ? computeVariantMargin(draft.priceGross, draft.purchasePriceGross)
+            : null;
+        const marginCurrency =
+          draft.currency.trim().length === 3
+            ? draft.currency.trim().toUpperCase()
+            : row.currency;
+
+        return (
+          <div className="space-y-1">
+            <Input
+              type="number"
+              step="0.01"
+              min="0"
+              value={draft.purchasePriceGross}
+              disabled={!canEditCatalog}
+              aria-label={`${row.productName} ${labels.purchasePriceGross}`}
+              aria-invalid={Boolean(errorMessage)}
+              data-bulk-col="purchasePriceGross"
+              data-bulk-row-idx={rowIndex}
+              onChange={(e) =>
+                onUpdateField(rowId, "purchasePriceGross", e.target.value)
+              }
+              onKeyDown={onKeyDown}
+              onPaste={onPaste}
+              className={cn(
+                "h-9 text-right text-sm tabular-nums",
+                isDirty && "border-primary/70 ring-1 ring-primary/20",
+                errorMessage && "border-destructive",
+              )}
+            />
+            {margin ? (
+              <p
+                className={cn(
+                  "text-right text-[11px] font-medium whitespace-nowrap tabular-nums",
+                  getMarginToneClass(
+                    margin.profitPerUnit,
+                    margin.marginPercent,
+                  ),
+                )}
+              >
+                {`${margin.profitPerUnit > 0 ? "+" : ""}${formatMoney(
+                  margin.profitPerUnit,
+                  marginCurrency,
+                  locale,
+                )}${
+                  margin.marginPercent !== null
+                    ? ` · ${margin.marginPercent.toFixed(1)}%`
+                    : ""
+                }`}
+              </p>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       id: "stockQuantity",

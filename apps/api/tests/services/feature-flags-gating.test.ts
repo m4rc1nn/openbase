@@ -6,6 +6,8 @@ import {
   orderItems,
   orders,
   orderStatusHistory,
+  productBundleComponents,
+  productVariants,
   shipments,
   type DbClient,
 } from "@openbase/database";
@@ -25,6 +27,8 @@ vi.mock("@openbase/database", async (importOriginal) => {
 
 import { createDrizzleProductsService } from "../../src/services/products.service";
 import { createDrizzleOrdersService } from "../../src/services/orders.service";
+import { createDrizzleMarketplaceOffersService } from "../../src/services/marketplace-offers.service";
+import { resolveOrderItemCosts } from "../../src/services/orders/cost-resolution";
 
 const AUTH: AuthContext = {
   accountId: "550e8400-e29b-41d4-a716-446655440000",
@@ -384,7 +388,10 @@ describe("OrdersService purchase price snapshot vs variant fallback", () => {
     } as unknown as DbClient;
 
     const ordersService = createDrizzleOrdersService(mockDb);
-    const detail = await ordersService.getOrderDetail(AUTH, "ord-1");
+    const detail = await ordersService.getOrderDetail(
+      { ...AUTH, scopes: [...AUTH.scopes, "analytics:read"] },
+      "ord-1",
+    );
 
     expect(detail.items[0]).toMatchObject({
       id: "item-snap",
@@ -403,6 +410,417 @@ describe("OrdersService purchase price snapshot vs variant fallback", () => {
       unitPurchasePriceGross: null,
       unitPurchasePriceCurrency: null,
       purchasePriceSource: null,
+    });
+  });
+
+  it("strips purchase cost and margin when caller lacks analytics:read (warehouse_picker)", async () => {
+    const now = new Date("2026-12-08T10:00:00.000Z");
+    const orderRow = {
+      id: "ord-picker",
+      accountId: AUTH.accountId,
+      integrationId: INTEGRATION_ID,
+      externalOrderId: "EXT-PICKER",
+      status: "PAID",
+      paymentStatus: "PAID",
+      customerName: "Jan Kowalski",
+      customerEmail: "jan@example.com",
+      customerPhone: null,
+      deliveryAddress: {
+        name: "Jan Kowalski",
+        street: "ul. Testowa 1",
+        city: "Warszawa",
+        postalCode: "00-001",
+        countryCode: "PL",
+      },
+      invoiceAddress: null,
+      pickupPointId: null,
+      totalGross: "100.00",
+      currency: "PLN",
+      metadata: {},
+      externalCreatedAt: now,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    const itemRows = [
+      {
+        id: "item-snap",
+        orderId: "ord-picker",
+        sku: "SKU-SNAP",
+        ean: null,
+        name: "Item Snapshot",
+        imageUrl: null,
+        quantity: 1,
+        unitPriceGross: "100.00",
+        unitPurchasePriceGross: "40.00",
+        unitPurchasePriceCurrency: "PLN",
+        vatRate: "23.00",
+        metadata: {},
+        createdAt: now,
+      },
+    ];
+
+    const makeChain = (table: unknown): unknown => {
+      const resolveRows = () => {
+        if (table === orders) return [orderRow];
+        if (table === orderItems) return itemRows;
+        return [];
+      };
+      const chain: Record<string, unknown> = {
+        from: (t: unknown) => makeChain(t),
+        innerJoin: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: () => Promise.resolve(resolveRows()),
+        then: (resolve: (v: unknown[]) => unknown) =>
+          Promise.resolve(resolveRows()).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => makeChain(null)),
+    } as unknown as DbClient;
+
+    const ordersService = createDrizzleOrdersService(mockDb, {
+      getFeatureFlags: () => ({ offerMaxStock: true, purchaseCost: true }),
+    });
+    const detail = await ordersService.getOrderDetail(
+      {
+        ...AUTH,
+        role: "warehouse_picker",
+        scopes: ["orders:read"],
+      },
+      "ord-picker",
+    );
+
+    expect(detail.items[0]).toMatchObject({
+      unitPurchasePriceGross: null,
+      unitPurchasePriceCurrency: null,
+      purchasePriceSource: null,
+    });
+  });
+
+  it("omits purchasePriceGross on marketplace offers for callers without analytics:read", async () => {
+    const now = new Date("2026-12-08T10:00:00.000Z");
+    const offerJoinRow = {
+      offer: {
+        id: "off-1",
+        accountId: AUTH.accountId,
+        integrationId: INTEGRATION_ID,
+        externalOfferId: "999",
+        name: "Test Offer",
+        externalSku: "SKU-1",
+        ean: null,
+        priceGross: "100.00",
+        currency: "PLN",
+        availableStock: 5,
+        publicationStatus: "ACTIVE",
+        imageUrl: null,
+        lastFetchedAt: now,
+        createdAt: now,
+        updatedAt: now,
+        rawData: {},
+      },
+      integrationName: "Allegro",
+      integrationProvider: "ALLEGRO",
+      integrationConfig: {},
+      listing: {
+        id: LISTING_ID,
+        accountId: AUTH.accountId,
+        variantId: VARIANT_ID,
+        integrationId: INTEGRATION_ID,
+        externalOfferId: "999",
+        externalSku: "SKU-1",
+        syncStockEnabled: true,
+        maxPublishedStock: null,
+        requestedVersion: 1,
+        lastSyncedStock: 5,
+        lastSyncedVersion: 1,
+        lastSyncedAt: now,
+        lastSyncError: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      variant: {
+        id: VARIANT_ID,
+        accountId: AUTH.accountId,
+        productId: PRODUCT_ID,
+        kind: "STANDARD",
+        sku: "SKU-1",
+        ean: null,
+        name: "Default",
+        priceGross: "100.00",
+        purchasePriceGross: "55.00",
+        currency: "PLN",
+      },
+      productName: "Test Product",
+    };
+
+    const makeChain = (): unknown => {
+      const chain: Record<string, unknown> = {
+        from: () => chain,
+        innerJoin: () => chain,
+        leftJoin: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: () => Promise.resolve([offerJoinRow]),
+        then: (resolve: (v: unknown[]) => unknown) =>
+          Promise.resolve([
+            { total: 1, linked: 1, syncFailed: 0, syncPending: 0, count: 1 },
+          ]).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => makeChain()),
+    } as unknown as DbClient;
+
+    const offersService = createDrizzleMarketplaceOffersService(mockDb, {
+      getFeatureFlags: () => ({ offerMaxStock: true, purchaseCost: true }),
+    });
+
+    const pickerList = await offersService.listOffers(
+      { ...AUTH, role: "warehouse_picker", scopes: ["products:read"] },
+      { limit: 50 },
+    );
+    expect(
+      pickerList.data[0]?.linkedVariant?.purchasePriceGross,
+    ).toBeUndefined();
+
+    const adminList = await offersService.listOffers(
+      { ...AUTH, scopes: ["products:read", "analytics:read"] },
+      { limit: 50 },
+    );
+    expect(adminList.data[0]?.linkedVariant?.purchasePriceGross).toBe("55.00");
+    expect(adminList.data[0]?.linkedVariant?.currency).toBe("PLN");
+  });
+
+  it("resolves unique SKU fallback and BUNDLE component rollup (and bundleSnapshot fallback) in resolveOrderItemCosts", async () => {
+    const BUNDLE_VARIANT_ID = "550e8400-e29b-41d4-a716-446655440090";
+    const SNAP_BUNDLE_ID = "550e8400-e29b-41d4-a716-446655440091";
+    const COMP_A = "550e8400-e29b-41d4-a716-446655440092";
+    const COMP_B = "550e8400-e29b-41d4-a716-446655440093";
+
+    const makeChain = (table: unknown): unknown => {
+      const resolveRows = () => {
+        if (table === productVariants) {
+          return [
+            {
+              id: VARIANT_ID,
+              sku: "SKU-UNIQUE",
+              kind: "STANDARD",
+              purchasePriceGross: "18.50",
+              currency: "PLN",
+            },
+            {
+              id: COMP_A,
+              sku: "COMP-A",
+              kind: "STANDARD",
+              purchasePriceGross: "10.00",
+              currency: "PLN",
+            },
+            {
+              id: COMP_B,
+              sku: "COMP-B",
+              kind: "STANDARD",
+              purchasePriceGross: "15.00",
+              currency: "PLN",
+            },
+          ];
+        }
+        if (table === productBundleComponents) {
+          return [
+            {
+              bundleVariantId: BUNDLE_VARIANT_ID,
+              quantity: 2,
+              purchasePriceGross: "12.00",
+              currency: "PLN",
+            },
+          ];
+        }
+        return [];
+      };
+      const chain: Record<string, unknown> = {
+        from: (t: unknown) => makeChain(t),
+        innerJoin: () => chain,
+        where: () => chain,
+        then: (resolve: (v: unknown[]) => unknown) =>
+          Promise.resolve(resolveRows()).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => makeChain(null)),
+    } as unknown as DbClient;
+
+    const resolved = await resolveOrderItemCosts(mockDb, AUTH.accountId, [
+      {
+        id: "item-sku",
+        sku: "SKU-UNIQUE",
+        orderCurrency: "PLN",
+        unitPurchasePriceGross: null,
+        unitPurchasePriceCurrency: null,
+        bundleSnapshot: null,
+      },
+      {
+        id: "item-bundle-recipe",
+        sku: "SET-RECIPE",
+        orderCurrency: "PLN",
+        unitPurchasePriceGross: null,
+        unitPurchasePriceCurrency: null,
+        bundleSnapshot: null,
+        reservationVariant: {
+          productId: PRODUCT_ID,
+          variantId: BUNDLE_VARIANT_ID,
+          kind: "BUNDLE",
+          purchasePriceGross: null,
+          currency: "PLN",
+        },
+      },
+      {
+        id: "item-bundle-snap",
+        sku: "SET-SNAP",
+        orderCurrency: "PLN",
+        unitPurchasePriceGross: null,
+        unitPurchasePriceCurrency: null,
+        bundleSnapshot: {
+          bundleVariantId: SNAP_BUNDLE_ID,
+          bundleSku: "SET-SNAP",
+          bundleName: "Gift Set",
+          components: [
+            {
+              variantId: COMP_A,
+              productId: PRODUCT_ID,
+              sku: "COMP-A",
+              name: "Comp A",
+              quantityPerSet: 2,
+              totalQuantity: 2,
+            },
+            {
+              variantId: COMP_B,
+              productId: PRODUCT_ID,
+              sku: "COMP-B",
+              name: "Comp B",
+              quantityPerSet: 1,
+              totalQuantity: 1,
+            },
+          ],
+        },
+      },
+    ]);
+
+    expect(resolved.get("item-sku")).toEqual({
+      unitPurchasePriceGross: "18.50",
+      unitPurchasePriceCurrency: "PLN",
+      purchasePriceSource: "VARIANT_FALLBACK",
+    });
+    expect(resolved.get("item-bundle-recipe")).toEqual({
+      unitPurchasePriceGross: "24.00",
+      unitPurchasePriceCurrency: "PLN",
+      purchasePriceSource: "VARIANT_FALLBACK",
+    });
+    expect(resolved.get("item-bundle-snap")).toEqual({
+      unitPurchasePriceGross: "35.00",
+      unitPurchasePriceCurrency: "PLN",
+      purchasePriceSource: "VARIANT_FALLBACK",
+    });
+  });
+
+  it("attaches estimatedMargin in listOrders for analytics:read and omits it without analytics:read", async () => {
+    const now = new Date("2026-12-08T10:00:00.000Z");
+    const orderRow = {
+      id: "ord-list-1",
+      accountId: AUTH.accountId,
+      integrationId: INTEGRATION_ID,
+      externalOrderId: "EXT-LIST-1",
+      status: "PAID",
+      paymentStatus: "PAID",
+      customerName: "Jan Kowalski",
+      customerEmail: "jan@example.com",
+      customerPhone: null,
+      deliveryAddress: {
+        name: "Jan Kowalski",
+        street: "ul. Testowa 1",
+        city: "Warszawa",
+        postalCode: "00-001",
+        countryCode: "PL",
+      },
+      invoiceAddress: null,
+      pickupPointId: null,
+      totalGross: "100.00",
+      currency: "PLN",
+      metadata: {},
+      externalCreatedAt: now,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    const itemRows = [
+      {
+        id: "item-1",
+        orderId: "ord-list-1",
+        name: "Widget",
+        sku: "SKU-WIDGET",
+        quantity: 2,
+        unitPriceGross: "50.00",
+        unitPurchasePriceGross: "30.00",
+        unitPurchasePriceCurrency: "PLN",
+        imageUrl: null,
+        metadata: {},
+      },
+    ];
+
+    const makeChain = (table: unknown): unknown => {
+      const resolveRows = () => {
+        if (table === orders) return [orderRow];
+        if (table === orderItems) return itemRows;
+        return [];
+      };
+      const chain: Record<string, unknown> = {
+        from: (t: unknown) => makeChain(t),
+        innerJoin: () => chain,
+        where: () => chain,
+        groupBy: () => Promise.resolve([]),
+        orderBy: () => chain,
+        limit: () => Promise.resolve(resolveRows()),
+        then: (resolve: (v: unknown[]) => unknown) =>
+          Promise.resolve(resolveRows()).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => makeChain(null)),
+    } as unknown as DbClient;
+
+    const ordersService = createDrizzleOrdersService(mockDb, {
+      getFeatureFlags: () => ({ offerMaxStock: true, purchaseCost: true }),
+    });
+
+    const pickerResult = await ordersService.listOrders(
+      { ...AUTH, role: "warehouse_picker", scopes: ["orders:read"] },
+      { limit: 50 },
+    );
+    expect(pickerResult.data[0]?.estimatedMargin).toBeUndefined();
+
+    const adminResult = await ordersService.listOrders(
+      { ...AUTH, scopes: ["orders:read", "analytics:read"] },
+      { limit: 50 },
+    );
+    expect(adminResult.data[0]?.estimatedMargin).toEqual({
+      status: "COMPLETE",
+      coveredItemCount: 1,
+      totalItemCount: 1,
+      coveredRevenue: 100,
+      coveredCost: 60,
+      estimatedProfit: 40,
+      marginPercent: 40,
+      isLossOrZero: false,
     });
   });
 });

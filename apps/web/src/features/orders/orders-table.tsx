@@ -23,6 +23,7 @@ import {
   DataTablePagination,
   createSelectionColumn,
 } from "@/components/data-table";
+import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
@@ -32,7 +33,9 @@ import {
   mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { getMarginToneClass } from "@/features/products/margin";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
 import { OrderRowActions } from "./order-row-actions";
 
 const columnHelper = createColumnHelper<OrderSummary>();
@@ -71,6 +74,9 @@ export function OrdersTable({
 }: OrdersTableProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
+  const { user, features } = useAuth();
+  const canViewMargin =
+    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
   const data = useMemo(() => [...orders], [orders]);
   const showChannelBadge = integrationNames.size > 1;
 
@@ -301,6 +307,58 @@ export function OrdersTable({
                   />
                 ) : null}
               </div>
+              {canViewMargin &&
+              order.estimatedMargin &&
+              order.estimatedMargin.status !== "UNAVAILABLE" ? (
+                <div
+                  title={t("detail.margin.disclaimer")}
+                  className={cn(
+                    "text-[11px] font-medium whitespace-nowrap tabular-nums",
+                    getMarginToneClass(
+                      order.estimatedMargin.estimatedProfit,
+                      order.estimatedMargin.marginPercent,
+                    ),
+                  )}
+                >
+                  {(() => {
+                    const m = order.estimatedMargin;
+                    const amountStr = `${m.estimatedProfit > 0 ? "+" : ""}${formatMoney(
+                      m.estimatedProfit,
+                      order.currency,
+                      locale,
+                    )}`;
+                    const label =
+                      m.estimatedProfit < 0
+                        ? m.marginPercent !== null
+                          ? t("table.marginLoss", {
+                              amount: amountStr,
+                              percent: m.marginPercent.toFixed(0),
+                            })
+                          : t("table.marginLossNoPct", { amount: amountStr })
+                        : m.marginPercent !== null
+                          ? t("table.marginPositive", {
+                              amount: amountStr,
+                              percent: m.marginPercent.toFixed(0),
+                            })
+                          : t("table.marginPositiveNoPct", {
+                              amount: amountStr,
+                            });
+                    return (
+                      <>
+                        <span>{label}</span>
+                        {m.status === "PARTIAL" ? (
+                          <span className="ml-1 font-normal text-muted-foreground">
+                            {t("table.marginPartialSuffix", {
+                              covered: m.coveredItemCount,
+                              total: m.totalItemCount,
+                            })}
+                          </span>
+                        ) : null}
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : null}
             </div>
           );
         },
@@ -361,6 +419,7 @@ export function OrdersTable({
       }),
     ],
     [
+      canViewMargin,
       getDetailHref,
       integrationNames,
       locale,

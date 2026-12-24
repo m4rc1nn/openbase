@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   BulkEditFieldBar,
   BulkEditGrid,
@@ -33,6 +33,7 @@ export function BulkEditWorkspace() {
   const tBulk = useTranslations("bulkEdit");
   const tProductStatus = useTranslations("products.status");
   const tErrors = useTranslations("products.errors");
+  const locale = useLocale();
 
   const [activeTab, setActiveTab] = useState<BulkEditLevelTab>("core");
   const [search, setSearch] = useState("");
@@ -93,6 +94,7 @@ export function BulkEditWorkspace() {
         canEditCatalog: state.canEditCatalog,
         canEditStock: state.canEditStock,
         purchaseCostEnabled: state.purchaseCostEnabled,
+        locale,
         onUpdateField: state.updateVariantField,
         getValidationError: getVariantValidationMessage,
         labels: {
@@ -113,6 +115,7 @@ export function BulkEditWorkspace() {
       state.canEditCatalog,
       state.canEditStock,
       state.purchaseCostEnabled,
+      locale,
       state.updateVariantField,
       t,
     ],

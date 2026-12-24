@@ -31,11 +31,14 @@ import { escapeLikePattern } from "../lib/sql";
 import {
   OrderStatus,
   OrderStatusGroup,
+  parseFeatureFlagsFromEnv,
   parseOrderItemBundleSnapshot,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
+  type FeatureFlags,
   type ListOrdersResponse,
   type OrderDetailResponse,
+  type OrderEstimatedMarginSummary,
   type OrderListQuery,
   type OrderShipmentSummary,
   type OrderSummary,
@@ -70,6 +73,11 @@ export interface OrdersService {
 }
 
 import {
+  computeOrderEstimatedMarginSummary,
+  resolveOrderItemCosts,
+  type ReservationVariantCostLink,
+} from "./orders/cost-resolution";
+import {
   resolveMissingOrderItemImages,
   type OrderItemImageInput,
   type OrderItemPreviewSummary,
@@ -95,7 +103,14 @@ export {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createDrizzleOrdersService(db: DbClient): OrdersService {
+export function createDrizzleOrdersService(
+  db: DbClient,
+  options?: {
+    readonly getFeatureFlags?: () => FeatureFlags;
+  },
+): OrdersService {
+  const getFeatureFlags =
+    options?.getFeatureFlags ?? (() => parseFeatureFlagsFromEnv(process.env));
   return {
     async listOrders(
       auth: AuthContext,
@@ -210,11 +225,15 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
                 .orderBy(desc(shipments.createdAt)),
               db
                 .select({
+                  id: orderItems.id,
                   orderId: orderItems.orderId,
                   name: orderItems.name,
                   sku: orderItems.sku,
                   quantity: orderItems.quantity,
                   unitPriceGross: orderItems.unitPriceGross,
+                  unitPurchasePriceGross: orderItems.unitPurchasePriceGross,
+                  unitPurchasePriceCurrency:
+                    orderItems.unitPurchasePriceCurrency,
                   imageUrl: orderItems.imageUrl,
                   metadata: orderItems.metadata,
                 })
@@ -324,6 +343,135 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         });
       }
 
+      const includeMargin =
+        getFeatureFlags().purchaseCost &&
+        auth.scopes.includes("analytics:read");
+      const estimatedMarginByOrderId = new Map<
+        string,
+        OrderEstimatedMarginSummary
+      >();
+
+      if (includeMargin && orderIds.length > 0 && itemRows.length > 0) {
+        const orderCurrencyById = new Map<string, string>(
+          pageRows.map((row) => [row.id, row.currency]),
+        );
+        const missingSnapshotOrderIds = Array.from(
+          new Set(
+            itemRows
+              .filter(
+                (item) =>
+                  item.unitPurchasePriceGross === null ||
+                  item.unitPurchasePriceGross === undefined,
+              )
+              .map((item) => item.orderId),
+          ),
+        );
+
+        const reservationByOrderItemId = new Map<
+          string,
+          ReservationVariantCostLink & { readonly priority: number }
+        >();
+        if (missingSnapshotOrderIds.length > 0) {
+          const reservationRows = await db
+            .select({
+              orderItemId: inventoryReservations.orderItemId,
+              variantId: productVariants.id,
+              productId: productVariants.productId,
+              kind: productVariants.kind,
+              purchasePriceGross: productVariants.purchasePriceGross,
+              currency: productVariants.currency,
+              status: inventoryReservations.status,
+              updatedAt: inventoryReservations.updatedAt,
+            })
+            .from(inventoryReservations)
+            .innerJoin(
+              productVariants,
+              and(
+                eq(productVariants.accountId, inventoryReservations.accountId),
+                eq(productVariants.id, inventoryReservations.variantId),
+                isNull(productVariants.deletedAt),
+              ),
+            )
+            .innerJoin(
+              products,
+              and(
+                eq(products.accountId, productVariants.accountId),
+                eq(products.id, productVariants.productId),
+                isNull(products.deletedAt),
+              ),
+            )
+            .where(
+              and(
+                eq(inventoryReservations.accountId, auth.accountId),
+                inArray(inventoryReservations.orderId, missingSnapshotOrderIds),
+              ),
+            )
+            .orderBy(desc(inventoryReservations.updatedAt));
+
+          for (const link of reservationRows) {
+            const priority =
+              link.status === "ACTIVE"
+                ? 3
+                : link.status === "FULFILLED"
+                  ? 2
+                  : 1;
+            const existing = reservationByOrderItemId.get(link.orderItemId);
+            if (!existing || priority > existing.priority) {
+              reservationByOrderItemId.set(link.orderItemId, {
+                productId: link.productId,
+                variantId: link.variantId,
+                kind: link.kind,
+                purchasePriceGross: link.purchasePriceGross,
+                currency: link.currency,
+                priority,
+              });
+            }
+          }
+        }
+
+        const resolvedCosts = await resolveOrderItemCosts(
+          db,
+          auth.accountId,
+          itemRows.map((item) => ({
+            id: item.id,
+            sku: item.sku,
+            orderCurrency: orderCurrencyById.get(item.orderId) ?? "PLN",
+            unitPurchasePriceGross: item.unitPurchasePriceGross ?? null,
+            unitPurchasePriceCurrency: item.unitPurchasePriceCurrency ?? null,
+            bundleSnapshot: parseOrderItemBundleSnapshot(item.metadata),
+            reservationVariant: reservationByOrderItemId.get(item.id),
+          })),
+        );
+
+        const rawItemsByOrderId = new Map<string, typeof itemRows>();
+        for (const item of itemRows) {
+          const list = rawItemsByOrderId.get(item.orderId) ?? [];
+          list.push(item);
+          rawItemsByOrderId.set(item.orderId, list);
+        }
+
+        for (const row of pageRows) {
+          const orderLineRows = rawItemsByOrderId.get(row.id) ?? [];
+          estimatedMarginByOrderId.set(
+            row.id,
+            computeOrderEstimatedMarginSummary(
+              orderLineRows.map((item) => {
+                const cost = resolvedCosts.get(item.id);
+                return {
+                  quantity: item.quantity,
+                  unitPriceGross: item.unitPriceGross,
+                  unitPurchasePriceGross: cost?.unitPurchasePriceGross ?? null,
+                  unitPurchasePriceCurrency:
+                    cost?.unitPurchasePriceCurrency ?? null,
+                  purchasePriceSource: cost?.purchasePriceSource ?? null,
+                };
+              }),
+              row.currency,
+            ),
+          );
+        }
+      }
+
       const tabCounts = statusCountRows
         ? computeOrderTabCounts(statusCountRows)
         : undefined;
@@ -356,6 +504,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               primaryItem: null,
               itemsPreview: [],
             },
+            estimatedMarginByOrderId.get(row.id),
           ),
         ),
         pageInfo: {
@@ -418,6 +567,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
               orderItemId: inventoryReservations.orderItemId,
               variantId: productVariants.id,
               productId: productVariants.productId,
+              kind: productVariants.kind,
               purchasePriceGross: productVariants.purchasePriceGross,
               currency: productVariants.currency,
               status: inventoryReservations.status,
@@ -457,12 +607,8 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
 
       const itemRelationMap = new Map<
         string,
-        {
-          productId: string;
-          variantId: string;
-          purchasePriceGross: string | null;
-          currency: string;
-          priority: number;
+        ReservationVariantCostLink & {
+          readonly priority: number;
         }
       >();
       for (const link of reservationLinks) {
@@ -472,6 +618,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
           itemRelationMap.set(link.orderItemId, {
             productId: link.productId,
             variantId: link.variantId,
+            kind: link.kind,
             purchasePriceGross: link.purchasePriceGross,
             currency: link.currency,
             priority,
@@ -553,6 +700,28 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         }
       }
 
+      const includeMargin =
+        getFeatureFlags().purchaseCost &&
+        auth.scopes.includes("analytics:read");
+
+      const resolvedCosts =
+        includeMargin && items.length > 0
+          ? await resolveOrderItemCosts(
+              db,
+              auth.accountId,
+              items.map((item) => ({
+                id: item.id,
+                sku: item.sku,
+                orderCurrency: order.currency,
+                unitPurchasePriceGross: item.unitPurchasePriceGross ?? null,
+                unitPurchasePriceCurrency:
+                  item.unitPurchasePriceCurrency ?? null,
+                bundleSnapshot: parseOrderItemBundleSnapshot(item.metadata),
+                reservationVariant: itemRelationMap.get(item.id),
+              })),
+            )
+          : null;
+
       return {
         order: toOrderSummary(order, shipmentSummary, {
           itemsCount: items.length,
@@ -574,27 +743,7 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
         items: items.map((item) => {
           const relation = itemRelationMap.get(item.id);
           const bundleSnapshot = parseOrderItemBundleSnapshot(item.metadata);
-          const hasSnapshot = item.unitPurchasePriceGross !== null;
-          const hasFallback =
-            !bundleSnapshot &&
-            !hasSnapshot &&
-            relation !== undefined &&
-            relation.purchasePriceGross !== null;
-          const unitPurchasePriceGross = hasSnapshot
-            ? item.unitPurchasePriceGross
-            : hasFallback
-              ? relation.purchasePriceGross
-              : null;
-          const unitPurchasePriceCurrency = hasSnapshot
-            ? (item.unitPurchasePriceCurrency ?? order.currency)
-            : hasFallback
-              ? relation.currency
-              : null;
-          const purchasePriceSource = hasSnapshot
-            ? ("SNAPSHOT" as const)
-            : hasFallback
-              ? ("VARIANT_FALLBACK" as const)
-              : null;
+          const resolvedCost = resolvedCosts?.get(item.id);
 
           return {
             id: item.id,
@@ -612,9 +761,11 @@ export function createDrizzleOrdersService(db: DbClient): OrdersService {
             }),
             quantity: item.quantity,
             unitPriceGross: item.unitPriceGross,
-            unitPurchasePriceGross,
-            unitPurchasePriceCurrency,
-            purchasePriceSource,
+            unitPurchasePriceGross:
+              resolvedCost?.unitPurchasePriceGross ?? null,
+            unitPurchasePriceCurrency:
+              resolvedCost?.unitPurchasePriceCurrency ?? null,
+            purchasePriceSource: resolvedCost?.purchasePriceSource ?? null,
             vatRate: item.vatRate,
             bundleSnapshot,
             metadata: item.metadata,

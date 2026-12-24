@@ -26,7 +26,7 @@ import {
   createExpandColumn,
   createSelectionColumn,
 } from "@/components/data-table";
-import { useFeatureFlags } from "@/components/layout/auth-context";
+import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney } from "@/lib/formatters";
@@ -70,7 +70,9 @@ export function StorageVariantsTable({
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
   const queryClient = useQueryClient();
-  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
+  const { user, features } = useAuth();
+  const canViewCost =
+    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
   const data = useMemo(() => [...variants], [variants]);
 
   const columns = useMemo(
@@ -268,7 +270,7 @@ export function StorageVariantsTable({
                   {t("variantsTable.offersCount", { count: v.listingsCount })}
                 </span>
               </div>
-              {purchaseCostEnabled && v.purchasePriceGross !== null ? (
+              {canViewCost && v.purchasePriceGross !== null ? (
                 <div className="text-muted-foreground">
                   {formatMoney(v.purchasePriceGross, v.currency, locale)}
                 </div>
@@ -332,12 +334,12 @@ export function StorageVariantsTable({
       }),
     ],
     [
+      canViewCost,
       expandedVariantId,
       locale,
       onAdjustStock,
       onConnectOffer,
       onToggleExpand,
-      purchaseCostEnabled,
       queryClient,
       t,
       tBundles,

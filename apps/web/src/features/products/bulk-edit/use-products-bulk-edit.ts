@@ -21,6 +21,7 @@ import {
   useBulkEditSelection,
   useUnsavedChangesGuard,
 } from "@/components/bulk-edit";
+import { useAuth } from "@/components/layout/auth-context";
 import { useToast } from "@/components/openbase/toast-provider";
 import { bulkEditProducts, previewBulkEditProducts } from "@/lib/api/products";
 import { queryKeys } from "@/lib/query-keys";
@@ -158,6 +159,7 @@ async function fetchAllPreviewChunks(
 export function useProductsBulkEdit() {
   const t = useTranslations("products.bulkEdit");
   const toast = useToast();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const {
     selectionId,
@@ -206,7 +208,9 @@ export function useProductsBulkEdit() {
 
   const canEditCatalog = previewQuery.data?.canEditCatalog ?? false;
   const canEditStock = previewQuery.data?.canEditStock ?? false;
-  const purchaseCostEnabled = previewQuery.data?.purchaseCostEnabled ?? false;
+  const canViewMargin = !user || user.scopes.includes("analytics:read");
+  const purchaseCostEnabled =
+    (previewQuery.data?.purchaseCostEnabled ?? false) && canViewMargin;
 
   const activeCoreFields = useMemo(() => {
     const saved = storedFields["products:core"];

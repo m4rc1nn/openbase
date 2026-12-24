@@ -21,7 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useFeatureFlags } from "@/components/layout/auth-context";
+import { useAuth } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -52,6 +52,10 @@ import {
   useUpdateProductMutation,
   useUpdateVariantMutation,
 } from "@/features/products/use-products-queries";
+import {
+  computeVariantMargin,
+  getMarginToneClass,
+} from "@/features/products/margin";
 import { VariantOfferPickerDialog } from "@/features/products/variant-offer-picker-dialog";
 import { VariantOffersList } from "@/features/products/variant-offers-list";
 import { formatMoney } from "@/lib/formatters";
@@ -112,7 +116,9 @@ function SetEditorBody({
   const locale = useLocale();
   const router = useRouter();
   const toast = useToast();
-  const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
+  const { user, features } = useAuth();
+  const canViewMargin =
+    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
 
   const updateProductMutation = useUpdateProductMutation(product.id);
   const updateVariantMutation = useUpdateVariantMutation(product.id);
@@ -192,7 +198,7 @@ function SetEditorBody({
   }, [componentsDraft]);
 
   const totalPurchaseCost = useMemo(() => {
-    if (!purchaseCostEnabled || componentsDraft.length === 0) {
+    if (!canViewMargin || componentsDraft.length === 0) {
       return null;
     }
     let cents = 0;
@@ -217,7 +223,25 @@ function SetEditorBody({
       return null;
     }
     return { amount: (cents / 100).toFixed(2), currency: sharedCurrency };
-  }, [componentsDraft, purchaseCostEnabled]);
+  }, [componentsDraft, canViewMargin]);
+
+  const setMargin = useMemo(() => {
+    if (
+      !canViewMargin ||
+      !totalPurchaseCost ||
+      !isPriceValid ||
+      totalPurchaseCost.currency !== (normalizedCurrency || "PLN")
+    ) {
+      return null;
+    }
+    return computeVariantMargin(parsedPrice, totalPurchaseCost.amount);
+  }, [
+    canViewMargin,
+    totalPurchaseCost,
+    isPriceValid,
+    normalizedCurrency,
+    parsedPrice,
+  ]);
 
   const isSaving =
     updateProductMutation.isPending ||
@@ -568,6 +592,35 @@ function SetEditorBody({
                   locale,
                 ),
               })}
+            </Badge>
+          ) : null}
+          {setMargin && totalPurchaseCost ? (
+            <Badge
+              variant="outline"
+              className={cn(
+                "px-2.5 py-1 text-xs font-medium",
+                getMarginToneClass(
+                  setMargin.profitPerUnit,
+                  setMargin.marginPercent,
+                ),
+              )}
+            >
+              {setMargin.marginPercent !== null
+                ? t("summaryMargin", {
+                    profit: `${setMargin.profitPerUnit > 0 ? "+" : ""}${formatMoney(
+                      setMargin.profitPerUnit,
+                      totalPurchaseCost.currency,
+                      locale,
+                    )}`,
+                    percent: setMargin.marginPercent.toFixed(1),
+                  })
+                : t("summaryMarginNoPct", {
+                    profit: `${setMargin.profitPerUnit > 0 ? "+" : ""}${formatMoney(
+                      setMargin.profitPerUnit,
+                      totalPurchaseCost.currency,
+                      locale,
+                    )}`,
+                  })}
             </Badge>
           ) : null}
         </div>

@@ -13,6 +13,7 @@ import {
 } from "@openbase/contracts";
 import { ArrowUpRight, FileText, MapPin, MessageSquare } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
@@ -23,6 +24,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { getMarginToneClass } from "@/features/products/margin";
 import { formatMoney } from "@/lib/formatters";
 import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
@@ -63,6 +65,9 @@ export function OrderBlockCard({
 }: OrderBlockCardProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
+  const { user, features } = useAuth();
+  const canViewMargin =
+    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -380,6 +385,56 @@ export function OrderBlockCard({
                 </span>
               </div>
             )}
+            {canViewMargin &&
+            order.estimatedMargin &&
+            order.estimatedMargin.status !== "UNAVAILABLE" ? (
+              <div
+                title={t("detail.margin.disclaimer")}
+                className={cn(
+                  "mt-1 text-right text-[11px] font-medium whitespace-nowrap tabular-nums",
+                  getMarginToneClass(
+                    order.estimatedMargin.estimatedProfit,
+                    order.estimatedMargin.marginPercent,
+                  ),
+                )}
+              >
+                {(() => {
+                  const m = order.estimatedMargin;
+                  const amountStr = `${m.estimatedProfit > 0 ? "+" : ""}${formatMoney(
+                    m.estimatedProfit,
+                    order.currency,
+                    locale,
+                  )}`;
+                  const label =
+                    m.estimatedProfit < 0
+                      ? m.marginPercent !== null
+                        ? t("table.marginLoss", {
+                            amount: amountStr,
+                            percent: m.marginPercent.toFixed(0),
+                          })
+                        : t("table.marginLossNoPct", { amount: amountStr })
+                      : m.marginPercent !== null
+                        ? t("table.marginPositive", {
+                            amount: amountStr,
+                            percent: m.marginPercent.toFixed(0),
+                          })
+                        : t("table.marginPositiveNoPct", { amount: amountStr });
+                  return (
+                    <>
+                      <span>{label}</span>
+                      {m.status === "PARTIAL" ? (
+                        <span className="ml-1 font-normal text-muted-foreground">
+                          {t("table.marginPartialSuffix", {
+                            covered: m.coveredItemCount,
+                            total: m.totalItemCount,
+                          })}
+                        </span>
+                      ) : null}
+                    </>
+                  );
+                })()}
+              </div>
+            ) : null}
           </div>
         </div>
 
