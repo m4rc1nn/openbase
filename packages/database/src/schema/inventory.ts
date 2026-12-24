@@ -87,6 +87,7 @@ export const inventoryLevels = pgTable(
     onHand: integer("on_hand").default(0).notNull(),
     reserved: integer("reserved").default(0).notNull(),
     safetyStock: integer("safety_stock").default(0).notNull(),
+    minStockAlert: integer("min_stock_alert"),
     stockVersion: integer("stock_version").default(0).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -113,6 +114,10 @@ export const inventoryLevels = pgTable(
     check(
       "inventory_levels_safety_stock_non_negative_chk",
       sql`${table.safetyStock} >= 0`,
+    ),
+    check(
+      "inventory_levels_min_stock_alert_non_negative_chk",
+      sql`${table.minStockAlert} IS NULL OR ${table.minStockAlert} >= 0`,
     ),
     check(
       "inventory_levels_stock_version_non_negative_chk",

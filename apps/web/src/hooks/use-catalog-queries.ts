@@ -24,9 +24,13 @@ import { queryKeys } from "@/lib/query-keys";
 
 const initialCursor: string | undefined = undefined;
 
-export function useInfiniteProducts(filters: ProductListQuery) {
+export function useInfiniteProducts(
+  filters: ProductListQuery,
+  enabled = true,
+) {
   return useInfiniteQuery({
     queryKey: queryKeys.products.list(filters),
+    enabled,
     initialPageParam: initialCursor,
     queryFn: ({ pageParam, signal }) =>
       listProducts(

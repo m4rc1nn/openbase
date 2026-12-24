@@ -9,6 +9,7 @@ import {
   DeliverySuppliersResponseSchema,
   ListDeliveriesResponseSchema,
   ProblemDetailsSchema,
+  ReceiveDeliveryRequestSchema,
   UpdateDeliveryRequestSchema,
 } from "@openbase/contracts";
 import { UnauthorizedError } from "../../lib/errors/domain-errors";
@@ -185,6 +186,44 @@ export const deliveriesRoutes: FastifyPluginAsyncTypebox<
         idempotencyKey,
       );
       return reply.status(201).send(created);
+    },
+  );
+
+  fastify.post(
+    "/deliveries/:id/receive",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireAnyScope(["deliveries:receive", "inventory:write"]),
+      ],
+      schema: {
+        tags: ["Deliveries"],
+        summary:
+          "Confirm receipt of a planned delivery (ZD -> PZ) with editable quantities, expiry dates, and optional partial split",
+        headers: IdempotencyHeaderSchema,
+        params: DeliveryIdParamsSchema,
+        body: ReceiveDeliveryRequestSchema,
+        response: {
+          200: DeliveryDetailSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().receiveDelivery(
+        request.auth,
+        request.params.id,
+        request.body,
+        request.headers["idempotency-key"],
+      );
     },
   );
 

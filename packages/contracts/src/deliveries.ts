@@ -5,6 +5,22 @@ import { IsoDateSchema } from "./inventory";
 export const MAX_DELIVERY_ITEMS = 200;
 export const MAX_PG_INT32 = 2147483647;
 
+export enum DeliveryStatus {
+  DRAFT = "DRAFT",
+  RECEIVED = "RECEIVED",
+}
+export const DeliveryStatusSchema = Type.Enum(DeliveryStatus);
+
+export const DeliveryTabCountsSchema = Type.Object(
+  {
+    all: Type.Integer({ minimum: 0 }),
+    draft: Type.Integer({ minimum: 0 }),
+    received: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type DeliveryTabCounts = Static<typeof DeliveryTabCountsSchema>;
+
 export const DeliveryPreviewItemSchema = Type.Object(
   {
     productName: Type.String(),
@@ -48,10 +64,15 @@ export const DeliverySummarySchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
     accountId: Type.String({ format: "uuid" }),
+    status: Type.Optional(DeliveryStatusSchema),
     number: Type.String(),
+    plannedNumber: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     supplierName: Type.Union([Type.String(), Type.Null()]),
     externalDocumentNumber: Type.Union([Type.String(), Type.Null()]),
-    receivedAt: Type.String({ format: "date-time" }),
+    plannedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
+    receivedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     notes: Type.Union([Type.String(), Type.Null()]),
     itemsCount: Type.Integer({ minimum: 0 }),
     totalQuantity: Type.Integer({ minimum: 0 }),
@@ -70,10 +91,15 @@ export const DeliveryDetailSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
     accountId: Type.String({ format: "uuid" }),
+    status: Type.Optional(DeliveryStatusSchema),
     number: Type.String(),
+    plannedNumber: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     supplierName: Type.Union([Type.String(), Type.Null()]),
     externalDocumentNumber: Type.Union([Type.String(), Type.Null()]),
-    receivedAt: Type.String({ format: "date-time" }),
+    plannedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
+    receivedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     notes: Type.Union([Type.String(), Type.Null()]),
     itemsCount: Type.Integer({ minimum: 0 }),
     totalQuantity: Type.Integer({ minimum: 0 }),
@@ -130,11 +156,15 @@ export type CreateDeliveryItemInput = Static<
 
 export const CreateDeliveryRequestSchema = Type.Object(
   {
+    status: Type.Optional(DeliveryStatusSchema),
     supplierName: Type.Optional(
       Type.Union([Type.String({ maxLength: 200 }), Type.Null()]),
     ),
     externalDocumentNumber: Type.Optional(
       Type.Union([Type.String({ maxLength: 120 }), Type.Null()]),
+    ),
+    plannedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     ),
     receivedAt: Type.Optional(Type.String({ format: "date-time" })),
     notes: Type.Optional(
@@ -180,6 +210,9 @@ export const UpdateDeliveryRequestSchema = Type.Object(
     externalDocumentNumber: Type.Optional(
       Type.Union([Type.String({ maxLength: 120 }), Type.Null()]),
     ),
+    plannedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
     receivedAt: Type.Optional(Type.String({ format: "date-time" })),
     notes: Type.Optional(
       Type.Union([Type.String({ maxLength: 2000 }), Type.Null()]),
@@ -194,12 +227,39 @@ export const UpdateDeliveryRequestSchema = Type.Object(
 );
 export type UpdateDeliveryRequest = Static<typeof UpdateDeliveryRequestSchema>;
 
+export const ReceiveDeliveryRequestSchema = Type.Object(
+  {
+    expectedUpdatedAt: Type.String({ format: "date-time" }),
+    supplierName: Type.Optional(
+      Type.Union([Type.String({ maxLength: 200 }), Type.Null()]),
+    ),
+    externalDocumentNumber: Type.Optional(
+      Type.Union([Type.String({ maxLength: 120 }), Type.Null()]),
+    ),
+    receivedAt: Type.Optional(Type.String({ format: "date-time" })),
+    notes: Type.Optional(
+      Type.Union([Type.String({ maxLength: 2000 }), Type.Null()]),
+    ),
+    updateVariantPurchasePrices: Type.Optional(Type.Boolean()),
+    splitRemainingToDraft: Type.Optional(Type.Boolean()),
+    items: Type.Array(UpdateDeliveryItemInputSchema, {
+      minItems: 1,
+      maxItems: MAX_DELIVERY_ITEMS,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type ReceiveDeliveryRequest = Static<
+  typeof ReceiveDeliveryRequestSchema
+>;
+
 export const DeliveriesQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     limit: Type.Optional(
       Type.Integer({ minimum: 1, maximum: 500, default: 50 }),
     ),
+    status: Type.Optional(DeliveryStatusSchema),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     supplierName: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     receivedFrom: Type.Optional(Type.String({ format: "date-time" })),
@@ -213,6 +273,7 @@ export const ListDeliveriesResponseSchema = Type.Object(
   {
     data: Type.Array(DeliverySummarySchema),
     pageInfo: CursorPageInfoSchema,
+    counts: Type.Optional(DeliveryTabCountsSchema),
   },
   { additionalProperties: false },
 );

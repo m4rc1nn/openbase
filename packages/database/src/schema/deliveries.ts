@@ -17,6 +17,9 @@ import { productVariants } from "./products";
 import { inventoryLots } from "./inventory";
 import { generateUuidV7 } from "../uuid";
 
+export const DELIVERY_STATUSES = ["DRAFT", "RECEIVED"] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
 export const deliveries = pgTable(
   "deliveries",
   {
@@ -24,12 +27,15 @@ export const deliveries = pgTable(
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
+    status: text("status", { enum: DELIVERY_STATUSES })
+      .default("RECEIVED")
+      .notNull(),
     number: text("number").notNull(),
+    plannedNumber: text("planned_number"),
     supplierName: text("supplier_name"),
     externalDocumentNumber: text("external_document_number"),
-    receivedAt: timestamp("received_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    plannedAt: timestamp("planned_at", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true }),
     notes: text("notes"),
     createdByUserId: text("created_by_user_id"),
     idempotencyKey: text("idempotency_key"),
@@ -50,6 +56,18 @@ export const deliveries = pgTable(
     uniqueIndex("deliveries_account_idempotency_uidx")
       .on(table.accountId, table.idempotencyKey)
       .where(sql`${table.idempotencyKey} IS NOT NULL`),
+    index("deliveries_account_status_effective_idx")
+      .on(
+        table.accountId,
+        table.status,
+        sql`(COALESCE(${table.receivedAt}, ${table.plannedAt}, ${table.createdAt})) DESC`,
+        table.id.desc(),
+      )
+      .where(sql`${table.deletedAt} IS NULL`),
+    check(
+      "deliveries_status_chk",
+      sql`${table.status} IN ('DRAFT', 'RECEIVED')`,
+    ),
     index("deliveries_account_received_idx")
       .on(table.accountId, table.receivedAt.desc(), table.id.desc())
       .where(sql`${table.deletedAt} IS NULL`),

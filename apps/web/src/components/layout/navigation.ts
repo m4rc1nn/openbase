@@ -83,7 +83,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         key: "deliveries",
         href: "/deliveries",
         icon: "deliveries",
-        requiredScope: "inventory:write",
+        requiredScope: "inventory:read",
       },
       {
         key: "marketplaceOffers",

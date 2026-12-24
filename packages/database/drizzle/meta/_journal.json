@@ -169,6 +169,13 @@
       "when": 1797971376614,
       "tag": "0023_gorgeous_union_jack",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798114356086,
+      "tag": "0024_planned_deliveries",
+      "breakpoints": true
     }
   ]
 }

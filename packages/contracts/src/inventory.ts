@@ -34,6 +34,9 @@ export const InventoryLevelSchema = Type.Object(
     reserved: Type.Integer(),
     unreserved: Type.Integer(),
     safetyStock: Type.Integer(),
+    minStockAlert: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
     sellable: Type.Integer(),
     stockVersion: Type.Integer(),
     aggregateRevision: Type.Integer(),
@@ -102,6 +105,9 @@ export const SetStockAdjustmentRequestSchema = Type.Object(
     quantity: Type.Integer({ minimum: 0 }),
     expectedStockVersion: Type.Integer({ minimum: 0 }),
     safetyStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    minStockAlert: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    ),
     expiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
     reason: Type.String({ minLength: 1, maxLength: 500 }),
   },

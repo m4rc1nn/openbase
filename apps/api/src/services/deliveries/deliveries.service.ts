@@ -29,6 +29,7 @@ import {
 import type { AuthContext } from "@openbase/authorization";
 import {
   computeSellableStock,
+  DeliveryStatus,
   InventoryMovementType,
   InventoryReferenceType,
   isValidIsoCalendarDate,
@@ -45,6 +46,7 @@ import {
   type DeliverySummary,
   type DeliverySuppliersResponse,
   type ListDeliveriesResponse,
+  type ReceiveDeliveryRequest,
   type UpdateDeliveryRequest,
 } from "@openbase/contracts";
 import {
@@ -74,6 +76,12 @@ export interface DeliveriesService {
   createDelivery(
     auth: AuthContext,
     input: CreateDeliveryRequest,
+    idempotencyKey?: string,
+  ): Promise<DeliveryDetail>;
+  receiveDelivery(
+    auth: AuthContext,
+    deliveryId: string,
+    input: ReceiveDeliveryRequest,
     idempotencyKey?: string,
   ): Promise<DeliveryDetail>;
   updateDelivery(
@@ -196,8 +204,10 @@ export function computeDeliveryPurchaseTotal(
 
 function computeCreateRequestHash(input: CreateDeliveryRequest): string {
   const canonical = {
+    status: input.status ?? DeliveryStatus.RECEIVED,
     supplierName: normalizeOptionalText(input.supplierName),
     externalDocumentNumber: normalizeOptionalText(input.externalDocumentNumber),
+    plannedAt: input.plannedAt ? new Date(input.plannedAt).toISOString() : null,
     receivedAt: input.receivedAt
       ? new Date(input.receivedAt).toISOString()
       : OMITTED_RECEIVED_AT_MARKER,
@@ -283,6 +293,39 @@ async function generateNextDeliveryNumberInTx(
 
   return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
+
+async function generateNextDraftDeliveryNumberInTx(
+  tx: DbExecutor,
+  accountId: string,
+  plannedAt: Date,
+): Promise<string> {
+  const year = plannedAt.getUTCFullYear();
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery_draft_num:${accountId}:${year}`}))`,
+  );
+
+  const prefix = `ZD/${year}/`;
+  const regexPattern = `^ZD/${year}/[0-9]+$`;
+  const [maxRow] = await tx
+    .select({
+      maxSeq: sql<
+        number | null
+      >`MAX(CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer))`,
+    })
+    .from(deliveries)
+    .where(
+      and(
+        eq(deliveries.accountId, accountId),
+        sql`${deliveries.number} ~ ${regexPattern}`,
+      ),
+    );
+
+  const nextSeq = (maxRow?.maxSeq ?? 0) + 1;
+
+  return `${prefix}${String(nextSeq).padStart(4, "0")}`;
+}
+
+const effectiveDeliveryDateSql = sql<Date>`COALESCE(${deliveries.receivedAt}, ${deliveries.plannedAt}, ${deliveries.createdAt})`;
 
 async function lockAndValidateStandardVariantsInTx(
   tx: DbExecutor,
@@ -556,10 +599,20 @@ async function hydrateDeliveryDetailInTx(
   return {
     id: deliveryRow.id,
     accountId: deliveryRow.accountId,
+    status:
+      deliveryRow.status === DeliveryStatus.DRAFT
+        ? DeliveryStatus.DRAFT
+        : DeliveryStatus.RECEIVED,
     number: deliveryRow.number,
+    plannedNumber: deliveryRow.plannedNumber ?? null,
     supplierName: deliveryRow.supplierName,
     externalDocumentNumber: deliveryRow.externalDocumentNumber,
-    receivedAt: deliveryRow.receivedAt.toISOString(),
+    plannedAt: deliveryRow.plannedAt
+      ? deliveryRow.plannedAt.toISOString()
+      : null,
+    receivedAt: deliveryRow.receivedAt
+      ? deliveryRow.receivedAt.toISOString()
+      : null,
     notes: deliveryRow.notes,
     itemsCount: items.length,
     totalQuantity,
@@ -586,6 +639,10 @@ export function createDrizzleDeliveriesService(
         isNull(deliveries.deletedAt),
       ];
 
+      if (query.status) {
+        conditions.push(eq(deliveries.status, query.status));
+      }
+
       if (query.supplierName?.trim()) {
         conditions.push(
           ilike(
@@ -597,12 +654,14 @@ export function createDrizzleDeliveriesService(
 
       if (query.receivedFrom) {
         conditions.push(
-          gte(deliveries.receivedAt, new Date(query.receivedFrom)),
+          gte(effectiveDeliveryDateSql, new Date(query.receivedFrom)),
         );
       }
 
       if (query.receivedTo) {
-        conditions.push(lte(deliveries.receivedAt, new Date(query.receivedTo)));
+        conditions.push(
+          lte(effectiveDeliveryDateSql, new Date(query.receivedTo)),
+        );
       }
 
       if (query.search?.trim()) {
@@ -658,9 +717,9 @@ export function createDrizzleDeliveriesService(
         }
         const cursorDate = new Date(decoded.receivedAt);
         const cursorCond = or(
-          lt(deliveries.receivedAt, cursorDate),
+          lt(effectiveDeliveryDateSql, cursorDate),
           and(
-            eq(deliveries.receivedAt, cursorDate),
+            eq(effectiveDeliveryDateSql, cursorDate),
             lt(deliveries.id, decoded.id),
           ),
         );
@@ -669,12 +728,12 @@ export function createDrizzleDeliveriesService(
         }
       }
 
-      const [rows, totalCountRow] = await Promise.all([
+      const [rows, totalCountRow, countRows] = await Promise.all([
         db
           .select()
           .from(deliveries)
           .where(and(...conditions))
-          .orderBy(desc(deliveries.receivedAt), desc(deliveries.id))
+          .orderBy(desc(effectiveDeliveryDateSql), desc(deliveries.id))
           .limit(limit + 1),
         !query.cursor
           ? db
@@ -682,6 +741,21 @@ export function createDrizzleDeliveriesService(
               .from(deliveries)
               .where(and(...baseConditions))
               .then((res) => res[0]?.count ?? 0)
+          : Promise.resolve(undefined),
+        !query.cursor
+          ? db
+              .select({
+                status: deliveries.status,
+                count: sql<number>`COUNT(*)::integer`,
+              })
+              .from(deliveries)
+              .where(
+                and(
+                  eq(deliveries.accountId, auth.accountId),
+                  isNull(deliveries.deletedAt),
+                ),
+              )
+              .groupBy(deliveries.status)
           : Promise.resolve(undefined),
       ]);
 
@@ -788,10 +862,16 @@ export function createDrizzleDeliveriesService(
         return {
           id: row.id,
           accountId: row.accountId,
+          status:
+            row.status === DeliveryStatus.DRAFT
+              ? DeliveryStatus.DRAFT
+              : DeliveryStatus.RECEIVED,
           number: row.number,
+          plannedNumber: row.plannedNumber ?? null,
           supplierName: row.supplierName,
           externalDocumentNumber: row.externalDocumentNumber,
-          receivedAt: row.receivedAt.toISOString(),
+          plannedAt: row.plannedAt ? row.plannedAt.toISOString() : null,
+          receivedAt: row.receivedAt ? row.receivedAt.toISOString() : null,
           notes: row.notes,
           itemsCount: list.length,
           totalQuantity,
@@ -808,10 +888,29 @@ export function createDrizzleDeliveriesService(
       const nextCursor =
         hasMore && lastRow
           ? encodeDeliveryCursor({
-              receivedAt: lastRow.receivedAt.toISOString(),
+              receivedAt: (
+                lastRow.receivedAt ??
+                lastRow.plannedAt ??
+                lastRow.createdAt
+              ).toISOString(),
               id: lastRow.id,
             })
           : null;
+
+      const counts = countRows
+        ? (() => {
+            let draft = 0;
+            let received = 0;
+            for (const c of countRows) {
+              if (c.status === DeliveryStatus.DRAFT) {
+                draft = Number(c.count) || 0;
+              } else {
+                received += Number(c.count) || 0;
+              }
+            }
+            return { all: draft + received, draft, received };
+          })()
+        : undefined;
 
       return {
         data,
@@ -821,6 +920,7 @@ export function createDrizzleDeliveriesService(
           limit,
           ...(totalCountRow !== undefined ? { totalCount: totalCountRow } : {}),
         },
+        ...(counts ? { counts } : {}),
       };
     },
 
@@ -961,6 +1061,15 @@ export function createDrizzleDeliveriesService(
       input: CreateDeliveryRequest,
       idempotencyKey?: string,
     ): Promise<DeliveryDetail> {
+      const targetStatus = input.status ?? DeliveryStatus.RECEIVED;
+      const isDraft = targetStatus === DeliveryStatus.DRAFT;
+      const explicitPlannedAt = input.plannedAt
+        ? new Date(input.plannedAt)
+        : null;
+      if (explicitPlannedAt && Number.isNaN(explicitPlannedAt.getTime())) {
+        throw new UnprocessableEntityError("Invalid plannedAt timestamp.");
+      }
+
       const trimmedKey = idempotencyKey?.trim() || null;
       const explicitReceivedAt = input.receivedAt
         ? new Date(input.receivedAt)
@@ -1008,13 +1117,88 @@ export function createDrizzleDeliveriesService(
         }
 
         const now = new Date();
-        const receivedAt = explicitReceivedAt ?? now;
         const variantIds = normalizedItems.map((item) => item.variantId);
         const variantsMap = await lockAndValidateStandardVariantsInTx(
           tx,
           auth.accountId,
           variantIds,
         );
+
+        if (isDraft) {
+          const plannedAt = explicitPlannedAt ?? now;
+          const draftNumber = await generateNextDraftDeliveryNumberInTx(
+            tx,
+            auth.accountId,
+            plannedAt,
+          );
+
+          const [createdDraft] = await tx
+            .insert(deliveries)
+            .values({
+              accountId: auth.accountId,
+              status: DeliveryStatus.DRAFT,
+              number: draftNumber,
+              supplierName: normalizeOptionalText(input.supplierName),
+              externalDocumentNumber: normalizeOptionalText(
+                input.externalDocumentNumber,
+              ),
+              plannedAt,
+              receivedAt: null,
+              notes: normalizeOptionalText(input.notes),
+              createdByUserId: auth.actorId,
+              idempotencyKey: trimmedKey,
+              requestHash,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+
+          if (!createdDraft) {
+            throw new Error("Failed to create planned delivery.");
+          }
+
+          for (const item of normalizedItems) {
+            const variant = variantsMap.get(item.variantId);
+            if (!variant) {
+              throw new Error("Locked variant missing.");
+            }
+            await tx.insert(deliveryItems).values({
+              accountId: auth.accountId,
+              deliveryId: createdDraft.id,
+              variantId: item.variantId,
+              lotId: null,
+              quantity: item.quantity,
+              expiresAt: item.expiresAt,
+              unitPurchasePriceGross: item.unitPurchasePriceGross,
+              currency: item.currency ?? variant.currency,
+              sortOrder: item.sortOrder,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+
+          await tx.insert(auditLogs).values({
+            accountId: auth.accountId,
+            actorId: auth.actorId,
+            actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+            action: "delivery.draft_created",
+            resource: "delivery",
+            resourceId: createdDraft.id,
+            changes: {
+              number: draftNumber,
+              status: DeliveryStatus.DRAFT,
+              itemsCount: normalizedItems.length,
+              totalQuantity: normalizedItems.reduce(
+                (sum, item) => sum + item.quantity,
+                0,
+              ),
+            },
+          });
+
+          return hydrateDeliveryDetailInTx(tx, auth.accountId, createdDraft);
+        }
+
+        const receivedAt = explicitReceivedAt ?? now;
         const shouldUpdatePrices = input.updateVariantPurchasePrices !== false;
 
         if (shouldUpdatePrices) {
@@ -1219,6 +1403,399 @@ export function createDrizzleDeliveriesService(
       });
     },
 
+    async receiveDelivery(
+      auth: AuthContext,
+      deliveryId: string,
+      input: ReceiveDeliveryRequest,
+      idempotencyKey?: string,
+    ): Promise<DeliveryDetail> {
+      const expectedUpdatedAt = new Date(input.expectedUpdatedAt);
+      if (Number.isNaN(expectedUpdatedAt.getTime())) {
+        throw new UnprocessableEntityError(
+          "Invalid expectedUpdatedAt timestamp.",
+        );
+      }
+      const explicitReceivedAt = input.receivedAt
+        ? new Date(input.receivedAt)
+        : null;
+      if (explicitReceivedAt && Number.isNaN(explicitReceivedAt.getTime())) {
+        throw new UnprocessableEntityError("Invalid receivedAt timestamp.");
+      }
+
+      const normalizedItems = input.items.map((item, idx) => ({
+        id: item.id,
+        variantId: item.variantId,
+        quantity: item.quantity,
+        expiresAt: validateExpiresAt(item.expiresAt),
+        unitPurchasePriceGross: formatPriceNumeric(item.unitPurchasePriceGross),
+        currency: item.currency ? normalizeCurrency(item.currency) : undefined,
+        sortOrder: idx,
+      }));
+
+      return db.transaction(async (tx) => {
+        if (idempotencyKey?.trim()) {
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery_receive:${auth.accountId}:${idempotencyKey.trim()}`}))`,
+          );
+        }
+
+        const [existingDelivery] = await tx
+          .select()
+          .from(deliveries)
+          .where(
+            and(
+              eq(deliveries.accountId, auth.accountId),
+              eq(deliveries.id, deliveryId),
+              isNull(deliveries.deletedAt),
+            ),
+          )
+          .for("update");
+
+        if (!existingDelivery) {
+          throw new NotFoundError(`Delivery '${deliveryId}' not found.`);
+        }
+
+        if (existingDelivery.status !== DeliveryStatus.DRAFT) {
+          throw new ConflictError(
+            "This delivery has already been received into storage.",
+          );
+        }
+
+        if (existingDelivery.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+          throw new ConflictError(
+            "Delivery was modified by another user. Reload and try again.",
+          );
+        }
+
+        const existingItems = await tx
+          .select()
+          .from(deliveryItems)
+          .where(
+            and(
+              eq(deliveryItems.accountId, auth.accountId),
+              eq(deliveryItems.deliveryId, existingDelivery.id),
+            ),
+          );
+
+        const now = new Date();
+        const receivedAt = explicitReceivedAt ?? now;
+        const variantIds = normalizedItems.map((item) => item.variantId);
+        const variantsMap = await lockAndValidateStandardVariantsInTx(
+          tx,
+          auth.accountId,
+          variantIds,
+        );
+        const shouldUpdatePrices = input.updateVariantPurchasePrices !== false;
+
+        if (shouldUpdatePrices) {
+          for (const item of normalizedItems) {
+            if (item.unitPurchasePriceGross === null) {
+              continue;
+            }
+            const variant = variantsMap.get(item.variantId);
+            if (!variant) {
+              continue;
+            }
+            const effectiveCurrency = (
+              item.currency ?? variant.currency
+            ).toUpperCase();
+            if (effectiveCurrency !== variant.currency.toUpperCase()) {
+              throw new UnprocessableEntityError(
+                `Cannot update purchase price for ${variant.productName} (${variant.sku}): line currency ${effectiveCurrency} does not match variant currency ${variant.currency.toUpperCase()}.`,
+              );
+            }
+          }
+        }
+
+        const { levelsMap } = await ensureAndLockRevisionsAndLevelsInTx(
+          tx,
+          auth.accountId,
+          variantIds,
+          now,
+        );
+
+        const officialNumber = await generateNextDeliveryNumberInTx(
+          tx,
+          auth.accountId,
+          receivedAt,
+        );
+
+        const [receivedDelivery] = await tx
+          .update(deliveries)
+          .set({
+            status: DeliveryStatus.RECEIVED,
+            plannedNumber: existingDelivery.number,
+            number: officialNumber,
+            supplierName:
+              input.supplierName !== undefined
+                ? normalizeOptionalText(input.supplierName)
+                : existingDelivery.supplierName,
+            externalDocumentNumber:
+              input.externalDocumentNumber !== undefined
+                ? normalizeOptionalText(input.externalDocumentNumber)
+                : existingDelivery.externalDocumentNumber,
+            receivedAt,
+            notes:
+              input.notes !== undefined
+                ? normalizeOptionalText(input.notes)
+                : existingDelivery.notes,
+            updatedAt: now,
+          })
+          .where(eq(deliveries.id, existingDelivery.id))
+          .returning();
+
+        if (!receivedDelivery) {
+          throw new Error("Failed to promote planned delivery to received.");
+        }
+
+        // Replace draft items with the confirmed received items + FEFO lots.
+        await tx
+          .delete(deliveryItems)
+          .where(
+            and(
+              eq(deliveryItems.accountId, auth.accountId),
+              eq(deliveryItems.deliveryId, existingDelivery.id),
+            ),
+          );
+
+        const affectedVariantIds = Array.from(new Set(variantIds)).sort(
+          (a, b) => a.localeCompare(b),
+        );
+        const latestRevisionByVariant = new Map<string, number>();
+        for (const variantId of affectedVariantIds) {
+          const newRev = await incrementVariantRevisionAndEnqueueSyncInTx(
+            tx,
+            auth.accountId,
+            variantId,
+          );
+          latestRevisionByVariant.set(variantId, newRev);
+        }
+
+        const latestPriceByVariant = new Map<string, string>();
+        for (const item of normalizedItems) {
+          const variant = variantsMap.get(item.variantId);
+          const level = levelsMap.get(item.variantId);
+          if (!variant || !level) {
+            throw new Error("Locked variant or inventory level missing.");
+          }
+
+          const newOnHand = level.onHand + item.quantity;
+          const newStockVersion = level.stockVersion + 1;
+
+          const [updatedLevel] = await tx
+            .update(inventoryLevels)
+            .set({
+              onHand: newOnHand,
+              stockVersion: newStockVersion,
+              updatedAt: now,
+            })
+            .where(eq(inventoryLevels.id, level.id))
+            .returning();
+
+          if (!updatedLevel) {
+            throw new Error("Failed to update inventory level.");
+          }
+          levelsMap.set(item.variantId, updatedLevel);
+
+          const [movement] = await tx
+            .insert(inventoryMovements)
+            .values({
+              accountId: auth.accountId,
+              variantId: item.variantId,
+              type: InventoryMovementType.RECEIPT,
+              deltaOnHand: item.quantity,
+              deltaReserved: 0,
+              resultingOnHand: newOnHand,
+              resultingReserved: updatedLevel.reserved,
+              resultingStockVersion: newStockVersion,
+              resultingAggregateRevision:
+                latestRevisionByVariant.get(item.variantId) ?? 0,
+              expiresAt: item.expiresAt,
+              reason: `Delivery ${officialNumber} (from ${existingDelivery.number})`,
+              referenceType: InventoryReferenceType.DELIVERY,
+              referenceId: receivedDelivery.id,
+              actorId: auth.actorId,
+              actorType: auth.actorType,
+            })
+            .returning();
+
+          if (!movement) {
+            throw new Error("Failed to persist delivery movement.");
+          }
+
+          const [lot] = await tx
+            .insert(inventoryLots)
+            .values({
+              accountId: auth.accountId,
+              variantId: item.variantId,
+              sourceMovementId: movement.id,
+              receivedAt,
+              expiresAt: item.expiresAt,
+              initialQuantity: item.quantity,
+              remainingQuantity: item.quantity,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+
+          if (!lot) {
+            throw new Error("Failed to persist delivery lot.");
+          }
+
+          await tx.insert(deliveryItems).values({
+            accountId: auth.accountId,
+            deliveryId: receivedDelivery.id,
+            variantId: item.variantId,
+            lotId: lot.id,
+            quantity: item.quantity,
+            expiresAt: item.expiresAt,
+            unitPurchasePriceGross: item.unitPurchasePriceGross,
+            currency: item.currency ?? variant.currency,
+            sortOrder: item.sortOrder,
+            createdAt: now,
+            updatedAt: now,
+          });
+
+          if (shouldUpdatePrices && item.unitPurchasePriceGross !== null) {
+            latestPriceByVariant.set(
+              item.variantId,
+              item.unitPurchasePriceGross,
+            );
+          }
+        }
+
+        if (shouldUpdatePrices) {
+          for (const [variantId, price] of latestPriceByVariant.entries()) {
+            await tx
+              .update(productVariants)
+              .set({
+                purchasePriceGross: price,
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(productVariants.accountId, auth.accountId),
+                  eq(productVariants.id, variantId),
+                ),
+              );
+          }
+        }
+
+        if (input.splitRemainingToDraft) {
+          const orderedByVariant = new Map<
+            string,
+            {
+              quantity: number;
+              unitPurchasePriceGross: string | null;
+              currency: string;
+            }
+          >();
+          for (const orig of existingItems) {
+            const prev = orderedByVariant.get(orig.variantId);
+            orderedByVariant.set(orig.variantId, {
+              quantity: (prev?.quantity ?? 0) + orig.quantity,
+              unitPurchasePriceGross:
+                prev?.unitPurchasePriceGross ?? orig.unitPurchasePriceGross,
+              currency: orig.currency,
+            });
+          }
+
+          const receivedByVariant = new Map<string, number>();
+          for (const item of normalizedItems) {
+            receivedByVariant.set(
+              item.variantId,
+              (receivedByVariant.get(item.variantId) ?? 0) + item.quantity,
+            );
+          }
+
+          const remainderItems: Array<{
+            variantId: string;
+            quantity: number;
+            unitPurchasePriceGross: string | null;
+            currency: string;
+          }> = [];
+          for (const [variantId, orig] of orderedByVariant.entries()) {
+            const receivedQty = receivedByVariant.get(variantId) ?? 0;
+            const remaining = orig.quantity - receivedQty;
+            if (remaining > 0) {
+              remainderItems.push({
+                variantId,
+                quantity: remaining,
+                unitPurchasePriceGross: orig.unitPurchasePriceGross,
+                currency: orig.currency,
+              });
+            }
+          }
+
+          if (remainderItems.length > 0) {
+            const plannedAt = existingDelivery.plannedAt ?? now;
+            const remainderNumber = await generateNextDraftDeliveryNumberInTx(
+              tx,
+              auth.accountId,
+              plannedAt,
+            );
+            const [remainderDraft] = await tx
+              .insert(deliveries)
+              .values({
+                accountId: auth.accountId,
+                status: DeliveryStatus.DRAFT,
+                number: remainderNumber,
+                supplierName: receivedDelivery.supplierName,
+                externalDocumentNumber: receivedDelivery.externalDocumentNumber,
+                plannedAt,
+                receivedAt: null,
+                notes: `Remainder from ${existingDelivery.number}`,
+                createdByUserId: auth.actorId,
+                createdAt: now,
+                updatedAt: now,
+              })
+              .returning();
+
+            if (remainderDraft) {
+              for (let idx = 0; idx < remainderItems.length; idx += 1) {
+                const rem = remainderItems[idx];
+                if (!rem) continue;
+                await tx.insert(deliveryItems).values({
+                  accountId: auth.accountId,
+                  deliveryId: remainderDraft.id,
+                  variantId: rem.variantId,
+                  lotId: null,
+                  quantity: rem.quantity,
+                  expiresAt: null,
+                  unitPurchasePriceGross: rem.unitPurchasePriceGross,
+                  currency: rem.currency,
+                  sortOrder: idx,
+                  createdAt: now,
+                  updatedAt: now,
+                });
+              }
+            }
+          }
+        }
+
+        await tx.insert(auditLogs).values({
+          accountId: auth.accountId,
+          actorId: auth.actorId,
+          actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+          action: "delivery.received",
+          resource: "delivery",
+          resourceId: receivedDelivery.id,
+          changes: {
+            plannedNumber: existingDelivery.number,
+            number: officialNumber,
+            itemsCount: normalizedItems.length,
+            totalQuantity: normalizedItems.reduce(
+              (sum, item) => sum + item.quantity,
+              0,
+            ),
+            splitRemainingToDraft: Boolean(input.splitRemainingToDraft),
+          },
+        });
+
+        return hydrateDeliveryDetailInTx(tx, auth.accountId, receivedDelivery);
+      });
+    },
+
     async updateDelivery(
       auth: AuthContext,
       deliveryId: string,
@@ -1260,9 +1837,84 @@ export function createDrizzleDeliveriesService(
           );
         }
 
+        if (existingDelivery.status === DeliveryStatus.DRAFT) {
+          const nextPlannedAt = input.plannedAt
+            ? new Date(input.plannedAt)
+            : input.plannedAt === null
+              ? null
+              : existingDelivery.plannedAt;
+          if (nextPlannedAt && Number.isNaN(nextPlannedAt.getTime())) {
+            throw new UnprocessableEntityError("Invalid plannedAt timestamp.");
+          }
+
+          const now = new Date();
+          const variantIds = normalizedItems.map((item) => item.variantId);
+          const variantsMap = await lockAndValidateStandardVariantsInTx(
+            tx,
+            auth.accountId,
+            variantIds,
+          );
+
+          await tx
+            .delete(deliveryItems)
+            .where(
+              and(
+                eq(deliveryItems.accountId, auth.accountId),
+                eq(deliveryItems.deliveryId, existingDelivery.id),
+              ),
+            );
+
+          for (const item of normalizedItems) {
+            const variant = variantsMap.get(item.variantId);
+            if (!variant) {
+              throw new Error("Locked variant missing.");
+            }
+            await tx.insert(deliveryItems).values({
+              accountId: auth.accountId,
+              deliveryId: existingDelivery.id,
+              variantId: item.variantId,
+              lotId: null,
+              quantity: item.quantity,
+              expiresAt: item.expiresAt,
+              unitPurchasePriceGross: item.unitPurchasePriceGross,
+              currency: item.currency ?? variant.currency,
+              sortOrder: item.sortOrder,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+
+          const [updatedDraft] = await tx
+            .update(deliveries)
+            .set({
+              supplierName:
+                input.supplierName !== undefined
+                  ? normalizeOptionalText(input.supplierName)
+                  : existingDelivery.supplierName,
+              externalDocumentNumber:
+                input.externalDocumentNumber !== undefined
+                  ? normalizeOptionalText(input.externalDocumentNumber)
+                  : existingDelivery.externalDocumentNumber,
+              plannedAt: nextPlannedAt,
+              notes:
+                input.notes !== undefined
+                  ? normalizeOptionalText(input.notes)
+                  : existingDelivery.notes,
+              updatedAt: now,
+            })
+            .where(eq(deliveries.id, existingDelivery.id))
+            .returning();
+
+          if (!updatedDraft) {
+            throw new Error("Failed to update planned delivery.");
+          }
+
+          return hydrateDeliveryDetailInTx(tx, auth.accountId, updatedDraft);
+        }
+
         const nextReceivedAt = input.receivedAt
           ? new Date(input.receivedAt)
-          : existingDelivery.receivedAt;
+          : (existingDelivery.receivedAt ?? existingDelivery.createdAt);
         if (Number.isNaN(nextReceivedAt.getTime())) {
           throw new UnprocessableEntityError("Invalid receivedAt timestamp.");
         }
@@ -1466,7 +2118,8 @@ export function createDrizzleDeliveriesService(
         }
 
         const receivedAtChanged =
-          nextReceivedAt.getTime() !== existingDelivery.receivedAt.getTime();
+          nextReceivedAt.getTime() !==
+          (existingDelivery.receivedAt ?? existingDelivery.createdAt).getTime();
 
         const addedItems: typeof normalizedItems = [];
         const existingUpdates: Array<{
@@ -1819,6 +2472,32 @@ export function createDrizzleDeliveriesService(
 
         if (!existingDelivery) {
           throw new NotFoundError(`Delivery '${deliveryId}' not found.`);
+        }
+
+        if (existingDelivery.status === DeliveryStatus.DRAFT) {
+          const now = new Date();
+          await tx
+            .update(deliveries)
+            .set({ deletedAt: now, updatedAt: now })
+            .where(
+              and(
+                eq(deliveries.accountId, auth.accountId),
+                eq(deliveries.id, deliveryId),
+              ),
+            );
+          await tx.insert(auditLogs).values({
+            accountId: auth.accountId,
+            actorId: auth.actorId,
+            actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
+            action: "delivery.draft_deleted",
+            resource: "delivery",
+            resourceId: existingDelivery.id,
+            changes: {
+              number: existingDelivery.number,
+              status: DeliveryStatus.DRAFT,
+            },
+          });
+          return;
         }
 
         const existingItems = await tx

@@ -11,6 +11,7 @@ import type {
   CreateDeliveryRequest,
   DeliveriesQuery,
   DeliveryPrefillQuery,
+  ReceiveDeliveryRequest,
   UpdateDeliveryRequest,
 } from "@openbase/contracts";
 import {
@@ -20,6 +21,7 @@ import {
   listDeliveries,
   listDeliverySuppliers,
   prefillDeliveryVariants,
+  receiveDelivery,
   updateDelivery,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -113,6 +115,26 @@ export function useUpdateDeliveryMutation(deliveryId: string) {
       queryClient.setQueryData(
         queryKeys.deliveries.detail(deliveryId),
         updated,
+      );
+      invalidateAfterDeliveryChange(queryClient, deliveryId);
+    },
+  });
+}
+
+export function useReceiveDeliveryMutation(deliveryId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: ReceiveDeliveryRequest;
+      idempotencyKey: string;
+    }) => receiveDelivery(deliveryId, payload, idempotencyKey),
+    onSuccess: (received) => {
+      queryClient.setQueryData(
+        queryKeys.deliveries.detail(deliveryId),
+        received,
       );
       invalidateAfterDeliveryChange(queryClient, deliveryId);
     },
