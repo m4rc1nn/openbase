@@ -10,6 +10,7 @@ import {
 } from "@openbase/contracts";
 import {
   ArrowRight,
+  BarChart3,
   Bell,
   CheckCircle2,
   ChevronRight,
@@ -115,6 +116,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
   const tNav = useTranslations("nav");
   const canReadOrders = hasScope(scopes, "orders:read");
   const canReadProducts = hasScope(scopes, "products:read");
+  const canReadAnalytics = hasScope(scopes, "analytics:read");
 
   const ordersSummaryQuery = useQuery({
     queryKey: [
@@ -287,6 +289,29 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
 
   return (
     <div className="space-y-6">
+      {canReadAnalytics ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+          <div className="flex items-center gap-2.5 text-sm">
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            >
+              <BarChart3 className="size-4" />
+            </span>
+            <span className="font-medium text-foreground">
+              {tOverview("analyticsShortcutTitle")}
+            </span>
+          </div>
+          <Link
+            href="/analytics"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <span>{tOverview("openAnalytics")}</span>
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        </div>
+      ) : null}
+
       {(canReadOrders || canReadProducts) && (
         <section aria-labelledby="priority-heading" className="space-y-4">
           <h2 id="priority-heading" className="sr-only">

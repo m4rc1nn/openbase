@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   "integrations:read",
   "integrations:write",
   "webhooks:read",
+  "analytics:read",
   "users:read",
   "users:write",
 ] as const;
@@ -56,6 +57,7 @@ export const ROLE_SCOPE_PRESETS: Readonly<Record<Role, readonly Permission[]>> =
       "integrations:read",
       "integrations:write",
       "webhooks:read",
+      "analytics:read",
     ],
     warehouse_picker: [
       "orders:read",

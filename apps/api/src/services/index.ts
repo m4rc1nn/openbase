@@ -10,6 +10,10 @@ import { CredentialVault } from "@openbase/security";
 import type { Env } from "../config/env";
 import type { TemporalWorkflowInspector } from "../lib/temporal-status";
 import {
+  createDrizzleAnalyticsService,
+  type AnalyticsService,
+} from "./analytics.service";
+import {
   createDrizzleIntegrationsService,
   type IntegrationsService,
 } from "./integrations.service";
@@ -58,6 +62,7 @@ import { createDrizzleAuthService, type AuthService } from "./auth.service";
 import { createDrizzleUsersService, type UsersService } from "./users.service";
 
 export interface AppServices {
+  analytics?: AnalyticsService;
   setup?: SetupService;
   auth?: AuthService;
   users?: UsersService;
@@ -110,6 +115,7 @@ export function createAppServices(
   }
 
   return {
+    analytics: overrides.analytics ?? createDrizzleAnalyticsService(db),
     setup:
       overrides.setup ??
       createDrizzleSetupService(db, {
@@ -170,6 +176,7 @@ export function createAppServices(
 }
 
 export type {
+  AnalyticsService,
   SetupService,
   AuthService,
   UsersService,

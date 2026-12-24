@@ -10,6 +10,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   Boxes,
   ChevronsUpDown,
   KeyRound,
@@ -77,6 +78,8 @@ function renderNavIcon(icon: NavIconName): ReactNode {
   switch (icon) {
     case "overview":
       return <LayoutDashboard aria-hidden="true" className="size-4" />;
+    case "analytics":
+      return <BarChart3 aria-hidden="true" className="size-4" />;
     case "orders":
       return <ShoppingCart aria-hidden="true" className="size-4" />;
     case "packing":

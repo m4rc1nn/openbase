@@ -2,6 +2,7 @@ import type { Permission } from "@openbase/authorization";
 
 export type NavIconName =
   | "overview"
+  | "analytics"
   | "orders"
   | "packing"
   | "products"
@@ -13,6 +14,7 @@ export type NavIconName =
 
 export type NavTranslationKey =
   | "overview"
+  | "analytics"
   | "orders"
   | "packing"
   | "products"
@@ -44,6 +46,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         key: "overview",
         href: "/",
         icon: "overview",
+      },
+      {
+        key: "analytics",
+        href: "/analytics",
+        icon: "analytics",
+        requiredScope: "analytics:read",
       },
     ],
   },

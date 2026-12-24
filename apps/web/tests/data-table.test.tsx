@@ -577,6 +577,7 @@ describe("ToastProvider and grouped navigation", () => {
     ]);
     expect(PRIMARY_NAV_ITEMS.map((item) => item.href)).toEqual([
       "/",
+      "/analytics",
       "/orders",
       "/packing",
       "/products",

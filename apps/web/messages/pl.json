@@ -9,7 +9,8 @@
     "setsTitle": "Zestawy",
     "deliveriesTitle": "Dostawy",
     "marketplaceOffersTitle": "Oferty",
-    "integrationsTitle": "Integracje"
+    "integrationsTitle": "Integracje",
+    "analyticsTitle": "Statystyki"
   },
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
@@ -80,6 +81,10 @@
     "users": {
       "label": "Użytkownicy",
       "description": "Zarządzaj kontami zespołu, rolami i linkami resetu hasła."
+    },
+    "analytics": {
+      "label": "Statystyki",
+      "description": "Trendy sprzedaży, szacowana marża produktowa i priorytety zatowarowania."
     }
   },
   "theme": {
@@ -150,7 +155,9 @@
     "latencyNotReported": "Brak danych",
     "apiNotRespondingTitle": "Usługa OpenBase API nie odpowiada",
     "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna.",
-    "belowMinStockVariants": "Warianty poniżej stanu minimalnego"
+    "belowMinStockVariants": "Warianty poniżej stanu minimalnego",
+    "analyticsShortcutTitle": "Przegląd sprzedaży, marży i zatowarowania",
+    "openAnalytics": "Otwórz statystyki"
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -2197,5 +2204,74 @@
     "updateDraftSuccessDescription": "Zaktualizowano planowaną dostawę.",
     "saveErrorTitle": "Nie udało się zapisać dostawy",
     "noChangesNotice": "Brak zmian do zapisania."
+  },
+  "analytics": {
+    "pageTitle": "Statystyki",
+    "pageSubtitle": "Tempo sprzedaży, szacowany zysk na towarze (bez prowizji marketplace) i wartość magazynu.",
+    "periodAria": "Okres statystyk",
+    "periods": {
+      "7d": "7 dni",
+      "30d": "30 dni",
+      "90d": "90 dni"
+    },
+    "allChannels": "Wszystkie kanały",
+    "exportCsv": "Eksport CSV",
+    "permissionDeniedTitle": "Brak dostępu do statystyk",
+    "loadErrorTitle": "Nie udało się załadować statystyk",
+    "multiCurrencyNote": "Pokazano sumy w walucie {currency}; pominięto {count} zamówień w innych walutach.",
+    "kpis": {
+      "grossSales": "Sprzedaż brutto",
+      "netSalesSubtitle": "Szac. netto: {amount}",
+      "ordersAndAov": "Zamówienia i śr. koszyk",
+      "aovSubtitle": "Średnia: {aov} · {units} szt.",
+      "estimatedProfit": "Szac. zysk na towarze",
+      "profitCoverageNote": "Pokrycie kosztów: {coverage}% · Bez prowizji i wysyłki.",
+      "storageValue": "Wartość magazynu (zakup)",
+      "storageRetailSubtitle": "Wartość detaliczna: {retail}",
+      "plannedSubtitle": "Planowane dostawy: {amount} ({count} szkiców)"
+    },
+    "trend": {
+      "title": "Dzienny trend sprzedaży i zysku",
+      "subtitle": "Anulowane i zwrócone zamówienia są pominięte.",
+      "empty": "Brak zamówień w wybranym okresie.",
+      "grossLegend": "Sprzedaż brutto",
+      "profitLegend": "Szac. zysk",
+      "ordersValue": "{count} zam."
+    },
+    "channels": {
+      "title": "Sprzedaż według kanałów",
+      "subtitle": "Udział brutto i szacowany zysk produktowy (bez prowizji marketplace).",
+      "empty": "Brak sprzedaży w kanałach w wybranym okresie.",
+      "ordersShare": "{orders} zam. · {share}%",
+      "profitNote": "Szac. zysk: {profit} ({coverage}% kosztów)"
+    },
+    "variants": {
+      "title": "Wyniki wariantów i zdrowie magazynu",
+      "subtitle": "Przełącz między bestsellerami, pilnym uzupełnieniem i wolnym zapasem.",
+      "viewToggleAria": "Widok statystyk wariantów",
+      "tabs": {
+        "top": "Top warianty",
+        "restock": "Do uzupełnienia",
+        "slow": "Wolna rotacja"
+      },
+      "emptyTop": "Brak sprzedaży wariantów w wybranym okresie.",
+      "emptyRestock": "Brak wariantów poniżej stanu minimalnego lub na wyczerpaniu.",
+      "emptySlow": "Brak zalegającego towaru ze stanem dodatnim.",
+      "minLabel": "Min. {min}",
+      "planDelivery": "Zaplanuj dostawę",
+      "columns": {
+        "variant": "Wariant",
+        "sold": "Sprzed.",
+        "revenue": "Przychód",
+        "profit": "Szac. zysk",
+        "stock": "Stan",
+        "sold30d": "Sprzedaż 30d",
+        "daysLeft": "Dni zapasu",
+        "action": "Akcja",
+        "onHand": "Na stanie",
+        "stockValue": "Wartość zakupu",
+        "expiry": "Ważność"
+      }
+    }
   }
 }

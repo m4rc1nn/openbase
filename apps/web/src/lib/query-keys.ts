@@ -1,4 +1,5 @@
 import type {
+  AnalyticsOverviewQuery,
   DeliveriesQuery,
   DeliveryPrefillQuery,
   InventoryLevelsQuery,
@@ -12,6 +13,16 @@ import type {
 } from "@openbase/contracts";
 
 export const queryKeys = {
+  analytics: {
+    all: (): readonly ["analytics"] => ["analytics"],
+    overview: (
+      filters: AnalyticsOverviewQuery = {},
+    ): readonly ["analytics", "overview", AnalyticsOverviewQuery] => [
+      "analytics",
+      "overview",
+      filters,
+    ],
+  },
   users: {
     all: (): readonly ["users"] => ["users"],
     list: (): readonly ["users", "list"] => ["users", "list"],

@@ -9,7 +9,8 @@
     "setsTitle": "Sets",
     "deliveriesTitle": "Deliveries",
     "marketplaceOffersTitle": "Offers",
-    "integrationsTitle": "Integrations"
+    "integrationsTitle": "Integrations",
+    "analyticsTitle": "Analytics"
   },
   "common": {
     "skipToMainContent": "Skip to main content",
@@ -80,6 +81,10 @@
     "users": {
       "label": "Users",
       "description": "Manage team members, roles, and password reset links."
+    },
+    "analytics": {
+      "label": "Analytics",
+      "description": "Sales trends, product margin estimates, and restock priorities."
     }
   },
   "theme": {
@@ -150,7 +155,9 @@
     "latencyNotReported": "Not reported",
     "apiNotRespondingTitle": "OpenBase API is not responding",
     "apiNotRespondingHint": "Verify that the API service is running and reachable.",
-    "belowMinStockVariants": "Variants below minimum stock"
+    "belowMinStockVariants": "Variants below minimum stock",
+    "analyticsShortcutTitle": "Sales, margin & restock overview",
+    "openAnalytics": "Open Analytics"
   },
   "orders": {
     "pageTitle": "Orders",
@@ -2197,5 +2204,74 @@
     "updateDraftSuccessDescription": "Planned delivery draft updated.",
     "saveErrorTitle": "Could not save delivery",
     "noChangesNotice": "No changes to save."
+  },
+  "analytics": {
+    "pageTitle": "Analytics",
+    "pageSubtitle": "Sales velocity, estimated product profit (before marketplace fees), and inventory value.",
+    "periodAria": "Analytics period",
+    "periods": {
+      "7d": "7 days",
+      "30d": "30 days",
+      "90d": "90 days"
+    },
+    "allChannels": "All channels",
+    "exportCsv": "Export CSV",
+    "permissionDeniedTitle": "Analytics access restricted",
+    "loadErrorTitle": "Could not load analytics",
+    "multiCurrencyNote": "Showing totals in {currency}; {count} order(s) in other currencies excluded from sums.",
+    "kpis": {
+      "grossSales": "Gross sales",
+      "netSalesSubtitle": "Net est.: {amount}",
+      "ordersAndAov": "Orders & AOV",
+      "aovSubtitle": "Avg: {aov} · {units} units",
+      "estimatedProfit": "Est. product profit",
+      "profitCoverageNote": "Cost coverage: {coverage}% · Excludes marketplace fees and shipping.",
+      "storageValue": "Storage value (cost)",
+      "storageRetailSubtitle": "Retail value: {retail}",
+      "plannedSubtitle": "Planned incoming: {amount} ({count} drafts)"
+    },
+    "trend": {
+      "title": "Daily sales & profit trend",
+      "subtitle": "Cancelled and returned orders are excluded.",
+      "empty": "No orders in the selected period.",
+      "grossLegend": "Gross sales",
+      "profitLegend": "Est. profit",
+      "ordersValue": "{count} orders"
+    },
+    "channels": {
+      "title": "Sales by channel",
+      "subtitle": "Gross share and estimated product profit (marketplace fees excluded).",
+      "empty": "No channel sales in the selected period.",
+      "ordersShare": "{orders} orders · {share}%",
+      "profitNote": "Est. profit: {profit} ({coverage}% cost)"
+    },
+    "variants": {
+      "title": "Variant performance & stock health",
+      "subtitle": "Switch between best sellers, urgent restock priorities, and slow-moving stock.",
+      "viewToggleAria": "Variant analytics view",
+      "tabs": {
+        "top": "Top variants",
+        "restock": "Restock soon",
+        "slow": "Slow stock"
+      },
+      "emptyTop": "No variant sales in the selected period.",
+      "emptyRestock": "No variants are below minimum stock or running low.",
+      "emptySlow": "No slow-moving stock with positive inventory found.",
+      "minLabel": "Min {min}",
+      "planDelivery": "Plan delivery",
+      "columns": {
+        "variant": "Variant",
+        "sold": "Sold",
+        "revenue": "Revenue",
+        "profit": "Est. profit",
+        "stock": "Stock",
+        "sold30d": "30d sold",
+        "daysLeft": "Days left",
+        "action": "Action",
+        "onHand": "On hand",
+        "stockValue": "Cost value",
+        "expiry": "Expiry"
+      }
+    }
   }
 }
