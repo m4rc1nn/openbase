@@ -849,3 +849,69 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     expect(screen.getByText("Loading 100 of 482…")).toBeDefined();
   });
 });
+
+describe("isInteractiveEventTarget with portaled row actions", () => {
+  it("does not trigger onRowClick when selecting an item inside a portaled overflow menu", () => {
+    const onRowClick = vi.fn();
+    const onDelete = vi.fn();
+    const colHelper = createColumnHelper<{ readonly id: string }>();
+
+    function PortalTableHarness() {
+      const data = useMemo(() => [{ id: "row-1" }], []);
+      const columns = useMemo(
+        () => [
+          colHelper.accessor("id", { header: "ID" }),
+          colHelper.display({
+            id: "actions",
+            header: "Actions",
+            cell: ({ row }) => (
+              <DataTableRowActions
+                ariaLabel={`Operations for ${row.original.id}`}
+                groups={[
+                  {
+                    id: "destructive",
+                    items: [
+                      {
+                        id: "delete",
+                        label: "Delete set",
+                        variant: "destructive",
+                        onSelect: () => onDelete(row.original.id),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            ),
+          }),
+        ],
+        [],
+      );
+      // eslint-disable-next-line react-hooks/incompatible-library
+      const table = useReactTable({
+        data,
+        columns,
+        getCoreRowModel: getCoreRowModel(),
+      });
+      return (
+        <DataTable
+          table={table}
+          caption="Test"
+          captionId="portal-test-caption"
+          onRowClick={onRowClick}
+        />
+      );
+    }
+
+    render(<PortalTableHarness />, {
+      wrapper: createTestWrapper({ locale: "en" }),
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Operations for row-1" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete set" }));
+
+    expect(onDelete).toHaveBeenCalledWith("row-1");
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+});

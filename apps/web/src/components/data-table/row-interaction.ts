@@ -43,6 +43,12 @@ export function isInteractiveEventTarget(
     return false;
   }
 
+  // Clicks from React Portals (e.g. overflow dropdown menus, dialogs) bubble
+  // through the React tree into <tr> even though the target lives outside it.
+  if (!event.currentTarget.contains(target)) {
+    return true;
+  }
+
   const interactiveAncestor = target.closest(INTERACTIVE_SELECTOR);
   if (!interactiveAncestor) {
     return false;
