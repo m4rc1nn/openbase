@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
-  DEFAULT_FEATURE_FLAGS,
   type MarketplaceOfferSummary,
   type OfferSyncStatus,
   type OrderLineItemResponse,
@@ -143,7 +142,10 @@ describe("VariantFormFields UX & feature flag gating", () => {
     const Wrapper = createTestWrapper();
     render(
       <Wrapper>
-        <AuthProvider user={null} features={DEFAULT_FEATURE_FLAGS}>
+        <AuthProvider
+          user={null}
+          features={{ offerMaxStock: false, purchaseCost: false }}
+        >
           <VariantFormFields
             mode="create"
             productName="Test"

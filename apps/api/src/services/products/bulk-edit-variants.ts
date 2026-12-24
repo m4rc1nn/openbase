@@ -51,11 +51,15 @@ async function loadLatestVariantValues(
 
   let stockOnHand: number | null = null;
   let stockVersion: number | null = null;
+  let safetyStock: number | null = null;
+  let minStockAlert: number | null = null;
   if (includeStock) {
     const [lvl] = await db
       .select({
         onHand: inventoryLevels.onHand,
         stockVersion: inventoryLevels.stockVersion,
+        safetyStock: inventoryLevels.safetyStock,
+        minStockAlert: inventoryLevels.minStockAlert,
       })
       .from(inventoryLevels)
       .where(
@@ -67,6 +71,8 @@ async function loadLatestVariantValues(
       .limit(1);
     stockOnHand = lvl?.onHand ?? 0;
     stockVersion = lvl?.stockVersion ?? 0;
+    safetyStock = lvl?.safetyStock ?? 0;
+    minStockAlert = lvl?.minStockAlert ?? null;
   }
 
   return {
@@ -80,6 +86,8 @@ async function loadLatestVariantValues(
     updatedAt: variant.updatedAt.toISOString(),
     stockOnHand,
     stockVersion,
+    safetyStock,
+    minStockAlert,
   };
 }
 
@@ -221,11 +229,29 @@ export async function processVariantBulkEditRow(
         });
       }
 
-      if (row.stockQuantity !== undefined) {
+      if (
+        row.stockQuantity !== undefined ||
+        row.safetyStock !== undefined ||
+        row.minStockAlert !== undefined
+      ) {
         if (existing.kind === "BUNDLE") {
           throw new VariantRowValidationError(
             "Stock for a set is calculated automatically from its components.",
           );
+        }
+        let targetQuantity = row.stockQuantity;
+        if (targetQuantity === undefined) {
+          const [currentLevel] = await tx
+            .select({ onHand: inventoryLevels.onHand })
+            .from(inventoryLevels)
+            .where(
+              and(
+                eq(inventoryLevels.accountId, auth.accountId),
+                eq(inventoryLevels.variantId, row.variantId),
+              ),
+            )
+            .limit(1);
+          targetQuantity = currentLevel?.onHand ?? 0;
         }
         try {
           await applyStockAdjustmentInTx(tx, {
@@ -235,7 +261,13 @@ export async function processVariantBulkEditRow(
             input: {
               mode: "SET",
               variantId: row.variantId,
-              quantity: row.stockQuantity,
+              quantity: targetQuantity,
+              ...(row.safetyStock !== undefined
+                ? { safetyStock: row.safetyStock }
+                : {}),
+              ...(row.minStockAlert !== undefined
+                ? { minStockAlert: row.minStockAlert }
+                : {}),
               expectedStockVersion: row.expectedStockVersion ?? 0,
               reason: options.reason ?? "Spreadsheet bulk edit",
             },

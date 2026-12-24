@@ -21,6 +21,7 @@ import {
 import {
   useIntegrationSummariesQuery,
   useOrderDetailQuery,
+  usePackableOrdersQuery,
   useUpdateOrderStatusMutation,
 } from "./use-packing-queries";
 
@@ -39,8 +40,13 @@ export function PackingStation() {
   const activeOrderId = urlOrderId ?? selectedOrderId;
 
   const detailQuery = useOrderDetailQuery(activeOrderId);
+  const packableOrdersQuery = usePackableOrdersQuery();
   const integrationsQuery = useIntegrationSummariesQuery();
   const statusMutation = useUpdateOrderStatusMutation();
+
+  const nextOrder = packableOrdersQuery.orders.find(
+    (item) => item.id !== activeOrderId,
+  );
 
   const sourceIntegrationName = detailQuery.data
     ? (integrationsQuery.data?.data ?? []).find(
@@ -77,6 +83,26 @@ export function PackingStation() {
         },
       },
     );
+  };
+
+  const handleEnsureOrderPacked = async (): Promise<boolean> => {
+    if (!activeOrderId) {
+      return false;
+    }
+    try {
+      await statusMutation.mutateAsync({
+        orderId: activeOrderId,
+        payload: {
+          status: OrderStatus.PACKED,
+          reason: "Packed at warehouse packing station",
+        },
+      });
+      playPackingConfirmSound(soundEnabled);
+      return true;
+    } catch {
+      playPackingErrorSound(soundEnabled);
+      return false;
+    }
   };
 
   return (
@@ -147,6 +173,11 @@ export function PackingStation() {
                 key={`dispatch-${detailQuery.data.order.id}`}
                 detail={detailQuery.data}
                 soundEnabled={soundEnabled}
+                onEnsureOrderPacked={handleEnsureOrderPacked}
+                hasNextOrder={Boolean(nextOrder)}
+                onSelectNextOrder={
+                  nextOrder ? () => handleSelectOrder(nextOrder.id) : undefined
+                }
               />
             </>
           ) : null}

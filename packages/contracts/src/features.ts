@@ -10,13 +10,18 @@ export const FeatureFlagsSchema = Type.Object(
 export type FeatureFlags = Static<typeof FeatureFlagsSchema>;
 
 export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
-  offerMaxStock: false,
-  purchaseCost: false,
+  offerMaxStock: true,
+  purchaseCost: true,
 };
 
-function parseBooleanFlag(value: string | undefined): boolean {
-  if (!value) return false;
+function parseBooleanFlag(
+  value: string | undefined,
+  defaultValue = true,
+): boolean {
+  if (value === undefined) return defaultValue;
   const normalized = value.trim().toLowerCase();
+  if (normalized.length === 0) return defaultValue;
+  if (normalized === "false" || normalized === "0") return false;
   return normalized === "true" || normalized === "1";
 }
 
@@ -24,7 +29,7 @@ export function parseFeatureFlagsFromEnv(
   env: Record<string, string | undefined>,
 ): FeatureFlags {
   return {
-    offerMaxStock: parseBooleanFlag(env.FEATURE_OFFER_MAX_STOCK),
-    purchaseCost: parseBooleanFlag(env.FEATURE_PURCHASE_COST),
+    offerMaxStock: parseBooleanFlag(env.FEATURE_OFFER_MAX_STOCK, true),
+    purchaseCost: parseBooleanFlag(env.FEATURE_PURCHASE_COST, true),
   };
 }

@@ -5,7 +5,7 @@
     "overviewTitle": "Przegląd operacji",
     "ordersTitle": "Zamówienia",
     "packingTitle": "Stanowisko pakowania",
-    "productsTitle": "Produkty",
+    "productsTitle": "Magazyn",
     "setsTitle": "Zestawy",
     "deliveriesTitle": "Dostawy",
     "marketplaceOffersTitle": "Oferty",
@@ -58,7 +58,7 @@
       "description": "Stanowisko pakowania, nadawanie przesyłek i etykiety."
     },
     "products": {
-      "label": "Produkty",
+      "label": "Magazyn",
       "description": "Katalog produktów, SKU, ceny i powiązane oferty."
     },
     "sets": {
@@ -149,7 +149,8 @@
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Brak danych",
     "apiNotRespondingTitle": "Usługa OpenBase API nie odpowiada",
-    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna."
+    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna.",
+    "belowMinStockVariants": "Warianty poniżej stanu minimalnego"
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -619,7 +620,9 @@
       "downloadLabel": "Pobierz PDF",
       "printHint": "W oknie druku przeglądarki wybierz drukarkę etykiet, rozmiar 100x150 mm (A6) i skalę 100%.",
       "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
-      "idempotencyNote": "Ochrona przed duplikacją: aktywna"
+      "idempotencyNote": "Ochrona przed duplikacją: aktywna",
+      "packAndDispatchButton": "Spakuj i utwórz etykietę",
+      "nextOrderButton": "Następne zamówienie"
     }
   },
   "integrations": {
@@ -811,8 +814,8 @@
     }
   },
   "products": {
-    "pageTitle": "Produkty",
-    "pageSubtitle": "Zarządzaj centralnym katalogiem produktów, SKU, cenami oraz powiązaniami z ofertami marketplace.",
+    "pageTitle": "Magazyn",
+    "pageSubtitle": "Warianty, stany magazynowe, planowane dostawy i tempo sprzedaży.",
     "createButton": "Nowy produkt",
     "importButton": "Importuj z Allegro",
     "searchPlaceholder": "Szukaj po nazwie, SKU lub EAN…",
@@ -826,7 +829,9 @@
     "stockStatus": {
       "IN_STOCK": "Dostępne",
       "LOW_STOCK": "Niski stan",
-      "OUT_OF_STOCK": "Brak na stanie"
+      "OUT_OF_STOCK": "Brak na stanie",
+      "BELOW_MIN_ALERT": "Poniżej stanu min.",
+      "PLANNED_INCOMING": "W planowanej dostawie"
     },
     "toolbar": {
       "pillAll": "Wszystkie",
@@ -839,7 +844,12 @@
       "stockStatusAriaLabel": "Filtruj po dostępności magazynowej",
       "warehouseAriaLabel": "Filtruj po magazynie",
       "channelLabel": "Kanał sprzedaży",
-      "channelAriaLabel": "Filtruj po kanale sprzedaży"
+      "channelAriaLabel": "Filtruj po kanale sprzedaży",
+      "viewModeAria": "Tryb widoku magazynu",
+      "viewMode": {
+        "variants": "Warianty",
+        "products": "Produkty"
+      }
     },
     "table": {
       "caption": "Tabela katalogu produktów",
@@ -990,7 +1000,9 @@
         "descriptionPlaceholder": "Krótki opis produktu…",
         "variantName": "Nazwa wariantu",
         "vatRate": "VAT (%)",
-        "purchasePrice": "Cena zakupu"
+        "purchasePrice": "Cena zakupu",
+        "safetyStock": "Zapas bezpieczeństwa",
+        "minStockAlert": "Alert min. stanu"
       },
       "columns": {
         "productVariant": "Produkt / Wariant",
@@ -1011,7 +1023,9 @@
         "currencyInvalid": "Podaj 3-literowy kod waluty.",
         "vatInvalid": "Stawka VAT musi wynosić od 0 do 100.",
         "purchasePriceInvalid": "Cena zakupu musi wynosić co najmniej 0.",
-        "stockInvalid": "Stan musi być liczbą całkowitą >= 0."
+        "stockInvalid": "Stan musi być liczbą całkowitą >= 0.",
+        "safetyStockInvalid": "Zapas bezpieczeństwa musi być liczbą całkowitą >= 0.",
+        "minStockAlertInvalid": "Alert min. stanu musi być liczbą całkowitą >= 0."
       }
     },
     "lowStockOnly": "Tylko niskie / zerowe stany",
@@ -1319,7 +1333,9 @@
       "inheritedLotLabel": "Odziedziczony stan początkowy (migracja)",
       "inheritedLotHint": "Przybliżona data ze stanu magazynowego ({date}); nie jest potwierdzoną datą dostawy.",
       "noExpiry": "Bez daty ważności",
-      "lotRemaining": "{remaining} / {initial} szt."
+      "lotRemaining": "{remaining} / {initial} szt.",
+      "plannedIncomingHeading": "Planowane dostawy: +{count} szt.",
+      "plannedDeliveryBadge": "Szkic {number}"
     },
     "stockCap": {
       "title": "Limit ilości na ofercie",
@@ -1342,6 +1358,33 @@
       "setAction": "Ustaw limit",
       "editAction": "Limit: {max}",
       "pullWarning": "Uwaga: ta oferta ma aktywny limit ilości (maks. {max}). Pobranie stanu z oferty nadpisze rzeczywisty stan magazynowy tą ograniczoną wartością."
+    },
+    "expiryFilter": {
+      "label": "Termin ważności",
+      "ALL": "Wszystkie terminy",
+      "NEAR_EXPIRY": "Krótki termin (<= 30 dni)",
+      "EXPIRED": "Przeterminowane",
+      "WITH_EXPIRY": "Z terminem ważności",
+      "NO_EXPIRY": "Bez terminu ważności"
+    },
+    "variantsTable": {
+      "caption": "Tabela wariantów magazynowych",
+      "belowMinBadge": "Min. {min}",
+      "sellableCount": "{count} dost.",
+      "stockBreakdown": "Stan {onHand} · Rez. {reserved}",
+      "plannedIncoming": "+{count} planowane",
+      "soldCount": "{count} sprzed.",
+      "outOfStockLabel": "Brak na stanie",
+      "daysLeft": "~{days} dni zapasu",
+      "offersCount": "{count} ofert",
+      "planDeliveryAction": "Zaplanuj dostawę",
+      "columns": {
+        "variant": "Wariant",
+        "stock": "Stan",
+        "sales30d": "Sprzedaż 30 dni",
+        "expiry": "Ważność",
+        "offersAndCost": "Oferty / koszt"
+      }
     }
   },
   "marketplaceOffers": {
@@ -1386,7 +1429,8 @@
       "publicationStatusAriaLabel": "Filtruj po statusie publikacji",
       "syncPendingPill": "Oczekuje na synchronizację",
       "syncFailedPill": "Błędy synchronizacji",
-      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace"
+      "noActiveMarketplaceHint": "Najpierw połącz aktywną integrację marketplace",
+      "pairingStatusLabel": "Powiązanie i synchronizacja"
     },
     "syncStatus": {
       "SYNCED": "Zsynchronizowana",
@@ -1803,7 +1847,16 @@
       "quantity": "Docelowy stan fizyczny",
       "reason": "Powód",
       "submit": "Zastosuj korektę",
-      "submitting": "Zapisywanie…"
+      "submitting": "Zapisywanie…",
+      "safetyStockLabel": "Zapas bezpieczeństwa",
+      "safetyStockHint": "Rezerwowane przed wysyłką na marketplace.",
+      "minStockAlertLabel": "Alert min. stanu",
+      "minStockAlertHint": "Tylko alert; nie blokuje sprzedaży.",
+      "movementTypes": {
+        "RECEIPT": "Przyjęcie towaru",
+        "ADJUSTMENT": "Korekta stanu",
+        "RETURN": "Zwrot od klienta"
+      }
     }
   },
   "bundles": {

@@ -17,8 +17,9 @@ import {
   resolveEligibleCouriersForOrder,
 } from "@openbase/integrations-core/eligibility";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, Info, Truck } from "lucide-react";
+import { AlertOctagon, ArrowRight, Info, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -57,6 +58,9 @@ import {
 export interface ShipmentDispatchPanelProps {
   readonly detail: OrderDetailResponse;
   readonly soundEnabled?: boolean;
+  readonly onEnsureOrderPacked?: () => Promise<boolean>;
+  readonly hasNextOrder?: boolean;
+  readonly onSelectNextOrder?: () => void;
 }
 
 const FIELD_ELEMENT_IDS: Readonly<Record<keyof PackageFieldErrors, string>> = {
@@ -78,6 +82,9 @@ const FIELD_FOCUS_ORDER: readonly (keyof PackageFieldErrors)[] = [
 export function ShipmentDispatchPanel({
   detail,
   soundEnabled = false,
+  onEnsureOrderPacked,
+  hasNextOrder = false,
+  onSelectNextOrder,
 }: ShipmentDispatchPanelProps) {
   const t = useTranslations("packing.dispatch");
   const queryClient = useQueryClient();
@@ -129,11 +136,14 @@ export function ShipmentDispatchPanel({
   const supportsDeliveryProposals = Boolean(
     selectedCourierDescriptor?.supportsDeliveryProposals,
   );
+  const [isPackingBeforeDispatch, setIsPackingBeforeDispatch] = useState(false);
+  const isPackAndDispatch =
+    detail.order.status === OrderStatus.PAID && Boolean(onEnsureOrderPacked);
   const wzaProposalsQuery = useWzaDeliveryProposalsQuery(
     detail.order.id,
     effectiveCourierId || undefined,
     supportsDeliveryProposals &&
-      detail.order.status === OrderStatus.PACKED &&
+      (detail.order.status === OrderStatus.PACKED || isPackAndDispatch) &&
       !detail.shipment,
   );
 
@@ -303,13 +313,14 @@ export function ShipmentDispatchPanel({
   };
 
   const canAttemptDispatch =
-    detail.order.status === OrderStatus.PACKED &&
+    (detail.order.status === OrderStatus.PACKED || isPackAndDispatch) &&
     (activeCouriers.length > 0 || isAllegroOrder) &&
     !hasExistingShipment &&
     !isBlockedByConflict &&
     !isBlockedByCod;
 
   const isInFlight =
+    isPackingBeforeDispatch ||
     dispatchMutation.isPending ||
     dispatchStatus?.status === "PENDING" ||
     dispatchStatus?.status === "PROCESSING" ||
@@ -362,20 +373,38 @@ export function ShipmentDispatchPanel({
     }
     lastSubmittedPayloadRef.current = payloadSignature;
 
-    dispatchMutation.mutate(
-      {
-        payload: requestPayload,
-        idempotencyKey: keyToSend,
-      },
-      {
-        onSuccess: (accepted) => {
-          setActiveDispatchId(accepted.dispatchId);
+    const submitDispatch = () => {
+      dispatchMutation.mutate(
+        {
+          payload: requestPayload,
+          idempotencyKey: keyToSend,
         },
-        onError: () => {
-          playPackingErrorSound(soundEnabled);
+        {
+          onSuccess: (accepted) => {
+            setActiveDispatchId(accepted.dispatchId);
+          },
+          onError: () => {
+            playPackingErrorSound(soundEnabled);
+          },
         },
-      },
-    );
+      );
+    };
+
+    if (isPackAndDispatch && onEnsureOrderPacked) {
+      setIsPackingBeforeDispatch(true);
+      void onEnsureOrderPacked()
+        .then((packed) => {
+          if (packed) {
+            submitDispatch();
+          }
+        })
+        .finally(() => {
+          setIsPackingBeforeDispatch(false);
+        });
+      return;
+    }
+
+    submitDispatch();
   };
 
   const handleStartFreshDispatchAttempt = () => {
@@ -397,6 +426,19 @@ export function ShipmentDispatchPanel({
   const hasLabel =
     Boolean(detail.shipment?.hasLabel) ||
     Boolean(dispatchStatus?.shipment?.labelFormat);
+
+  const nextOrderAction =
+    hasNextOrder && onSelectNextOrder ? (
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={onSelectNextOrder}
+      >
+        <span>{t("nextOrderButton")}</span>
+        <ArrowRight aria-hidden="true" className="size-3.5" />
+      </Button>
+    ) : undefined;
 
   return (
     <Card>
@@ -422,7 +464,7 @@ export function ShipmentDispatchPanel({
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}
           />
-        ) : detail.order.status !== OrderStatus.PACKED ? (
+        ) : detail.order.status !== OrderStatus.PACKED && !isPackAndDispatch ? (
           <p role="status" className="text-xs text-muted-foreground">
             {t("requiresPacked")}
           </p>
@@ -447,10 +489,11 @@ export function ShipmentDispatchPanel({
             trackingNumber={trackingNumber}
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}
+            extraAction={nextOrderAction}
           />
         ) : null}
 
-        {detail.order.status === OrderStatus.PACKED &&
+        {(detail.order.status === OrderStatus.PACKED || isPackAndDispatch) &&
         !hasExistingShipment &&
         isBlockedByConflict ? (
           <div
@@ -465,7 +508,7 @@ export function ShipmentDispatchPanel({
           </div>
         ) : null}
 
-        {detail.order.status === OrderStatus.PACKED &&
+        {(detail.order.status === OrderStatus.PACKED || isPackAndDispatch) &&
         !hasExistingShipment &&
         !isBlockedByConflict &&
         isBlockedByCod ? (
@@ -538,6 +581,7 @@ export function ShipmentDispatchPanel({
         {canAttemptDispatch ? (
           <ShipmentDispatchForm
             isAllegroOrder={isAllegroOrder}
+            isPackAndDispatch={isPackAndDispatch}
             boundParentName={
               isBoundCourierSelected ? orderIntegration?.name : undefined
             }
@@ -610,6 +654,7 @@ export function ShipmentDispatchPanel({
             trackingNumber={trackingNumber}
             trackingUrl={trackingUrl}
             hasLabel={hasLabel}
+            handoverAction={nextOrderAction}
             onStartFreshDispatchAttempt={handleStartFreshDispatchAttempt}
           />
         ) : null}

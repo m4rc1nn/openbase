@@ -218,7 +218,14 @@ export function useProductsBulkEdit() {
     const base =
       saved && saved.length > 0 ? saved : [...DEFAULT_VARIANT_FIELDS];
     const filtered = base.filter((id) => {
-      if (id === "stockQuantity" && !canEditStock) return false;
+      if (
+        (id === "stockQuantity" ||
+          id === "safetyStock" ||
+          id === "minStockAlert") &&
+        !canEditStock
+      ) {
+        return false;
+      }
       if (id === "purchasePriceGross" && !purchaseCostEnabled) return false;
       return true;
     });
@@ -361,10 +368,17 @@ export function useProductsBulkEdit() {
 
   const hasStockEdits = useMemo(
     () =>
-      activeVariantFields.includes("stockQuantity") &&
       dirtyVariantRows.some((row) => {
         const draft = variantDrafts[row.variantId];
-        return draft ? isVariantFieldDirty("stockQuantity", draft, row) : false;
+        if (!draft) return false;
+        return (
+          (activeVariantFields.includes("stockQuantity") &&
+            isVariantFieldDirty("stockQuantity", draft, row)) ||
+          (activeVariantFields.includes("safetyStock") &&
+            isVariantFieldDirty("safetyStock", draft, row)) ||
+          (activeVariantFields.includes("minStockAlert") &&
+            isVariantFieldDirty("minStockAlert", draft, row))
+        );
       }),
     [activeVariantFields, dirtyVariantRows, variantDrafts],
   );
@@ -623,6 +637,8 @@ export function useProductsBulkEdit() {
           priceGross?: number;
           currency?: string;
           stockQuantity?: number;
+          safetyStock?: number;
+          minStockAlert?: number | null;
           expectedStockVersion?: number;
         } = {
           productId: row.productId,
@@ -680,14 +696,31 @@ export function useProductsBulkEdit() {
           }
         }
 
-        if (
-          canEditStock &&
-          activeVariantSet.has("stockQuantity") &&
-          isVariantFieldDirty("stockQuantity", draft, row) &&
-          row.stockVersion !== null
-        ) {
-          item.stockQuantity = Number(draft.stockQuantity.trim());
-          item.expectedStockVersion = row.stockVersion;
+        if (canEditStock && row.stockVersion !== null) {
+          const stockDirty =
+            activeVariantSet.has("stockQuantity") &&
+            isVariantFieldDirty("stockQuantity", draft, row);
+          const safetyDirty =
+            activeVariantSet.has("safetyStock") &&
+            isVariantFieldDirty("safetyStock", draft, row);
+          const minAlertDirty =
+            activeVariantSet.has("minStockAlert") &&
+            isVariantFieldDirty("minStockAlert", draft, row);
+
+          if (stockDirty) {
+            item.stockQuantity = Number(draft.stockQuantity.trim());
+          }
+          if (safetyDirty) {
+            item.safetyStock = Number(draft.safetyStock.trim());
+          }
+          if (minAlertDirty) {
+            const trimmedAlert = draft.minStockAlert.trim();
+            item.minStockAlert =
+              trimmedAlert.length > 0 ? Number(trimmedAlert) : null;
+          }
+          if (stockDirty || safetyDirty || minAlertDirty) {
+            item.expectedStockVersion = row.stockVersion;
+          }
         }
 
         variantPayloads.push(item);
