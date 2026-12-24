@@ -11,12 +11,14 @@ import {
   CreateProductRequestSchema,
   CreateProductVariantInputSchema,
   ListProductsResponseSchema,
+  ListStorageVariantsResponseSchema,
   ProblemDetailsSchema,
   ProductDetailResponseSchema,
   ProductListingSchema,
   ProductListQuerySchema,
   ProductSummarySchema,
   ProductVariantSchema,
+  StorageVariantsQuerySchema,
   UpdateProductListingRequestSchema,
   UpdateProductRequestSchema,
   UpdateProductVariantRequestSchema,
@@ -88,6 +90,34 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       return getService().listProducts(request.auth, request.query);
+    },
+  );
+
+  fastify.get(
+    "/products/variants",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["products:read"]),
+      ],
+      schema: {
+        tags: ["Products"],
+        summary:
+          "List flat physical storage variants with sales velocity, planned incoming quantities, and min stock alerts",
+        querystring: StorageVariantsQuerySchema,
+        response: {
+          200: ListStorageVariantsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request) => {
+      if (!request.auth) {
+        throw new UnauthorizedError("Authentication credentials are required.");
+      }
+      return getService().listStorageVariants(request.auth, request.query);
     },
   );
 

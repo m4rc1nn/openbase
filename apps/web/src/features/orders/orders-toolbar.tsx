@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   IntegrationType,
   OrderStatus,
@@ -15,17 +14,12 @@ import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
   DataTableToolbar,
-  DEFAULT_TABLE_PAGE_SIZE,
   FilterChip,
   FilterOptionButton,
-  resolveQueryLimit,
   type TablePageSizeSetting,
 } from "@/components/data-table";
-import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
-import { prefetchOrdersList } from "@/lib/prefetch";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
@@ -143,7 +137,6 @@ export function OrdersToolbar({
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
-  const queryClient = useQueryClient();
 
   const isIntegrationsForbidden =
     isApiProblemError(integrationsError) &&
@@ -196,7 +189,14 @@ export function OrdersToolbar({
   }, []);
 
   const hasDateFilter = Boolean(filters.createdFrom || filters.createdTo);
+  const hasStatusFilter = Boolean(filters.status || filters.statusGroup);
+  const statusChipLabel = filters.status
+    ? t(`status.${filters.status}`)
+    : activeTabId && activeTabId !== "all"
+      ? t(`toolbar.tabs.${activeTabId}`)
+      : null;
   const panelFilterCount =
+    (hasStatusFilter ? 1 : 0) +
     (filters.paymentStatus ? 1 : 0) +
     (filters.integrationId ? 1 : 0) +
     (hasDateFilter ? 1 : 0);
@@ -212,6 +212,19 @@ export function OrdersToolbar({
   const activeFilterChips =
     panelFilterCount > 0 ? (
       <>
+        {hasStatusFilter && statusChipLabel ? (
+          <FilterChip
+            label={t("table.columns.status")}
+            value={statusChipLabel}
+            removeAriaLabel={tTable("removeFilter", {
+              label: statusChipLabel,
+            })}
+            onRemove={() =>
+              onFilterChange({ status: null, statusGroup: null }, "push")
+            }
+          />
+        ) : null}
+
         {filters.paymentStatus ? (
           <FilterChip
             label={t("toolbar.paymentLabel")}
@@ -264,52 +277,42 @@ export function OrdersToolbar({
         activeFilterCount={activeFilterCount}
         onClearFilters={onClearFilters}
         actions={actions}
-        pills={
-          <UnderlineTabBar
-            ariaLabel={t("toolbar.taskTabsAria")}
-            items={TASK_TABS.map((tab) => ({
-              id: tab.id,
-              label: t(`toolbar.tabs.${tab.id}`),
-              count: counts?.[tab.countKey],
-              active: activeTabId === tab.id,
-              onSelect: () =>
-                onFilterChange(
-                  { status: null, statusGroup: tab.group },
-                  "push",
-                ),
-              onPrefetch: () =>
-                prefetchOrdersList(queryClient, {
-                  ...(filters.paymentStatus
-                    ? { paymentStatus: filters.paymentStatus }
-                    : {}),
-                  ...(filters.integrationId
-                    ? { integrationId: filters.integrationId }
-                    : {}),
-                  ...(filters.search ? { search: filters.search } : {}),
-                  ...(filters.createdFrom
-                    ? { createdFrom: filters.createdFrom }
-                    : {}),
-                  ...(filters.createdTo
-                    ? { createdTo: filters.createdTo }
-                    : {}),
-                  ...(tab.group ? { statusGroup: tab.group } : {}),
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            }))}
-            trailing={
-              filters.status && activeTabId === null ? (
-                <Badge variant="secondary" className="h-7 px-2.5 text-xs">
-                  {t(`status.${filters.status}`)}
-                </Badge>
-              ) : undefined
-            }
-          />
-        }
         filterPanelActiveCount={panelFilterCount}
         activeFilterChips={activeFilterChips}
         filterPanel={
           <div className="space-y-4">
             <div className="space-y-2">
+              <span className="block text-xs font-semibold text-foreground">
+                {t("table.columns.status")}
+              </span>
+              <div
+                role="group"
+                aria-label={t("toolbar.taskTabsAria")}
+                className="flex flex-wrap gap-1.5"
+              >
+                {TASK_TABS.map((tab) => {
+                  const count = counts?.[tab.countKey];
+                  const baseLabel = t(`toolbar.tabs.${tab.id}`);
+                  const label =
+                    count !== undefined ? `${baseLabel} (${count})` : baseLabel;
+                  return (
+                    <FilterOptionButton
+                      key={tab.id}
+                      label={label}
+                      selected={activeTabId === tab.id}
+                      onClick={() =>
+                        onFilterChange(
+                          { status: null, statusGroup: tab.group },
+                          "push",
+                        )
+                      }
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t pt-3.5">
               <span className="block text-xs font-semibold text-foreground">
                 {t("toolbar.dateRangeLabel")}
               </span>

@@ -194,15 +194,33 @@ export function ProductsTable({
         ),
         cell: ({ row }) => {
           const stock = summarizeProductStock(row.original.variants);
+          const plannedTotal = row.original.variants.reduce(
+            (sum, v) => sum + (v.plannedIncomingQuantity ?? 0),
+            0,
+          );
           return (
-            <div className="text-right font-medium tabular-nums">
-              {stock.sellable <= 0 ? (
-                <Badge variant="destructive" className="tabular-nums">
-                  {stock.sellable}
-                </Badge>
-              ) : (
-                stock.sellable
-              )}
+            <div className="space-y-0.5 text-right font-medium tabular-nums">
+              <div>
+                {stock.sellable <= 0 ? (
+                  <Badge variant="destructive" className="tabular-nums">
+                    {stock.sellable}
+                  </Badge>
+                ) : (
+                  stock.sellable
+                )}
+              </div>
+              {plannedTotal > 0 ? (
+                <div>
+                  <Badge
+                    variant="outline"
+                    className="border-blue-500/35 bg-blue-500/10 px-1.5 py-0 text-[10px] font-medium text-blue-700 tabular-nums dark:text-blue-300"
+                  >
+                    {t("variantsTable.plannedIncoming", {
+                      count: plannedTotal,
+                    })}
+                  </Badge>
+                </div>
+              ) : null}
             </div>
           );
         },

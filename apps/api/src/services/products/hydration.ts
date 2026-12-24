@@ -1,6 +1,8 @@
 import {
   and,
   asc,
+  deliveries,
+  deliveryItems,
   eq,
   getBundleComponentsMapInTx,
   gt,
@@ -8,8 +10,10 @@ import {
   integrations,
   inventoryLevels,
   inventoryLots,
+  inventoryReservations,
   isNotNull,
   isNull,
+  orders,
   productBundleComponents,
   productListings,
   products,
@@ -23,6 +27,7 @@ import {
   computeBundleSellableStock,
   computeSellableStock,
   computeUnreservedStock,
+  DeliveryStatus,
   isValidIsoCalendarDate,
   ProductStatus,
   ProductVariantKind,
@@ -130,6 +135,128 @@ export function validateInitialStockExpiresAtOrThrow(
 }
 
 export const NEAR_EXPIRY_CUTOFF_SQL = sql`(CURRENT_DATE + INTERVAL '2 months')::date`;
+export const EXPIRED_CUTOFF_SQL = sql`CURRENT_DATE`;
+
+export interface VariantOperationalMetrics {
+  readonly plannedIncomingQuantity: number;
+  readonly plannedDeliveriesCount: number;
+  readonly nextPlannedAt: string | null;
+  readonly sold7d: number;
+  readonly sold30d: number;
+  readonly lastSoldAt: string | null;
+}
+
+export async function loadVariantOperationalMetrics(
+  dbOrTx: Pick<DbClient, "select">,
+  accountId: string,
+  variantIds: readonly string[],
+): Promise<Map<string, VariantOperationalMetrics>> {
+  const result = new Map<string, VariantOperationalMetrics>();
+  if (variantIds.length === 0) {
+    return result;
+  }
+
+  const [plannedRows, salesRows] = await Promise.all([
+    dbOrTx
+      .select({
+        variantId: deliveryItems.variantId,
+        plannedQty: sql<number>`COALESCE(SUM(${deliveryItems.quantity}), 0)::integer`,
+        deliveriesCount: sql<number>`COUNT(DISTINCT ${deliveries.id})::integer`,
+        nextPlannedAt: sql<
+          string | null
+        >`MIN(COALESCE(${deliveries.plannedAt}, ${deliveries.createdAt}))::text`,
+      })
+      .from(deliveryItems)
+      .innerJoin(
+        deliveries,
+        and(
+          eq(deliveries.accountId, deliveryItems.accountId),
+          eq(deliveries.id, deliveryItems.deliveryId),
+        ),
+      )
+      .where(
+        and(
+          eq(deliveryItems.accountId, accountId),
+          inArray(deliveryItems.variantId, [...variantIds]),
+          eq(deliveries.status, DeliveryStatus.DRAFT),
+          isNull(deliveries.deletedAt),
+        ),
+      )
+      .groupBy(deliveryItems.variantId),
+    dbOrTx
+      .select({
+        variantId: inventoryReservations.variantId,
+        sold7d: sql<number>`COALESCE(SUM(CASE WHEN COALESCE(${orders.externalCreatedAt}, ${orders.createdAt}) >= NOW() - INTERVAL '7 days' THEN ${inventoryReservations.quantity} ELSE 0 END), 0)::integer`,
+        sold30d: sql<number>`COALESCE(SUM(${inventoryReservations.quantity}), 0)::integer`,
+        lastSoldAt: sql<
+          string | null
+        >`MAX(COALESCE(${orders.externalCreatedAt}, ${orders.createdAt}))::text`,
+      })
+      .from(inventoryReservations)
+      .innerJoin(
+        orders,
+        and(
+          eq(orders.accountId, inventoryReservations.accountId),
+          eq(orders.id, inventoryReservations.orderId),
+        ),
+      )
+      .where(
+        and(
+          eq(inventoryReservations.accountId, accountId),
+          inArray(inventoryReservations.variantId, [...variantIds]),
+          inArray(inventoryReservations.status, ["ACTIVE", "FULFILLED"]),
+          inArray(orders.status, ["PAID", "PACKED", "DISPATCHED", "DELIVERED"]),
+          isNull(orders.deletedAt),
+          sql`COALESCE(${orders.externalCreatedAt}, ${orders.createdAt}) >= NOW() - INTERVAL '30 days'`,
+        ),
+      )
+      .groupBy(inventoryReservations.variantId),
+  ]);
+
+  const normalizeIso = (raw: string | null): string | null => {
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  };
+
+  for (const row of plannedRows) {
+    result.set(row.variantId, {
+      plannedIncomingQuantity: Number(row.plannedQty ?? 0),
+      plannedDeliveriesCount: Number(row.deliveriesCount ?? 0),
+      nextPlannedAt: normalizeIso(row.nextPlannedAt),
+      sold7d: 0,
+      sold30d: 0,
+      lastSoldAt: null,
+    });
+  }
+
+  for (const row of salesRows) {
+    const prev = result.get(row.variantId);
+    result.set(row.variantId, {
+      plannedIncomingQuantity: prev?.plannedIncomingQuantity ?? 0,
+      plannedDeliveriesCount: prev?.plannedDeliveriesCount ?? 0,
+      nextPlannedAt: prev?.nextPlannedAt ?? null,
+      sold7d: Number(row.sold7d ?? 0),
+      sold30d: Number(row.sold30d ?? 0),
+      lastSoldAt: normalizeIso(row.lastSoldAt),
+    });
+  }
+
+  return result;
+}
+
+export function computeDaysOfStockLeft(
+  sellable: number,
+  sold30d: number,
+): number | null {
+  if (sold30d <= 0) {
+    return null;
+  }
+  if (sellable <= 0) {
+    return 0;
+  }
+  return Math.floor(sellable / (sold30d / 30));
+}
 
 export async function hydrateProductSummaries(
   dbOrTx: Pick<DbClient, "select">,
@@ -168,23 +295,27 @@ export async function hydrateProductSummaries(
           )
       : [];
 
-  const levels =
+  const [levels, operationalMetricsMap] =
     variantIds.length > 0
-      ? await dbOrTx
-          .select({
-            variantId: inventoryLevels.variantId,
-            onHand: inventoryLevels.onHand,
-            reserved: inventoryLevels.reserved,
-            safetyStock: inventoryLevels.safetyStock,
-          })
-          .from(inventoryLevels)
-          .where(
-            and(
-              eq(inventoryLevels.accountId, accountId),
-              inArray(inventoryLevels.variantId, variantIds),
+      ? await Promise.all([
+          dbOrTx
+            .select({
+              variantId: inventoryLevels.variantId,
+              onHand: inventoryLevels.onHand,
+              reserved: inventoryLevels.reserved,
+              safetyStock: inventoryLevels.safetyStock,
+              minStockAlert: inventoryLevels.minStockAlert,
+            })
+            .from(inventoryLevels)
+            .where(
+              and(
+                eq(inventoryLevels.accountId, accountId),
+                inArray(inventoryLevels.variantId, variantIds),
+              ),
             ),
-          )
-      : [];
+          loadVariantOperationalMetrics(dbOrTx, accountId, variantIds),
+        ])
+      : [[], new Map<string, VariantOperationalMetrics>()];
 
   const expirySummaries =
     variantIds.length > 0
@@ -272,6 +403,8 @@ export async function hydrateProductSummaries(
       reserved: number;
       unreserved: number;
       sellable: number;
+      safetyStock: number;
+      minStockAlert: number | null;
     }
   >();
 
@@ -281,6 +414,8 @@ export async function hydrateProductSummaries(
       reserved: 0,
       unreserved: 0,
       sellable: 0,
+      safetyStock: 0,
+      minStockAlert: null,
     };
     cur.onHand += lvl.onHand;
     cur.reserved += lvl.reserved;
@@ -290,6 +425,10 @@ export async function hydrateProductSummaries(
       lvl.reserved,
       lvl.safetyStock,
     );
+    cur.safetyStock += lvl.safetyStock;
+    if (lvl.minStockAlert !== null && lvl.minStockAlert !== undefined) {
+      cur.minStockAlert = lvl.minStockAlert;
+    }
     totalsMap.set(lvl.variantId, cur);
   }
 
@@ -528,6 +667,17 @@ export async function hydrateProductSummaries(
       }
     }
 
+    const standardTotals = totalsMap.get(v.id);
+    const metrics = operationalMetricsMap.get(v.id);
+    const sold7d = metrics?.sold7d ?? 0;
+    const sold30d = metrics?.sold30d ?? 0;
+    const safetyStock = isBundle ? 0 : (standardTotals?.safetyStock ?? 0);
+    const minStockAlert = isBundle
+      ? null
+      : (standardTotals?.minStockAlert ?? null);
+    const isBelowMinStock =
+      !isBundle && minStockAlert !== null && totalSellable < minStockAlert;
+
     const dto: ProductVariant = {
       id: v.id,
       accountId: v.accountId,
@@ -551,6 +701,16 @@ export async function hydrateProductSummaries(
       totalReserved,
       totalUnreserved,
       totalSellable,
+      safetyStock,
+      minStockAlert,
+      isBelowMinStock,
+      plannedIncomingQuantity: metrics?.plannedIncomingQuantity ?? 0,
+      plannedDeliveriesCount: metrics?.plannedDeliveriesCount ?? 0,
+      nextPlannedAt: metrics?.nextPlannedAt ?? null,
+      sold7d,
+      sold30d,
+      daysOfStockLeft: computeDaysOfStockLeft(totalSellable, sold30d),
+      lastSoldAt: metrics?.lastSoldAt ?? null,
       ...(isBundle ? { bundleComponents, bundleBottleneck } : {}),
       ...(usedInBundlesCount !== undefined ? { usedInBundlesCount } : {}),
       ...(usedInBundles !== undefined ? { usedInBundles } : {}),

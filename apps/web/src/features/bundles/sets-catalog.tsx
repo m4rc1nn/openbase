@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   BulkEditEntityType,
   ProductStatus,
@@ -42,7 +41,6 @@ import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
-import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import {
@@ -51,7 +49,6 @@ import {
 } from "@/features/products/use-products-queries";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { isApiProblemError } from "@/lib/api/errors";
-import { prefetchProductsList } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { CreateSetDialog } from "./create-set-dialog";
 import { SetsTable } from "./sets-table";
@@ -103,7 +100,6 @@ export function SetsCatalog() {
   const tTable = useTranslations("dataTable");
   const toast = useToast();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const pathname = usePathname() ?? "/sets";
   const searchParams = useSearchParams();
 
@@ -327,60 +323,7 @@ export function SetsCatalog() {
         searchAriaLabel={t("searchPlaceholder")}
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
-        pills={
-          <UnderlineTabBar
-            ariaLabel={t("pageTitle")}
-            items={[
-              {
-                id: "all",
-                label: t("filterAll"),
-                active: !status,
-                onSelect: () => handleFilterChange({ status: null }, "push"),
-                onPrefetch: () =>
-                  prefetchProductsList(queryClient, {
-                    kind: ProductVariantKind.BUNDLE,
-                    integrationId,
-                    search,
-                    limit: resolveQueryLimit(pageSize),
-                  }),
-              },
-              {
-                id: "active",
-                label: t("filterActive"),
-                active: status === ProductStatus.ACTIVE,
-                onSelect: () =>
-                  handleFilterChange({ status: ProductStatus.ACTIVE }, "push"),
-                onPrefetch: () =>
-                  prefetchProductsList(queryClient, {
-                    kind: ProductVariantKind.BUNDLE,
-                    status: ProductStatus.ACTIVE,
-                    integrationId,
-                    search,
-                    limit: resolveQueryLimit(pageSize),
-                  }),
-              },
-              {
-                id: "archived",
-                label: t("filterArchived"),
-                active: status === ProductStatus.ARCHIVED,
-                onSelect: () =>
-                  handleFilterChange(
-                    { status: ProductStatus.ARCHIVED },
-                    "push",
-                  ),
-                onPrefetch: () =>
-                  prefetchProductsList(queryClient, {
-                    kind: ProductVariantKind.BUNDLE,
-                    status: ProductStatus.ARCHIVED,
-                    integrationId,
-                    search,
-                    limit: resolveQueryLimit(pageSize),
-                  }),
-              },
-            ]}
-          />
-        }
-        filterPanelActiveCount={integrationId ? 1 : 0}
+        filterPanelActiveCount={(status ? 1 : 0) + (integrationId ? 1 : 0)}
         trailingMeta={
           <DataTablePageSizeSelect
             value={pageSize}
@@ -393,56 +336,126 @@ export function SetsCatalog() {
           />
         }
         activeFilterChips={
-          integrationId ? (
-            <FilterChip
-              label={t("allChannels")}
-              value={integrationLabel}
-              removeAriaLabel={tTable("removeFilter", {
-                label: integrationLabel,
-              })}
-              onRemove={() =>
-                handleFilterChange({ integrationId: null }, "push")
-              }
-            />
-          ) : undefined
-        }
-        filterPanel={
-          marketplaceIntegrations.length > 0 ? (
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-foreground">
-                {t("allChannels")}
-              </span>
-              <div
-                role="group"
-                aria-label={t("allChannels")}
-                className="flex flex-wrap gap-1.5"
-              >
-                <FilterOptionButton
+          status || integrationId ? (
+            <>
+              {status ? (
+                <FilterChip
+                  label={t("columns.status")}
+                  value={
+                    status === ProductStatus.ACTIVE
+                      ? t("filterActive")
+                      : t("filterArchived")
+                  }
+                  removeAriaLabel={tTable("removeFilter", {
+                    label:
+                      status === ProductStatus.ACTIVE
+                        ? t("filterActive")
+                        : t("filterArchived"),
+                  })}
+                  onRemove={() => handleFilterChange({ status: null }, "push")}
+                />
+              ) : null}
+              {integrationId ? (
+                <FilterChip
                   label={t("allChannels")}
-                  selected={!integrationId}
-                  onClick={() =>
+                  value={integrationLabel}
+                  removeAriaLabel={tTable("removeFilter", {
+                    label: integrationLabel,
+                  })}
+                  onRemove={() =>
                     handleFilterChange({ integrationId: null }, "push")
                   }
                 />
-                {marketplaceIntegrations.map((int) => (
-                  <FilterOptionButton
-                    key={int.id}
-                    label={int.name}
-                    selected={integrationId === int.id}
-                    onClick={() =>
-                      handleFilterChange(
-                        {
-                          integrationId:
-                            integrationId === int.id ? null : int.id,
-                        },
-                        "push",
-                      )
-                    }
-                  />
-                ))}
+              ) : null}
+            </>
+          ) : undefined
+        }
+        filterPanel={
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-foreground">
+                {t("columns.status")}
+              </span>
+              <div
+                role="group"
+                aria-label={t("columns.status")}
+                className="flex flex-wrap gap-1.5"
+              >
+                <FilterOptionButton
+                  label={t("filterAll")}
+                  selected={!status}
+                  onClick={() => handleFilterChange({ status: null }, "push")}
+                />
+                <FilterOptionButton
+                  label={t("filterActive")}
+                  selected={status === ProductStatus.ACTIVE}
+                  onClick={() =>
+                    handleFilterChange(
+                      {
+                        status:
+                          status === ProductStatus.ACTIVE
+                            ? null
+                            : ProductStatus.ACTIVE,
+                      },
+                      "push",
+                    )
+                  }
+                />
+                <FilterOptionButton
+                  label={t("filterArchived")}
+                  selected={status === ProductStatus.ARCHIVED}
+                  onClick={() =>
+                    handleFilterChange(
+                      {
+                        status:
+                          status === ProductStatus.ARCHIVED
+                            ? null
+                            : ProductStatus.ARCHIVED,
+                      },
+                      "push",
+                    )
+                  }
+                />
               </div>
             </div>
-          ) : undefined
+
+            {marketplaceIntegrations.length > 0 ? (
+              <div className="space-y-2 border-t pt-3.5">
+                <span className="block text-xs font-semibold text-foreground">
+                  {t("allChannels")}
+                </span>
+                <div
+                  role="group"
+                  aria-label={t("allChannels")}
+                  className="flex flex-wrap gap-1.5"
+                >
+                  <FilterOptionButton
+                    label={t("allChannels")}
+                    selected={!integrationId}
+                    onClick={() =>
+                      handleFilterChange({ integrationId: null }, "push")
+                    }
+                  />
+                  {marketplaceIntegrations.map((int) => (
+                    <FilterOptionButton
+                      key={int.id}
+                      label={int.name}
+                      selected={integrationId === int.id}
+                      onClick={() =>
+                        handleFilterChange(
+                          {
+                            integrationId:
+                              integrationId === int.id ? null : int.id,
+                          },
+                          "push",
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
         }
       />
 

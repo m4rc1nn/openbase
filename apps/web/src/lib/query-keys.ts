@@ -8,6 +8,7 @@ import type {
   MarketplaceOffersQuery,
   OrderListQuery,
   ProductListQuery,
+  StorageVariantsQuery,
 } from "@openbase/contracts";
 
 export const queryKeys = {
@@ -102,6 +103,13 @@ export const queryKeys = {
     ): readonly ["products", "list", ProductListQuery] => [
       "products",
       "list",
+      filters,
+    ],
+    variants: (
+      filters: StorageVariantsQuery = {},
+    ): readonly ["products", "variants", StorageVariantsQuery] => [
+      "products",
+      "variants",
       filters,
     ],
     detail: (productId: string): readonly ["products", "detail", string] => [

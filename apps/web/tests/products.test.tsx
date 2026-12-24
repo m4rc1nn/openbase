@@ -3,6 +3,7 @@ import {
   ProductStockStatus,
   type ProductSummary,
   type ProductVariant,
+  type StorageVariantRow,
 } from "@openbase/contracts";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -18,6 +19,7 @@ import {
 import { ProductExpandedRow } from "@/features/products/product-expanded-row";
 import { ProductsTable } from "@/features/products/products-table";
 import { ProductsToolbar } from "@/features/products/products-toolbar";
+import { StorageVariantsTable } from "@/features/products/storage-variants-table";
 import { createTestWrapper } from "./test-utils";
 
 function makeVariant(overrides: Partial<ProductVariant> = {}): ProductVariant {
@@ -131,6 +133,7 @@ describe("Products URL filters", () => {
       status: ProductStatus.ACTIVE,
       stockStatus: ProductStockStatus.LOW_STOCK,
       nearExpiryOnly: true,
+      expiryStatus: "NEAR_EXPIRY",
       integrationId: "int-1",
       search: "nike",
     });
@@ -148,8 +151,9 @@ describe("Products URL filters", () => {
 });
 
 describe("ProductsToolbar", () => {
-  it("renders lifecycle tabs, stock status filter, and near-expiry chip", () => {
+  it("keeps lifecycle, expiry, and stock filters inside the Filters popover and toggles view mode", () => {
     const onFilterChange = vi.fn();
+    const onViewModeChange = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
     render(
@@ -157,11 +161,25 @@ describe("ProductsToolbar", () => {
         filters={{}}
         marketplaceIntegrations={[]}
         nearExpiryProductsCount={2}
+        viewMode="variants"
+        onViewModeChange={onViewModeChange}
         onFilterChange={onFilterChange}
         onClearFilters={vi.fn()}
       />,
       { wrapper },
     );
+
+    // No top-level underline tabs or standalone alert chip
+    expect(screen.queryByRole("button", { name: "Active" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /near expiry/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Low stock" })).toBeNull();
+
+    // View mode toggle is visible in toolbar
+    fireEvent.click(screen.getByRole("button", { name: "Products" }));
+    expect(onViewModeChange).toHaveBeenCalledWith("products");
+
+    // Open Filters popover
+    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Active" }));
     expect(onFilterChange).toHaveBeenCalledWith(
@@ -171,16 +189,19 @@ describe("ProductsToolbar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /near expiry/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
-      { nearExpiryOnly: true },
+      { expiryStatus: "NEAR_EXPIRY", nearExpiryOnly: null },
       "push",
     );
 
-    expect(screen.queryByRole("button", { name: "Low stock" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
     fireEvent.click(screen.getByRole("button", { name: "Low stock" }));
     expect(onFilterChange).toHaveBeenCalledWith(
       { stockStatus: ProductStockStatus.LOW_STOCK },
+      "push",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Below min stock" }));
+    expect(onFilterChange).toHaveBeenCalledWith(
+      { stockStatus: ProductStockStatus.BELOW_MIN_ALERT },
       "push",
     );
   });
@@ -406,5 +427,57 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(giftEditLink.getAttribute("href")).toBe(
       `/sets/${sharedSet.productId}?variantId=${sharedSet.variantId}`,
     );
+  });
+});
+
+describe("StorageVariantsTable (Flat variants view with planned stock, min alert, and sales velocity)", () => {
+  it("renders planned incoming badge, min stock alert badge, and 30d sales with days left", () => {
+    const row: StorageVariantRow = {
+      ...makeVariant({
+        totalOnHand: 8,
+        totalReserved: 2,
+        totalSellable: 6,
+        minStockAlert: 10,
+        isBelowMinStock: true,
+        plannedIncomingQuantity: 25,
+        plannedDeliveriesCount: 1,
+        nextPlannedAt: "2026-12-28T10:00:00.000Z",
+        sold7d: 5,
+        sold30d: 18,
+        daysOfStockLeft: 10,
+        lastSoldAt: "2026-12-24T08:00:00.000Z",
+      }),
+      productName: "Nike Dri-FIT T-Shirt",
+      productCategory: "Apparel",
+      productImageUrl: null,
+      productStatus: ProductStatus.ACTIVE,
+      productVariantCount: 2,
+      linkedIntegrations: [],
+    };
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <StorageVariantsTable
+        variants={[row]}
+        totalCount={1}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedVariantId={null}
+        onToggleExpand={vi.fn()}
+        onAdjustStock={vi.fn()}
+        onConnectOffer={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("Nike Dri-FIT T-Shirt · Black / M")).toBeDefined();
+    expect(screen.getByText("Min 10")).toBeDefined();
+    expect(screen.getByText("+25 planned")).toBeDefined();
+    expect(screen.getByText("18 sold")).toBeDefined();
+    expect(screen.getByText("~10 d. left")).toBeDefined();
+    expect(screen.getByText("6 avail.")).toBeDefined();
   });
 });

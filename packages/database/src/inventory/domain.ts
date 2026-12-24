@@ -85,6 +85,8 @@ export function hashStockAdjustmentRequest(
           quantity: input.quantity,
           expectedStockVersion: input.expectedStockVersion,
           safetyStock: input.safetyStock ?? null,
+          minStockAlert:
+            input.minStockAlert === undefined ? "__OMIT__" : input.minStockAlert,
           expiresAt: input.expiresAt ?? null,
           reason: input.reason,
         }
@@ -228,6 +230,7 @@ function toInventoryLevelDto(params: {
     reserved: level.reserved,
     unreserved: computeUnreservedStock(level.onHand, level.reserved),
     safetyStock: level.safetyStock,
+    minStockAlert: level.minStockAlert ?? null,
     sellable: computeSellableStock(
       level.onHand,
       level.reserved,
@@ -688,6 +691,7 @@ export async function applyStockAdjustmentInTx(
 
   let deltaOnHand: number;
   let newSafetyStock = level.safetyStock;
+  let newMinStockAlert = level.minStockAlert;
   let movementType: InventoryMovementType = InventoryMovementType.ADJUSTMENT;
 
   if (input.mode === "SET") {
@@ -700,6 +704,9 @@ export async function applyStockAdjustmentInTx(
     deltaOnHand = input.quantity - level.onHand;
     if (input.safetyStock !== undefined) {
       newSafetyStock = input.safetyStock;
+    }
+    if (input.minStockAlert !== undefined) {
+      newMinStockAlert = input.minStockAlert;
     }
     if (params.movementTypeOverride) {
       movementType = params.movementTypeOverride;
@@ -732,6 +739,7 @@ export async function applyStockAdjustmentInTx(
     .set({
       onHand: newOnHand,
       safetyStock: newSafetyStock,
+      minStockAlert: newMinStockAlert,
       stockVersion: newStockVersion,
       updatedAt: now,
     })

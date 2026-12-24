@@ -187,6 +187,8 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
 
   const nearExpiryCount =
     productsSummaryQuery.data?.summary?.nearExpiryProductsCount ?? 0;
+  const belowMinStockCount =
+    productsSummaryQuery.data?.summary?.belowMinStockVariantsCount ?? 0;
   const unlinkedOffersCount = offersSummaryQuery.data?.summary?.unlinked ?? 0;
 
   const attentionItems = useMemo(() => {
@@ -218,10 +220,20 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
           "bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-200",
       });
     }
+    if (canReadProducts && belowMinStockCount > 0) {
+      items.push({
+        id: "below-min-stock",
+        href: "/products?stockStatus=BELOW_MIN_ALERT",
+        count: belowMinStockCount,
+        label: tOverview("belowMinStockVariants"),
+        pillClass:
+          "bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
+      });
+    }
     if (canReadProducts && nearExpiryCount > 0) {
       items.push({
         id: "near-expiry-products",
-        href: "/products?nearExpiry=true",
+        href: "/products?expiryStatus=NEAR_EXPIRY",
         count: nearExpiryCount,
         label: tOverview("nearExpiryProducts"),
         pillClass:
@@ -231,6 +243,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
 
     return items;
   }, [
+    belowMinStockCount,
     canReadOrders,
     canReadProducts,
     nearExpiryCount,

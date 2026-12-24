@@ -28,7 +28,10 @@ import { queryKeys } from "@/lib/query-keys";
 
 const initialCursor: string | undefined = undefined;
 
-export function useInfiniteDeliveries(filters: DeliveriesQuery) {
+export function useInfiniteDeliveries(
+  filters: DeliveriesQuery,
+  enabled = true,
+) {
   return useInfiniteQuery({
     queryKey: queryKeys.deliveries.list(filters),
     initialPageParam: initialCursor,
@@ -44,6 +47,7 @@ export function useInfiniteDeliveries(filters: DeliveriesQuery) {
       lastPage.pageInfo.hasMore
         ? (lastPage.pageInfo.nextCursor ?? undefined)
         : undefined,
+    enabled,
     placeholderData: keepPreviousData,
   });
 }

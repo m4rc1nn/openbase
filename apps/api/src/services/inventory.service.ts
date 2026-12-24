@@ -256,6 +256,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           row.level.reserved,
         ),
         safetyStock: row.level.safetyStock,
+        minStockAlert: row.level.minStockAlert ?? null,
         sellable: computeSellableStock(
           row.level.onHand,
           row.level.reserved,

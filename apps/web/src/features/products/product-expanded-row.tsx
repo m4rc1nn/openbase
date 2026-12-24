@@ -367,7 +367,11 @@ export function ProductExpandedRow({
                   </div>
                   <VariantStockCounters variant={variant} />
                   <div className="border-t pt-3">
-                    <VariantLotsList variantId={variant.id} />
+                    <VariantLotsList
+                      variantId={variant.id}
+                      variantSku={variant.sku}
+                      plannedIncomingQuantity={variant.plannedIncomingQuantity}
+                    />
                   </div>
                   <div className="border-t pt-3">
                     <VariantMovementsSection

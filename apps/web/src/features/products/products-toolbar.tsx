@@ -1,43 +1,48 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import {
+  ProductExpiryFilter,
   ProductStatus,
   ProductStockStatus,
-  ProductVariantKind,
   type Integration,
 } from "@openbase/contracts";
-import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   DataTablePageSizeSelect,
   DataTableToolbar,
-  DEFAULT_TABLE_PAGE_SIZE,
   FilterChip,
   FilterOptionButton,
-  resolveQueryLimit,
   type TablePageSizeSetting,
 } from "@/components/data-table";
-import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
-import { Button } from "@/components/ui/button";
-import { prefetchProductsList } from "@/lib/prefetch";
-import { cn } from "@/lib/utils";
+import type { StorageViewMode } from "@/stores/ui-store";
 import {
   countActiveProductFilters,
   type ProductsUrlFilters,
   type ProductsUrlPatch,
 } from "./filters";
+import { StorageViewToggle } from "./storage-view-toggle";
 
 const STOCK_STATUS_OPTIONS: readonly ProductStockStatus[] = [
   ProductStockStatus.IN_STOCK,
+  ProductStockStatus.BELOW_MIN_ALERT,
   ProductStockStatus.LOW_STOCK,
   ProductStockStatus.OUT_OF_STOCK,
+  ProductStockStatus.PLANNED_INCOMING,
+];
+
+const EXPIRY_FILTER_OPTIONS: readonly ProductExpiryFilter[] = [
+  ProductExpiryFilter.NEAR_EXPIRY,
+  ProductExpiryFilter.EXPIRED,
+  ProductExpiryFilter.WITH_EXPIRY,
+  ProductExpiryFilter.NO_EXPIRY,
 ];
 
 export interface ProductsToolbarProps {
   readonly filters: ProductsUrlFilters;
   readonly marketplaceIntegrations: readonly Integration[];
   readonly nearExpiryProductsCount?: number;
+  readonly viewMode?: StorageViewMode;
+  readonly onViewModeChange?: (mode: StorageViewMode) => void;
   readonly pageSize?: TablePageSizeSetting;
   readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly totalCount?: number;
@@ -56,7 +61,8 @@ export interface ProductsToolbarProps {
 export function ProductsToolbar({
   filters,
   marketplaceIntegrations,
-  nearExpiryProductsCount = 0,
+  viewMode,
+  onViewModeChange,
   pageSize,
   onPageSizeChange,
   totalCount,
@@ -69,9 +75,11 @@ export function ProductsToolbar({
 }: ProductsToolbarProps) {
   const t = useTranslations("products");
   const tTable = useTranslations("dataTable");
-  const queryClient = useQueryClient();
 
   const activeFilterCount = countActiveProductFilters(filters);
+  const effectiveExpiry =
+    filters.expiryStatus ??
+    (filters.nearExpiryOnly ? ProductExpiryFilter.NEAR_EXPIRY : undefined);
 
   const selectedIntegration = filters.integrationId
     ? marketplaceIntegrations.find((i) => i.id === filters.integrationId)
@@ -79,21 +87,48 @@ export function ProductsToolbar({
   const integrationLabel = selectedIntegration
     ? selectedIntegration.name
     : t("toolbar.allChannels");
+  const statusLabel = filters.status
+    ? t(`status.${filters.status}`)
+    : t("toolbar.pillAll");
   const stockStatusLabel = filters.stockStatus
     ? t(`stockStatus.${filters.stockStatus}`)
     : t("toolbar.allStock");
-
-  const isAllActive = !filters.status;
-  const isActivePill = filters.status === ProductStatus.ACTIVE;
-  const isArchivedPill = filters.status === ProductStatus.ARCHIVED;
-  const isNearExpiryActive = Boolean(filters.nearExpiryOnly);
+  const expiryLabel = effectiveExpiry
+    ? t(`expiryFilter.${effectiveExpiry}`)
+    : t("expiryFilter.ALL");
 
   const panelFilterCount =
-    (filters.stockStatus ? 1 : 0) + (filters.integrationId ? 1 : 0);
+    (filters.status ? 1 : 0) +
+    (effectiveExpiry ? 1 : 0) +
+    (filters.stockStatus ? 1 : 0) +
+    (filters.integrationId ? 1 : 0);
 
   const activeFilterChips =
     panelFilterCount > 0 ? (
       <>
+        {filters.status ? (
+          <FilterChip
+            label={t("columns.status")}
+            value={statusLabel}
+            removeAriaLabel={tTable("removeFilter", { label: statusLabel })}
+            onRemove={() => onFilterChange({ status: null }, "push")}
+          />
+        ) : null}
+
+        {effectiveExpiry ? (
+          <FilterChip
+            label={t("expiryFilter.label")}
+            value={expiryLabel}
+            removeAriaLabel={tTable("removeFilter", { label: expiryLabel })}
+            onRemove={() =>
+              onFilterChange(
+                { expiryStatus: null, nearExpiryOnly: null },
+                "push",
+              )
+            }
+          />
+        ) : null}
+
         {filters.stockStatus ? (
           <FilterChip
             label={t("toolbar.stockLabel")}
@@ -128,59 +163,88 @@ export function ProductsToolbar({
       searchAriaLabel={t("searchPlaceholder")}
       activeFilterCount={activeFilterCount}
       onClearFilters={onClearFilters}
-      pills={
-        <UnderlineTabBar
-          ariaLabel={t("pageTitle")}
-          items={[
-            {
-              id: "all",
-              label: t("toolbar.pillAll"),
-              active: isAllActive,
-              onSelect: () => onFilterChange({ status: null }, "push"),
-              onPrefetch: () =>
-                prefetchProductsList(queryClient, {
-                  ...filters,
-                  status: undefined,
-                  kind: ProductVariantKind.STANDARD,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-            {
-              id: "active",
-              label: t("statusActive"),
-              active: isActivePill,
-              onSelect: () =>
-                onFilterChange({ status: ProductStatus.ACTIVE }, "push"),
-              onPrefetch: () =>
-                prefetchProductsList(queryClient, {
-                  ...filters,
-                  status: ProductStatus.ACTIVE,
-                  kind: ProductVariantKind.STANDARD,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-            {
-              id: "archived",
-              label: t("statusArchived"),
-              active: isArchivedPill,
-              onSelect: () =>
-                onFilterChange({ status: ProductStatus.ARCHIVED }, "push"),
-              onPrefetch: () =>
-                prefetchProductsList(queryClient, {
-                  ...filters,
-                  status: ProductStatus.ARCHIVED,
-                  kind: ProductVariantKind.STANDARD,
-                  limit: resolveQueryLimit(pageSize ?? DEFAULT_TABLE_PAGE_SIZE),
-                }),
-            },
-          ]}
-        />
-      }
       filterPanelActiveCount={panelFilterCount}
       activeFilterChips={activeFilterChips}
       filterPanel={
         <div className="space-y-4">
           <div className="space-y-2">
+            <span className="block text-xs font-semibold text-foreground">
+              {t("columns.status")}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <FilterOptionButton
+                label={t("toolbar.pillAll")}
+                selected={!filters.status}
+                onClick={() => onFilterChange({ status: null }, "push")}
+              />
+              <FilterOptionButton
+                label={t("statusActive")}
+                selected={filters.status === ProductStatus.ACTIVE}
+                onClick={() =>
+                  onFilterChange(
+                    {
+                      status:
+                        filters.status === ProductStatus.ACTIVE
+                          ? null
+                          : ProductStatus.ACTIVE,
+                    },
+                    "push",
+                  )
+                }
+              />
+              <FilterOptionButton
+                label={t("statusArchived")}
+                selected={filters.status === ProductStatus.ARCHIVED}
+                onClick={() =>
+                  onFilterChange(
+                    {
+                      status:
+                        filters.status === ProductStatus.ARCHIVED
+                          ? null
+                          : ProductStatus.ARCHIVED,
+                    },
+                    "push",
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t pt-3.5">
+            <span className="block text-xs font-semibold text-foreground">
+              {t("expiryFilter.label")}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <FilterOptionButton
+                label={t("expiryFilter.ALL")}
+                selected={!effectiveExpiry}
+                onClick={() =>
+                  onFilterChange(
+                    { expiryStatus: null, nearExpiryOnly: null },
+                    "push",
+                  )
+                }
+              />
+              {EXPIRY_FILTER_OPTIONS.map((option) => (
+                <FilterOptionButton
+                  key={option}
+                  label={t(`expiryFilter.${option}`)}
+                  selected={effectiveExpiry === option}
+                  onClick={() =>
+                    onFilterChange(
+                      {
+                        expiryStatus: effectiveExpiry === option ? null : option,
+                        nearExpiryOnly: null,
+                      },
+                      "push",
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t pt-3.5">
             <span className="block text-xs font-semibold text-foreground">
               {t("toolbar.stockLabel")}
             </span>
@@ -254,37 +318,7 @@ export function ProductsToolbar({
         </div>
       }
       trailingMeta={
-        <div className="flex flex-wrap items-center gap-2">
-          {nearExpiryProductsCount > 0 || isNearExpiryActive ? (
-            <Button
-              type="button"
-              size="sm"
-              variant={isNearExpiryActive ? "secondary" : "outline"}
-              aria-pressed={isNearExpiryActive}
-              onClick={() =>
-                onFilterChange(
-                  { nearExpiryOnly: isNearExpiryActive ? null : true },
-                  "push",
-                )
-              }
-              className={cn(
-                "h-10 gap-1.5 border-amber-500/40 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:border-amber-400/35 dark:bg-amber-400/10 dark:text-amber-200",
-                isNearExpiryActive && "ring-1 ring-amber-500/50",
-              )}
-            >
-              <AlertTriangle
-                aria-hidden="true"
-                className="size-3.5 text-amber-600 dark:text-amber-300"
-              />
-              <span className="tabular-nums">
-                {t("toolbar.nearExpiryPill")}
-                {nearExpiryProductsCount > 0
-                  ? ` (${nearExpiryProductsCount})`
-                  : ""}
-              </span>
-            </Button>
-          ) : null}
-
+        <div className="flex flex-wrap items-center gap-3">
           {pageSize !== undefined && onPageSizeChange ? (
             <DataTablePageSizeSelect
               value={pageSize}
@@ -295,6 +329,9 @@ export function ProductsToolbar({
               reachedCap={reachedCap}
               onStopLoadingAll={onStopLoadingAll}
             />
+          ) : null}
+          {viewMode && onViewModeChange ? (
+            <StorageViewToggle value={viewMode} onChange={onViewModeChange} />
           ) : null}
         </div>
       }

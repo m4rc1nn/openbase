@@ -11,14 +11,17 @@ describe("Zustand UI preferences store", () => {
     expect(useUiStore.getState().sidebarCollapsed).toBe(false);
     expect(useUiStore.getState().soundEnabled).toBe(true);
     expect(useUiStore.getState().ordersViewMode).toBe("blocks");
+    expect(useUiStore.getState().storageViewMode).toBe("variants");
 
     useUiStore.getState().toggleSidebarCollapsed();
     useUiStore.getState().setSoundEnabled(false);
     useUiStore.getState().setOrdersViewMode("table");
+    useUiStore.getState().setStorageViewMode("products");
 
     expect(useUiStore.getState().sidebarCollapsed).toBe(true);
     expect(useUiStore.getState().soundEnabled).toBe(false);
     expect(useUiStore.getState().ordersViewMode).toBe("table");
+    expect(useUiStore.getState().storageViewMode).toBe("products");
 
     const persistedRaw = localStorage.getItem(UI_STORE_STORAGE_KEY);
     expect(persistedRaw).not.toBeNull();
@@ -32,6 +35,7 @@ describe("Zustand UI preferences store", () => {
       sidebarCollapsed: true,
       soundEnabled: false,
       ordersViewMode: "table",
+      storageViewMode: "products",
       bulkEditFields: {},
     });
     expect(persisted.state["theme"]).toBeUndefined();
@@ -41,11 +45,13 @@ describe("Zustand UI preferences store", () => {
     useUiStore.getState().setSidebarCollapsed(true);
     useUiStore.getState().toggleSoundEnabled();
     useUiStore.getState().setOrdersViewMode("table");
+    useUiStore.getState().setStorageViewMode("products");
 
     useUiStore.getState().resetUiPreferences();
 
     expect(useUiStore.getState().sidebarCollapsed).toBe(false);
     expect(useUiStore.getState().soundEnabled).toBe(true);
     expect(useUiStore.getState().ordersViewMode).toBe("blocks");
+    expect(useUiStore.getState().storageViewMode).toBe("variants");
   });
 });

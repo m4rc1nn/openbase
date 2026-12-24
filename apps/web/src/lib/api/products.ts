@@ -11,12 +11,14 @@ import type {
   ImportRun,
   ListImportRunsResponse,
   ListProductsResponse,
+  ListStorageVariantsResponse,
   ProductDetailResponse,
   ProductListing,
   ProductListQuery,
   ProductSummary,
   ProductVariant,
   StartImportOffersRequest,
+  StorageVariantsQuery,
   UpdateProductListingRequest,
   UpdateProductRequest,
   UpdateProductVariantRequest,
@@ -36,9 +38,31 @@ export function listProducts(
       search: query.search,
       hasLowStock: query.hasLowStock,
       nearExpiryOnly: query.nearExpiryOnly,
+      expiryStatus: query.expiryStatus,
       stockStatus: query.stockStatus,
       integrationId: query.integrationId,
       kind: query.kind,
+    },
+    signal,
+  });
+}
+
+export function listStorageVariants(
+  query: StorageVariantsQuery = {},
+  signal?: AbortSignal,
+): Promise<ListStorageVariantsResponse> {
+  return apiRequest<ListStorageVariantsResponse>("/v1/products/variants", {
+    method: "GET",
+    query: {
+      cursor: query.cursor,
+      limit: query.limit,
+      status: query.status,
+      search: query.search,
+      nearExpiryOnly: query.nearExpiryOnly,
+      expiryStatus: query.expiryStatus,
+      stockStatus: query.stockStatus,
+      integrationId: query.integrationId,
+      sort: query.sort,
     },
     signal,
   });

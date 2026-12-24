@@ -5,7 +5,7 @@
     "overviewTitle": "Operations Overview",
     "ordersTitle": "Orders",
     "packingTitle": "Packing Station",
-    "productsTitle": "Products",
+    "productsTitle": "Storage",
     "setsTitle": "Sets",
     "deliveriesTitle": "Deliveries",
     "marketplaceOffersTitle": "Offers",
@@ -58,7 +58,7 @@
       "description": "Warehouse packing station, courier dispatch, and labels."
     },
     "products": {
-      "label": "Products",
+      "label": "Storage",
       "description": "Product catalog, SKUs, pricing, and marketplace listings."
     },
     "sets": {
@@ -149,7 +149,8 @@
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Not reported",
     "apiNotRespondingTitle": "OpenBase API is not responding",
-    "apiNotRespondingHint": "Verify that the API service is running and reachable."
+    "apiNotRespondingHint": "Verify that the API service is running and reachable.",
+    "belowMinStockVariants": "Variants below minimum stock"
   },
   "orders": {
     "pageTitle": "Orders",
@@ -811,8 +812,8 @@
     }
   },
   "products": {
-    "pageTitle": "Products",
-    "pageSubtitle": "Manage your central product catalog, SKUs, pricing, and marketplace offer links.",
+    "pageTitle": "Storage",
+    "pageSubtitle": "Variants, stock levels, planned deliveries, and sales velocity.",
     "createButton": "New Product",
     "importButton": "Import from Allegro",
     "searchPlaceholder": "Search by name, SKU, or EAN…",
@@ -826,7 +827,9 @@
     "stockStatus": {
       "IN_STOCK": "In stock",
       "LOW_STOCK": "Low stock",
-      "OUT_OF_STOCK": "Out of stock"
+      "OUT_OF_STOCK": "Out of stock",
+      "BELOW_MIN_ALERT": "Below min stock",
+      "PLANNED_INCOMING": "Planned delivery"
     },
     "toolbar": {
       "pillAll": "All",
@@ -839,7 +842,12 @@
       "stockStatusAriaLabel": "Filter by stock availability",
       "warehouseAriaLabel": "Filter by warehouse",
       "channelLabel": "Sales channel",
-      "channelAriaLabel": "Filter by marketplace channel"
+      "channelAriaLabel": "Filter by marketplace channel",
+      "viewModeAria": "Storage view mode",
+      "viewMode": {
+        "variants": "Variants",
+        "products": "Products"
+      }
     },
     "table": {
       "caption": "Products catalog table",
@@ -1319,7 +1327,9 @@
       "inheritedLotLabel": "Inherited opening stock (migrated)",
       "inheritedLotHint": "Approximate timestamp from stock record ({date}); not a verified supplier delivery date.",
       "noExpiry": "No expiry date",
-      "lotRemaining": "{remaining} / {initial} pcs"
+      "lotRemaining": "{remaining} / {initial} pcs",
+      "plannedIncomingHeading": "Incoming planned: +{count} pcs",
+      "plannedDeliveryBadge": "Draft {number}"
     },
     "stockCap": {
       "title": "Offer stock limit",
@@ -1342,6 +1352,33 @@
       "setAction": "Set limit",
       "editAction": "Limit: {max}",
       "pullWarning": "Warning: this offer has an active stock limit (max {max}). Pulling offer stock will overwrite real warehouse stock with this limited value."
+    },
+    "expiryFilter": {
+      "label": "Expiry",
+      "ALL": "All expiry dates",
+      "NEAR_EXPIRY": "Near expiry (<= 30 days)",
+      "EXPIRED": "Expired",
+      "WITH_EXPIRY": "Has expiry date",
+      "NO_EXPIRY": "No expiry date"
+    },
+    "variantsTable": {
+      "caption": "Storage variants table",
+      "belowMinBadge": "Min {min}",
+      "sellableCount": "{count} avail.",
+      "stockBreakdown": "On hand {onHand} · Res. {reserved}",
+      "plannedIncoming": "+{count} planned",
+      "soldCount": "{count} sold",
+      "outOfStockLabel": "Out of stock",
+      "daysLeft": "~{days} d. left",
+      "offersCount": "{count} offers",
+      "planDeliveryAction": "Plan delivery",
+      "columns": {
+        "variant": "Variant",
+        "stock": "Stock",
+        "sales30d": "30d sales",
+        "expiry": "Expiry",
+        "offersAndCost": "Offers / cost"
+      }
     }
   },
   "marketplaceOffers": {
@@ -1386,7 +1423,8 @@
       "publicationStatusAriaLabel": "Filter by publication status",
       "syncPendingPill": "Sync pending",
       "syncFailedPill": "Sync errors",
-      "noActiveMarketplaceHint": "Connect an active marketplace integration first"
+      "noActiveMarketplaceHint": "Connect an active marketplace integration first",
+      "pairingStatusLabel": "Pairing & sync"
     },
     "syncStatus": {
       "SYNCED": "Synced",

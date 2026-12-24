@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { InventoryLot } from "@openbase/contracts";
-import { CalendarClock, Layers, Pencil } from "lucide-react";
+import {
+  DeliveryStatus,
+  type InventoryLot,
+} from "@openbase/contracts";
+import { CalendarClock, Layers, PackagePlus, Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useInfiniteDeliveries } from "@/features/deliveries/use-deliveries-queries";
 import { cn } from "@/lib/utils";
 import { useInventoryLots } from "./use-inventory-queries";
 import { formatTimestamp } from "@/lib/formatters";
@@ -19,9 +23,15 @@ import { VariantLotEditDialog } from "./variant-lot-edit-dialog";
 
 export interface VariantLotsListProps {
   readonly variantId: string;
+  readonly variantSku?: string;
+  readonly plannedIncomingQuantity?: number;
 }
 
-export function VariantLotsList({ variantId }: VariantLotsListProps) {
+export function VariantLotsList({
+  variantId,
+  variantSku,
+  plannedIncomingQuantity = 0,
+}: VariantLotsListProps) {
   const t = useTranslations("products.expiry");
   const locale = useLocale();
   const { user } = useAuth();
@@ -29,6 +39,19 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
 
   const [showDepleted, setShowDepleted] = useState(false);
   const [editingLot, setEditingLot] = useState<InventoryLot | null>(null);
+
+  const hasPlannedIncoming = plannedIncomingQuantity > 0;
+  const plannedDeliveriesQuery = useInfiniteDeliveries(
+    {
+      status: DeliveryStatus.DRAFT,
+      search: variantSku,
+      limit: 10,
+    },
+    Boolean(hasPlannedIncoming && variantSku),
+  );
+  const plannedDeliveries = hasPlannedIncoming
+    ? (plannedDeliveriesQuery.data?.pages.flatMap((page) => page.data) ?? [])
+    : [];
 
   const activeLotsQuery = useInventoryLots({
     variantId,
@@ -67,6 +90,40 @@ export function VariantLotsList({ variantId }: VariantLotsListProps) {
 
   return (
     <div className="space-y-2">
+      {hasPlannedIncoming ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-500/30 bg-blue-500/5 px-2.5 py-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-blue-800 dark:text-blue-200">
+            <PackagePlus aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>
+              {t("plannedIncomingHeading", { count: plannedIncomingQuantity })}
+            </span>
+          </span>
+          {plannedDeliveries.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {plannedDeliveries.map((delivery) => {
+                const labelNumber = delivery.plannedNumber ?? delivery.number;
+                return (
+                  <Link
+                    key={delivery.id}
+                    href={`/deliveries/${encodeURIComponent(delivery.id)}`}
+                    className="inline-flex items-center gap-1 rounded border border-blue-500/35 bg-background px-1.5 py-0.5 font-mono text-[10px] font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-300"
+                  >
+                    <span>
+                      {t("plannedDeliveryBadge", { number: labelNumber })}
+                    </span>
+                    {delivery.plannedAt ? (
+                      <span className="font-sans text-muted-foreground">
+                        · {formatTimestamp(delivery.plannedAt, locale)}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <Layers aria-hidden="true" className="size-3.5" />

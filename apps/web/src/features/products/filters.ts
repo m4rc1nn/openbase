@@ -1,4 +1,8 @@
-import { ProductStatus, ProductStockStatus } from "@openbase/contracts";
+import {
+  ProductExpiryFilter,
+  ProductStatus,
+  ProductStockStatus,
+} from "@openbase/contracts";
 import {
   DEFAULT_TABLE_PAGE_SIZE,
   parsePageSizeParam,
@@ -9,6 +13,7 @@ import {
 export interface ProductsUrlFilters {
   readonly status?: ProductStatus;
   readonly stockStatus?: ProductStockStatus;
+  readonly expiryStatus?: ProductExpiryFilter;
   readonly nearExpiryOnly?: boolean;
   readonly integrationId?: string;
   readonly search?: string;
@@ -23,6 +28,7 @@ export interface ProductsUrlState {
 export interface ProductsUrlPatch {
   readonly status?: ProductStatus | null;
   readonly stockStatus?: ProductStockStatus | null;
+  readonly expiryStatus?: ProductExpiryFilter | null;
   readonly nearExpiryOnly?: boolean | null;
   readonly integrationId?: string | null;
   readonly search?: string | null;
@@ -40,7 +46,16 @@ const PRODUCT_STOCK_STATUS_LOOKUP: Readonly<
 > = {
   [ProductStockStatus.IN_STOCK]: ProductStockStatus.IN_STOCK,
   [ProductStockStatus.LOW_STOCK]: ProductStockStatus.LOW_STOCK,
+  [ProductStockStatus.BELOW_MIN_ALERT]: ProductStockStatus.BELOW_MIN_ALERT,
   [ProductStockStatus.OUT_OF_STOCK]: ProductStockStatus.OUT_OF_STOCK,
+  [ProductStockStatus.PLANNED_INCOMING]: ProductStockStatus.PLANNED_INCOMING,
+};
+
+const PRODUCT_EXPIRY_LOOKUP: Readonly<Record<string, ProductExpiryFilter>> = {
+  [ProductExpiryFilter.NEAR_EXPIRY]: ProductExpiryFilter.NEAR_EXPIRY,
+  [ProductExpiryFilter.EXPIRED]: ProductExpiryFilter.EXPIRED,
+  [ProductExpiryFilter.WITH_EXPIRY]: ProductExpiryFilter.WITH_EXPIRY,
+  [ProductExpiryFilter.NO_EXPIRY]: ProductExpiryFilter.NO_EXPIRY,
 };
 
 export interface SearchParamsLike {
@@ -62,14 +77,25 @@ export function parseProductStockStatusParam(
   return PRODUCT_STOCK_STATUS_LOOKUP[value];
 }
 
+export function parseProductExpiryParam(
+  value: string | null,
+): ProductExpiryFilter | undefined {
+  if (!value) return undefined;
+  return PRODUCT_EXPIRY_LOOKUP[value];
+}
+
 export function parseProductsSearchParams(
   params: SearchParamsLike,
 ): ProductsUrlState {
   const status = parseProductStatusParam(params.get("status"));
   const stockStatus = parseProductStockStatusParam(params.get("stockStatus"));
+  const explicitExpiry = parseProductExpiryParam(params.get("expiryStatus"));
   const nearExpiryRaw = params.get("nearExpiry");
   const nearExpiryOnly =
     nearExpiryRaw === "true" || nearExpiryRaw === "1" ? true : undefined;
+  const expiryStatus =
+    explicitExpiry ??
+    (nearExpiryOnly ? ProductExpiryFilter.NEAR_EXPIRY : undefined);
 
   const rawIntegrationId = params.get("integrationId")?.trim();
   const integrationId =
@@ -90,6 +116,7 @@ export function parseProductsSearchParams(
     filters: {
       ...(status ? { status } : {}),
       ...(stockStatus ? { stockStatus } : {}),
+      ...(expiryStatus ? { expiryStatus } : {}),
       ...(nearExpiryOnly ? { nearExpiryOnly } : {}),
       ...(integrationId ? { integrationId } : {}),
       ...(search ? { search } : {}),
@@ -117,11 +144,16 @@ export function buildProductsUrl(
 
   applyField("status", patch.status);
   applyField("stockStatus", patch.stockStatus);
+  if (patch.expiryStatus !== undefined) {
+    applyField("expiryStatus", patch.expiryStatus);
+    next.delete("nearExpiry");
+  }
   if (patch.nearExpiryOnly !== undefined) {
     if (patch.nearExpiryOnly) {
       next.set("nearExpiry", "true");
     } else {
       next.delete("nearExpiry");
+      next.delete("expiryStatus");
     }
   }
   applyField("integrationId", patch.integrationId);
@@ -143,7 +175,7 @@ export function countActiveProductFilters(filters: ProductsUrlFilters): number {
   let count = 0;
   if (filters.status) count += 1;
   if (filters.stockStatus) count += 1;
-  if (filters.nearExpiryOnly) count += 1;
+  if (filters.expiryStatus || filters.nearExpiryOnly) count += 1;
   if (filters.integrationId) count += 1;
   if (filters.search) count += 1;
   return count;
@@ -155,7 +187,9 @@ export function serializeProductFiltersKey(
   return JSON.stringify({
     status: filters.status ?? null,
     stockStatus: filters.stockStatus ?? null,
-    nearExpiryOnly: filters.nearExpiryOnly ?? false,
+    expiryStatus:
+      filters.expiryStatus ??
+      (filters.nearExpiryOnly ? ProductExpiryFilter.NEAR_EXPIRY : null),
     integrationId: filters.integrationId ?? null,
     search: filters.search ?? null,
   });
