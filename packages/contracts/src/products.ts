@@ -34,8 +34,6 @@ export const ProductExpiryFilterSchema = Type.Enum(ProductExpiryFilter);
 export enum StorageVariantSort {
   CREATED_AT = "createdAt",
   SELLABLE_ASC = "sellableAsc",
-  SOLD_30D_DESC = "sold30dDesc",
-  EXPIRY_ASC = "expiryAsc",
 }
 export const StorageVariantSortSchema = Type.Enum(StorageVariantSort);
 
@@ -588,6 +586,13 @@ export const BulkEditProductsPreviewRequestSchema = Type.Object(
         uniqueItems: true,
       }),
     ),
+    variantIds: Type.Optional(
+      Type.Array(Type.String({ format: "uuid" }), {
+        minItems: 1,
+        maxItems: 500,
+        uniqueItems: true,
+      }),
+    ),
     selectionId: Type.Optional(Type.String({ format: "uuid" })),
     offset: Type.Optional(Type.Integer({ minimum: 0 })),
     limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
@@ -711,10 +716,17 @@ export const BulkEditProductRowInputSchema = Type.Object(
     ),
     priceGross: Type.Optional(Type.Number({ minimum: 0 })),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
-    stockQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
-    safetyStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    stockQuantity: Type.Optional(
+      Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
+    ),
+    safetyStock: Type.Optional(
+      Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
+    ),
     minStockAlert: Type.Optional(
-      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+      Type.Union([
+        Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
+        Type.Null(),
+      ]),
     ),
     expectedStockVersion: Type.Optional(Type.Integer({ minimum: 0 })),
   },

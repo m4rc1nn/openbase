@@ -671,11 +671,12 @@ function EditDeliveryBody({
   const [externalDocumentNumber, setExternalDocumentNumber] = useState(
     delivery.externalDocumentNumber ?? "",
   );
-  const [dateInput, setDateInput] = useState(() =>
+  const [plannedDateInput, setPlannedDateInput] = useState(() =>
+    toLocalDateTimeInput(delivery.plannedAt),
+  );
+  const [receivedDateInput, setReceivedDateInput] = useState(() =>
     isDraft
-      ? isReceiveMode
-        ? toLocalDateTimeInput(new Date().toISOString())
-        : toLocalDateTimeInput(delivery.plannedAt)
+      ? toLocalDateTimeInput(new Date().toISOString())
       : toLocalDateTimeInput(delivery.receivedAt),
   );
   const [notes, setNotes] = useState(delivery.notes ?? "");
@@ -711,10 +712,15 @@ function EditDeliveryBody({
       externalDocumentNumber.trim() !== (delivery.externalDocumentNumber ?? "")
     )
       return true;
-    const baselineDate = isDraft
-      ? toLocalDateTimeInput(delivery.plannedAt)
-      : toLocalDateTimeInput(delivery.receivedAt);
-    if (!isReceiveMode && dateInput !== baselineDate) return true;
+    if (isDraft) {
+      if (plannedDateInput !== toLocalDateTimeInput(delivery.plannedAt)) {
+        return true;
+      }
+    } else if (
+      receivedDateInput !== toLocalDateTimeInput(delivery.receivedAt)
+    ) {
+      return true;
+    }
     if (notes.trim() !== (delivery.notes ?? "")) return true;
     if (!isDraft && updateVariantPurchasePrices) return true;
     if (lines.length !== delivery.items.length) return true;
@@ -733,13 +739,13 @@ function EditDeliveryBody({
     }
     return false;
   }, [
-    dateInput,
     delivery,
     externalDocumentNumber,
     isDraft,
-    isReceiveMode,
     lines,
     notes,
+    plannedDateInput,
+    receivedDateInput,
     supplierName,
     updateVariantPurchasePrices,
   ]);
@@ -777,15 +783,19 @@ function EditDeliveryBody({
     if (!items) return;
 
     try {
-      const dateIso = localDateTimeInputToIso(dateInput);
+      const plannedAtIso = localDateTimeInputToIso(plannedDateInput);
+      const receivedAtIso = localDateTimeInputToIso(receivedDateInput);
       const updated = await updateMutation.mutateAsync({
         expectedUpdatedAt: delivery.updatedAt,
         supplierName: supplierName.trim() || null,
         externalDocumentNumber: externalDocumentNumber.trim() || null,
         ...(isDraft
-          ? { plannedAt: dateIso ?? null }
-          : dateInput !== toLocalDateTimeInput(delivery.receivedAt) && dateIso
-            ? { receivedAt: dateIso }
+          ? plannedDateInput !== toLocalDateTimeInput(delivery.plannedAt)
+            ? { plannedAt: plannedAtIso ?? null }
+            : {}
+          : receivedDateInput !== toLocalDateTimeInput(delivery.receivedAt) &&
+              receivedAtIso
+            ? { receivedAt: receivedAtIso }
             : {}),
         notes: notes.trim() || null,
         updateVariantPurchasePrices,
@@ -809,7 +819,7 @@ function EditDeliveryBody({
     if (!items) return;
 
     try {
-      const receivedAtIso = localDateTimeInputToIso(dateInput);
+      const receivedAtIso = localDateTimeInputToIso(receivedDateInput);
       const received = await receiveMutation.mutateAsync({
         payload: {
           expectedUpdatedAt: delivery.updatedAt,
@@ -1145,9 +1155,19 @@ function EditDeliveryBody({
               <Input
                 id="delivery-date"
                 type="datetime-local"
-                value={dateInput}
+                value={
+                  isDraft && !isReceiveMode
+                    ? plannedDateInput
+                    : receivedDateInput
+                }
                 disabled={isBusy}
-                onChange={(event) => setDateInput(event.target.value)}
+                onChange={(event) => {
+                  if (isDraft && !isReceiveMode) {
+                    setPlannedDateInput(event.target.value);
+                  } else {
+                    setReceivedDateInput(event.target.value);
+                  }
+                }}
               />
             </div>
 

@@ -1,4 +1,5 @@
 import {
+  ProductExpiryFilter,
   ProductStatus,
   ProductStockStatus,
   type ProductSummary,
@@ -479,5 +480,21 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
     expect(screen.getByText("18 sold")).toBeDefined();
     expect(screen.getByText("~10 d. left")).toBeDefined();
     expect(screen.getByText("6 avail.")).toBeDefined();
+  });
+
+  it("preserves explicit expiryStatus when clearing nearExpiryOnly in buildProductsUrl", () => {
+    const url = buildProductsUrl(
+      "/products",
+      new URLSearchParams("nearExpiry=true"),
+      { nearExpiryOnly: false, expiryStatus: ProductExpiryFilter.EXPIRED },
+    );
+    expect(url).toBe("/products?expiryStatus=EXPIRED");
+
+    const cleared = buildProductsUrl(
+      "/products",
+      new URLSearchParams("nearExpiry=true&expiryStatus=EXPIRED"),
+      { nearExpiryOnly: false },
+    );
+    expect(cleared).toBe("/products");
   });
 });

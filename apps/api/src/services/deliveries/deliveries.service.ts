@@ -224,6 +224,70 @@ function computeCreateRequestHash(input: CreateDeliveryRequest): string {
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 
+function computeLegacyCreateRequestHash(
+  input: CreateDeliveryRequest,
+): string | null {
+  if ((input.status ?? DeliveryStatus.RECEIVED) !== DeliveryStatus.RECEIVED) {
+    return null;
+  }
+  if (input.plannedAt !== undefined && input.plannedAt !== null) {
+    return null;
+  }
+  const canonical = {
+    supplierName: normalizeOptionalText(input.supplierName),
+    externalDocumentNumber: normalizeOptionalText(input.externalDocumentNumber),
+    receivedAt: input.receivedAt
+      ? new Date(input.receivedAt).toISOString()
+      : OMITTED_RECEIVED_AT_MARKER,
+    notes: normalizeOptionalText(input.notes),
+    updateVariantPurchasePrices: input.updateVariantPurchasePrices !== false,
+    items: input.items.map((item) => ({
+      variantId: item.variantId,
+      quantity: item.quantity,
+      expiresAt: item.expiresAt ?? null,
+      unitPurchasePriceGross: formatPriceNumeric(item.unitPurchasePriceGross),
+      currency: normalizeCurrency(item.currency),
+    })),
+  };
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
+function computeReceiveRequestHash(
+  deliveryId: string,
+  input: ReceiveDeliveryRequest,
+): string {
+  const canonical = {
+    deliveryId,
+    expectedUpdatedAt: new Date(input.expectedUpdatedAt).toISOString(),
+    supplierName:
+      input.supplierName !== undefined
+        ? normalizeOptionalText(input.supplierName)
+        : OMITTED_RECEIVED_AT_MARKER,
+    externalDocumentNumber:
+      input.externalDocumentNumber !== undefined
+        ? normalizeOptionalText(input.externalDocumentNumber)
+        : OMITTED_RECEIVED_AT_MARKER,
+    receivedAt: input.receivedAt
+      ? new Date(input.receivedAt).toISOString()
+      : OMITTED_RECEIVED_AT_MARKER,
+    notes:
+      input.notes !== undefined
+        ? normalizeOptionalText(input.notes)
+        : OMITTED_RECEIVED_AT_MARKER,
+    updateVariantPurchasePrices: input.updateVariantPurchasePrices !== false,
+    splitRemainingToDraft: Boolean(input.splitRemainingToDraft),
+    items: input.items.map((item) => ({
+      id: item.id ?? null,
+      variantId: item.variantId,
+      quantity: item.quantity,
+      expiresAt: item.expiresAt ?? null,
+      unitPurchasePriceGross: formatPriceNumeric(item.unitPurchasePriceGross),
+      currency: item.currency ? normalizeCurrency(item.currency) : null,
+    })),
+  };
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
 function parseUuidList(raw: string | undefined): string[] {
   if (!raw) {
     return [];
@@ -310,13 +374,16 @@ async function generateNextDraftDeliveryNumberInTx(
     .select({
       maxSeq: sql<
         number | null
-      >`MAX(CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer))`,
+      >`MAX(GREATEST(CASE WHEN ${deliveries.number} ~ ${regexPattern} THEN CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer) ELSE 0 END, CASE WHEN ${deliveries.plannedNumber} ~ ${regexPattern} THEN CAST(substring(${deliveries.plannedNumber} from ${prefix.length + 1}) AS integer) ELSE 0 END))`,
     })
     .from(deliveries)
     .where(
       and(
         eq(deliveries.accountId, accountId),
-        sql`${deliveries.number} ~ ${regexPattern}`,
+        or(
+          sql`${deliveries.number} ~ ${regexPattern}`,
+          sql`${deliveries.plannedNumber} ~ ${regexPattern}`,
+        ),
       ),
     );
 
@@ -669,6 +736,23 @@ export function createDrizzleDeliveriesService(
         }
         conditions.push(
           sql`${effectiveDeliveryDateSql} <= ${toDate.toISOString()}::timestamptz`,
+        );
+      }
+
+      if (query.variantId) {
+        conditions.push(
+          exists(
+            db
+              .select({ id: deliveryItems.id })
+              .from(deliveryItems)
+              .where(
+                and(
+                  eq(deliveryItems.accountId, deliveries.accountId),
+                  eq(deliveryItems.deliveryId, deliveries.id),
+                  eq(deliveryItems.variantId, query.variantId),
+                ),
+              ),
+          ),
         );
       }
 
@@ -1099,6 +1183,9 @@ export function createDrizzleDeliveriesService(
       }));
 
       const requestHash = trimmedKey ? computeCreateRequestHash(input) : null;
+      const legacyRequestHash = trimmedKey
+        ? computeLegacyCreateRequestHash(input)
+        : null;
 
       return db.transaction(async (tx) => {
         if (trimmedKey) {
@@ -1118,7 +1205,11 @@ export function createDrizzleDeliveriesService(
             .limit(1);
 
           if (existingByKey) {
-            if (existingByKey.requestHash !== requestHash) {
+            const hashMatches =
+              existingByKey.requestHash === requestHash ||
+              (legacyRequestHash !== null &&
+                existingByKey.requestHash === legacyRequestHash);
+            if (!hashMatches) {
               throw new ConflictError(
                 "Idempotency-Key was already used with a different delivery payload.",
               );
@@ -1443,11 +1534,43 @@ export function createDrizzleDeliveriesService(
         sortOrder: idx,
       }));
 
+      const trimmedReceiveKey = idempotencyKey?.trim() || null;
+      const receiveRequestHash = trimmedReceiveKey
+        ? computeReceiveRequestHash(deliveryId, input)
+        : null;
+
       return db.transaction(async (tx) => {
-        if (idempotencyKey?.trim()) {
+        if (trimmedReceiveKey) {
           await tx.execute(
-            sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery_receive:${auth.accountId}:${idempotencyKey.trim()}`}))`,
+            sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery_receive:${auth.accountId}:${trimmedReceiveKey}`}))`,
           );
+
+          const [existingByReceiveKey] = await tx
+            .select()
+            .from(deliveries)
+            .where(
+              and(
+                eq(deliveries.accountId, auth.accountId),
+                eq(deliveries.receiveIdempotencyKey, trimmedReceiveKey),
+              ),
+            )
+            .limit(1);
+
+          if (existingByReceiveKey) {
+            if (
+              existingByReceiveKey.id !== deliveryId ||
+              existingByReceiveKey.receiveRequestHash !== receiveRequestHash
+            ) {
+              throw new ConflictError(
+                "Idempotency-Key was already used with a different delivery receipt payload.",
+              );
+            }
+            return hydrateDeliveryDetailInTx(
+              tx,
+              auth.accountId,
+              existingByReceiveKey,
+            );
+          }
         }
 
         const [existingDelivery] = await tx
@@ -1539,6 +1662,12 @@ export function createDrizzleDeliveriesService(
             status: DeliveryStatus.RECEIVED,
             plannedNumber: existingDelivery.number,
             number: officialNumber,
+            ...(trimmedReceiveKey
+              ? {
+                  receiveIdempotencyKey: trimmedReceiveKey,
+                  receiveRequestHash,
+                }
+              : {}),
             supplierName:
               input.supplierName !== undefined
                 ? normalizeOptionalText(input.supplierName)
@@ -1695,50 +1824,60 @@ export function createDrizzleDeliveriesService(
         }
 
         if (input.splitRemainingToDraft) {
-          const orderedByVariant = new Map<
-            string,
-            {
-              quantity: number;
-              unitPurchasePriceGross: string | null;
-              currency: string;
-            }
-          >();
-          for (const orig of existingItems) {
-            const prev = orderedByVariant.get(orig.variantId);
-            orderedByVariant.set(orig.variantId, {
-              quantity: (prev?.quantity ?? 0) + orig.quantity,
-              unitPurchasePriceGross:
-                prev?.unitPurchasePriceGross ?? orig.unitPurchasePriceGross,
+          const orderedOrigLines = [...existingItems]
+            .sort((a, b) =>
+              a.sortOrder !== b.sortOrder
+                ? a.sortOrder - b.sortOrder
+                : a.id.localeCompare(b.id),
+            )
+            .map((orig) => ({
+              id: orig.id,
+              variantId: orig.variantId,
+              remaining: orig.quantity,
+              expiresAt: orig.expiresAt,
+              unitPurchasePriceGross: orig.unitPurchasePriceGross,
               currency: orig.currency,
-            });
-          }
+            }));
 
-          const receivedByVariant = new Map<string, number>();
-          for (const item of normalizedItems) {
-            receivedByVariant.set(
-              item.variantId,
-              (receivedByVariant.get(item.variantId) ?? 0) + item.quantity,
-            );
-          }
-
-          const remainderItems: Array<{
+          const origById = new Map(
+            orderedOrigLines.map((line) => [line.id, line]),
+          );
+          const unmatchedConfirmed: Array<{
             variantId: string;
             quantity: number;
-            unitPurchasePriceGross: string | null;
-            currency: string;
           }> = [];
-          for (const [variantId, orig] of orderedByVariant.entries()) {
-            const receivedQty = receivedByVariant.get(variantId) ?? 0;
-            const remaining = orig.quantity - receivedQty;
-            if (remaining > 0) {
-              remainderItems.push({
-                variantId,
-                quantity: remaining,
-                unitPurchasePriceGross: orig.unitPurchasePriceGross,
-                currency: orig.currency,
+
+          for (const item of normalizedItems) {
+            const matchedOrig = item.id ? origById.get(item.id) : undefined;
+            if (matchedOrig && matchedOrig.variantId === item.variantId) {
+              matchedOrig.remaining = Math.max(
+                0,
+                matchedOrig.remaining - item.quantity,
+              );
+            } else {
+              unmatchedConfirmed.push({
+                variantId: item.variantId,
+                quantity: item.quantity,
               });
             }
           }
+
+          for (const item of unmatchedConfirmed) {
+            let toDeduct = item.quantity;
+            for (const orig of orderedOrigLines) {
+              if (toDeduct <= 0) break;
+              if (orig.variantId !== item.variantId || orig.remaining <= 0) {
+                continue;
+              }
+              const taken = Math.min(orig.remaining, toDeduct);
+              orig.remaining -= taken;
+              toDeduct -= taken;
+            }
+          }
+
+          const remainderItems = orderedOrigLines.filter(
+            (line) => line.remaining > 0,
+          );
 
           if (remainderItems.length > 0) {
             const plannedAt = existingDelivery.plannedAt ?? now;
@@ -1773,8 +1912,8 @@ export function createDrizzleDeliveriesService(
                   deliveryId: remainderDraft.id,
                   variantId: rem.variantId,
                   lotId: null,
-                  quantity: rem.quantity,
-                  expiresAt: null,
+                  quantity: rem.remaining,
+                  expiresAt: rem.expiresAt,
                   unitPurchasePriceGross: rem.unitPurchasePriceGross,
                   currency: rem.currency,
                   sortOrder: idx,

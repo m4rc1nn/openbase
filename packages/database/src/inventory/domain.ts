@@ -85,10 +85,9 @@ export function hashStockAdjustmentRequest(
           quantity: input.quantity,
           expectedStockVersion: input.expectedStockVersion,
           safetyStock: input.safetyStock ?? null,
-          minStockAlert:
-            input.minStockAlert === undefined
-              ? "__OMIT__"
-              : input.minStockAlert,
+          ...(input.minStockAlert !== undefined
+            ? { minStockAlert: input.minStockAlert }
+            : {}),
           expiresAt: input.expiresAt ?? null,
           reason: input.reason,
         }

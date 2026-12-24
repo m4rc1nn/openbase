@@ -153,7 +153,9 @@ export function buildProductsUrl(
       next.set("nearExpiry", "true");
     } else {
       next.delete("nearExpiry");
-      next.delete("expiryStatus");
+      if (patch.expiryStatus === undefined) {
+        next.delete("expiryStatus");
+      }
     }
   }
   applyField("integrationId", patch.integrationId);

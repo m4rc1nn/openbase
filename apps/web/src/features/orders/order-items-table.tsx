@@ -508,7 +508,9 @@ export function OrderItemsTable({
               data-testid="order-estimated-margin-unavailable"
               className="mt-3 ml-auto max-w-sm border-t pt-2 text-right text-[11px] text-muted-foreground"
             >
-              {tOrders("detail.margin.unavailableHint")}
+              {estimatedMargin.hasCurrencyMismatch
+                ? tOrders("detail.margin.unavailableCurrencyMismatchHint")
+                : tOrders("detail.margin.unavailableHint")}
             </p>
           ) : null}
         </div>

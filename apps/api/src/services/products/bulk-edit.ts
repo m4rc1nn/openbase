@@ -140,21 +140,24 @@ export async function previewBulkEditProductsOperation(
     };
   }
 
+  const variantConditions = [
+    eq(productVariants.accountId, auth.accountId),
+    inArray(
+      productVariants.productId,
+      productRows.map((p) => p.id),
+    ),
+    eq(productVariants.kind, ProductVariantKind.STANDARD),
+    isNull(productVariants.deletedAt),
+  ];
+  if (input.variantIds && input.variantIds.length > 0) {
+    variantConditions.push(inArray(productVariants.id, input.variantIds));
+  }
+
   const productById = new Map(productRows.map((p) => [p.id, p]));
   const variantRows = await db
     .select()
     .from(productVariants)
-    .where(
-      and(
-        eq(productVariants.accountId, auth.accountId),
-        inArray(
-          productVariants.productId,
-          productRows.map((p) => p.id),
-        ),
-        eq(productVariants.kind, ProductVariantKind.STANDARD),
-        isNull(productVariants.deletedAt),
-      ),
-    )
+    .where(and(...variantConditions))
     .orderBy(asc(productVariants.sku));
 
   const variantsByProductId = new Map<

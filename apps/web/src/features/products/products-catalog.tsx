@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  BULK_EDIT_DIRECT_URL_IDS_LIMIT,
   BulkEditEntityType,
   ProductStatus,
   ProductVariantKind,
@@ -622,7 +623,19 @@ export function ProductsCatalog() {
               size="sm"
               variant="default"
               disabled={isPreparingBulkEdit}
-              onClick={() => void openBulkEdit(selectedProductIdsForBulkEdit)}
+              onClick={() => {
+                if (isVariantsMode) {
+                  const selectedVariantIds = selectedVariants.map((v) => v.id);
+                  const extra =
+                    selectedVariantIds.length > 0 &&
+                    selectedVariantIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT
+                      ? { variantIds: selectedVariantIds.join(",") }
+                      : undefined;
+                  void openBulkEdit(selectedProductIdsForBulkEdit, extra);
+                } else {
+                  void openBulkEdit(selectedProductIdsForBulkEdit);
+                }
+              }}
             >
               {isPreparingBulkEdit ? (
                 <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />

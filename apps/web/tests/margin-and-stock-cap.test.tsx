@@ -480,6 +480,23 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
 });
 
 describe("RBAC-gated profit & margin visibility across surfaces", () => {
+  const managerUser = {
+    id: "user-manager",
+    accountId: "acc-1",
+    email: "manager@example.test",
+    name: "Manager",
+    role: "manager" as const,
+    status: "ACTIVE" as const,
+    scopes: [
+      "orders:read",
+      "products:read",
+      "inventory:read",
+      "analytics:read",
+    ],
+    mustChangePassword: false,
+    lastLoginAt: null,
+    createdAt: "2026-12-01T10:00:00.000Z",
+  };
   const pickerUser = {
     id: "user-picker",
     accountId: "acc-1",
@@ -498,7 +515,7 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
     const { rerender } = render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={managerUser}
           features={{ offerMaxStock: true, purchaseCost: true }}
         >
           <OrderItemsTable
@@ -618,7 +635,7 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
     const { rerender } = render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={managerUser}
           features={{ offerMaxStock: true, purchaseCost: true }}
         >
           <MarketplaceOffersTable
@@ -713,7 +730,7 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
     const { rerender } = render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={managerUser}
           features={{ offerMaxStock: true, purchaseCost: true }}
         >
           <OrdersTable
@@ -755,5 +772,47 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
 
     expect(screen.queryByText(/33%/)).toBeNull();
     expect(screen.queryByText("(2/3)")).toBeNull();
+  });
+
+  it("shows currency-mismatch hint when OrderItemsTable has only mismatched-currency costs", () => {
+    const Wrapper = createTestWrapper();
+    render(
+      <Wrapper>
+        <AuthProvider
+          user={managerUser}
+          features={{ offerMaxStock: true, purchaseCost: true }}
+        >
+          <OrderItemsTable
+            currency="PLN"
+            items={[
+              {
+                id: "item-eur",
+                orderId: "ord-eur",
+                sku: "SKU-EUR",
+                ean: null,
+                name: "EUR Item",
+                quantity: 1,
+                unitPriceGross: "100.00",
+                unitPurchasePriceGross: "20.00",
+                unitPurchasePriceCurrency: "EUR",
+                purchasePriceSource: "SNAPSHOT",
+                vatRate: "23.00",
+                metadata: {},
+                createdAt: "2026-12-08T10:00:00.000Z",
+              },
+            ]}
+            summary={{
+              totalGross: "100.00",
+              totalUnits: 1,
+              deliveryCostAmount: "0.00",
+            }}
+          />
+        </AuthProvider>
+      </Wrapper>,
+    );
+
+    expect(
+      screen.getByTestId("order-estimated-margin-unavailable").textContent,
+    ).toContain("different currency");
   });
 });

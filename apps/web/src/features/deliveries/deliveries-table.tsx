@@ -20,7 +20,11 @@ import {
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import {
+  formatLocalDate,
+  formatMoney,
+  formatTimestamp,
+} from "@/lib/formatters";
 import { prefetchDeliveryDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 
@@ -203,7 +207,9 @@ export function DeliveriesTable({
                 variant="outline"
                 className="border-blue-500/30 bg-blue-500/5 px-2 py-0.5 text-xs font-normal text-blue-700 tabular-nums dark:text-blue-300"
               >
-                {t("table.etaDate", { date: delivery.plannedAt.slice(0, 10) })}
+                {t("table.etaDate", {
+                  date: formatLocalDate(delivery.plannedAt, locale),
+                })}
               </Badge>
             ) : (
               <span className="text-xs text-muted-foreground">

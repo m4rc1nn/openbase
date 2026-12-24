@@ -40,6 +40,8 @@ export const deliveries = pgTable(
     createdByUserId: text("created_by_user_id"),
     idempotencyKey: text("idempotency_key"),
     requestHash: text("request_hash"),
+    receiveIdempotencyKey: text("receive_idempotency_key"),
+    receiveRequestHash: text("receive_request_hash"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -56,6 +58,9 @@ export const deliveries = pgTable(
     uniqueIndex("deliveries_account_idempotency_uidx")
       .on(table.accountId, table.idempotencyKey)
       .where(sql`${table.idempotencyKey} IS NOT NULL`),
+    uniqueIndex("deliveries_account_receive_idempotency_uidx")
+      .on(table.accountId, table.receiveIdempotencyKey)
+      .where(sql`${table.receiveIdempotencyKey} IS NOT NULL`),
     index("deliveries_account_status_effective_idx")
       .on(
         table.accountId,

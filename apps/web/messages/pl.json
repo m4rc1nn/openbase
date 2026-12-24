@@ -401,7 +401,8 @@
         "purchaseCost": "Koszt zakupu",
         "estimatedMargin": "Szacowana marża",
         "disclaimer": "Bez kosztów wysyłki i prowizji marketplace. Nie stanowi zysku księgowego.",
-        "unavailableHint": "Brak ustawionego kosztu zakupu dla pozycji w tym zamówieniu."
+        "unavailableHint": "Brak ustawionego kosztu zakupu dla pozycji w tym zamówieniu.",
+        "unavailableCurrencyMismatchHint": "Koszty zakupu są ustawione w innej walucie niż to zamówienie."
       },
       "changedBy": "({actor})",
       "technicalDetails": "Szczegóły techniczne",
@@ -2168,7 +2169,7 @@
       "expiryAria": "Data ważności dla {name} ({sku})",
       "clearExpiryAria": "Wyczyść datę ważności: {name}",
       "optionalExpiry": "Opcjonalne",
-      "unitPrice": "Cena zakupu ({currency})",
+      "unitPrice": "Cena zakupu (brutto)",
       "unitPriceAria": "Cena zakupu ({currency}) dla {name} ({sku})",
       "subtotal": "Suma",
       "currentStock": "Na stanie: {count}",

@@ -197,6 +197,13 @@ export async function resolveOrderItemCosts(
       continue;
     }
 
+    if (item.bundleSnapshot) {
+      for (const component of item.bundleSnapshot.components) {
+        snapshotComponentIds.add(component.variantId);
+      }
+      continue;
+    }
+
     if (item.reservationVariant) {
       if (item.reservationVariant.kind === "BUNDLE") {
         bundleIdsToRollup.add(item.reservationVariant.variantId);
@@ -208,14 +215,6 @@ export async function resolveOrderItemCosts(
         });
         continue;
       }
-    }
-
-    if (item.bundleSnapshot) {
-      bundleIdsToRollup.add(item.bundleSnapshot.bundleVariantId);
-      for (const component of item.bundleSnapshot.components) {
-        snapshotComponentIds.add(component.variantId);
-      }
-      continue;
     }
 
     const trimmedSku = item.sku.trim();
@@ -302,25 +301,30 @@ export async function resolveOrderItemCosts(
   for (const item of items) {
     if (resolved.has(item.id)) continue;
 
-    if (item.reservationVariant?.kind === "BUNDLE") {
-      const rolled = bundleCosts.get(item.reservationVariant.variantId);
-      if (rolled) {
-        resolved.set(item.id, {
-          unitPurchasePriceGross: rolled.purchasePriceGross,
-          unitPurchasePriceCurrency: rolled.currency,
-          purchasePriceSource: "VARIANT_FALLBACK",
-        });
-        continue;
-      }
+    if (item.bundleSnapshot) {
+      const rolled = rollupFromSnapshotComponents(
+        item.bundleSnapshot,
+        snapshotVariantCostById,
+      );
+      resolved.set(
+        item.id,
+        rolled
+          ? {
+              unitPurchasePriceGross: rolled.purchasePriceGross,
+              unitPurchasePriceCurrency: rolled.currency,
+              purchasePriceSource: "VARIANT_FALLBACK",
+            }
+          : {
+              unitPurchasePriceGross: null,
+              unitPurchasePriceCurrency: null,
+              purchasePriceSource: null,
+            },
+      );
+      continue;
     }
 
-    if (item.bundleSnapshot) {
-      const rolled =
-        bundleCosts.get(item.bundleSnapshot.bundleVariantId) ??
-        rollupFromSnapshotComponents(
-          item.bundleSnapshot,
-          snapshotVariantCostById,
-        );
+    if (item.reservationVariant?.kind === "BUNDLE") {
+      const rolled = bundleCosts.get(item.reservationVariant.variantId);
       if (rolled) {
         resolved.set(item.id, {
           unitPurchasePriceGross: rolled.purchasePriceGross,

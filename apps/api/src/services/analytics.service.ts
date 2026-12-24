@@ -2,6 +2,7 @@ import {
   AnalyticsPeriod,
   computeSellableStock,
   DeliveryStatus,
+  parseOrderItemBundleSnapshot,
   ProductStatus,
   ProductVariantKind,
   type AnalyticsChannelBreakdown,
@@ -33,6 +34,10 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import {
+  resolveOrderItemCosts,
+  type ReservationVariantCostLink,
+} from "./orders/cost-resolution";
 
 export interface AnalyticsService {
   getOverview(
@@ -265,27 +270,79 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           .groupBy(inventoryLots.variantId),
       ]);
 
-      // Determine dominant currency (default PLN) so multi-currency orders are never summed together.
-      const currencyCounts = new Map<string, number>();
+      // Determine dominant currency (default PLN) so multi-currency amounts are never summed together.
+      const orderCurrencyCounts = new Map<string, number>();
       for (const ord of currentOrders) {
-        currencyCounts.set(
+        orderCurrencyCounts.set(
           ord.currency,
-          (currencyCounts.get(ord.currency) ?? 0) + 1,
+          (orderCurrencyCounts.get(ord.currency) ?? 0) + 1,
         );
       }
+      const levelByVariantId = new Map(
+        inventoryLevelRows.map((l) => [l.variantId, l]),
+      );
+      const variantById = new Map(standardVariants.map((v) => [v.id, v]));
+
       let dominantCurrency = "PLN";
-      let maxCount = 0;
-      for (const [curr, cnt] of currencyCounts.entries()) {
-        if (cnt > maxCount) {
-          dominantCurrency = curr;
-          maxCount = cnt;
+      let excludedCurrenciesCount = 0;
+
+      if (currentOrders.length > 0) {
+        let maxCount = 0;
+        for (const [curr, cnt] of orderCurrencyCounts.entries()) {
+          if (cnt > maxCount) {
+            dominantCurrency = curr;
+            maxCount = cnt;
+          }
+        }
+        excludedCurrenciesCount = currentOrders.filter(
+          (o) => o.currency !== dominantCurrency,
+        ).length;
+      } else {
+        const inventoryCurrencyCounts = new Map<string, number>();
+        for (const variant of standardVariants) {
+          const onHand = levelByVariantId.get(variant.id)?.onHand ?? 0;
+          if (onHand > 0) {
+            inventoryCurrencyCounts.set(
+              variant.currency,
+              (inventoryCurrencyCounts.get(variant.currency) ?? 0) + 1,
+            );
+          }
+        }
+        if (inventoryCurrencyCounts.size === 0) {
+          for (const item of plannedItemRows) {
+            const variant = variantById.get(item.variantId);
+            const curr =
+              item.unitCostGross !== null
+                ? item.currency
+                : variant?.purchasePriceGross !== null &&
+                    variant?.purchasePriceGross !== undefined
+                  ? variant.currency
+                  : null;
+            if (curr) {
+              inventoryCurrencyCounts.set(
+                curr,
+                (inventoryCurrencyCounts.get(curr) ?? 0) + 1,
+              );
+            }
+          }
+        }
+        let maxCount = 0;
+        for (const [curr, cnt] of inventoryCurrencyCounts.entries()) {
+          if (cnt > maxCount) {
+            dominantCurrency = curr;
+            maxCount = cnt;
+          }
+        }
+        for (const [curr, cnt] of inventoryCurrencyCounts.entries()) {
+          if (curr !== dominantCurrency) {
+            excludedCurrenciesCount += cnt;
+          }
         }
       }
+
       const dominantCurrentOrders = currentOrders.filter(
         (o) => o.currency === dominantCurrency,
       );
-      const excludedCurrenciesCount =
-        currentOrders.length - dominantCurrentOrders.length;
       const dominantPreviousOrders = previousOrders.filter(
         (o) => o.currency === dominantCurrency,
       );
@@ -297,6 +354,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         currentOrderIds.length > 0
           ? await db
               .select({
+                id: orderItems.id,
                 orderId: orderItems.orderId,
                 sku: orderItems.sku,
                 quantity: orderItems.quantity,
@@ -304,23 +362,103 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
                 unitPurchasePriceGross: orderItems.unitPurchasePriceGross,
                 unitPurchasePriceCurrency: orderItems.unitPurchasePriceCurrency,
                 vatRate: orderItems.vatRate,
+                metadata: orderItems.metadata,
               })
               .from(orderItems)
               .where(inArray(orderItems.orderId, currentOrderIds))
           : [];
 
       const integrationById = new Map(integrationRows.map((i) => [i.id, i]));
-      const variantById = new Map(standardVariants.map((v) => [v.id, v]));
       const variantBySku = new Map(standardVariants.map((v) => [v.sku, v]));
-      const levelByVariantId = new Map(
-        inventoryLevelRows.map((l) => [l.variantId, l]),
-      );
       const sold30dByVariantId = new Map(
         sold30dRows.map((r) => [r.variantId, r.sold]),
       );
       const nearestExpiryByVariantId = new Map(
         nearestExpiryRows.map((r) => [r.variantId, r.nearestExpiresAt]),
       );
+
+      const missingSnapshotOrderIds = Array.from(
+        new Set(
+          lineItems
+            .filter((line) => line.unitPurchasePriceGross === null)
+            .map((line) => line.orderId),
+        ),
+      );
+      const reservationByOrderItemId = new Map<
+        string,
+        ReservationVariantCostLink & { readonly priority: number }
+      >();
+      if (missingSnapshotOrderIds.length > 0) {
+        const reservationRows = await db
+          .select({
+            orderItemId: inventoryReservations.orderItemId,
+            variantId: productVariants.id,
+            productId: productVariants.productId,
+            kind: productVariants.kind,
+            purchasePriceGross: productVariants.purchasePriceGross,
+            currency: productVariants.currency,
+            status: inventoryReservations.status,
+            updatedAt: inventoryReservations.updatedAt,
+          })
+          .from(inventoryReservations)
+          .innerJoin(
+            productVariants,
+            and(
+              eq(productVariants.accountId, inventoryReservations.accountId),
+              eq(productVariants.id, inventoryReservations.variantId),
+              isNull(productVariants.deletedAt),
+            ),
+          )
+          .innerJoin(
+            products,
+            and(
+              eq(products.accountId, productVariants.accountId),
+              eq(products.id, productVariants.productId),
+              isNull(products.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(inventoryReservations.accountId, auth.accountId),
+              inArray(inventoryReservations.orderId, missingSnapshotOrderIds),
+              inArray(inventoryReservations.status, ["ACTIVE", "FULFILLED"]),
+            ),
+          )
+          .orderBy(sql`${inventoryReservations.updatedAt} DESC`);
+
+        for (const link of reservationRows) {
+          const priority = link.status === "ACTIVE" ? 2 : 1;
+          const existing = reservationByOrderItemId.get(link.orderItemId);
+          if (!existing || priority > existing.priority) {
+            reservationByOrderItemId.set(link.orderItemId, {
+              productId: link.productId,
+              variantId: link.variantId,
+              kind: link.kind,
+              purchasePriceGross: link.purchasePriceGross,
+              currency: link.currency,
+              priority,
+            });
+          }
+        }
+      }
+
+      const resolvedCosts =
+        lineItems.length > 0
+          ? await resolveOrderItemCosts(
+              db,
+              auth.accountId,
+              lineItems.map((line) => ({
+                id: line.id,
+                sku: line.sku,
+                orderCurrency: dominantCurrency,
+                unitPurchasePriceGross: line.unitPurchasePriceGross ?? null,
+                unitPurchasePriceCurrency:
+                  line.unitPurchasePriceCurrency ?? null,
+                bundleSnapshot: parseOrderItemBundleSnapshot(line.metadata),
+                reservationVariant: reservationByOrderItemId.get(line.id),
+              })),
+            )
+          : new Map();
 
       const plannedQtyByVariantId = new Map<string, number>();
       let plannedIncomingCostValue = 0;
@@ -330,11 +468,16 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           (plannedQtyByVariantId.get(item.variantId) ?? 0) + item.quantity,
         );
         const variant = variantById.get(item.variantId);
-        const itemCurrency = item.currency ?? variant?.currency;
-        const unitCost =
-          item.unitCostGross ?? variant?.purchasePriceGross ?? null;
-        if (itemCurrency === dominantCurrency && unitCost !== null) {
-          plannedIncomingCostValue += safeMoney(unitCost) * item.quantity;
+        const resolvedPlanned =
+          item.unitCostGross !== null
+            ? { cost: item.unitCostGross, currency: item.currency }
+            : variant?.purchasePriceGross !== null &&
+                variant?.purchasePriceGross !== undefined
+              ? { cost: variant.purchasePriceGross, currency: variant.currency }
+              : null;
+        if (resolvedPlanned && resolvedPlanned.currency === dominantCurrency) {
+          plannedIncomingCostValue +=
+            safeMoney(resolvedPlanned.cost) * item.quantity;
         }
       }
 
@@ -436,19 +579,19 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         unitsSold += line.quantity;
         totalItemRevenue += lineGross;
 
-        const variant = variantBySku.get(line.sku);
-        const snapshotMatchesCurrency =
-          line.unitPurchasePriceGross !== null &&
-          (line.unitPurchasePriceCurrency === null ||
-            line.unitPurchasePriceCurrency === dominantCurrency);
-        const fallbackMatchesCurrency =
-          variant?.purchasePriceGross !== null &&
-          variant?.purchasePriceGross !== undefined &&
-          variant.currency === dominantCurrency;
-        const resolvedUnitCost = snapshotMatchesCurrency
-          ? safeMoney(line.unitPurchasePriceGross)
-          : fallbackMatchesCurrency
-            ? safeMoney(variant.purchasePriceGross)
+        const reservationVariant = reservationByOrderItemId.get(line.id);
+        const variant =
+          (reservationVariant
+            ? variantById.get(reservationVariant.variantId)
+            : undefined) ?? variantBySku.get(line.sku);
+        const resolvedCost = resolvedCosts.get(line.id);
+        const costCurrency =
+          resolvedCost?.unitPurchasePriceCurrency ?? dominantCurrency;
+        const resolvedUnitCost =
+          resolvedCost?.unitPurchasePriceGross !== null &&
+          resolvedCost?.unitPurchasePriceGross !== undefined &&
+          costCurrency === dominantCurrency
+            ? safeMoney(resolvedCost.unitPurchasePriceGross)
             : null;
 
         let lineProfit = 0;
@@ -513,7 +656,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
       const restockCandidates: AnalyticsRestockVariant[] = [];
       const slowStockCandidates: {
         row: AnalyticsSlowStockVariant;
-        costNum: number;
+        costNum: number | null;
       }[] = [];
 
       for (const variant of standardVariants) {
@@ -564,11 +707,12 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         }
 
         if (onHand > 0 && sold30d === 0) {
-          const costNum =
+          const hasMatchingCost =
             variant.purchasePriceGross !== null &&
-            variant.currency === dominantCurrency
-              ? onHand * safeMoney(variant.purchasePriceGross)
-              : 0;
+            variant.currency === dominantCurrency;
+          const costNum = hasMatchingCost
+            ? onHand * safeMoney(variant.purchasePriceGross)
+            : null;
           slowStockCandidates.push({
             costNum,
             row: {
@@ -580,7 +724,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
               imageUrl: variant.imageUrl ?? variant.productImageUrl ?? null,
               totalOnHand: onHand,
               sold30d: 0,
-              stockCostValue: costNum.toFixed(2),
+              stockCostValue: costNum !== null ? costNum.toFixed(2) : null,
               nearestExpiresAt:
                 nearestExpiryByVariantId.get(variant.id) ?? null,
             },
@@ -641,7 +785,16 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         if (aExp && bExp && aExp !== bExp) return aExp.localeCompare(bExp);
         if (aExp && !bExp) return -1;
         if (!aExp && bExp) return 1;
-        return b.costNum - a.costNum;
+        if (a.costNum !== null && b.costNum === null) return -1;
+        if (a.costNum === null && b.costNum !== null) return 1;
+        if (
+          a.costNum !== null &&
+          b.costNum !== null &&
+          a.costNum !== b.costNum
+        ) {
+          return b.costNum - a.costNum;
+        }
+        return b.row.totalOnHand - a.row.totalOnHand;
       });
 
       const dailySeries: AnalyticsDailyPoint[] = [...dailyMap.entries()].map(

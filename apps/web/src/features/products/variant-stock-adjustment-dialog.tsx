@@ -98,14 +98,15 @@ function VariantStockAdjustmentBody({
   const safetyStock =
     safetyStockOverride ??
     String(effectiveLevel?.safetyStock ?? variant.safetyStock ?? 0);
+  const resolvedMinStockAlert =
+    effectiveLevel !== null
+      ? effectiveLevel.minStockAlert
+      : (variant.minStockAlert ?? null);
   const minStockAlert =
     minStockAlertOverride ??
-    (effectiveLevel?.minStockAlert !== undefined &&
-    effectiveLevel.minStockAlert !== null
-      ? String(effectiveLevel.minStockAlert)
-      : variant.minStockAlert !== undefined && variant.minStockAlert !== null
-        ? String(variant.minStockAlert)
-        : "");
+    (resolvedMinStockAlert !== null && resolvedMinStockAlert !== undefined
+      ? String(resolvedMinStockAlert)
+      : "");
 
   const parsedDelta = Number.parseInt(delta, 10);
   const parsedQuantity = Number.parseInt(quantity, 10);

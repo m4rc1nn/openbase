@@ -176,6 +176,13 @@
       "when": 1798114356086,
       "tag": "0024_planned_deliveries",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798150000000,
+      "tag": "0025_delivery_receive_idempotency",
+      "breakpoints": true
     }
   ]
 }

@@ -84,6 +84,8 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `deliveries.received_at` and `delivery_items.lot_id` are nullable for `DRAFT` rows; confirming receipt (`POST /api/v1/deliveries/:id/receive`, permitted for `deliveries:receive` including `warehouse_picker` and `inventory:write`) atomically assigns `PZ/YYYY/NNNN`, creates `inventory_lots`, updates `inventory_levels`, and optionally splits unreceived remainders to a new `ZD` draft (`splitRemainingToDraft`).
   - Partial index `deliveries_account_status_effective_idx (account_id, status, (COALESCE(received_at, planned_at, created_at)) DESC, id DESC) WHERE deleted_at IS NULL`.
   - `inventory_levels.min_stock_alert`: nullable integer (`>= 0`, CHECK constraint `inventory_levels_min_stock_alert_chk`), distinct from `safety_stock` so it triggers operator restock alerts (`isBelowMinStock`, `BELOW_MIN_ALERT`, `/` Overview, `/analytics`) without holding stock back from marketplace sales.
+- **Delivery Receipt Idempotency (`0025_delivery_receive_idempotency.sql`):**
+  - `deliveries.receive_idempotency_key` and `deliveries.receive_request_hash`: nullable text columns with partial unique index `deliveries_account_receive_idempotency_uidx (account_id, receive_idempotency_key) WHERE receive_idempotency_key IS NOT NULL`, persisted atomically on `DRAFT -> RECEIVED` promotion so retrying `POST /api/v1/deliveries/:id/receive` with the same key and payload returns the recorded receipt while mismatched payloads return `409 Conflict`.
 
 ---
 

@@ -65,6 +65,7 @@ import {
   type UpdateProductVariantRequest,
 } from "@openbase/contracts";
 import {
+  BadRequestError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -702,27 +703,70 @@ export function createDrizzleProductsService(
       }
 
       const baseConditions = [...conditions];
+      const sellableExprSql = sql<number>`GREATEST(0, COALESCE(${inventoryLevels.onHand}, 0) - COALESCE(${inventoryLevels.reserved}, 0) - COALESCE(${inventoryLevels.safetyStock}, 0))`;
 
       if (query.cursor) {
-        const decoded = decodeOrdersCursor(query.cursor);
-        const cursorCond = or(
-          lt(productVariants.createdAt, decoded.createdAt),
-          and(
-            eq(productVariants.createdAt, decoded.createdAt),
-            lt(productVariants.id, decoded.id),
-          ),
-        );
-        if (cursorCond) {
-          conditions.push(cursorCond);
+        if (query.sort === StorageVariantSort.SELLABLE_ASC) {
+          let decodedSellable: { sort: string; sellable: number; id: string };
+          try {
+            const parsed: unknown = JSON.parse(
+              Buffer.from(query.cursor, "base64url").toString("utf8"),
+            );
+            if (
+              typeof parsed !== "object" ||
+              parsed === null ||
+              Array.isArray(parsed) ||
+              !("sort" in parsed) ||
+              !("sellable" in parsed) ||
+              !("id" in parsed) ||
+              parsed.sort !== StorageVariantSort.SELLABLE_ASC ||
+              typeof parsed.sellable !== "number" ||
+              !Number.isInteger(parsed.sellable) ||
+              parsed.sellable < 0 ||
+              typeof parsed.id !== "string" ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                parsed.id,
+              )
+            ) {
+              throw new BadRequestError("Invalid pagination cursor format.");
+            }
+            decodedSellable = {
+              sort: StorageVariantSort.SELLABLE_ASC,
+              sellable: parsed.sellable,
+              id: parsed.id,
+            };
+          } catch (err) {
+            if (err instanceof BadRequestError) throw err;
+            throw new BadRequestError("Invalid pagination cursor.");
+          }
+          const cursorCond = or(
+            sql`${sellableExprSql} > ${decodedSellable.sellable}`,
+            and(
+              sql`${sellableExprSql} = ${decodedSellable.sellable}`,
+              lt(productVariants.id, decodedSellable.id),
+            ),
+          );
+          if (cursorCond) {
+            conditions.push(cursorCond);
+          }
+        } else {
+          const decoded = decodeOrdersCursor(query.cursor);
+          const cursorCond = or(
+            lt(productVariants.createdAt, decoded.createdAt),
+            and(
+              eq(productVariants.createdAt, decoded.createdAt),
+              lt(productVariants.id, decoded.id),
+            ),
+          );
+          if (cursorCond) {
+            conditions.push(cursorCond);
+          }
         }
       }
 
       const orderClauses =
         query.sort === StorageVariantSort.SELLABLE_ASC
-          ? [
-              sql`GREATEST(0, COALESCE(${inventoryLevels.onHand}, 0) - COALESCE(${inventoryLevels.reserved}, 0) - COALESCE(${inventoryLevels.safetyStock}, 0)) ASC`,
-              desc(productVariants.id),
-            ]
+          ? [sql`${sellableExprSql} ASC`, desc(productVariants.id)]
           : [desc(productVariants.createdAt), desc(productVariants.id)];
 
       const [rows, totalCountRow] = await Promise.all([
@@ -1001,6 +1045,10 @@ export function createDrizzleProductsService(
         productVariantCountsRows.map((r) => [r.productId, Number(r.count)]),
       );
 
+      const canViewPurchaseCost =
+        getFeatureFlags().purchaseCost &&
+        auth.scopes.includes("analytics:read");
+
       const data: StorageVariantRow[] = pageRows.map((row) => {
         const v = row.variant;
         const onHand = row.onHand ?? 0;
@@ -1024,7 +1072,7 @@ export function createDrizzleProductsService(
           name: v.name,
           imageUrl: v.imageUrl,
           priceGross: v.priceGross,
-          purchasePriceGross: v.purchasePriceGross,
+          purchasePriceGross: canViewPurchaseCost ? v.purchasePriceGross : null,
           currency: v.currency,
           vatRate: v.vatRate,
           weightGrams: v.weightGrams,
@@ -1063,16 +1111,27 @@ export function createDrizzleProductsService(
       });
 
       const lastRow = pageRows[pageRows.length - 1];
+      const nextCursor =
+        hasMore && lastRow
+          ? query.sort === StorageVariantSort.SELLABLE_ASC
+            ? Buffer.from(
+                JSON.stringify({
+                  sort: StorageVariantSort.SELLABLE_ASC,
+                  sellable: computeSellableStock(
+                    lastRow.onHand ?? 0,
+                    lastRow.reserved ?? 0,
+                    lastRow.safetyStock ?? 0,
+                  ),
+                  id: lastRow.variant.id,
+                }),
+                "utf8",
+              ).toString("base64url")
+            : encodeOrdersCursor(lastRow.variant.createdAt, lastRow.variant.id)
+          : null;
       return {
         data,
         pageInfo: {
-          nextCursor:
-            hasMore && lastRow
-              ? encodeOrdersCursor(
-                  lastRow.variant.createdAt,
-                  lastRow.variant.id,
-                )
-              : null,
+          nextCursor,
           hasMore,
           limit,
           ...(totalCountRow !== undefined ? { totalCount: totalCountRow } : {}),

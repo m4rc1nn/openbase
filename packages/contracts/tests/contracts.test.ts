@@ -25,6 +25,10 @@ import {
   ListStorageVariantsResponseSchema,
   ProductStatus,
   ProductVariantKind,
+  AnalyticsSlowStockVariantSchema,
+  BulkEditProductRowInputSchema,
+  SetStockAdjustmentRequestSchema,
+  StorageVariantSort,
 } from "../src/index";
 
 describe("OpenBase Contracts & DTOs Validation", () => {
@@ -404,6 +408,54 @@ describe("OpenBase Contracts & DTOs Validation", () => {
       expect(Value.Check(ListStorageVariantsResponseSchema, payload)).toBe(
         true,
       );
+    });
+
+    it("enforces MAX_PG_INT32 bounds, drops unsupported sort values, and allows null slow-stock cost", () => {
+      const baseSet = {
+        mode: "SET",
+        variantId: "018d4d7a-1234-7000-8000-000000000001",
+        quantity: 10,
+        expectedStockVersion: 0,
+        reason: "Check",
+      };
+      expect(
+        Value.Check(SetStockAdjustmentRequestSchema, {
+          ...baseSet,
+          minStockAlert: 2_147_483_647,
+        }),
+      ).toBe(true);
+      expect(
+        Value.Check(SetStockAdjustmentRequestSchema, {
+          ...baseSet,
+          minStockAlert: 2_147_483_648,
+        }),
+      ).toBe(false);
+      expect(
+        Value.Check(BulkEditProductRowInputSchema, {
+          productId: "018d4d7a-1234-7000-8000-000000000001",
+          variantId: "018d4d7a-1234-7000-8000-000000000002",
+          expectedUpdatedAt: "2026-12-24T10:00:00.000Z",
+          safetyStock: 2_147_483_648,
+        }),
+      ).toBe(false);
+      expect(Object.values(StorageVariantSort)).toEqual([
+        "createdAt",
+        "sellableAsc",
+      ]);
+      expect(
+        Value.Check(AnalyticsSlowStockVariantSchema, {
+          variantId: "018d4d7a-1234-7000-8000-000000000001",
+          productId: "018d4d7a-1234-7000-8000-000000000002",
+          productName: "Coffee",
+          variantName: "250g",
+          sku: "COF-250",
+          imageUrl: null,
+          totalOnHand: 5,
+          sold30d: 0,
+          stockCostValue: null,
+          nearestExpiresAt: null,
+        }),
+      ).toBe(true);
     });
   });
 });

@@ -839,11 +839,7 @@ export function DeliveryItemsEditor({
                   <th className="px-4 py-2.5">{t("line.variant")}</th>
                   <th className="px-3 py-2.5">{t("line.quantity")}</th>
                   <th className="px-3 py-2.5">{t("line.expiryDate")}</th>
-                  <th className="px-3 py-2.5">
-                    {t("line.unitPrice", {
-                      currency: value[0]?.currency ?? "PLN",
-                    })}
-                  </th>
+                  <th className="px-3 py-2.5">{t("line.unitPrice")}</th>
                   <th className="px-3 py-2.5 text-right">
                     {t("line.subtotal")}
                   </th>
@@ -1053,28 +1049,33 @@ export function DeliveryItemsEditor({
                       </td>
 
                       <td className="px-3 py-3">
-                        <Input
-                          id={`delivery-line-price-${line.localKey}`}
-                          type="text"
-                          inputMode="decimal"
-                          value={line.unitPurchasePriceGross}
-                          disabled={disabled}
-                          aria-label={t("line.unitPriceAria", {
-                            name: displayLabel,
-                            sku: line.sku,
-                            currency: line.currency,
-                          })}
-                          onChange={(event) =>
-                            updateLine(line.localKey, {
-                              unitPurchasePriceGross: event.target.value,
-                            })
-                          }
-                          placeholder="0.00"
-                          className={cn(
-                            "h-8 w-24 text-right text-xs tabular-nums",
-                            parsedPrice === "invalid" && "border-destructive",
-                          )}
-                        />
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            id={`delivery-line-price-${line.localKey}`}
+                            type="text"
+                            inputMode="decimal"
+                            value={line.unitPurchasePriceGross}
+                            disabled={disabled}
+                            aria-label={t("line.unitPriceAria", {
+                              name: displayLabel,
+                              sku: line.sku,
+                              currency: line.currency,
+                            })}
+                            onChange={(event) =>
+                              updateLine(line.localKey, {
+                                unitPurchasePriceGross: event.target.value,
+                              })
+                            }
+                            placeholder="0.00"
+                            className={cn(
+                              "h-8 w-24 text-right text-xs tabular-nums",
+                              parsedPrice === "invalid" && "border-destructive",
+                            )}
+                          />
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            {line.currency}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="px-3 py-3 text-right text-sm font-medium whitespace-nowrap tabular-nums">

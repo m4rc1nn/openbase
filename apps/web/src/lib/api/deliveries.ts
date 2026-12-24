@@ -16,6 +16,7 @@ function buildDeliveriesQueryString(query: DeliveriesQuery): string {
   if (query.cursor) params.set("cursor", query.cursor);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.status) params.set("status", query.status);
+  if (query.variantId) params.set("variantId", query.variantId);
   if (query.search) params.set("search", query.search);
   if (query.supplierName) params.set("supplierName", query.supplierName);
   if (query.receivedFrom) params.set("receivedFrom", query.receivedFrom);

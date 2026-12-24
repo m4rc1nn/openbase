@@ -823,4 +823,84 @@ describe("OrdersService purchase price snapshot vs variant fallback", () => {
       isLossOrZero: false,
     });
   });
+
+  it("prefers frozen bundleSnapshot over component reservationVariant and current bundle recipe", async () => {
+    const BUNDLE_ID = "550e8400-e29b-41d4-a716-446655440095";
+    const COMP_ID = "550e8400-e29b-41d4-a716-446655440096";
+
+    const makeChain = (table: unknown): unknown => {
+      const resolveRows = () => {
+        if (table === productVariants) {
+          return [
+            {
+              id: COMP_ID,
+              purchasePriceGross: null,
+              currency: "PLN",
+            },
+          ];
+        }
+        if (table === productBundleComponents) {
+          return [
+            {
+              bundleVariantId: BUNDLE_ID,
+              quantity: 1,
+              purchasePriceGross: "99.00",
+              currency: "PLN",
+            },
+          ];
+        }
+        return [];
+      };
+      const chain: Record<string, unknown> = {
+        from: (t: unknown) => makeChain(t),
+        innerJoin: () => chain,
+        where: () => chain,
+        then: (resolve: (v: unknown[]) => unknown) =>
+          Promise.resolve(resolveRows()).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockDb = {
+      select: vi.fn().mockImplementation(() => makeChain(null)),
+    } as unknown as DbClient;
+
+    const resolved = await resolveOrderItemCosts(mockDb, AUTH.accountId, [
+      {
+        id: "item-frozen-bundle",
+        sku: "SET-FROZEN",
+        orderCurrency: "PLN",
+        unitPurchasePriceGross: null,
+        unitPurchasePriceCurrency: null,
+        bundleSnapshot: {
+          bundleVariantId: BUNDLE_ID,
+          bundleSku: "SET-FROZEN",
+          bundleName: "Frozen Set",
+          components: [
+            {
+              variantId: COMP_ID,
+              productId: PRODUCT_ID,
+              sku: "COMP-1",
+              name: "Comp 1",
+              quantityPerSet: 2,
+              totalQuantity: 2,
+            },
+          ],
+        },
+        reservationVariant: {
+          productId: PRODUCT_ID,
+          variantId: COMP_ID,
+          kind: "STANDARD",
+          purchasePriceGross: "15.00",
+          currency: "PLN",
+        },
+      },
+    ]);
+
+    expect(resolved.get("item-frozen-bundle")).toEqual({
+      unitPurchasePriceGross: null,
+      unitPurchasePriceCurrency: null,
+      purchasePriceSource: null,
+    });
+  });
 });

@@ -84,13 +84,17 @@ async function fetchAllPreviewChunks(
   params: {
     readonly selectionId: string | null;
     readonly productIds: readonly string[];
+    readonly variantIds: readonly string[];
   },
   signal?: AbortSignal,
 ): Promise<BulkEditProductsPreviewResponse> {
+  const variantIdsParam =
+    params.variantIds.length > 0 ? { variantIds: [...params.variantIds] } : {};
   if (params.selectionId) {
     const first = await previewBulkEditProducts(
       {
         selectionId: params.selectionId,
+        ...variantIdsParam,
         offset: 0,
         limit: MAX_BULK_EDIT_PREVIEW_CHUNK,
       },
@@ -104,6 +108,7 @@ async function fetchAllPreviewChunks(
       const next = await previewBulkEditProducts(
         {
           selectionId: params.selectionId,
+          ...variantIdsParam,
           offset,
           limit: MAX_BULK_EDIT_PREVIEW_CHUNK,
         },
@@ -135,7 +140,7 @@ async function fetchAllPreviewChunks(
     return { canEditCatalog: false, canEditStock: false, rows: [] };
   }
   const first = await previewBulkEditProducts(
-    { productIds: firstChunk },
+    { productIds: firstChunk, ...variantIdsParam },
     signal,
   );
   const allCore = [...(first.coreProducts ?? [])];
@@ -143,7 +148,10 @@ async function fetchAllPreviewChunks(
   for (let i = 1; i < chunks.length; i += 1) {
     const chunk = chunks[i];
     if (!chunk) continue;
-    const next = await previewBulkEditProducts({ productIds: chunk }, signal);
+    const next = await previewBulkEditProducts(
+      { productIds: chunk, ...variantIdsParam },
+      signal,
+    );
     if (next.coreProducts) {
       allCore.push(...next.coreProducts);
     }
@@ -164,6 +172,7 @@ export function useProductsBulkEdit() {
   const {
     selectionId,
     ids: productIds,
+    variantIds,
     hasSelection,
     previewKey,
   } = useBulkEditSelection();
@@ -199,7 +208,7 @@ export function useProductsBulkEdit() {
   const previewQuery = useQuery({
     queryKey: queryKeys.bulkEdit.productsPreview(previewKey),
     queryFn: ({ signal }) =>
-      fetchAllPreviewChunks({ selectionId, productIds }, signal),
+      fetchAllPreviewChunks({ selectionId, productIds, variantIds }, signal),
     enabled: hasSelection,
   });
 
@@ -900,6 +909,7 @@ export function useProductsBulkEdit() {
 
   return {
     hasSelection,
+    variantIds,
     previewQuery,
     canEditCatalog,
     canEditStock,

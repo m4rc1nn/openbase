@@ -26,7 +26,6 @@ export interface VariantLotsListProps {
 
 export function VariantLotsList({
   variantId,
-  variantSku,
   plannedIncomingQuantity = 0,
 }: VariantLotsListProps) {
   const t = useTranslations("products.expiry");
@@ -41,10 +40,10 @@ export function VariantLotsList({
   const plannedDeliveriesQuery = useInfiniteDeliveries(
     {
       status: DeliveryStatus.DRAFT,
-      search: variantSku,
+      variantId,
       limit: 10,
     },
-    Boolean(hasPlannedIncoming && variantSku),
+    hasPlannedIncoming,
   );
   const plannedDeliveries = hasPlannedIncoming
     ? (plannedDeliveriesQuery.data?.pages.flatMap((page) => page.data) ?? [])

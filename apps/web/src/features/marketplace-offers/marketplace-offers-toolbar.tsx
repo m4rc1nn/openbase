@@ -104,15 +104,23 @@ export function MarketplaceOffersToolbar({
   const isSyncFailedActive = filters.syncStatus === OfferSyncStatus.FAILED;
 
   const syncBusy = isTriggeringSync || isSyncRunning;
-  const pairingChipLabel = isSyncFailedActive
-    ? t("toolbar.syncFailedPill")
-    : isLinkedActive
+  const syncStatusLabel =
+    filters.syncStatus === OfferSyncStatus.FAILED
+      ? t("toolbar.syncFailedPill")
+      : filters.syncStatus === OfferSyncStatus.PENDING
+        ? t("toolbar.syncPendingPill")
+        : filters.syncStatus === OfferSyncStatus.SYNCED
+          ? t("syncStatus.SYNCED")
+          : filters.syncStatus === OfferSyncStatus.DISABLED
+            ? t("syncStatus.DISABLED")
+            : null;
+  const pairingChipLabel =
+    syncStatusLabel ??
+    (isLinkedActive
       ? t("filterLinked")
       : isUnlinkedActive
         ? t("filterUnlinked")
-        : filters.syncStatus
-          ? t("toolbar.syncPendingPill")
-          : null;
+        : null);
   const panelFilterCount =
     (!isAllActive ? 1 : 0) +
     (filters.integrationId ? 1 : 0) +

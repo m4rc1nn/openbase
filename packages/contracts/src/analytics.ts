@@ -123,7 +123,7 @@ export const AnalyticsSlowStockVariantSchema = Type.Object(
     imageUrl: Type.Union([Type.String(), Type.Null()]),
     totalOnHand: Type.Integer(),
     sold30d: Type.Integer({ minimum: 0 }),
-    stockCostValue: Type.String(),
+    stockCostValue: Type.Union([Type.String(), Type.Null()]),
     nearestExpiresAt: Type.Union([Type.String(), Type.Null()]),
   },
   { additionalProperties: false },

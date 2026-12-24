@@ -73,6 +73,9 @@ export function StorageVariantsTable({
   const { user, features } = useAuth();
   const canViewCost =
     features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+  const canWriteInventory = Boolean(
+    !user || user.scopes.includes("inventory:write"),
+  );
   const data = useMemo(() => [...variants], [variants]);
 
   const columns = useMemo(
@@ -317,14 +320,21 @@ export function StorageVariantsTable({
                       icon: <Link2 aria-hidden="true" className="size-4" />,
                       onSelect: () => onConnectOffer(v),
                     },
-                    {
-                      id: "plan-delivery",
-                      label: t("variantsTable.planDeliveryAction"),
-                      icon: (
-                        <PackagePlus aria-hidden="true" className="size-4" />
-                      ),
-                      href: `/deliveries/new?variantIds=${encodeURIComponent(v.id)}`,
-                    },
+                    ...(canWriteInventory
+                      ? [
+                          {
+                            id: "plan-delivery",
+                            label: t("variantsTable.planDeliveryAction"),
+                            icon: (
+                              <PackagePlus
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            ),
+                            href: `/deliveries/new?variantIds=${encodeURIComponent(v.id)}`,
+                          },
+                        ]
+                      : []),
                   ],
                 },
               ]}
@@ -335,6 +345,7 @@ export function StorageVariantsTable({
     ],
     [
       canViewCost,
+      canWriteInventory,
       expandedVariantId,
       locale,
       onAdjustStock,

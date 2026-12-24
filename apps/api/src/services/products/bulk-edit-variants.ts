@@ -86,8 +86,7 @@ async function loadLatestVariantValues(
     updatedAt: variant.updatedAt.toISOString(),
     stockOnHand,
     stockVersion,
-    safetyStock,
-    minStockAlert,
+    ...(includeStock ? { safetyStock, minStockAlert } : {}),
   };
 }
 

@@ -35,10 +35,11 @@ export function BulkEditWorkspace() {
   const tErrors = useTranslations("products.errors");
   const locale = useLocale();
 
-  const [activeTab, setActiveTab] = useState<BulkEditLevelTab>("core");
-  const [search, setSearch] = useState("");
-
   const state = useProductsBulkEdit();
+  const [activeTab, setActiveTab] = useState<BulkEditLevelTab>(() =>
+    state.variantIds.length > 0 ? "variants" : "core",
+  );
+  const [search, setSearch] = useState("");
 
   const getCoreValidationMessage = useCallback(
     (

@@ -348,7 +348,11 @@ export function AnalyticsVariantsCard({
                       {item.totalOnHand}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatMoney(item.stockCostValue, currency, locale)}
+                      {item.stockCostValue !== null ? (
+                        formatMoney(item.stockCostValue, currency, locale)
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                       {item.nearestExpiresAt

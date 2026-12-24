@@ -401,7 +401,8 @@
         "purchaseCost": "Purchase cost",
         "estimatedMargin": "Estimated margin",
         "disclaimer": "Excludes shipping and marketplace fees. Not accounting profit.",
-        "unavailableHint": "No purchase cost set for items in this order."
+        "unavailableHint": "No purchase cost set for items in this order.",
+        "unavailableCurrencyMismatchHint": "Purchase costs are set in a different currency than this order."
       },
       "changedBy": "({actor})",
       "technicalDetails": "Technical details",
@@ -2168,7 +2169,7 @@
       "expiryAria": "Expiry date for {name} ({sku})",
       "clearExpiryAria": "Clear expiry date for {name}",
       "optionalExpiry": "Optional",
-      "unitPrice": "Unit cost ({currency})",
+      "unitPrice": "Unit cost (gross)",
       "unitPriceAria": "Unit cost ({currency}) for {name} ({sku})",
       "subtotal": "Line total",
       "currentStock": "Current stock: {count}",
@@ -2181,7 +2182,7 @@
     },
     "emptyItems": "No items added yet. Scan a barcode, type to search, or click Browse storage.",
     "summary": {
-      "lines": "{count} {count, plural, one {variant} other {variants}}",
+      "lines": "{count} {count, plural, one {line} other {lines}}",
       "totalUnits": "{count} units",
       "totalCost": "Total purchase value: {amount}"
     },

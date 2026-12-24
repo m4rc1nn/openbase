@@ -260,6 +260,7 @@ export const DeliveriesQuerySchema = Type.Object(
       Type.Integer({ minimum: 1, maximum: 500, default: 50 }),
     ),
     status: Type.Optional(DeliveryStatusSchema),
+    variantId: Type.Optional(Type.String({ format: "uuid" })),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     supplierName: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     receivedFrom: Type.Optional(Type.String({ format: "date-time" })),
