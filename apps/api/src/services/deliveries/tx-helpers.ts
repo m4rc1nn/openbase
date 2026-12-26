@@ -44,7 +44,7 @@ export async function generateNextDeliveryNumberInTx(
     .select({
       maxSeq: sql<
         number | null
-      >`MAX(CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer))`,
+      >`MAX(CAST(substring(${deliveries.number} from CAST(${prefix.length + 1} AS integer)) AS integer))`,
     })
     .from(deliveries)
     .where(
@@ -75,7 +75,7 @@ export async function generateNextDraftDeliveryNumberInTx(
     .select({
       maxSeq: sql<
         number | null
-      >`MAX(GREATEST(CASE WHEN ${deliveries.number} ~ ${regexPattern} THEN CAST(substring(${deliveries.number} from ${prefix.length + 1}) AS integer) ELSE 0 END, CASE WHEN ${deliveries.plannedNumber} ~ ${regexPattern} THEN CAST(substring(${deliveries.plannedNumber} from ${prefix.length + 1}) AS integer) ELSE 0 END))`,
+      >`MAX(GREATEST(CASE WHEN ${deliveries.number} ~ ${regexPattern} THEN CAST(substring(${deliveries.number} from CAST(${prefix.length + 1} AS integer)) AS integer) ELSE 0 END, CASE WHEN ${deliveries.plannedNumber} ~ ${regexPattern} THEN CAST(substring(${deliveries.plannedNumber} from CAST(${prefix.length + 1} AS integer)) AS integer) ELSE 0 END))`,
     })
     .from(deliveries)
     .where(
