@@ -19,6 +19,9 @@ DO $$ BEGIN
     ALTER TABLE "deliveries" ADD CONSTRAINT "deliveries_created_by_user_id_users_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
   END IF;
 END $$;--> statement-breakpoint
+DELETE FROM "import_run_offers" r WHERE NOT EXISTS (SELECT 1 FROM "public"."integrations" i WHERE i."account_id" = r."account_id" AND i."id" = r."integration_id");--> statement-breakpoint
+DELETE FROM "import_run_offers" r WHERE r."variant_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "public"."product_variants" v WHERE v."account_id" = r."account_id" AND v."id" = r."variant_id");--> statement-breakpoint
+DELETE FROM "import_run_offers" r WHERE r."listing_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "public"."product_listings" l WHERE l."account_id" = r."account_id" AND l."id" = r."listing_id");--> statement-breakpoint
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'import_run_offers_integration_fk') THEN
     ALTER TABLE "import_run_offers" ADD CONSTRAINT "import_run_offers_integration_fk" FOREIGN KEY ("account_id","integration_id") REFERENCES "public"."integrations"("account_id","id") ON DELETE cascade ON UPDATE no action;
