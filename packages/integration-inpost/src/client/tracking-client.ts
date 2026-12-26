@@ -1,3 +1,4 @@
+import { throwIfIntegrationErrorResponse } from "@openbase/integrations-core";
 import type { InPostBaseClient } from "./base-client";
 import {
   inPostTrackingValidator,
@@ -14,12 +15,13 @@ export class InPostTrackingClient {
       headers: { Accept: "application/json" },
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Failed to fetch InPost tracking: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
-      );
-    }
+    await throwIfIntegrationErrorResponse({
+      provider: "INPOST",
+      operation: "getTracking",
+      response,
+      formatMessage: (detail) =>
+        `Failed to fetch InPost tracking: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+    });
 
     const data: unknown = await response.json();
     return inPostTrackingValidator.parse(data, "InPost tracking response");

@@ -1,3 +1,4 @@
+import { throwIfIntegrationErrorResponse } from "@openbase/integrations-core";
 import type { InPostBaseClient } from "./base-client";
 import {
   inPostShipmentRequestValidator,
@@ -24,12 +25,13 @@ export class InPostShipmentsClient {
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Failed to create InPost shipment: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
-      );
-    }
+    await throwIfIntegrationErrorResponse({
+      provider: "INPOST",
+      operation: "createShipment",
+      response,
+      formatMessage: (detail) =>
+        `Failed to create InPost shipment: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+    });
 
     const data: unknown = await response.json();
     return inPostShipmentResponseValidator.parse(
@@ -45,11 +47,14 @@ export class InPostShipmentsClient {
       headers: { Accept: "application/json" },
     });
 
-    if (!response.ok && response.status !== 404) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Failed to cancel InPost shipment: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
-      );
+    if (response.status !== 404) {
+      await throwIfIntegrationErrorResponse({
+        provider: "INPOST",
+        operation: "cancelShipment",
+        response,
+        formatMessage: (detail) =>
+          `Failed to cancel InPost shipment: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+      });
     }
   }
 
@@ -65,12 +70,13 @@ export class InPostShipmentsClient {
       },
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Failed to download InPost label: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
-      );
-    }
+    await throwIfIntegrationErrorResponse({
+      provider: "INPOST",
+      operation: "getLabel",
+      response,
+      formatMessage: (detail) =>
+        `Failed to download InPost label: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+    });
 
     const arrayBuffer = await response.arrayBuffer();
     return Buffer.from(arrayBuffer);

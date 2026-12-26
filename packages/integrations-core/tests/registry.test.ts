@@ -1,9 +1,15 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { IntegrationType, LabelFormat } from "@openbase/contracts";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import {
+  CourierBindingMode,
+  IntegrationType,
+  LabelFormat,
+} from "@openbase/contracts";
+import { getCourierProviderDescriptor } from "../src/eligibility/descriptors";
 import { IntegrationRegistry } from "../src/registry";
 import type { MarketplaceAdapter } from "../src/adapters/marketplace";
 import type { CourierAdapter } from "../src/adapters/courier";
 import type { InvoiceAdapter } from "../src/adapters/invoice";
+import type { IntegrationPlugin } from "../src/plugin/types";
 
 describe("IntegrationRegistry", () => {
   let registry: IntegrationRegistry;
@@ -89,5 +95,58 @@ describe("IntegrationRegistry", () => {
       "INPOST",
       "FAKTUROWNIA",
     ]);
+  });
+
+  it("registers plugins, exposes manifests, auto-registers courier descriptors, and destroys once on clear", () => {
+    const adapterDestroy = vi.fn();
+    const pluginDestroy = vi.fn();
+    const pluginCourier: CourierAdapter = {
+      ...mockCourier,
+      id: "DPD_TEST",
+      name: "DPD Test",
+      destroy: adapterDestroy,
+    };
+    const plugin: IntegrationPlugin = {
+      manifest: {
+        id: "DPD_TEST",
+        displayName: "DPD Test",
+        type: IntegrationType.COURIER,
+        bindingMode: CourierBindingMode.INDEPENDENT,
+        inheritsParentCredentials: false,
+        maxActivePerParent: null,
+        auth: { modes: ["manual"] },
+        capabilities: {
+          supportsLabelDownload: true,
+          supportedLabelFormats: [LabelFormat.PDF],
+          supportedCodCurrencies: ["PLN"],
+        },
+        fields: [],
+      },
+      validateCredentials: () => ({ valid: true, value: {} }),
+      courierAdapter: pluginCourier,
+      destroy: pluginDestroy,
+    };
+
+    registry.registerPlugin(plugin);
+
+    expect(registry.getPlugin("dpd_test")).toBe(plugin);
+    expect(registry.getCourier("DPD_TEST")).toBe(pluginCourier);
+    expect(registry.listProviderManifests(IntegrationType.COURIER)).toEqual([
+      plugin.manifest,
+    ]);
+    expect(getCourierProviderDescriptor("DPD_TEST")).toMatchObject({
+      provider: "DPD_TEST",
+      bindingMode: CourierBindingMode.INDEPENDENT,
+      supportedCodCurrencies: ["PLN"],
+    });
+    expect(() => registry.registerPlugin(plugin)).toThrow(
+      "Integration plugin 'DPD_TEST' is already registered.",
+    );
+
+    registry.clear();
+    expect(pluginDestroy).toHaveBeenCalledTimes(1);
+    expect(adapterDestroy).not.toHaveBeenCalled();
+    expect(registry.getPlugin("DPD_TEST")).toBeUndefined();
+    expect(registry.getCourier("DPD_TEST")).toBeUndefined();
   });
 });

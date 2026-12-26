@@ -1,3 +1,4 @@
+import { throwIfIntegrationErrorResponse } from "@openbase/integrations-core";
 import type { InPostBaseClient } from "./base-client";
 import {
   inPostPointsValidator,
@@ -36,12 +37,13 @@ export class InPostPointsClient {
       headers: { Accept: "application/json" },
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `InPost API error: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
-      );
-    }
+    await throwIfIntegrationErrorResponse({
+      provider: "INPOST",
+      operation: "searchPoints",
+      response,
+      formatMessage: (detail) =>
+        `InPost API error: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+    });
 
     const data: unknown = await response.json();
     return inPostPointsValidator.parse(data, "InPost points response");
