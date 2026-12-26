@@ -2,22 +2,19 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import type { AuthContext } from "@openbase/authorization";
 import { auditLogs, integrations, type DbClient } from "@openbase/database";
 import {
-  CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
   readLinkedMarketplaceIntegrationId,
-  validateAllegroCredentials,
-  validateAllegroWzaConfig,
-  validateAllegroWzaCredentials,
-  validateInPostCredentials,
   type Integration,
   type IntegrationConfig,
 } from "@openbase/contracts";
 import {
+  defaultRegistry,
   getCourierBindingMode,
   getCourierProviderDescriptor,
   isMarketplaceBoundCourierProvider,
   isRecord,
+  type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import {
   ConflictError,
@@ -81,40 +78,21 @@ export function toIntegrationDto(row: {
 export function assertValidProviderCredentials(
   provider: string,
   credentials: Record<string, unknown>,
+  registry: IntegrationRegistry = defaultRegistry,
 ): void {
   assertSafeIntegrationBaseUrl(credentials["baseUrl"]);
 
   const normalized = provider.trim().toUpperCase();
-  if (normalized === CoreIntegrationProvider.ALLEGRO) {
-    const result = validateAllegroCredentials(credentials);
-    if (!result.valid) {
-      const fields = result.errors.map((issue) => issue.field).join(", ");
-      throw new UnprocessableEntityError(
-        `Invalid ALLEGRO credentials (${fields}).`,
-      );
-    }
+  const plugin = registry.getPlugin(normalized);
+  if (!plugin) {
     return;
   }
-
-  if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
-    const result = validateAllegroWzaCredentials(credentials);
-    if (!result.valid) {
-      const fields = result.errors.map((issue) => issue.field).join(", ");
-      throw new UnprocessableEntityError(
-        `Invalid ALLEGRO_WZA credentials (${fields}).`,
-      );
-    }
-    return;
-  }
-
-  if (normalized === CoreIntegrationProvider.INPOST) {
-    const result = validateInPostCredentials(credentials);
-    if (!result.valid) {
-      const fields = result.errors.map((issue) => issue.field).join(", ");
-      throw new UnprocessableEntityError(
-        `Invalid INPOST credentials (${fields}).`,
-      );
-    }
+  const result = plugin.validateCredentials(credentials);
+  if (!result.valid) {
+    const fields = result.errors.map((issue) => issue.field).join(", ");
+    throw new UnprocessableEntityError(
+      `Invalid ${normalized} credentials (${fields}).`,
+    );
   }
 }
 
@@ -218,6 +196,7 @@ export async function resolveAndValidateParentBinding(params: {
   readonly config: Record<string, unknown>;
   readonly explicitConfig?: Record<string, unknown>;
   readonly credentials?: Record<string, unknown>;
+  readonly registry?: IntegrationRegistry;
 }): Promise<{
   readonly parentIntegrationId: string | null;
   readonly syncedConfig: Record<string, unknown>;
@@ -234,6 +213,7 @@ export async function resolveAndValidateParentBinding(params: {
     config,
     explicitConfig,
     credentials,
+    registry = defaultRegistry,
   } = params;
   const normalizedType =
     typeof type === "string" ? type.trim().toUpperCase() : "";
@@ -243,14 +223,15 @@ export async function resolveAndValidateParentBinding(params: {
     normalizedType === IntegrationType.COURIER &&
     isMarketplaceBoundCourierProvider(normalizedProvider);
 
-  if (normalizedProvider === CoreIntegrationProvider.ALLEGRO_WZA) {
-    const result = validateAllegroWzaConfig(config);
+  const plugin = registry.getPlugin(normalizedProvider);
+  if (plugin?.validateConfig) {
+    const result = plugin.validateConfig(config);
     if (!result.valid) {
       const detail = result.errors
         .map((issue) => `${issue.field}: ${issue.message}`)
         .join("; ");
       throw new UnprocessableEntityError(
-        `Invalid ALLEGRO_WZA configuration (${detail}).`,
+        `Invalid ${normalizedProvider} configuration (${detail}).`,
       );
     }
   }

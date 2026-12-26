@@ -7,13 +7,12 @@ import {
   type ShipmentMetadata,
 } from "@openbase/contracts";
 import {
-  AllegroApiError,
-  AllegroAuthorizationError,
-} from "@openbase/integration-allegro";
-import type { IntegrationRegistry } from "@openbase/integrations-core";
+  IntegrationAuthorizationError,
+  IntegrationNotFoundError,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
-import type { AllegroOAuthClientConfig } from "./allegro-credentials";
 import { lookupWzaShipmentIds, pollPendingWzaCommands } from "./wza-commands";
 import { resolveWzaContextByIntegrationId } from "./wza-context";
 
@@ -27,9 +26,7 @@ export interface LiveLabelShipmentRow {
   readonly metadata: ShipmentMetadata;
 }
 
-const LABEL_FORMAT_MAP: Readonly<
-  Record<"PDF" | "ZPL" | "EPL", LabelFormat>
-> = {
+const LABEL_FORMAT_MAP: Readonly<Record<"PDF" | "ZPL" | "EPL", LabelFormat>> = {
   PDF: LabelFormat.PDF,
   ZPL: LabelFormat.ZPL,
   EPL: LabelFormat.EPL,
@@ -45,10 +42,9 @@ export async function fetchLiveShipmentLabel(params: {
   readonly registry: IntegrationRegistry;
   readonly accountId: string;
   readonly shipmentRow: LiveLabelShipmentRow;
-  readonly allegroOAuth?: AllegroOAuthClientConfig;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }> {
-  const { db, getVault, registry, accountId, shipmentRow, allegroOAuth } =
-    params;
+  const { db, getVault, registry, accountId, shipmentRow, env } = params;
   const source = parseShipmentMetadata(shipmentRow.metadata).source;
 
   let buffer: Buffer;
@@ -61,8 +57,9 @@ export async function fetchLiveShipmentLabel(params: {
       orderId: shipmentRow.orderId,
       externalShipmentId: shipmentRow.externalShipmentId,
       metadata: shipmentRow.metadata,
+      registry,
     });
-    const { decryptedCredentials, wzaAdapter, ownsAdapter } =
+    const { decryptedCredentials, courierAdapter, courierExtras } =
       await resolveWzaContextByIntegrationId({
         db,
         getVault,
@@ -71,7 +68,7 @@ export async function fetchLiveShipmentLabel(params: {
         integrationId: shipmentRow.integrationId,
         mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
         allowInactiveCourier: true,
-        allegroOAuth,
+        env,
       });
 
     try {
@@ -80,35 +77,47 @@ export async function fetchLiveShipmentLabel(params: {
           ? lookup.ids
           : await pollPendingWzaCommands({
               db,
-              wzaAdapter,
+              courierExtras,
               credentials: decryptedCredentials,
               accountId,
               shipmentRow,
               pending: lookup.pending,
+              registry,
             });
-      buffer = await wzaAdapter.downloadWzaLabelA6Pdf(
-        decryptedCredentials,
-        wzaIds,
-      );
-      format = LabelFormat.PDF;
-    } catch (err: unknown) {
-      if (err instanceof UnprocessableEntityError) throw err;
-      if (err instanceof AllegroAuthorizationError) {
+      if (courierExtras.downloadBatchLabels) {
+        const result = await courierExtras.downloadBatchLabels(
+          decryptedCredentials,
+          wzaIds,
+          LabelFormat.PDF,
+        );
+        buffer = result.buffer;
+        format = result.format;
+      } else if (courierAdapter.downloadLabel && wzaIds[0]) {
+        const result = await courierAdapter.downloadLabel(
+          decryptedCredentials,
+          wzaIds[0],
+          LabelFormat.PDF,
+        );
+        buffer = result.buffer;
+        format = result.format;
+      } else {
         throw new UnprocessableEntityError(
-          "Linked Allegro integration lacks permission to download shipping labels. Re-authorize Allegro in Integrations.",
+          `Automatic label retrieval is not supported for carrier '${shipmentRow.carrier}'.`,
         );
       }
-      if (
-        err instanceof AllegroApiError &&
-        (err.status === 404 || err.status === 410)
-      ) {
+    } catch (err: unknown) {
+      if (err instanceof UnprocessableEntityError) throw err;
+      if (err instanceof IntegrationAuthorizationError) {
         throw new UnprocessableEntityError(
-          "Could not retrieve the shipping label from Allegro. The label may have expired or been cancelled.",
+          "Linked marketplace integration lacks permission to download shipping labels. Re-authorize in Integrations.",
+        );
+      }
+      if (err instanceof IntegrationNotFoundError) {
+        throw new UnprocessableEntityError(
+          "Could not retrieve the shipping label from the carrier. The label may have expired or been cancelled.",
         );
       }
       throw err;
-    } finally {
-      if (ownsAdapter) wzaAdapter.destroy();
     }
   } else {
     const [integrationRow] = await db

@@ -3,14 +3,17 @@ import { ApplicationFailure } from "@temporalio/activity";
 import { sanitizeErrorMessage } from "@openbase/security";
 import { AddressSchema, LabelFormat, type Address } from "@openbase/contracts";
 import {
-  AllegroApiError,
   toAllegroWzaAddressParty,
   type AllegroDeliveryOption,
   type AllegroWzaAddressParty,
   type AllegroWzaPackageSpec,
 } from "@openbase/integration-allegro";
 import type { shipments } from "@openbase/database";
-import { createSchemaValidator, isRecord } from "@openbase/integrations-core";
+import {
+  createSchemaValidator,
+  IntegrationError,
+  isRecord,
+} from "@openbase/integrations-core";
 import type { CourierPackageInput, CourierShipmentResult } from "./types";
 
 const addressValidator = createSchemaValidator(AddressSchema);
@@ -55,7 +58,7 @@ export function toDeterministicUuid(seed: string): string {
 }
 
 export function isAllegroCommandAlreadyExistsError(err: unknown): boolean {
-  if (!(err instanceof AllegroApiError)) {
+  if (!(err instanceof IntegrationError)) {
     return false;
   }
   if (err.status !== 400 && err.status !== 409) {

@@ -20,10 +20,11 @@ import { queryKeys } from "@/lib/query-keys";
 import { DeactivateIntegrationDialog } from "./deactivate-integration-dialog";
 import { IntegrationFormDialog } from "./integration-form-dialog";
 import { IntegrationsList } from "./integrations-list";
-import { isIntegrationsPermissionDenied } from "./integrations-state";
+import { isIntegrationsPermissionDenied } from "./declarative-form-state";
 import {
   useCreateIntegrationMutation,
   useDeactivateIntegrationMutation,
+  useIntegrationProvidersQuery,
   useIntegrationsListQuery,
   useIntegrationSyncRunsQuery,
   useIntegrationSyncStatusQuery,
@@ -38,26 +39,33 @@ export function IntegrationsManager() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const allegroParam = searchParams.get("allegro");
-  const handledAllegroToastRef = useRef<string | null>(null);
+  const connectedProvider = searchParams.get("connected");
+  const connectedMode = searchParams.get("mode");
+  const handledConnectToastRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const key =
+      connectedProvider && connectedMode
+        ? `${connectedProvider}:${connectedMode}`
+        : null;
     if (
-      (allegroParam === "created" || allegroParam === "reconnected") &&
-      handledAllegroToastRef.current !== allegroParam
+      key &&
+      (connectedMode === "created" || connectedMode === "reconnected") &&
+      handledConnectToastRef.current !== key
     ) {
-      handledAllegroToastRef.current = allegroParam;
+      handledConnectToastRef.current = key;
       toast.success(
-        allegroParam === "reconnected"
+        connectedMode === "reconnected"
           ? t("oauthCallback.reconnectedToastTitle")
           : t("oauthCallback.connectedToastTitle"),
         t("oauthCallback.connectedToastDescription"),
       );
       router.replace("/integrations", { scroll: false });
     }
-  }, [allegroParam, router, t, toast]);
+  }, [connectedMode, connectedProvider, router, t, toast]);
 
   const listQuery = useIntegrationsListQuery();
+  const providersQuery = useIntegrationProvidersQuery();
   const createMutation = useCreateIntegrationMutation();
   const updateMutation = useUpdateIntegrationMutation();
   const deactivateMutation = useDeactivateIntegrationMutation();
@@ -355,6 +363,7 @@ export function IntegrationsManager() {
 
       <IntegrationsList
         integrations={listQuery.data?.data ?? []}
+        providers={providersQuery.data?.data ?? []}
         isPending={listQuery.isPending}
         isFetching={listQuery.isFetching}
         syncingIntegrationId={
@@ -380,6 +389,7 @@ export function IntegrationsManager() {
       <IntegrationFormDialog
         open={formDialogOpen}
         integration={editingIntegration}
+        providers={providersQuery.data?.data ?? []}
         availableIntegrations={listQuery.data?.data ?? []}
         isPending={createMutation.isPending || updateMutation.isPending}
         error={editingIntegration ? updateMutation.error : createMutation.error}

@@ -18,6 +18,7 @@ import {
   type WebhookAction,
 } from "@openbase/integrations-core";
 import { AllegroMarketplaceAdapter } from "./adapter";
+import { extractAllegroPackageWaybills } from "./client/index";
 import {
   AllegroOAuthTokenError,
   exchangeAllegroOAuthCode,
@@ -419,6 +420,7 @@ export function createAllegroMarketplacePlugin(options?: {
             shipmentId: entry.externalShipmentId,
             waybill: entry.waybill,
             carrierId: entry.carrier,
+            nativeShipmentId: entry.wzaShipmentUuid,
             ...(raw.createdAt ? { createdAt: raw.createdAt } : {}),
           });
         }
@@ -458,6 +460,28 @@ export function createAllegroWzaCourierPlugin(options?: {
           input.externalOrderId,
         );
         return mapAllegroDeliveryProposals(raw);
+      },
+      getShipmentCommandStatus: async (credentials, commandId) => {
+        const res = await adapter.getCreateShipmentCommandStatus(
+          credentials,
+          commandId,
+        );
+        return {
+          commandId: res.commandId,
+          status: res.status ?? null,
+          shipmentId: res.shipmentId ?? null,
+          ...(res.errors ? { errors: res.errors } : {}),
+        };
+      },
+      getShipmentPackageWaybills: async (credentials, shipmentId) => {
+        const details = await adapter.getShipmentDetails(
+          credentials,
+          shipmentId,
+        );
+        return extractAllegroPackageWaybills(details).map((entry) => ({
+          carrierId: entry.carrierId ?? null,
+          carrierWaybill: entry.carrierWaybill ?? null,
+        }));
       },
       downloadProtocolPdf: (credentials, shipmentIds) =>
         adapter.downloadProtocolPdf(credentials, shipmentIds),

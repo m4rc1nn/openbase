@@ -8,24 +8,27 @@ import {
 import type { CredentialVault } from "@openbase/security";
 import type { AuthContext } from "@openbase/authorization";
 import {
-  CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
-  getExpectedIntegrationTypeForProvider,
-  type AllegroOAuthConfigResponse,
-  type AllegroOAuthExchangeRequest,
-  type AllegroOAuthExchangeResponse,
-  type AllegroOAuthStartRequest,
-  type AllegroOAuthStartResponse,
   type CreateIntegrationRequest,
   type Integration,
   type IntegrationSummary,
   type ListOrderSyncRunsResponse,
+  type OAuthConfigResponse,
+  type OAuthExchangeRequest,
+  type OAuthExchangeResponse,
+  type OAuthStartRequest,
+  type OAuthStartResponse,
+  type ProviderManifest,
   type SyncIntegrationResponse,
   type SyncIntegrationStatusResponse,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
-import { getCourierBindingMode } from "@openbase/integrations-core";
+import {
+  defaultRegistry,
+  getCourierBindingMode,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import {
   ConflictError,
   NotFoundError,
@@ -49,15 +52,19 @@ import {
   triggerOrderSyncOperation,
 } from "./integrations/sync-runs";
 import {
-  buildAllegroConfigMeta,
-  exchangeAllegroOAuthOperation,
-  getAllegroOAuthConfigOperation,
-  startAllegroOAuthOperation,
-} from "./integrations/allegro-oauth";
+  buildOAuthConfigMeta,
+  exchangeProviderOAuthOperation,
+  getProviderOAuthConfigOperation,
+  listProviderManifestsOperation,
+  startProviderOAuthOperation,
+  type ProviderOAuthOptions,
+} from "./integrations/oauth";
 
 export { assertSafeIntegrationBaseUrl };
 
 export interface IntegrationsOAuthOptions {
+  readonly registry?: IntegrationRegistry;
+  readonly env?: Readonly<Record<string, string | undefined>>;
   readonly allegroClientId?: string;
   readonly allegroClientSecret?: string;
   readonly allegroRedirectUri?: string;
@@ -67,6 +74,7 @@ export interface IntegrationsOAuthOptions {
 }
 
 export interface IntegrationsService {
+  listProviders(): ProviderManifest[];
   listIntegrations(auth: AuthContext): Promise<Integration[]>;
   listIntegrationSummaries(auth: AuthContext): Promise<IntegrationSummary[]>;
   getIntegration(auth: AuthContext, id: string): Promise<Integration>;
@@ -93,23 +101,47 @@ export interface IntegrationsService {
     id: string,
     syncRunId: string,
   ): Promise<SyncIntegrationStatusResponse>;
-  getAllegroOAuthConfig(): AllegroOAuthConfigResponse;
-  startAllegroOAuth(
+  getProviderOAuthConfig(provider: string): OAuthConfigResponse;
+  startProviderOAuth(
     auth: AuthContext,
-    input: AllegroOAuthStartRequest,
-  ): Promise<AllegroOAuthStartResponse>;
-  exchangeAllegroOAuth(
+    provider: string,
+    input: OAuthStartRequest,
+  ): Promise<OAuthStartResponse>;
+  exchangeProviderOAuth(
     auth: AuthContext,
-    input: AllegroOAuthExchangeRequest,
-  ): Promise<AllegroOAuthExchangeResponse>;
+    provider: string,
+    input: OAuthExchangeRequest,
+  ): Promise<OAuthExchangeResponse>;
 }
 
 export function createDrizzleIntegrationsService(
   db: DbClient,
   getVault: () => CredentialVault,
-  oauthOptions: IntegrationsOAuthOptions = {},
+  options: IntegrationsOAuthOptions = {},
 ): IntegrationsService {
+  const registry = options.registry ?? defaultRegistry;
+  const mergedEnv: Readonly<Record<string, string | undefined>> = {
+    ...(options.allegroClientId
+      ? { ALLEGRO_CLIENT_ID: options.allegroClientId }
+      : {}),
+    ...(options.allegroClientSecret
+      ? { ALLEGRO_CLIENT_SECRET: options.allegroClientSecret }
+      : {}),
+    ...(options.allegroRedirectUri
+      ? { ALLEGRO_REDIRECT_URI: options.allegroRedirectUri }
+      : {}),
+    ...options.env,
+  };
+  const oauthOptions: ProviderOAuthOptions = {
+    env: mergedEnv,
+    stateSecret: options.stateSecret,
+    fetcher: options.fetcher,
+  };
+
   return {
+    listProviders(): ProviderManifest[] {
+      return listProviderManifestsOperation(registry, mergedEnv);
+    },
     async listIntegrations(auth: AuthContext): Promise<Integration[]> {
       const rows = await db
         .select({
@@ -202,21 +234,24 @@ export function createDrizzleIntegrationsService(
       input: CreateIntegrationRequest,
     ): Promise<Integration> {
       const normalizedProvider = input.provider.trim().toUpperCase();
-      const expectedType =
-        getExpectedIntegrationTypeForProvider(normalizedProvider);
+      const plugin = registry.getPlugin(normalizedProvider);
+      const expectedType = plugin?.manifest.type;
       if (expectedType && input.type !== expectedType) {
         throw new UnprocessableEntityError(
           `Provider '${normalizedProvider}' requires integration type '${expectedType}'.`,
         );
       }
-      assertValidProviderCredentials(normalizedProvider, input.credentials);
+      assertValidProviderCredentials(
+        normalizedProvider,
+        input.credentials,
+        registry,
+      );
 
       const vault = getVault();
       const encrypted = vault.encrypt(input.credentials);
-      const initialConfig =
-        normalizedProvider === CoreIntegrationProvider.ALLEGRO
-          ? buildAllegroConfigMeta(input.credentials, input.config ?? {})
-          : (input.config ?? {});
+      const initialConfig = plugin?.oauth
+        ? buildOAuthConfigMeta(input.credentials, input.config ?? {})
+        : (input.config ?? {});
 
       const created = await db.transaction(async (tx) => {
         const { parentIntegrationId, syncedConfig } =
@@ -230,6 +265,7 @@ export function createDrizzleIntegrationsService(
             config: initialConfig,
             explicitConfig: initialConfig,
             credentials: input.credentials,
+            registry,
           });
 
         let inserted:
@@ -368,6 +404,7 @@ export function createDrizzleIntegrationsService(
               config: baseMergedConfig,
               explicitConfig: input.config,
               credentials: input.credentials,
+              registry,
             });
 
           const parentChanged =
@@ -378,8 +415,8 @@ export function createDrizzleIntegrationsService(
 
           const mergedConfig =
             input.credentials !== undefined &&
-            existing.provider === CoreIntegrationProvider.ALLEGRO
-              ? buildAllegroConfigMeta(input.credentials, syncedConfig)
+            registry.getPlugin(existing.provider)?.oauth
+              ? buildOAuthConfigMeta(input.credentials, syncedConfig)
               : input.config !== undefined ||
                   parentChanged ||
                   compatibilityLinkChanged
@@ -596,12 +633,7 @@ export function createDrizzleIntegrationsService(
       auth: AuthContext,
       id: string,
     ): Promise<SyncIntegrationResponse> {
-      return triggerOrderSyncOperation(
-        db,
-        oauthOptions.temporalInspector,
-        auth,
-        id,
-      );
+      return triggerOrderSyncOperation(db, options.temporalInspector, auth, id);
     },
 
     async listOrderSyncRuns(
@@ -611,7 +643,7 @@ export function createDrizzleIntegrationsService(
     ): Promise<ListOrderSyncRunsResponse> {
       return listOrderSyncRunsOperation(
         db,
-        oauthOptions.temporalInspector,
+        options.temporalInspector,
         auth,
         id,
         limit,
@@ -625,41 +657,47 @@ export function createDrizzleIntegrationsService(
     ): Promise<SyncIntegrationStatusResponse> {
       return getOrderSyncStatusOperation(
         db,
-        oauthOptions.temporalInspector,
+        options.temporalInspector,
         auth,
         id,
         runId,
       );
     },
 
-    getAllegroOAuthConfig(): AllegroOAuthConfigResponse {
-      return getAllegroOAuthConfigOperation(oauthOptions);
+    getProviderOAuthConfig(provider: string): OAuthConfigResponse {
+      return getProviderOAuthConfigOperation(registry, mergedEnv, provider);
     },
 
-    async startAllegroOAuth(
+    async startProviderOAuth(
       auth: AuthContext,
-      input: AllegroOAuthStartRequest,
-    ): Promise<AllegroOAuthStartResponse> {
-      return startAllegroOAuthOperation(
+      provider: string,
+      input: OAuthStartRequest,
+    ): Promise<OAuthStartResponse> {
+      return startProviderOAuthOperation({
         db,
         getVault,
+        registry,
         oauthOptions,
         auth,
+        provider,
         input,
-      );
+      });
     },
 
-    async exchangeAllegroOAuth(
+    async exchangeProviderOAuth(
       auth: AuthContext,
-      input: AllegroOAuthExchangeRequest,
-    ): Promise<AllegroOAuthExchangeResponse> {
-      return exchangeAllegroOAuthOperation(
+      provider: string,
+      input: OAuthExchangeRequest,
+    ): Promise<OAuthExchangeResponse> {
+      return exchangeProviderOAuthOperation({
         db,
         getVault,
+        registry,
         oauthOptions,
         auth,
+        provider,
         input,
-      );
+      });
     },
   };
 }

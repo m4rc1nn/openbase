@@ -1,5 +1,9 @@
 import { ne } from "drizzle-orm";
 import {
+  defaultRegistry,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
+import {
   and,
   desc,
   eq,
@@ -229,18 +233,16 @@ export function resolveMarketplaceOfferUrl(
   provider: string,
   integrationConfig: Record<string, unknown>,
   externalOfferId: string,
+  registry: IntegrationRegistry = defaultRegistry,
 ): string | null {
-  if (provider === "ALLEGRO") {
-    const isSandbox =
-      integrationConfig.sandbox === true ||
-      integrationConfig.environment === "SANDBOX" ||
-      integrationConfig.environment === "sandbox";
-    const host = isSandbox
-      ? "https://allegro.pl.allegrosandbox.pl"
-      : "https://allegro.pl";
-    return `${host}/oferta/${encodeURIComponent(externalOfferId)}`;
-  }
-  return null;
+  return (
+    registry
+      .getPlugin(provider)
+      ?.marketplaceExtras?.buildOfferExternalUrl?.(
+        integrationConfig,
+        externalOfferId,
+      ) ?? null
+  );
 }
 
 function mapLinkedVariant(

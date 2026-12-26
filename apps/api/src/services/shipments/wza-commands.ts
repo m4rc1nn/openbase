@@ -1,17 +1,34 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { shipmentCommands, shipments, type DbClient } from "@openbase/database";
 import {
+  CoreIntegrationProvider,
   parseShipmentMetadata,
   type ShipmentMetadata,
 } from "@openbase/contracts";
 import {
-  isAllegroWzaShipmentUuid,
-  type AllegroWzaCourierAdapter,
-} from "@openbase/integration-allegro";
+  defaultRegistry,
+  type CourierProposalAndPickupCapability,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
 
 const EXTERNAL_MSG =
   "This shipment was created outside Wysylam z Allegro and its label cannot be downloaded automatically.";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isNativeShipmentId(
+  value: string,
+  registry: IntegrationRegistry = defaultRegistry,
+): boolean {
+  const checker = registry.getPlugin(CoreIntegrationProvider.ALLEGRO_WZA)
+    ?.courierExtras?.isNativeShipmentId;
+  if (checker) {
+    return checker(value);
+  }
+  return UUID_REGEX.test(value.trim());
+}
 
 interface WzaCommandRow {
   readonly id: string;
@@ -28,7 +45,7 @@ function isRecoverableCommand(row: {
   if (
     row.status === "SUCCESS" &&
     typeof row.externalShipmentId === "string" &&
-    isAllegroWzaShipmentUuid(row.externalShipmentId)
+    isNativeShipmentId(row.externalShipmentId)
   ) {
     return true;
   }
@@ -44,8 +61,8 @@ export function isShipmentLabelDownloadable(shipment: {
   const parsed = parseShipmentMetadata(shipment.metadata);
   if (parsed.source !== "ALLEGRO_EXISTING") return true;
   return (
-    parsed.createdShipmentIds.some(isAllegroWzaShipmentUuid) ||
-    isAllegroWzaShipmentUuid(shipment.externalShipmentId)
+    parsed.createdShipmentIds.some((id) => isNativeShipmentId(id)) ||
+    isNativeShipmentId(shipment.externalShipmentId)
   );
 }
 
@@ -121,12 +138,16 @@ export async function lookupWzaShipmentIds(params: {
   readonly orderId: string;
   readonly externalShipmentId: string;
   readonly metadata: ShipmentMetadata;
+  readonly registry?: IntegrationRegistry;
 }): Promise<WzaShipmentIdLookup> {
+  const reg = params.registry ?? defaultRegistry;
   const parsed = parseShipmentMetadata(params.metadata);
-  const created = parsed.createdShipmentIds.filter(isAllegroWzaShipmentUuid);
+  const created = parsed.createdShipmentIds.filter((id) =>
+    isNativeShipmentId(id, reg),
+  );
   if (created.length > 0)
     return { ids: created, pending: [], fromCommands: false };
-  if (isAllegroWzaShipmentUuid(params.externalShipmentId)) {
+  if (isNativeShipmentId(params.externalShipmentId, reg)) {
     return {
       ids: [params.externalShipmentId],
       pending: [],
@@ -143,7 +164,7 @@ export async function lookupWzaShipmentIds(params: {
     .map((r) => r.externalShipmentId)
     .filter(
       (id): id is string =>
-        typeof id === "string" && isAllegroWzaShipmentUuid(id),
+        typeof id === "string" && isNativeShipmentId(id, reg),
     );
   if (succeeded.length > 0)
     return { ids: succeeded, pending: [], fromCommands: true };
@@ -156,7 +177,7 @@ export async function lookupWzaShipmentIds(params: {
 
 export async function pollPendingWzaCommands(params: {
   readonly db: DbClient;
-  readonly wzaAdapter: AllegroWzaCourierAdapter;
+  readonly courierExtras: CourierProposalAndPickupCapability;
   readonly credentials: Record<string, unknown>;
   readonly accountId: string;
   readonly shipmentRow: {
@@ -164,21 +185,32 @@ export async function pollPendingWzaCommands(params: {
     readonly metadata: ShipmentMetadata;
   };
   readonly pending: readonly WzaCommandRow[];
+  readonly registry?: IntegrationRegistry;
 }): Promise<readonly string[]> {
-  const { db, wzaAdapter, credentials, accountId, shipmentRow, pending } =
-    params;
+  const {
+    db,
+    courierExtras,
+    credentials,
+    accountId,
+    shipmentRow,
+    pending,
+    registry = defaultRegistry,
+  } = params;
+  if (!courierExtras.getShipmentCommandStatus) {
+    throw new UnprocessableEntityError(EXTERNAL_MSG);
+  }
   const resolved: string[] = [];
   let stillInProgress = false;
 
   for (const cmd of pending) {
-    const status = await wzaAdapter.getCreateShipmentCommandStatus(
+    const status = await courierExtras.getShipmentCommandStatus(
       credentials,
       cmd.commandId,
     );
     if (
       status.status === "SUCCESS" &&
       status.shipmentId &&
-      isAllegroWzaShipmentUuid(status.shipmentId)
+      isNativeShipmentId(status.shipmentId, registry)
     ) {
       resolved.push(status.shipmentId);
       await db
@@ -200,7 +232,7 @@ export async function pollPendingWzaCommands(params: {
       const msg =
         status.errors?.[0]?.message ??
         status.errors?.[0]?.details ??
-        "Allegro WzA rejected shipment creation.";
+        "Courier rejected shipment creation.";
       await db
         .update(shipmentCommands)
         .set({
@@ -223,7 +255,7 @@ export async function pollPendingWzaCommands(params: {
   if (resolved.length === 0) {
     throw new UnprocessableEntityError(
       stillInProgress
-        ? "Allegro is still generating this shipment. Try again in a few seconds."
+        ? "Courier is still generating this shipment. Try again in a few seconds."
         : EXTERNAL_MSG,
     );
   }

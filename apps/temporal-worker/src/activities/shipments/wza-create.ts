@@ -7,7 +7,6 @@ import {
 } from "@openbase/contracts";
 import {
   AllegroApiError,
-  AllegroAuthorizationError,
   AllegroMarketplaceAdapter,
   AllegroWzaCourierAdapter,
   extractAllegroPackageWaybills,
@@ -24,6 +23,8 @@ import {
   type orders,
 } from "@openbase/database";
 import {
+  IntegrationAuthorizationError,
+  IntegrationError,
   isRecord,
   resolveEffectiveParentIntegrationId,
 } from "@openbase/integrations-core";
@@ -169,9 +170,10 @@ export async function tryReuseExistingAllegroShipment(params: {
       }
     } catch (err: unknown) {
       const isAllegroAuthError =
-        err instanceof AllegroAuthorizationError ||
+        err instanceof IntegrationAuthorizationError ||
         (err instanceof ApplicationFailure &&
-          err.type === "AllegroAuthorizationError");
+          (err.type === "IntegrationAuthorizationError" ||
+            err.type === "AllegroAuthorizationError"));
       if (isAllegroAuthError) {
         if (!input.courierIntegrationId) {
           throw ApplicationFailure.nonRetryable(
@@ -666,7 +668,7 @@ export async function createWzaShipment(params: {
             const errMsg =
               wzaErr instanceof Error ? wzaErr.message : String(wzaErr);
             const isDeterministicClientError =
-              wzaErr instanceof AllegroApiError &&
+              wzaErr instanceof IntegrationError &&
               (wzaErr.status === 400 ||
                 wzaErr.status === 404 ||
                 wzaErr.status === 422);
@@ -841,7 +843,7 @@ export async function createWzaShipment(params: {
       },
     );
   } catch (err: unknown) {
-    if (err instanceof AllegroAuthorizationError) {
+    if (err instanceof IntegrationAuthorizationError) {
       throw ApplicationFailure.nonRetryable(
         "Linked Allegro integration lacks 'allegro:api:shipments:read' / 'allegro:api:shipments:write' OAuth scopes. Re-authorize Allegro.",
         "AllegroShipmentScopeError",

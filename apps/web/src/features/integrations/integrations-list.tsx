@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import {
-  CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
   type Integration,
+  type ProviderManifest,
 } from "@openbase/contracts";
 import { isMarketplaceBoundCourierProvider } from "@openbase/integrations-core/eligibility";
 import {
@@ -50,10 +50,11 @@ import {
 } from "@/components/ui/table";
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatTimestamp } from "@/lib/formatters";
-import { isIntegrationsPermissionDenied } from "./integrations-state";
+import { isIntegrationsPermissionDenied } from "./declarative-form-state";
 
 export interface IntegrationsListProps {
   readonly integrations: readonly Integration[];
+  readonly providers?: readonly ProviderManifest[];
   readonly isPending: boolean;
   readonly isFetching: boolean;
   readonly syncingIntegrationId: string | null;
@@ -67,6 +68,7 @@ export interface IntegrationsListProps {
 
 export function IntegrationsList({
   integrations,
+  providers = [],
   isPending,
   isFetching,
   syncingIntegrationId,
@@ -77,6 +79,9 @@ export function IntegrationsList({
   onEdit,
   onDeactivate,
 }: IntegrationsListProps) {
+  const providerMap = new Map(
+    providers.map((manifest) => [manifest.id.toUpperCase(), manifest]),
+  );
   const locale = useLocale();
   const t = useTranslations("integrations");
   const tTable = useTranslations("dataTable");
@@ -253,12 +258,20 @@ export function IntegrationsList({
               {visibleIntegrations.map((integration) => {
                 const isInactive =
                   integration.status === IntegrationStatus.INACTIVE;
+                const manifest = providerMap.get(
+                  integration.provider.toUpperCase(),
+                );
+                const supportsOAuth = Boolean(
+                  manifest?.auth.modes.includes("oauth2"),
+                );
                 const canSync =
-                  integration.type === IntegrationType.MARKETPLACE &&
+                  (manifest
+                    ? manifest.capabilities.supportsOrderSync === true
+                    : integration.type === IntegrationType.MARKETPLACE) &&
                   integration.status === IntegrationStatus.ACTIVE;
                 const isSyncing = syncingIntegrationId === integration.id;
                 const needsReconnect =
-                  integration.provider === CoreIntegrationProvider.ALLEGRO &&
+                  supportsOAuth &&
                   (integration.status === IntegrationStatus.ERROR ||
                     Boolean(integration.config["authError"]));
 
@@ -309,7 +322,7 @@ export function IntegrationsList({
                       </Badge>
                     </TableCell>
                     <TableCell translate="no" className="font-mono text-xs">
-                      {integration.provider}
+                      {manifest?.displayName ?? integration.provider}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -317,8 +330,7 @@ export function IntegrationsList({
                           label={t(`status.${integration.status}`)}
                           tone={mapIntegrationStatusTone(integration.status)}
                         />
-                        {integration.provider ===
-                        CoreIntegrationProvider.ALLEGRO ? (
+                        {supportsOAuth ? (
                           integration.status === IntegrationStatus.ERROR ||
                           integration.config["authError"] ? (
                             <Badge

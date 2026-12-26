@@ -2,22 +2,23 @@ import { ApplicationFailure } from "@temporalio/activity";
 import {
   resolveIntegrationBaseUrl,
   type EncryptedCredentialsDto,
+  type IntegrationConfig,
 } from "@openbase/contracts";
-import {
-  AllegroOAuthTokenError,
-  AllegroAuthenticationError,
-  AllegroAuthorizationError,
-  isAllegroTokenExpiringSoon,
-  refreshAllegroOAuthToken,
-  resolveAllegroAuthBaseUrl,
-} from "@openbase/integration-allegro";
 import {
   eq,
   integrations,
   refreshOAuthCredentialsLocked,
   type DbClient,
 } from "@openbase/database";
-import { isRecord, SchemaValidationError } from "@openbase/integrations-core";
+import {
+  defaultRegistry,
+  IntegrationAuthenticationError,
+  IntegrationAuthorizationError,
+  isRecord,
+  SchemaValidationError,
+  type IntegrationPlugin,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { loadEnv } from "../config/env";
 
@@ -30,13 +31,16 @@ export interface IntegrationCredentialSource {
 }
 
 export interface ResolveFreshCredentialsOptions {
+  readonly registry?: IntegrationRegistry;
   readonly forceRefresh?: boolean;
   readonly fetcher?: typeof fetch;
   readonly clientId?: string;
   readonly clientSecret?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 function attachRuntimeFields(
+  plugin: IntegrationPlugin | undefined,
   decrypted: Record<string, unknown>,
   integration: Pick<
     IntegrationCredentialSource,
@@ -49,12 +53,12 @@ function attachRuntimeFields(
     integrationId: integration.id,
   };
 
-  const config = isRecord(integration.config) ? integration.config : undefined;
-  const resolvedBaseUrl = resolveIntegrationBaseUrl(
-    integration.provider,
-    result,
-    config,
-  );
+  const config: IntegrationConfig | undefined = isRecord(integration.config)
+    ? integration.config
+    : undefined;
+  const resolvedBaseUrl =
+    plugin?.resolveBaseUrl?.(result, config) ??
+    resolveIntegrationBaseUrl(integration.provider, result, config);
   if (resolvedBaseUrl) {
     result.baseUrl = resolvedBaseUrl;
   }
@@ -65,9 +69,11 @@ function attachRuntimeFields(
 export function resolveIntegrationRuntimeCredentials(
   vault: CredentialVault,
   integration: IntegrationCredentialSource,
+  registry: IntegrationRegistry = defaultRegistry,
 ): Record<string, unknown> {
+  const plugin = registry.getPlugin(integration.provider);
   const decrypted = vault.decrypt(integration.encryptedCredentials);
-  return attachRuntimeFields(decrypted, integration);
+  return attachRuntimeFields(plugin, decrypted, integration);
 }
 
 function readOptionalNonEmptyString(value: unknown): string | undefined {
@@ -76,16 +82,6 @@ function readOptionalNonEmptyString(value: unknown): string | undefined {
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function readTokenExpiresAt(value: unknown): number | string | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && value.trim().length > 0) {
-    return value;
-  }
-  return undefined;
 }
 
 async function markIntegrationAuthError(
@@ -111,10 +107,22 @@ async function markIntegrationAuthError(
     .where(eq(integrations.id, integration.id));
 }
 
+function buildOAuthEnv(
+  options: ResolveFreshCredentialsOptions,
+): Readonly<Record<string, string | undefined>> {
+  const processEnv = loadEnv();
+  return {
+    ALLEGRO_CLIENT_ID: options.clientId ?? processEnv.ALLEGRO_CLIENT_ID,
+    ALLEGRO_CLIENT_SECRET:
+      options.clientSecret ?? processEnv.ALLEGRO_CLIENT_SECRET,
+    ...options.env,
+  };
+}
+
 /**
  * Resolves runtime credentials for an integration, performing a PostgreSQL
- * row-locked (`SELECT ... FOR UPDATE`) Allegro OAuth2 token refresh when the
- * stored access token is expiring soon or `forceRefresh` is requested.
+ * row-locked (`SELECT ... FOR UPDATE`) OAuth2 token refresh when the stored
+ * access token is expiring soon or `forceRefresh` is requested.
  */
 export async function resolveFreshIntegrationRuntimeCredentials(
   db: DbClient,
@@ -122,42 +130,43 @@ export async function resolveFreshIntegrationRuntimeCredentials(
   integration: IntegrationCredentialSource,
   options: ResolveFreshCredentialsOptions = {},
 ): Promise<Record<string, unknown>> {
+  const registry = options.registry ?? defaultRegistry;
+  const plugin = registry.getPlugin(integration.provider);
   const initialResolved = resolveIntegrationRuntimeCredentials(
     vault,
     integration,
+    registry,
   );
 
-  if (integration.provider.trim().toUpperCase() !== "ALLEGRO") {
+  const oauth = plugin?.oauth;
+  if (!oauth) {
     return initialResolved;
   }
 
-  const tokenExpiresAt = readTokenExpiresAt(initialResolved["tokenExpiresAt"]);
   const needsRefresh =
-    options.forceRefresh === true || isAllegroTokenExpiringSoon(tokenExpiresAt);
+    options.forceRefresh === true || oauth.isTokenExpiringSoon(initialResolved);
 
   if (!needsRefresh) {
     return initialResolved;
   }
 
-  const env = loadEnv();
+  const oauthEnv = buildOAuthEnv(options);
   const initialRefreshToken = readOptionalNonEmptyString(
     initialResolved["refreshToken"],
   );
-  const initialClientId =
-    readOptionalNonEmptyString(initialResolved["clientId"]) ??
-    options.clientId ??
-    env.ALLEGRO_CLIENT_ID;
-  const initialClientSecret =
-    readOptionalNonEmptyString(initialResolved["clientSecret"]) ??
-    options.clientSecret ??
-    env.ALLEGRO_CLIENT_SECRET;
+  const initialApp = oauth.resolveClientCredentials({
+    storedClientId: readOptionalNonEmptyString(initialResolved["clientId"]),
+    storedClientSecret: readOptionalNonEmptyString(
+      initialResolved["clientSecret"],
+    ),
+    env: oauthEnv,
+  });
 
-  if (!initialRefreshToken || !initialClientId || !initialClientSecret) {
+  if (!initialRefreshToken || !initialApp) {
     if (options.forceRefresh) {
-      const msg =
-        "Allegro access token expired or was rejected, and automatic refresh is not configured. Reconnect Allegro.";
+      const msg = `${plugin.manifest.displayName} access token expired or was rejected, and automatic refresh is not configured. Reconnect the integration.`;
       await markIntegrationAuthError(db, integration, msg, false);
-      throw ApplicationFailure.nonRetryable(msg, "AllegroAuthExpiredError");
+      throw ApplicationFailure.nonRetryable(msg, "IntegrationAuthExpiredError");
     }
     return initialResolved;
   }
@@ -172,38 +181,34 @@ export async function resolveFreshIntegrationRuntimeCredentials(
       forceRefresh: options.forceRefresh,
       decrypt: (encrypted) => vault.decrypt(encrypted),
       encrypt: (raw) => vault.encrypt(raw),
-      isExpiringSoon: (decrypted) =>
-        isAllegroTokenExpiringSoon(
-          readTokenExpiresAt(decrypted["tokenExpiresAt"]),
-        ),
+      isExpiringSoon: (decrypted) => oauth.isTokenExpiringSoon(decrypted),
       refresh: async (latestDecrypted, latestConfig) => {
-        const latestResolved = attachRuntimeFields(latestDecrypted, {
+        const latestResolved = attachRuntimeFields(plugin, latestDecrypted, {
           ...integration,
           config: latestConfig,
         });
         const refreshToken = readOptionalNonEmptyString(
           latestResolved["refreshToken"],
         );
-        const clientId =
-          readOptionalNonEmptyString(latestResolved["clientId"]) ??
-          options.clientId ??
-          env.ALLEGRO_CLIENT_ID;
-        const clientSecret =
-          readOptionalNonEmptyString(latestResolved["clientSecret"]) ??
-          options.clientSecret ??
-          env.ALLEGRO_CLIENT_SECRET;
+        const app = oauth.resolveClientCredentials({
+          storedClientId: readOptionalNonEmptyString(
+            latestResolved["clientId"],
+          ),
+          storedClientSecret: readOptionalNonEmptyString(
+            latestResolved["clientSecret"],
+          ),
+          env: oauthEnv,
+        });
 
-        if (!refreshToken || !clientId || !clientSecret) {
+        if (!refreshToken || !app) {
           return null;
         }
 
-        return refreshAllegroOAuthToken({
-          clientId,
-          clientSecret,
+        return oauth.refreshAccessToken({
           refreshToken,
-          authBaseUrl: resolveAllegroAuthBaseUrl(
-            readOptionalNonEmptyString(latestResolved["baseUrl"]),
-          ),
+          clientId: app.clientId,
+          clientSecret: app.clientSecret,
+          sandbox: latestConfig.sandbox === true,
           fetcher: options.fetcher,
         });
       },
@@ -216,16 +221,17 @@ export async function resolveFreshIntegrationRuntimeCredentials(
       );
     }
 
-    return attachRuntimeFields(outcome.decrypted, {
+    return attachRuntimeFields(plugin, outcome.decrypted, {
       ...integration,
       config: outcome.config,
     });
   } catch (err: unknown) {
-    if (err instanceof AllegroOAuthTokenError && err.isInvalidGrant) {
-      await markIntegrationAuthError(db, integration, err.message, true);
+    if (oauth.isInvalidGrantError(err)) {
+      const message = err instanceof Error ? err.message : String(err);
+      await markIntegrationAuthError(db, integration, message, true);
       throw ApplicationFailure.nonRetryable(
-        err.message,
-        "AllegroAuthExpiredError",
+        message,
+        "IntegrationAuthExpiredError",
       );
     }
     throw err;
@@ -233,8 +239,8 @@ export async function resolveFreshIntegrationRuntimeCredentials(
 }
 
 /**
- * Executes an adapter call with automatic Allegro OAuth2 token refresh and
- * proper separation of HTTP 401 (authentication) vs HTTP 403 (authorization).
+ * Executes an adapter call with automatic OAuth2 token refresh and proper
+ * separation of HTTP 401 (authentication) vs HTTP 403 (authorization).
  */
 export async function withFreshIntegrationCredentials<T>(
   db: DbClient,
@@ -260,14 +266,14 @@ export async function withFreshIntegrationCredentials<T>(
       );
     }
 
-    if (err instanceof AllegroAuthorizationError) {
+    if (err instanceof IntegrationAuthorizationError) {
       throw ApplicationFailure.nonRetryable(
         err.message,
-        "AllegroAuthorizationError",
+        "IntegrationAuthorizationError",
       );
     }
 
-    if (err instanceof AllegroAuthenticationError) {
+    if (err instanceof IntegrationAuthenticationError) {
       const refreshed = await resolveFreshIntegrationRuntimeCredentials(
         db,
         vault,
@@ -284,7 +290,7 @@ export async function withFreshIntegrationCredentials<T>(
             "SchemaValidationError",
           );
         }
-        if (retryErr instanceof AllegroAuthenticationError) {
+        if (retryErr instanceof IntegrationAuthenticationError) {
           await markIntegrationAuthError(
             db,
             integration,
@@ -293,13 +299,13 @@ export async function withFreshIntegrationCredentials<T>(
           );
           throw ApplicationFailure.nonRetryable(
             retryErr.message,
-            "AllegroAuthenticationError",
+            "IntegrationAuthenticationError",
           );
         }
-        if (retryErr instanceof AllegroAuthorizationError) {
+        if (retryErr instanceof IntegrationAuthorizationError) {
           throw ApplicationFailure.nonRetryable(
             retryErr.message,
-            "AllegroAuthorizationError",
+            "IntegrationAuthorizationError",
           );
         }
         throw retryErr;

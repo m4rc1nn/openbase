@@ -85,6 +85,7 @@ export interface ExternalOrderShipment {
   readonly shipmentId: string;
   readonly waybill: string;
   readonly carrierId: string;
+  readonly nativeShipmentId?: string | null;
   readonly createdAt?: string;
 }
 
@@ -124,6 +125,21 @@ export interface CourierDeliveryProposalsResult {
   readonly deliveryOptions: DeliveryOption[];
 }
 
+export interface CourierShipmentCommandStatus {
+  readonly commandId: string;
+  readonly status: "IN_PROGRESS" | "SUCCESS" | "ERROR" | null;
+  readonly shipmentId: string | null;
+  readonly errors?: readonly {
+    readonly message?: string | null;
+    readonly details?: string | null;
+  }[];
+}
+
+export interface CourierShipmentPackageWaybill {
+  readonly carrierId: string | null;
+  readonly carrierWaybill: string | null;
+}
+
 export interface CourierProposalAndPickupCapability {
   isNativeShipmentId?(externalShipmentId: string): boolean;
   downloadBatchLabels?(
@@ -138,6 +154,14 @@ export interface CourierProposalAndPickupCapability {
       readonly config?: IntegrationConfig;
     },
   ): Promise<CourierDeliveryProposalsResult>;
+  getShipmentCommandStatus?(
+    credentials: Record<string, unknown>,
+    commandId: string,
+  ): Promise<CourierShipmentCommandStatus>;
+  getShipmentPackageWaybills?(
+    credentials: Record<string, unknown>,
+    shipmentId: string,
+  ): Promise<readonly CourierShipmentPackageWaybill[]>;
   downloadProtocolPdf?(
     credentials: Record<string, unknown>,
     shipmentIds: readonly string[],

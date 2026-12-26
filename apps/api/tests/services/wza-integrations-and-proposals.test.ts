@@ -5,11 +5,11 @@ import type { AuthContext } from "@openbase/authorization";
 import {
   CoreIntegrationProvider,
   IntegrationType,
-  type WzaDeliveryProposalsResponse,
+  type DeliveryProposalsResponse,
 } from "@openbase/contracts";
 import type { DbClient } from "@openbase/database";
 import { IntegrationRegistry } from "@openbase/integrations-core";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import { registerAllegroPlugins } from "@openbase/integration-allegro";
 import { CredentialVault } from "@openbase/security";
 import {
   ConflictError,
@@ -120,7 +120,11 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       provider: "ALLEGRO",
       status: "ACTIVE",
     });
-    const service = createDrizzleIntegrationsService(db, () => VAULT);
+    const registry = new IntegrationRegistry();
+    registerAllegroPlugins(registry);
+    const service = createDrizzleIntegrationsService(db, () => VAULT, {
+      registry,
+    });
 
     await expect(
       service.createIntegration(AUTH, {
@@ -231,47 +235,45 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({
-        fetcher: async () =>
-          new Response(
-            JSON.stringify({
-              suggestedInput: {
+    registerAllegroPlugins(registry, {
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "method-dpd",
+              cashOnDelivery: { amount: "99.00", currency: "PLN" },
+              additionalServices: ["sendingAtPoint"],
+            },
+            deliveryOptions: [
+              {
                 deliveryMethodId: "method-dpd",
-                cashOnDelivery: { amount: "99.00", currency: "PLN" },
-                additionalServices: ["sendingAtPoint"],
-              },
-              deliveryOptions: [
-                {
-                  deliveryMethodId: "method-dpd",
-                  name: "Allegro Kurier DPD",
-                  carrierId: "DPD",
-                  owner: "ALLEGRO",
-                  packageTypes: ["PACKAGE"],
-                  cashOnDelivery: {
-                    limit: { amount: "5000.00", currency: "PLN" },
-                    forceRequireIban: true,
-                  },
+                name: "Allegro Kurier DPD",
+                carrierId: "DPD",
+                owner: "ALLEGRO",
+                packageTypes: ["PACKAGE"],
+                cashOnDelivery: {
+                  limit: { amount: "5000.00", currency: "PLN" },
+                  forceRequireIban: true,
                 },
-              ],
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          ),
-      }),
-    );
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    });
 
     const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
-    const proposals = await service.getWzaDeliveryProposals(AUTH, ORDER_ID);
+    const proposals = await service.getDeliveryProposals(AUTH, ORDER_ID);
     expect(proposals.supportsMultiPackage).toBe(true);
     expect(proposals.suggestedInput.cashOnDelivery?.amount).toBe("99.00");
     expect(proposals.deliveryOptions[0]?.carrierId).toBe("DPD");
   });
 
-  it("exposes GET /api/v1/orders/:orderId/wza/delivery-proposals route", async () => {
-    const mockProposals: WzaDeliveryProposalsResponse = {
+  it("exposes GET /api/v1/orders/:orderId/delivery-proposals route", async () => {
+    const mockProposals: DeliveryProposalsResponse = {
       orderId: ORDER_ID,
-      wzaIntegrationId: WZA_ID,
+      courierIntegrationId: WZA_ID,
       linkedMarketplaceIntegrationId: MARKETPLACE_ID,
       supportsMultiPackage: false,
       suggestedInput: {
@@ -297,14 +299,14 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
         getShipmentLabel: vi.fn(),
         getBatchShipmentLabelsPdf: vi.fn(),
         getTrackingStatus: vi.fn(),
-        getWzaDeliveryProposals: vi.fn().mockResolvedValue(mockProposals),
+        getDeliveryProposals: vi.fn().mockResolvedValue(mockProposals),
         cancelShipment: vi.fn(),
       },
     });
 
     const response = await app.inject({
       method: "GET",
-      url: `/api/v1/orders/${ORDER_ID}/wza/delivery-proposals`,
+      url: `/api/v1/orders/${ORDER_ID}/delivery-proposals`,
       headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -326,7 +328,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
         getShipmentLabel: vi.fn(),
         getBatchShipmentLabelsPdf: vi.fn(),
         getTrackingStatus: vi.fn(),
-        getWzaDeliveryProposals: vi.fn(),
+        getDeliveryProposals: vi.fn(),
         cancelShipment: vi.fn().mockResolvedValue({
           orderId: ORDER_ID,
           cancelledShipmentIds: ["wza-ship-1", "wza-ship-2"],
@@ -418,47 +420,45 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({
-        fetcher: async (url) => {
-          expect(url.toString()).toBe(
-            "https://api.allegro.mock/order/carriers/DPD/tracking?waybill=DPD-001&waybill=DPD-002",
-          );
-          return new Response(
-            JSON.stringify({
-              carrierId: "DPD",
-              waybills: [
-                {
-                  waybill: "DPD-001",
-                  trackingDetails: {
-                    statuses: [
-                      {
-                        occurredAt: "2026-12-06T14:00:00Z",
-                        code: "DELIVERED",
-                        description: "Doręczona",
-                      },
-                    ],
-                  },
+    registerAllegroPlugins(registry, {
+      fetcher: async (url) => {
+        expect(url.toString()).toBe(
+          "https://api.allegro.mock/order/carriers/DPD/tracking?waybill=DPD-001&waybill=DPD-002",
+        );
+        return new Response(
+          JSON.stringify({
+            carrierId: "DPD",
+            waybills: [
+              {
+                waybill: "DPD-001",
+                trackingDetails: {
+                  statuses: [
+                    {
+                      occurredAt: "2026-12-06T14:00:00Z",
+                      code: "DELIVERED",
+                      description: "Doręczona",
+                    },
+                  ],
                 },
-                {
-                  waybill: "DPD-002",
-                  trackingDetails: {
-                    statuses: [
-                      {
-                        occurredAt: "2026-12-06T14:05:00Z",
-                        code: "DELIVERED",
-                        description: "Doręczona",
-                      },
-                    ],
-                  },
+              },
+              {
+                waybill: "DPD-002",
+                trackingDetails: {
+                  statuses: [
+                    {
+                      occurredAt: "2026-12-06T14:05:00Z",
+                      code: "DELIVERED",
+                      description: "Doręczona",
+                    },
+                  ],
                 },
-              ],
-            }),
-            { status: 200 },
-          );
-        },
-      }),
-    );
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      },
+    });
 
     const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
@@ -536,25 +536,21 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({
-        fetcher: async () =>
-          new Response(
-            JSON.stringify({
-              id: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
-              carrier: "INPOST",
-              packages: [
-                {
-                  transportingInfo: [
-                    { carrierId: "INPOST", carrierWaybill: "" },
-                  ],
-                },
-              ],
-            }),
-            { status: 200 },
-          ),
-      }),
-    );
+    registerAllegroPlugins(registry, {
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({
+            id: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+            carrier: "INPOST",
+            packages: [
+              {
+                transportingInfo: [{ carrierId: "INPOST", carrierWaybill: "" }],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
 
     const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
@@ -632,47 +628,45 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({
-        fetcher: async (url) => {
-          expect(url.toString()).toBe(
-            "https://api.allegro.mock/order/carriers/DPD/tracking?waybill=DPD-001&waybill=DPD-002",
-          );
-          return new Response(
-            JSON.stringify({
-              carrierId: "DPD",
-              waybills: [
-                {
-                  waybill: "DPD-001",
-                  trackingDetails: {
-                    statuses: [
-                      {
-                        occurredAt: "2026-12-06T14:00:00Z",
-                        code: "DELIVERED",
-                        description: "Doręczona",
-                      },
-                    ],
-                  },
+    registerAllegroPlugins(registry, {
+      fetcher: async (url) => {
+        expect(url.toString()).toBe(
+          "https://api.allegro.mock/order/carriers/DPD/tracking?waybill=DPD-001&waybill=DPD-002",
+        );
+        return new Response(
+          JSON.stringify({
+            carrierId: "DPD",
+            waybills: [
+              {
+                waybill: "DPD-001",
+                trackingDetails: {
+                  statuses: [
+                    {
+                      occurredAt: "2026-12-06T14:00:00Z",
+                      code: "DELIVERED",
+                      description: "Doręczona",
+                    },
+                  ],
                 },
-                {
-                  waybill: "DPD-002",
-                  trackingDetails: {
-                    statuses: [
-                      {
-                        occurredAt: "2026-12-06T14:05:00Z",
-                        code: "DELIVERED",
-                        description: "Doręczona",
-                      },
-                    ],
-                  },
+              },
+              {
+                waybill: "DPD-002",
+                trackingDetails: {
+                  statuses: [
+                    {
+                      occurredAt: "2026-12-06T14:05:00Z",
+                      code: "DELIVERED",
+                      description: "Doręczona",
+                    },
+                  ],
                 },
-              ],
-            }),
-            { status: 200 },
-          );
-        },
-      }),
-    );
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      },
+    });
 
     const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
@@ -750,25 +744,21 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     } as unknown as DbClient;
 
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({
-        fetcher: async () =>
-          new Response(
-            JSON.stringify({
-              id: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
-              carrier: "INPOST",
-              packages: [
-                {
-                  transportingInfo: [
-                    { carrierId: "INPOST", carrierWaybill: "" },
-                  ],
-                },
-              ],
-            }),
-            { status: 200 },
-          ),
-      }),
-    );
+    registerAllegroPlugins(registry, {
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({
+            id: "029db5f7-34c7-4988-bc87-2a6dd755a9c5",
+            carrier: "INPOST",
+            packages: [
+              {
+                transportingInfo: [{ carrierId: "INPOST", carrierWaybill: "" }],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
 
     const service = createDrizzleShipmentsService(db, () => VAULT, registry);
 
@@ -801,9 +791,9 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
         getShipmentLabel: vi.fn(),
         getBatchShipmentLabelsPdf: vi.fn(),
         getTrackingStatus: vi.fn(),
-        getWzaDeliveryProposals: vi.fn(),
+        getDeliveryProposals: vi.fn(),
         cancelShipment: vi.fn(),
-        downloadWzaProtocolPdf: vi.fn().mockResolvedValue({
+        downloadProtocolPdf: vi.fn().mockResolvedValue({
           stream: (await import("node:stream")).Readable.from(
             Buffer.from("%PDF-1.4 protocol"),
           ),
@@ -811,14 +801,14 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
           contentLength: 17,
           filename: "protokol-nadania-wza.pdf",
         }),
-        getWzaPickupProposals: vi.fn().mockResolvedValue({
+        getPickupProposals: vi.fn().mockResolvedValue({
           pickupTimes: [
             { date: "2026-12-07", minTime: "10:00", maxTime: "14:00" },
           ],
           address: pickupAddress,
           carrierId: "DPD",
         }),
-        createWzaPickup: vi.fn().mockResolvedValue({
+        createPickup: vi.fn().mockResolvedValue({
           commandId: "pickup-cmd-1",
           pickupId: "pickup-1",
           status: "SUCCESS",
@@ -834,7 +824,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
 
     const protocolRes = await app.inject({
       method: "POST",
-      url: "/api/v1/shipments/wza/protocol?disposition=inline",
+      url: "/api/v1/shipments/protocol?disposition=inline",
       headers: { Authorization: `Bearer ${token}` },
       payload: { orderIds: [ORDER_ID] },
     });
@@ -843,7 +833,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
 
     const proposalsRes = await app.inject({
       method: "POST",
-      url: "/api/v1/shipments/wza/pickup-proposals",
+      url: "/api/v1/shipments/pickup-proposals",
       headers: { Authorization: `Bearer ${token}` },
       payload: { orderIds: [ORDER_ID] },
     });
@@ -852,7 +842,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
 
     const pickupRes = await app.inject({
       method: "POST",
-      url: "/api/v1/shipments/wza/pickups",
+      url: "/api/v1/shipments/pickups",
       headers: { Authorization: `Bearer ${token}` },
       payload: {
         orderIds: [ORDER_ID],
@@ -1269,7 +1259,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     );
 
     await expect(
-      mismatchService.getWzaDeliveryProposals(AUTH, ORDER_ID, WZA_ID),
+      mismatchService.getDeliveryProposals(AUTH, ORDER_ID, WZA_ID),
     ).rejects.toBeInstanceOf(UnprocessableEntityError);
 
     let stepMissing = 0;
@@ -1311,7 +1301,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
     );
 
     await expect(
-      missingService.getWzaDeliveryProposals(AUTH, ORDER_ID),
+      missingService.getDeliveryProposals(AUTH, ORDER_ID),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -1714,9 +1704,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
         headers: { "Content-Type": "application/pdf" },
       });
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
-    );
+    registerAllegroPlugins(registry, { fetcher: mockFetcher });
 
     let batchSelectStep = 0;
     const batchDb = {
@@ -1757,10 +1745,8 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       () => VAULT,
       registry,
     );
-    const protocol = await batchService.downloadWzaProtocolPdf(AUTH, [
-      ORDER_ID,
-    ]);
-    expect(protocol.filename).toBe("protokol-nadania-wza.pdf");
+    const protocol = await batchService.downloadProtocolPdf(AUTH, [ORDER_ID]);
+    expect(protocol.filename).toBe("protokol-nadania.pdf");
 
     let proposalSelectStep = 0;
     const proposalDb = {
@@ -1793,7 +1779,7 @@ describe("ALLEGRO_WZA Integrations & Delivery Proposals", () => {
       registry,
     );
     await expect(
-      proposalService.getWzaDeliveryProposals(AUTH, ORDER_ID, WZA_ID),
+      proposalService.getDeliveryProposals(AUTH, ORDER_ID, WZA_ID),
     ).rejects.toBeInstanceOf(UnprocessableEntityError);
   });
 });

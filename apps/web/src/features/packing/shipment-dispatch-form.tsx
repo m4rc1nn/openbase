@@ -2,9 +2,9 @@
 
 import type { FormEvent } from "react";
 import type {
+  DeliveryProposalsResponse,
   DispatchPackageField,
   IntegrationSummary,
-  WzaDeliveryProposalsResponse,
 } from "@openbase/contracts";
 import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
 import { Loader2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -42,7 +42,7 @@ export interface ShipmentDispatchFormProps {
   readonly packages: readonly DispatchPackageDraft[];
   readonly packageErrors: readonly PackageFieldErrors[];
   readonly courierError?: string;
-  readonly wzaProposals?: WzaDeliveryProposalsResponse;
+  readonly wzaProposals?: DeliveryProposalsResponse;
   readonly wzaProposalsLoading?: boolean;
   readonly activeDispatchId: string | null;
   readonly isInFlight: boolean;

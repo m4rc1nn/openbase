@@ -1,6 +1,5 @@
 import { ApplicationFailure } from "@temporalio/activity";
 import { CoreIntegrationProvider } from "@openbase/contracts";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
 import {
   and,
   eq,
@@ -50,13 +49,13 @@ export async function cancelCourierShipment(
   }
 
   if (input.source === "ALLEGRO_WZA") {
-    const registeredWza = registry.getCourier(
-      CoreIntegrationProvider.ALLEGRO_WZA,
-    );
-    const wzaAdapter =
-      registeredWza instanceof AllegroWzaCourierAdapter
-        ? registeredWza
-        : new AllegroWzaCourierAdapter();
+    const wzaAdapter = registry.getCourier(CoreIntegrationProvider.ALLEGRO_WZA);
+    if (!wzaAdapter) {
+      throw ApplicationFailure.nonRetryable(
+        `Courier adapter '${CoreIntegrationProvider.ALLEGRO_WZA}' is not registered.`,
+        "UnsupportedProviderError",
+      );
+    }
 
     let targetShipmentIds: string[] = [
       ...(input.createdShipmentIds ?? []),
@@ -148,7 +147,7 @@ export async function cancelCourierShipment(
         async (freshAllegroCreds) => {
           for (const targetId of targetShipmentIds) {
             try {
-              await wzaAdapter.cancelWzaShipment(freshAllegroCreds, targetId);
+              await wzaAdapter.cancelShipment(freshAllegroCreds, targetId);
             } catch (error) {
               const message =
                 error instanceof Error ? error.message : String(error);

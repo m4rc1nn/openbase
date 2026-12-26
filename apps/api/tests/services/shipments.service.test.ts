@@ -3,7 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import type { AuthContext } from "@openbase/authorization";
 import { LabelFormat, OrderStatus, PaymentStatus } from "@openbase/contracts";
 import type { DbClient } from "@openbase/database";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
+import { registerAllegroPlugins } from "@openbase/integration-allegro";
 import {
   IntegrationRegistry,
   type CourierAdapter,
@@ -874,9 +874,7 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
     };
 
     const registry = new IntegrationRegistry();
-    registry.registerCourier(
-      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
-    );
+    registerAllegroPlugins(registry, { fetcher: mockFetcher });
 
     const updatePayloads: Array<Record<string, unknown>> = [];
     let selectIdx = 0;

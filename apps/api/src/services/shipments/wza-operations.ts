@@ -9,8 +9,10 @@ import {
 } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
 import {
+  IntegrationAuthorizationError,
   evaluateCourierEligibilityForOrder,
   formatCourierIneligibilityMessage,
+  type CourierProposalAndPickupCapability,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
@@ -20,48 +22,41 @@ import {
   IntegrationType,
   parseShipmentMetadata,
   type Address,
-  type WzaCreatePickupRequest,
-  type WzaCreatePickupResponse,
-  type WzaDeliveryProposalsResponse,
-  type WzaPickupProposalsRequest,
-  type WzaPickupProposalsResponse,
+  type CreatePickupRequest,
+  type CreatePickupResponse,
+  type DeliveryProposalsResponse,
+  type PickupProposalsRequest,
+  type PickupProposalsResponse,
 } from "@openbase/contracts";
-import {
-  AllegroAuthorizationError,
-  type AllegroWzaCourierAdapter,
-  isAllegroWzaShipmentUuid,
-} from "@openbase/integration-allegro";
 import {
   NotFoundError,
   UnprocessableEntityError,
 } from "../../lib/errors/domain-errors";
-import type { AllegroOAuthClientConfig } from "./allegro-credentials";
 import type { ShipmentLabelStream } from "./label-stream";
 import { resolveWzaContextByIntegrationId } from "./wza-context";
 
-export interface WzaOperationsDeps extends AllegroOAuthClientConfig {
+export interface CourierOperationsDeps {
   readonly db: DbClient;
   readonly getVault: () => CredentialVault;
   readonly registry: IntegrationRegistry;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
-async function resolveWzaBatchContext(
-  deps: WzaOperationsDeps,
+async function resolveBoundCourierBatchContext(
+  deps: CourierOperationsDeps,
   auth: AuthContext,
   orderIds: readonly string[],
 ): Promise<{
-  readonly wzaIntegrationId: string;
+  readonly courierIntegrationId: string;
   readonly shipmentRows: readonly (typeof shipments.$inferSelect)[];
   readonly shipmentIds: readonly string[];
   readonly decryptedCredentials: Record<string, unknown>;
-  readonly wzaAdapter: AllegroWzaCourierAdapter;
-  readonly ownsAdapter: boolean;
+  readonly courierExtras: CourierProposalAndPickupCapability;
   readonly defaultPickupAddress?: Address;
   readonly senderAddress?: Address;
   readonly primaryCarrierId?: string;
 }> {
-  const { db, getVault, registry, allegroClientId, allegroClientSecret } = deps;
-  const allegroOAuth = { allegroClientId, allegroClientSecret };
+  const { db, getVault, registry, env } = deps;
   const rows = await db
     .select()
     .from(shipments)
@@ -81,38 +76,39 @@ async function resolveWzaBatchContext(
     }
   }
 
-  const wzaRows = Array.from(latestByOrder.values()).filter((row) => {
+  const isNative = registry.getPlugin(CoreIntegrationProvider.ALLEGRO_WZA)
+    ?.courierExtras?.isNativeShipmentId;
+  const matchingRows = Array.from(latestByOrder.values()).filter((row) => {
     const parsedMeta = parseShipmentMetadata(row.metadata);
     return (
       parsedMeta.source === "ALLEGRO_WZA" ||
-      isAllegroWzaShipmentUuid(row.externalShipmentId)
+      (isNative ? isNative(row.externalShipmentId) : false)
     );
   });
 
-  if (wzaRows.length === 0) {
+  if (matchingRows.length === 0) {
     throw new NotFoundError(
-      "No active Wysylam z Allegro shipments were found for the selected orders.",
+      "No active courier-managed shipments were found for the selected orders.",
     );
   }
 
-  const integrationIds = new Set(wzaRows.map((r) => r.integrationId));
+  const integrationIds = new Set(matchingRows.map((r) => r.integrationId));
   if (integrationIds.size > 1) {
     throw new UnprocessableEntityError(
-      "Selected shipments belong to different Allegro integrations. Select orders from the same integration.",
+      "Selected shipments belong to different courier integrations. Select orders from the same integration.",
     );
   }
 
-  const firstRow = wzaRows[0];
+  const firstRow = matchingRows[0];
   if (!firstRow) {
     throw new NotFoundError(
-      "No active Wysylam z Allegro shipments were found for the selected orders.",
+      "No active courier-managed shipments were found for the selected orders.",
     );
   }
   const integrationId = firstRow.integrationId;
   const {
     decryptedCredentials,
-    wzaAdapter,
-    ownsAdapter,
+    courierExtras,
     defaultPickupAddress,
     senderAddress,
   } = await resolveWzaContextByIntegrationId({
@@ -123,55 +119,59 @@ async function resolveWzaBatchContext(
     integrationId,
     mode: "auto",
     allowInactiveCourier: true,
-    allegroOAuth,
+    env,
   });
 
+  const isRowNativeId = courierExtras.isNativeShipmentId;
   const shipmentIdSet = new Set<string>();
-  for (const row of wzaRows) {
+  for (const row of matchingRows) {
     const createdIds = parseShipmentMetadata(
       row.metadata,
-    ).createdShipmentIds.filter((id) => isAllegroWzaShipmentUuid(id));
+    ).createdShipmentIds.filter((id) =>
+      isRowNativeId ? isRowNativeId(id) : true,
+    );
     if (createdIds.length > 0) {
       for (const id of createdIds) {
         shipmentIdSet.add(id);
       }
-    } else if (isAllegroWzaShipmentUuid(row.externalShipmentId)) {
+    } else if (!isRowNativeId || isRowNativeId(row.externalShipmentId)) {
       shipmentIdSet.add(row.externalShipmentId);
     }
   }
 
   const shipmentIds = Array.from(shipmentIdSet);
   if (shipmentIds.length === 0) {
-    throw new NotFoundError(
-      "No valid Wysylam z Allegro shipment UUIDs were found for the selected orders.",
+    throw new UnprocessableEntityError(
+      "Selected orders do not have valid native courier shipment IDs.",
     );
   }
 
+  const primaryCarrierId = firstRow.carrier || undefined;
+
   return {
-    wzaIntegrationId: integrationId,
-    shipmentRows: wzaRows,
+    courierIntegrationId: integrationId,
+    shipmentRows: matchingRows,
     shipmentIds,
     decryptedCredentials,
-    wzaAdapter,
-    ownsAdapter,
+    courierExtras,
     defaultPickupAddress,
     senderAddress,
-    primaryCarrierId: wzaRows[0]?.carrier,
+    primaryCarrierId,
   };
 }
 
-export async function getWzaDeliveryProposalsOperation(
-  deps: WzaOperationsDeps,
+export async function getDeliveryProposalsOperation(
+  deps: CourierOperationsDeps,
   auth: AuthContext,
   orderId: string,
   courierIntegrationId?: string,
-): Promise<WzaDeliveryProposalsResponse> {
-  const { db, getVault, registry } = deps;
+): Promise<DeliveryProposalsResponse> {
+  const { db, getVault, registry, env } = deps;
   const [order] = await db
     .select({
       id: orders.id,
-      externalOrderId: orders.externalOrderId,
       integrationId: orders.integrationId,
+      externalOrderId: orders.externalOrderId,
     })
     .from(orders)
     .where(
@@ -203,7 +203,12 @@ export async function getWzaDeliveryProposalsOperation(
     )
     .limit(1);
 
-  const [wzaIntegration] = await db
+  const proposalProviders = registry
+    .listPlugins(IntegrationType.COURIER)
+    .filter((p) => p.manifest.capabilities.supportsDeliveryProposals === true)
+    .map((p) => p.manifest.id);
+
+  const [courierIntegration] = await db
     .select()
     .from(integrations)
     .where(
@@ -211,28 +216,30 @@ export async function getWzaDeliveryProposalsOperation(
         ? and(
             eq(integrations.id, courierIntegrationId),
             eq(integrations.accountId, auth.accountId),
-            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
+            eq(integrations.type, IntegrationType.COURIER),
           )
         : and(
             eq(integrations.accountId, auth.accountId),
             eq(integrations.type, IntegrationType.COURIER),
-            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO_WZA),
             eq(integrations.status, IntegrationStatus.ACTIVE),
             eq(integrations.parentIntegrationId, order.integrationId),
+            ...(proposalProviders.length > 0
+              ? [inArray(integrations.provider, proposalProviders)]
+              : []),
           ),
     )
     .limit(1);
 
-  if (!wzaIntegration) {
+  if (!courierIntegration) {
     throw new NotFoundError(
       courierIntegrationId
-        ? `ALLEGRO_WZA courier integration '${courierIntegrationId}' was not found.`
-        : "No active ALLEGRO_WZA courier integration is linked to this order's Allegro account.",
+        ? `Courier integration '${courierIntegrationId}' was not found.`
+        : "No active courier integration supporting delivery proposals is linked to this order's marketplace account.",
     );
   }
 
   const eligibility = evaluateCourierEligibilityForOrder({
-    courier: wzaIntegration,
+    courier: courierIntegration,
     orderIntegration,
     orderIntegrationId: order.integrationId,
   });
@@ -245,232 +252,160 @@ export async function getWzaDeliveryProposalsOperation(
   const {
     linkedMarketplace,
     decryptedCredentials: decrypted,
-    wzaAdapter,
-    ownsAdapter,
+    courierExtras,
   } = await resolveWzaContextByIntegrationId({
     db,
     getVault,
     registry,
     accountId: auth.accountId,
-    integrationId: wzaIntegration.id,
+    integrationId: courierIntegration.id,
     mode: "wza",
     expectedOrderIntegrationId: order.integrationId,
-    preloadedIntegration: wzaIntegration,
-    allegroOAuth: {
-      allegroClientId: deps.allegroClientId,
-      allegroClientSecret: deps.allegroClientSecret,
-    },
+    preloadedIntegration: courierIntegration,
+    env,
   });
 
-  let rawProposals;
+  let proposals;
   try {
-    rawProposals = await wzaAdapter.getDeliveryProposals(
-      decrypted,
-      order.externalOrderId,
-    );
+    proposals = await courierExtras.getDeliveryProposals(decrypted, {
+      externalOrderId: order.externalOrderId,
+      config: courierIntegration.config,
+    });
   } catch (err: unknown) {
-    if (err instanceof AllegroAuthorizationError) {
+    if (err instanceof IntegrationAuthorizationError) {
       throw new UnprocessableEntityError(
-        "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+        "Linked marketplace integration lacks shipment read/write permissions. Re-authorize the integration.",
       );
     }
     throw err;
-  } finally {
-    if (ownsAdapter) {
-      wzaAdapter.destroy();
-    }
   }
-
-  const deliveryOptions = (rawProposals.deliveryOptions ?? []).map((opt) => ({
-    deliveryMethodId: opt.deliveryMethodId ?? opt.id?.deliveryMethodId ?? null,
-    credentialsId: opt.credentialsId ?? opt.id?.credentialsId ?? null,
-    name: opt.name ?? null,
-    carrierId: opt.carrierId ?? null,
-    owner: opt.owner ?? null,
-    packageTypes: opt.packageTypes ?? [],
-    additionalServices: (opt.additionalServices ?? []).map((svc) => ({
-      id: svc.id,
-      name: svc.name ?? null,
-      description: svc.description ?? null,
-    })),
-    additionalProperties: (opt.additionalProperties ?? []).map((prop) => ({
-      id: prop.id,
-      name: prop.name ?? null,
-      description: prop.description ?? null,
-      required: prop.required ?? false,
-      options: prop.options ?? [],
-    })),
-    cashOnDeliveryLimit: opt.cashOnDelivery?.limit
-      ? {
-          amount: String(opt.cashOnDelivery.limit.amount ?? ""),
-          currency: String(opt.cashOnDelivery.limit.currency ?? "PLN"),
-        }
-      : null,
-    forceRequireIban: opt.cashOnDelivery?.forceRequireIban ?? false,
-    insuranceLimit: opt.insurance?.limit
-      ? {
-          amount: String(opt.insurance.limit.amount ?? ""),
-          currency: String(opt.insurance.limit.currency ?? "PLN"),
-        }
-      : null,
-  }));
-
-  const suggested = rawProposals.suggestedInput;
-  const suggestedMethodId = suggested?.deliveryMethodId ?? null;
-  const matchedOption = suggestedMethodId
-    ? deliveryOptions.find((o) => o.deliveryMethodId === suggestedMethodId)
-    : deliveryOptions[0];
 
   return {
     orderId: order.id,
-    wzaIntegrationId: wzaIntegration.id,
+    courierIntegrationId: courierIntegration.id,
     linkedMarketplaceIntegrationId: linkedMarketplace.id,
-    supportsMultiPackage: matchedOption?.carrierId?.toUpperCase() === "DPD",
-    suggestedInput: {
-      deliveryMethodId: suggestedMethodId,
-      credentialsId: suggested?.credentialsId ?? null,
-      cashOnDelivery: suggested?.cashOnDelivery
-        ? {
-            amount: String(suggested.cashOnDelivery.amount ?? ""),
-            currency: String(suggested.cashOnDelivery.currency ?? "PLN"),
-          }
-        : null,
-      insurance: suggested?.insurance
-        ? {
-            amount: String(suggested.insurance.amount ?? ""),
-            currency: String(suggested.insurance.currency ?? "PLN"),
-          }
-        : null,
-      additionalServices: suggested?.additionalServices ?? [],
-      additionalProperties: suggested?.additionalProperties ?? {},
-    },
-    deliveryOptions,
+    supportsMultiPackage: proposals.supportsMultiPackage,
+    suggestedInput: proposals.suggestedInput,
+    deliveryOptions: proposals.deliveryOptions,
   };
 }
 
-export async function downloadWzaProtocolPdfOperation(
-  deps: WzaOperationsDeps,
+export async function downloadProtocolPdfOperation(
+  deps: CourierOperationsDeps,
   auth: AuthContext,
   orderIds: readonly string[],
 ): Promise<ShipmentLabelStream> {
-  const ctx = await resolveWzaBatchContext(deps, auth, orderIds);
+  const ctx = await resolveBoundCourierBatchContext(deps, auth, orderIds);
+  if (!ctx.courierExtras.downloadProtocolPdf) {
+    throw new UnprocessableEntityError(
+      "Selected courier integration does not support dispatch protocol PDFs.",
+    );
+  }
   let pdfBuffer: Buffer;
   try {
-    pdfBuffer = await ctx.wzaAdapter.downloadProtocolPdf(
+    pdfBuffer = await ctx.courierExtras.downloadProtocolPdf(
       ctx.decryptedCredentials,
       ctx.shipmentIds,
     );
   } catch (err: unknown) {
-    if (err instanceof AllegroAuthorizationError) {
+    if (err instanceof IntegrationAuthorizationError) {
       throw new UnprocessableEntityError(
-        "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+        "Linked marketplace integration lacks shipment permissions. Re-authorize the integration.",
       );
     }
     throw err;
-  } finally {
-    if (ctx.ownsAdapter) {
-      ctx.wzaAdapter.destroy();
-    }
   }
 
   return {
     stream: Readable.from(pdfBuffer),
     contentType: "application/pdf",
     contentLength: pdfBuffer.byteLength,
-    filename: "protokol-nadania-wza.pdf",
+    filename: "protokol-nadania.pdf",
   };
 }
 
-export async function getWzaPickupProposalsOperation(
-  deps: WzaOperationsDeps,
+export async function getPickupProposalsOperation(
+  deps: CourierOperationsDeps,
   auth: AuthContext,
-  input: WzaPickupProposalsRequest,
-): Promise<WzaPickupProposalsResponse> {
-  let ctx;
-  try {
-    ctx = await resolveWzaBatchContext(deps, auth, input.orderIds);
-    const address =
-      input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
-    if (!address) {
-      throw new UnprocessableEntityError(
-        "Pickup address is required. Configure defaultPickupAddress or senderAddress on ALLEGRO_WZA or provide address in request.",
-      );
-    }
-
-    let proposals;
-    try {
-      proposals = await ctx.wzaAdapter.getPickupProposals(
-        ctx.decryptedCredentials,
-        {
-          shipmentIds: ctx.shipmentIds,
-          address,
-          readyDate: input.readyDate,
-        },
-      );
-    } catch (err: unknown) {
-      if (err instanceof AllegroAuthorizationError) {
-        throw new UnprocessableEntityError(
-          "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
-        );
-      }
-      throw err;
-    }
-
-    return {
-      pickupTimes: (proposals.pickupTimes ?? []).map((pt) => ({
-        date: pt.date,
-        ...(pt.minTime ? { minTime: pt.minTime } : {}),
-        ...(pt.maxTime ? { maxTime: pt.maxTime } : {}),
-      })),
-      address,
-      ...(ctx.primaryCarrierId ? { carrierId: ctx.primaryCarrierId } : {}),
-    };
-  } finally {
-    if (ctx?.ownsAdapter) {
-      ctx.wzaAdapter.destroy();
-    }
+  input: PickupProposalsRequest,
+): Promise<PickupProposalsResponse> {
+  const ctx = await resolveBoundCourierBatchContext(deps, auth, input.orderIds);
+  if (!ctx.courierExtras.getPickupProposals) {
+    throw new UnprocessableEntityError(
+      "Selected courier integration does not support courier pickup scheduling.",
+    );
   }
-}
-
-export async function createWzaPickupOperation(
-  deps: WzaOperationsDeps,
-  auth: AuthContext,
-  input: WzaCreatePickupRequest,
-): Promise<WzaCreatePickupResponse> {
-  const { db } = deps;
-  const ctx = await resolveWzaBatchContext(deps, auth, input.orderIds);
   const address =
     input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
   if (!address) {
     throw new UnprocessableEntityError(
-      "Pickup address is required. Configure defaultPickupAddress or senderAddress on ALLEGRO_WZA or provide address in request.",
+      "Pickup address is required. Configure defaultPickupAddress or senderAddress on the courier integration or provide address in request.",
+    );
+  }
+
+  let proposals;
+  try {
+    proposals = await ctx.courierExtras.getPickupProposals(
+      ctx.decryptedCredentials,
+      {
+        shipmentIds: ctx.shipmentIds,
+        address,
+        readyDate: input.readyDate,
+      },
+    );
+  } catch (err: unknown) {
+    if (err instanceof IntegrationAuthorizationError) {
+      throw new UnprocessableEntityError(
+        "Linked marketplace integration lacks shipment permissions. Re-authorize the integration.",
+      );
+    }
+    throw err;
+  }
+
+  return {
+    pickupTimes: proposals.pickupTimes,
+    address,
+    ...(ctx.primaryCarrierId ? { carrierId: ctx.primaryCarrierId } : {}),
+  };
+}
+
+export async function createPickupOperation(
+  deps: CourierOperationsDeps,
+  auth: AuthContext,
+  input: CreatePickupRequest,
+): Promise<CreatePickupResponse> {
+  const { db } = deps;
+  const ctx = await resolveBoundCourierBatchContext(deps, auth, input.orderIds);
+  if (!ctx.courierExtras.createPickup) {
+    throw new UnprocessableEntityError(
+      "Selected courier integration does not support courier pickup scheduling.",
+    );
+  }
+  const address =
+    input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
+  if (!address) {
+    throw new UnprocessableEntityError(
+      "Pickup address is required. Configure defaultPickupAddress or senderAddress on the courier integration or provide address in request.",
     );
   }
 
   let cmdResult;
   try {
-    cmdResult = await ctx.wzaAdapter.createPickup(ctx.decryptedCredentials, {
+    cmdResult = await ctx.courierExtras.createPickup(ctx.decryptedCredentials, {
       shipmentIds: ctx.shipmentIds,
       address,
       pickupTime: input.pickupTime,
     });
   } catch (err: unknown) {
-    if (err instanceof AllegroAuthorizationError) {
+    if (err instanceof IntegrationAuthorizationError) {
       throw new UnprocessableEntityError(
-        "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
+        "Linked marketplace integration lacks shipment write permissions. Re-authorize the integration.",
       );
     }
     throw err;
-  } finally {
-    if (ctx.ownsAdapter) {
-      ctx.wzaAdapter.destroy();
-    }
   }
 
-  const pickupId = cmdResult.pickupId ?? null;
-  const status = cmdResult.status ?? "IN_PROGRESS";
   const now = new Date();
-
   await db.transaction(async (tx) => {
     for (const row of ctx.shipmentRows) {
       await tx
@@ -480,8 +415,8 @@ export async function createWzaPickupOperation(
             ...row.metadata,
             pickup: {
               commandId: cmdResult.commandId,
-              pickupId,
-              status,
+              pickupId: cmdResult.pickupId,
+              status: cmdResult.status,
               pickupTime: input.pickupTime,
               address,
               requestedAt: now.toISOString(),
@@ -501,15 +436,15 @@ export async function createWzaPickupOperation(
       accountId: auth.accountId,
       actorId: auth.actorId,
       actorType: auth.actorType === "user" ? "USER" : "SYSTEM",
-      action: "WZA_PICKUP_REQUESTED",
+      action: "COURIER_PICKUP_REQUESTED",
       resource: "shipment",
-      resourceId: ctx.shipmentRows[0]?.id ?? ctx.wzaIntegrationId,
+      resourceId: ctx.shipmentRows[0]?.id ?? ctx.courierIntegrationId,
       changes: {
         orderIds: [...input.orderIds],
         shipmentIds: ctx.shipmentIds,
         commandId: cmdResult.commandId,
-        pickupId,
-        status,
+        pickupId: cmdResult.pickupId,
+        status: cmdResult.status,
         pickupTime: input.pickupTime,
       },
     });
@@ -517,8 +452,8 @@ export async function createWzaPickupOperation(
 
   return {
     commandId: cmdResult.commandId,
-    pickupId,
-    status,
+    pickupId: cmdResult.pickupId,
+    status: cmdResult.status,
     pickupTime: input.pickupTime,
     address,
   };
