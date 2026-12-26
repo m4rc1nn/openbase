@@ -23,21 +23,10 @@ function isNotFoundGrpcError(err: unknown): boolean {
   if (err instanceof WorkflowNotFoundError) {
     return true;
   }
-  if (typeof err !== "object" || err === null) {
-    return false;
+  if (typeof err === "object" && err !== null && "code" in err) {
+    return err.code === 5;
   }
-  const code = "code" in err ? err.code : undefined;
-  if (code === 5) {
-    return true;
-  }
-  const name = "name" in err && typeof err.name === "string" ? err.name : "";
-  const message =
-    "message" in err && typeof err.message === "string" ? err.message : "";
-  return (
-    name === "WorkflowNotFoundError" ||
-    message.toLowerCase().includes("workflow not found") ||
-    message.toLowerCase().includes("workflow execution not found")
-  );
+  return false;
 }
 
 /**

@@ -115,8 +115,13 @@ export function mapCheckoutFormToOrder(
   credentials: AllegroCredentials,
   form: AllegroCheckoutForm,
 ): CreateOrderRequest {
-  const accountId = credentials.accountId || crypto.randomUUID();
-  const integrationId = credentials.integrationId || crypto.randomUUID();
+  const accountId = credentials.accountId?.trim();
+  const integrationId = credentials.integrationId?.trim();
+  if (!accountId || !integrationId) {
+    throw new Error(
+      "Allegro credentials must include accountId and integrationId when mapping orders.",
+    );
+  }
 
   const rawDeliveryAddress = form.delivery?.address;
   const buyerPersonalName = joinPersonalName(
@@ -232,20 +237,28 @@ export function mapCheckoutFormToOrder(
     pickupPointId: normalizeOptionalString(form.delivery?.pickupPoint?.id),
     totalGross: Number.isFinite(totalAmount) ? totalAmount : 0,
     currency: totalToPayCurrency ?? "PLN",
-    items: form.lineItems.map((item) => ({
-      id: crypto.randomUUID(),
-      orderId: crypto.randomUUID(),
-      sku: normalizeOptionalString(item.offer.external?.id) ?? item.offer.id,
-      name: item.offer.name,
-      quantity: item.quantity,
-      unitPriceGross: parseFloat(item.price.amount),
-      vatRate: 23,
-      metadata: {
-        externalOfferId: item.offer.id,
-        allegroOfferId: item.offer.id,
-        allegroLineItemId: item.id,
-      },
-    })),
+    items: form.lineItems.map((item) => {
+      const unitPriceGross = Number.parseFloat(item.price.amount);
+      if (!Number.isFinite(unitPriceGross)) {
+        throw new Error(
+          `Invalid line item price '${item.price.amount}' on Allegro order '${form.id}'.`,
+        );
+      }
+      return {
+        id: crypto.randomUUID(),
+        orderId: crypto.randomUUID(),
+        sku: normalizeOptionalString(item.offer.external?.id) ?? item.offer.id,
+        name: item.offer.name,
+        quantity: item.quantity,
+        unitPriceGross,
+        vatRate: 23,
+        metadata: {
+          externalOfferId: item.offer.id,
+          allegroOfferId: item.offer.id,
+          allegroLineItemId: item.id,
+        },
+      };
+    }),
     externalCreatedAt: resolveAllegroExternalCreatedAt(form),
     metadata: {
       allegroBuyerLogin: form.buyer.login,

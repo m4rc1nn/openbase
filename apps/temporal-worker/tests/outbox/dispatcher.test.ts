@@ -1,3 +1,4 @@
+import { WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
 import { describe, it, expect, vi } from "vitest";
 import {
   calculateBackoffDelayMs,
@@ -224,8 +225,11 @@ describe("OutboxDispatcher", () => {
   });
 
   it("reconciles WorkflowExecutionAlreadyStarted errors as idempotent success and honors abort signal", async () => {
-    const alreadyErr = new Error("Workflow execution already started");
-    alreadyErr.name = "WorkflowExecutionAlreadyStartedError";
+    const alreadyErr = new WorkflowExecutionAlreadyStartedError(
+      "Workflow execution already started",
+      "wf-1",
+      "syncOrdersWorkflow",
+    );
 
     expect(isAlreadyStartedError(alreadyErr)).toBe(true);
 

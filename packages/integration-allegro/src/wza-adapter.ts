@@ -70,7 +70,7 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
           fetcher: options?.fetcher,
         }),
       getKey: (credentials) =>
-        `${credentials.baseUrl || "default"}:${credentials.accessToken}`,
+        `${credentials.baseUrl || "default"}:${credentials.integrationId ?? credentials.accountId ?? "default"}`,
     });
   }
 
@@ -79,7 +79,9 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
       credentials,
       "Linked Allegro Marketplace credentials",
     );
-    return this.pool.get(validated);
+    const client = this.pool.get(validated);
+    client.base.setAccessToken(validated.accessToken);
+    return client;
   }
 
   async validateCredentials(
@@ -188,6 +190,15 @@ export class AllegroWzaCourierAdapter implements CourierAdapter {
         firstErr?.message ??
           firstErr?.details ??
           "Allegro WzA rejected shipment cancellation.",
+      );
+    }
+
+    if (!status.status || status.status === "IN_PROGRESS") {
+      throw new AllegroApiError(
+        "cancelWzaShipment",
+        504,
+        "Gateway Timeout",
+        `Timed out waiting for Allegro WzA shipment cancellation command '${status.commandId}'.`,
       );
     }
   }

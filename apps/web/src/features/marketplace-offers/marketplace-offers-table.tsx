@@ -102,7 +102,7 @@ export function MarketplaceOffersTable({
   const { user, features } = useAuth();
   const offerMaxStockEnabled = features.offerMaxStock;
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
   const data = useMemo(() => [...offers], [offers]);
 
   const columns = useMemo(

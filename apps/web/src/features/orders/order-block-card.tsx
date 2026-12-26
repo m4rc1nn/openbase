@@ -67,7 +67,7 @@ export function OrderBlockCard({
   const locale = useLocale();
   const { user, features } = useAuth();
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
   const router = useRouter();
   const queryClient = useQueryClient();
 

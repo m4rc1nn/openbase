@@ -2147,6 +2147,7 @@
     "prefillErrorTitle": "Could not load selected product variants",
     "prefillEmptyNotice": "No active physical variants found for the selected products.",
     "barcodeNoMatch": "No active physical product matches barcode or SKU \"{code}\".",
+    "barcodeLookupFailed": "Could not search products for this barcode. Please try again.",
     "barcodeIncremented": "Incremented quantity for {sku}.",
     "bulkHelpers": {
       "toggle": "Bulk apply expiry / quantity",

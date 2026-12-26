@@ -69,9 +69,7 @@ export function StorageVariantsTable({
   const tTable = useTranslations("dataTable");
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const canWriteInventory = Boolean(
-    !user || user.scopes.includes("inventory:write"),
-  );
+  const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const data = useMemo(() => [...variants], [variants]);
 
   const columns = useMemo(

@@ -130,11 +130,16 @@ function VariantStockAdjustmentBody({
 
   const canSubmit =
     !levelsQuery.isLoading &&
+    !levelsQuery.isError &&
+    effectiveLevel !== null &&
     reason.trim().length > 0 &&
     !adjustMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!effectiveLevel) {
+      return;
+    }
 
     const payload: StockAdjustmentRequest =
       mode === "SET"
@@ -152,7 +157,7 @@ function VariantStockAdjustmentBody({
               parsedMinStockAlert >= 0
                 ? parsedMinStockAlert
                 : null,
-            expectedStockVersion: effectiveLevel?.stockVersion ?? 0,
+            expectedStockVersion: effectiveLevel.stockVersion,
             ...(effectiveExpiresAt ? { expiresAt: effectiveExpiresAt } : {}),
             reason: reason.trim(),
           }

@@ -500,8 +500,12 @@ export function DeliveryItemsEditor({
         }
         setBarcodeNoMatch(rawQuery);
       })
-      .catch(() => {
-        setBarcodeNoMatch(rawQuery);
+      .catch((err: unknown) => {
+        setBarcodeNoMatch(null);
+        toast.error(
+          t("barcodeLookupFailed"),
+          err instanceof Error ? err.message : undefined,
+        );
       })
       .finally(() => {
         barcodeLookupInFlightRef.current = false;

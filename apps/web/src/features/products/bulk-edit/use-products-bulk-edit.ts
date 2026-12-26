@@ -217,7 +217,7 @@ export function useProductsBulkEdit() {
 
   const canEditCatalog = previewQuery.data?.canEditCatalog ?? false;
   const canEditStock = previewQuery.data?.canEditStock ?? false;
-  const canViewMargin = !user || user.scopes.includes("analytics:read");
+  const canViewMargin = Boolean(user?.scopes.includes("analytics:read"));
   const purchaseCostEnabled =
     (previewQuery.data?.purchaseCostEnabled ?? false) && canViewMargin;
 

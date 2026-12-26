@@ -12,7 +12,7 @@ export interface AllegroClientConfig {
 }
 
 export class AllegroBaseClient extends BaseHttpClient {
-  readonly accessToken: string;
+  private currentAccessToken: string;
 
   constructor(config: AllegroClientConfig) {
     super({
@@ -23,7 +23,15 @@ export class AllegroBaseClient extends BaseHttpClient {
       rateLimiter: config.rateLimiter,
       defaultRateLimit: { maxRequestsPerInterval: 150, intervalMs: 1000 },
     });
-    this.accessToken = config.accessToken;
+    this.currentAccessToken = config.accessToken;
+  }
+
+  get accessToken(): string {
+    return this.currentAccessToken;
+  }
+
+  setAccessToken(token: string): void {
+    this.currentAccessToken = token;
   }
 
   override async fetch(
@@ -32,7 +40,7 @@ export class AllegroBaseClient extends BaseHttpClient {
   ): Promise<Response> {
     const headers = new Headers(init?.headers);
     if (!headers.has("Authorization")) {
-      headers.set("Authorization", `Bearer ${this.accessToken}`);
+      headers.set("Authorization", `Bearer ${this.currentAccessToken}`);
     }
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/vnd.allegro.public.v1+json");

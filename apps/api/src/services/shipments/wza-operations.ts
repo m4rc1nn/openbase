@@ -56,6 +56,7 @@ async function resolveWzaBatchContext(
   readonly shipmentIds: readonly string[];
   readonly decryptedCredentials: Record<string, unknown>;
   readonly wzaAdapter: AllegroWzaCourierAdapter;
+  readonly ownsAdapter: boolean;
   readonly defaultPickupAddress?: Address;
   readonly senderAddress?: Address;
   readonly primaryCarrierId?: string;
@@ -112,6 +113,7 @@ async function resolveWzaBatchContext(
   const {
     decryptedCredentials,
     wzaAdapter,
+    ownsAdapter,
     defaultPickupAddress,
     senderAddress,
   } = await resolveWzaContextByIntegrationId({
@@ -152,6 +154,7 @@ async function resolveWzaBatchContext(
     shipmentIds,
     decryptedCredentials,
     wzaAdapter,
+    ownsAdapter,
     defaultPickupAddress,
     senderAddress,
     primaryCarrierId: wzaRows[0]?.carrier,
@@ -244,6 +247,7 @@ export async function getWzaDeliveryProposalsOperation(
     linkedMarketplace,
     decryptedCredentials: decrypted,
     wzaAdapter,
+    ownsAdapter,
   } = await resolveWzaContextByIntegrationId({
     db,
     getVault,
@@ -253,6 +257,10 @@ export async function getWzaDeliveryProposalsOperation(
     mode: "wza",
     expectedOrderIntegrationId: order.integrationId,
     preloadedIntegration: wzaIntegration,
+    allegroOAuth: {
+      allegroClientId: deps.allegroClientId,
+      allegroClientSecret: deps.allegroClientSecret,
+    },
   });
 
   let rawProposals;
@@ -268,6 +276,10 @@ export async function getWzaDeliveryProposalsOperation(
       );
     }
     throw err;
+  } finally {
+    if (ownsAdapter) {
+      wzaAdapter.destroy();
+    }
   }
 
   const deliveryOptions = (rawProposals.deliveryOptions ?? []).map((opt) => ({
@@ -356,6 +368,10 @@ export async function downloadWzaProtocolPdfOperation(
       );
     }
     throw err;
+  } finally {
+    if (ctx.ownsAdapter) {
+      ctx.wzaAdapter.destroy();
+    }
   }
 
   return {
@@ -371,43 +387,50 @@ export async function getWzaPickupProposalsOperation(
   auth: AuthContext,
   input: WzaPickupProposalsRequest,
 ): Promise<WzaPickupProposalsResponse> {
-  const ctx = await resolveWzaBatchContext(deps, auth, input.orderIds);
-  const address =
-    input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
-  if (!address) {
-    throw new UnprocessableEntityError(
-      "Pickup address is required. Configure defaultPickupAddress or senderAddress on ALLEGRO_WZA or provide address in request.",
-    );
-  }
-
-  let proposals;
+  let ctx;
   try {
-    proposals = await ctx.wzaAdapter.getPickupProposals(
-      ctx.decryptedCredentials,
-      {
-        shipmentIds: ctx.shipmentIds,
-        address,
-        readyDate: input.readyDate,
-      },
-    );
-  } catch (err: unknown) {
-    if (err instanceof AllegroAuthorizationError) {
+    ctx = await resolveWzaBatchContext(deps, auth, input.orderIds);
+    const address =
+      input.address ?? ctx.defaultPickupAddress ?? ctx.senderAddress;
+    if (!address) {
       throw new UnprocessableEntityError(
-        "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+        "Pickup address is required. Configure defaultPickupAddress or senderAddress on ALLEGRO_WZA or provide address in request.",
       );
     }
-    throw err;
-  }
 
-  return {
-    pickupTimes: (proposals.pickupTimes ?? []).map((pt) => ({
-      date: pt.date,
-      ...(pt.minTime ? { minTime: pt.minTime } : {}),
-      ...(pt.maxTime ? { maxTime: pt.maxTime } : {}),
-    })),
-    address,
-    ...(ctx.primaryCarrierId ? { carrierId: ctx.primaryCarrierId } : {}),
-  };
+    let proposals;
+    try {
+      proposals = await ctx.wzaAdapter.getPickupProposals(
+        ctx.decryptedCredentials,
+        {
+          shipmentIds: ctx.shipmentIds,
+          address,
+          readyDate: input.readyDate,
+        },
+      );
+    } catch (err: unknown) {
+      if (err instanceof AllegroAuthorizationError) {
+        throw new UnprocessableEntityError(
+          "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read / write). Re-authorize Allegro.",
+        );
+      }
+      throw err;
+    }
+
+    return {
+      pickupTimes: (proposals.pickupTimes ?? []).map((pt) => ({
+        date: pt.date,
+        ...(pt.minTime ? { minTime: pt.minTime } : {}),
+        ...(pt.maxTime ? { maxTime: pt.maxTime } : {}),
+      })),
+      address,
+      ...(ctx.primaryCarrierId ? { carrierId: ctx.primaryCarrierId } : {}),
+    };
+  } finally {
+    if (ctx?.ownsAdapter) {
+      ctx.wzaAdapter.destroy();
+    }
+  }
 }
 
 export async function createWzaPickupOperation(
@@ -439,6 +462,10 @@ export async function createWzaPickupOperation(
       );
     }
     throw err;
+  } finally {
+    if (ctx.ownsAdapter) {
+      ctx.wzaAdapter.destroy();
+    }
   }
 
   const pickupId = cmdResult.pickupId ?? null;

@@ -185,8 +185,17 @@ export async function getBatchShipmentLabelsStream(params: {
       );
       for (const page of pages) mergedDoc.addPage(page);
       mergedCount += 1;
-    } catch {
+    } catch (err: unknown) {
       skippedCount += 1;
+      process.stderr.write(
+        `${JSON.stringify({
+          level: "warn",
+          component: "label-stream",
+          orderId,
+          shipmentId: shipmentRow.id,
+          error: err instanceof Error ? err.message : String(err),
+        })}\n`,
+      );
     }
   }
 

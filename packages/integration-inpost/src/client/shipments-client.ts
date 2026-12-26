@@ -25,8 +25,9 @@ export class InPostShipmentsClient {
     });
 
     if (!response.ok) {
+      const body = await response.text().catch(() => "");
       throw new Error(
-        `Failed to create InPost shipment: ${response.status} ${response.statusText}`,
+        `Failed to create InPost shipment: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
       );
     }
 
@@ -45,16 +46,17 @@ export class InPostShipmentsClient {
     });
 
     if (!response.ok && response.status !== 404) {
+      const body = await response.text().catch(() => "");
       throw new Error(
-        `Failed to cancel InPost shipment: ${response.status} ${response.statusText}`,
+        `Failed to cancel InPost shipment: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
       );
     }
   }
 
-  async getLabelBase64(
+  async getLabelBuffer(
     shipmentId: string,
     format: "pdf" | "zpl" | "epl" = "pdf",
-  ): Promise<string> {
+  ): Promise<Buffer> {
     const url = `${this.baseClient.baseUrl}/v1/shipments/${encodeURIComponent(shipmentId)}/label?format=${format}`;
     const response = await this.baseClient.fetch(url, {
       method: "GET",
@@ -64,12 +66,21 @@ export class InPostShipmentsClient {
     });
 
     if (!response.ok) {
+      const body = await response.text().catch(() => "");
       throw new Error(
-        `Failed to download InPost label: ${response.status} ${response.statusText}`,
+        `Failed to download InPost label: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
       );
     }
 
     const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer).toString("base64");
+    return Buffer.from(arrayBuffer);
+  }
+
+  async getLabelBase64(
+    shipmentId: string,
+    format: "pdf" | "zpl" | "epl" = "pdf",
+  ): Promise<string> {
+    const buffer = await this.getLabelBuffer(shipmentId, format);
+    return buffer.toString("base64");
   }
 }

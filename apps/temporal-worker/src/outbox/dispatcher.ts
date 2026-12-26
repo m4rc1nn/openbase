@@ -1,5 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { Client as TemporalClient } from "@temporalio/client";
+import {
+  WorkflowExecutionAlreadyStartedError,
+  type Client as TemporalClient,
+} from "@temporalio/client";
 import { resolveWorkflowForOutboxEvent } from "@openbase/contracts";
 import { sanitizeErrorMessage } from "@openbase/security";
 import {
@@ -70,17 +73,13 @@ export function calculateBackoffDelayMs(
 }
 
 export function isAlreadyStartedError(err: unknown): boolean {
-  if (!(err instanceof Error)) {
-    return false;
+  if (err instanceof WorkflowExecutionAlreadyStartedError) {
+    return true;
   }
-  const name = err.name.toLowerCase();
-  const message = err.message.toLowerCase();
-  return (
-    name.includes("already") ||
-    message.includes("already started") ||
-    message.includes("already running") ||
-    message.includes("already exists")
-  );
+  if (typeof err === "object" && err !== null && "code" in err) {
+    return err.code === 6;
+  }
+  return false;
 }
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {

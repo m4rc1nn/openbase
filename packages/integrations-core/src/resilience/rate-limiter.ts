@@ -1,7 +1,20 @@
+export class RateLimiterDestroyedError extends Error {
+  constructor(message = "RateLimiter was destroyed while request was queued.") {
+    super(message);
+    this.name = "RateLimiterDestroyedError";
+  }
+}
+
+interface QueueEntry {
+  readonly resolve: () => void;
+  readonly reject: (err: Error) => void;
+}
+
 export class RateLimiter {
-  private queue: Array<() => void> = [];
+  private queue: QueueEntry[] = [];
   private currentTokens: number;
   private timer: NodeJS.Timeout | null = null;
+  private destroyed = false;
 
   constructor(
     private readonly maxRequestsPerInterval: number,
@@ -26,14 +39,18 @@ export class RateLimiter {
     this.currentTokens = this.maxRequestsPerInterval;
     while (this.queue.length > 0 && this.currentTokens > 0) {
       this.currentTokens--;
-      const resolveNext = this.queue.shift();
-      if (resolveNext) {
-        resolveNext();
+      const next = this.queue.shift();
+      if (next) {
+        next.resolve();
       }
     }
   }
 
   async acquire(): Promise<void> {
+    if (this.destroyed) {
+      throw new RateLimiterDestroyedError();
+    }
+
     if (this.currentTokens > 0) {
       this.currentTokens--;
       return Promise.resolve();
@@ -45,8 +62,8 @@ export class RateLimiter {
       );
     }
 
-    return new Promise<void>((resolve) => {
-      this.queue.push(resolve);
+    return new Promise<void>((resolve, reject) => {
+      this.queue.push({ resolve, reject });
     });
   }
 
@@ -59,14 +76,16 @@ export class RateLimiter {
   }
 
   destroy(): void {
+    this.destroyed = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    const err = new RateLimiterDestroyedError();
     while (this.queue.length > 0) {
-      const resolveNext = this.queue.shift();
-      if (resolveNext) {
-        resolveNext();
+      const next = this.queue.shift();
+      if (next) {
+        next.reject(err);
       }
     }
   }

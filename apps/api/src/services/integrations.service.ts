@@ -322,10 +322,6 @@ export function createDrizzleIntegrationsService(
       input: UpdateIntegrationRequest,
     ): Promise<Integration> {
       const updated = await db.transaction(async (tx) => {
-        if (input.credentials) {
-          // Validate credentials format up front; provider is immutable.
-        }
-
         const MAX_UPDATE_RETRIES = 3;
         for (let attempt = 0; attempt < MAX_UPDATE_RETRIES; attempt += 1) {
           const [existing] = await tx

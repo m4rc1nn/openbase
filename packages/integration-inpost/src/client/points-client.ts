@@ -24,7 +24,7 @@ export class InPostPointsClient {
     if (params?.relativePoint) {
       url.searchParams.set("relative_point", params.relativePoint);
     }
-    if (params?.latitude && params?.longitude) {
+    if (params?.latitude !== undefined && params?.longitude !== undefined) {
       url.searchParams.set(
         "relative_point",
         `${params.latitude},${params.longitude}`,
@@ -37,8 +37,9 @@ export class InPostPointsClient {
     });
 
     if (!response.ok) {
+      const body = await response.text().catch(() => "");
       throw new Error(
-        `InPost API error: ${response.status} ${response.statusText}`,
+        `InPost API error: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
       );
     }
 

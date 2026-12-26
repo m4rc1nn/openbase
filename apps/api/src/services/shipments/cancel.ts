@@ -91,34 +91,47 @@ export async function cancelOrderShipment(
       : [shipmentRow.externalShipmentId];
 
   if (source === "ALLEGRO_WZA") {
-    const { decryptedCredentials: decrypted, wzaAdapter } =
-      await resolveWzaContextByIntegrationId({
-        db,
-        getVault,
-        registry,
-        accountId: auth.accountId,
-        integrationId: shipmentRow.integrationId,
-        mode: "wza",
-        allowInactiveCourier: true,
-      });
+    const {
+      decryptedCredentials: decrypted,
+      wzaAdapter,
+      ownsAdapter,
+    } = await resolveWzaContextByIntegrationId({
+      db,
+      getVault,
+      registry,
+      accountId: auth.accountId,
+      integrationId: shipmentRow.integrationId,
+      mode: "wza",
+      allowInactiveCourier: true,
+      allegroOAuth: {
+        allegroClientId: deps.allegroClientId,
+        allegroClientSecret: deps.allegroClientSecret,
+      },
+    });
 
-    for (const targetId of targetShipmentIds) {
-      try {
-        await wzaAdapter.cancelWzaShipment(decrypted, targetId);
-      } catch (err: unknown) {
-        if (err instanceof AllegroAuthorizationError) {
-          throw new UnprocessableEntityError(
-            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
-          );
+    try {
+      for (const targetId of targetShipmentIds) {
+        try {
+          await wzaAdapter.cancelWzaShipment(decrypted, targetId);
+        } catch (err: unknown) {
+          if (err instanceof AllegroAuthorizationError) {
+            throw new UnprocessableEntityError(
+              "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
+            );
+          }
+          const msg = err instanceof Error ? err.message : String(err);
+          const alreadyCancelled =
+            msg.includes("404") ||
+            msg.toLowerCase().includes("not found") ||
+            msg.toLowerCase().includes("already cancelled");
+          if (!alreadyCancelled) {
+            throw err;
+          }
         }
-        const msg = err instanceof Error ? err.message : String(err);
-        const alreadyCancelled =
-          msg.includes("404") ||
-          msg.toLowerCase().includes("not found") ||
-          msg.toLowerCase().includes("already cancelled");
-        if (!alreadyCancelled) {
-          throw err;
-        }
+      }
+    } finally {
+      if (ownsAdapter) {
+        wzaAdapter.destroy();
       }
     }
   } else if (source !== "ALLEGRO_EXISTING") {

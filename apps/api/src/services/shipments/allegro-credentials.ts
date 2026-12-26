@@ -3,10 +3,13 @@ import {
   type EncryptedCredentialsDto,
 } from "@openbase/contracts";
 import {
+  eq,
+  integrations,
   refreshOAuthCredentialsLocked,
   type DbClient,
 } from "@openbase/database";
 import {
+  AllegroOAuthTokenError,
   isAllegroTokenExpiringSoon,
   refreshAllegroOAuthToken,
   resolveAllegroAuthBaseUrl,
@@ -106,10 +109,6 @@ export async function resolveFreshAllegroCredentials(params: {
     return initialDecrypted;
   }
 
-  if (typeof db.transaction !== "function") {
-    return initialDecrypted;
-  }
-
   const fallbackClientId = oauth?.allegroClientId?.trim();
   const fallbackClientSecret = oauth?.allegroClientSecret?.trim();
 
@@ -174,7 +173,22 @@ export async function resolveFreshAllegroCredentials(params: {
       outcome.decrypted,
       outcome.config,
     );
-  } catch {
-    return initialDecrypted;
+  } catch (err: unknown) {
+    if (err instanceof AllegroOAuthTokenError && err.isInvalidGrant) {
+      const baseConfig = toRecordOrUndefined(integration.config) ?? {};
+      await db
+        .update(integrations)
+        .set({
+          status: "ERROR",
+          config: {
+            ...baseConfig,
+            hasRefreshToken: false,
+            authError: err.message,
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(integrations.id, integration.id));
+    }
+    throw err;
   }
 }

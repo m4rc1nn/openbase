@@ -5,7 +5,10 @@ import {
   parseShipmentMetadata,
   resolveIntegrationBaseUrl,
 } from "@openbase/contracts";
-import { AllegroAuthorizationError } from "@openbase/integration-allegro";
+import {
+  AllegroApiError,
+  AllegroAuthorizationError,
+} from "@openbase/integration-allegro";
 import type { IntegrationRegistry } from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
@@ -93,9 +96,15 @@ export async function fetchLiveShipmentLabel(params: {
           "Linked Allegro integration lacks permission to download shipping labels. Re-authorize Allegro in Integrations.",
         );
       }
-      throw new UnprocessableEntityError(
-        "Could not retrieve the shipping label from Allegro. The label may have expired or been cancelled.",
-      );
+      if (
+        err instanceof AllegroApiError &&
+        (err.status === 404 || err.status === 410)
+      ) {
+        throw new UnprocessableEntityError(
+          "Could not retrieve the shipping label from Allegro. The label may have expired or been cancelled.",
+        );
+      }
+      throw err;
     } finally {
       if (ownsAdapter) wzaAdapter.destroy();
     }
@@ -137,10 +146,14 @@ export async function fetchLiveShipmentLabel(params: {
       );
       buffer = result.buffer;
       format = result.format;
-    } catch {
-      throw new UnprocessableEntityError(
-        `Could not retrieve the shipping label from ${shipmentRow.carrier}. The label may have expired or the courier account may need attention.`,
-      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      if (/\b(404|410)\b/.test(msg)) {
+        throw new UnprocessableEntityError(
+          `Could not retrieve the shipping label from ${shipmentRow.carrier}. The label may have expired or been cancelled.`,
+        );
+      }
+      throw err;
     }
   }
 

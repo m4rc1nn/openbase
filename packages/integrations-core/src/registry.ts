@@ -62,6 +62,15 @@ export class IntegrationRegistry {
   }
 
   clear(): void {
+    for (const adapter of this.marketplaces.values()) {
+      adapter.destroy?.();
+    }
+    for (const adapter of this.couriers.values()) {
+      adapter.destroy?.();
+    }
+    for (const adapter of this.invoices.values()) {
+      adapter.destroy?.();
+    }
     this.marketplaces.clear();
     this.couriers.clear();
     this.invoices.clear();

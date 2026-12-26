@@ -15,8 +15,9 @@ export class InPostTrackingClient {
     });
 
     if (!response.ok) {
+      const body = await response.text().catch(() => "");
       throw new Error(
-        `Failed to fetch InPost tracking: ${response.status} ${response.statusText}`,
+        `Failed to fetch InPost tracking: ${response.status} ${response.statusText}${body ? ` - ${body.slice(0, 500)}` : ""}`,
       );
     }
 
