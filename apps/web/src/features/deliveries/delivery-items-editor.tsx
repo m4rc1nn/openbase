@@ -1,346 +1,38 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import {
-  CalendarPlus,
-  Minus,
-  PackageSearch,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { PackageSearch, Plus, Search, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   MAX_DELIVERY_ITEMS,
   ProductStatus,
-  ProductStockStatus,
   ProductVariantKind,
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
-import {
-  EntityPickerDialogShell,
-  EntityPickerRow,
-  useDebouncedValue,
-} from "@/components/openbase/entity-picker-dialog";
+import { useDebouncedValue } from "@/components/openbase/entity-picker-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
 import { listProducts } from "@/lib/api";
 import { formatMoney } from "@/lib/formatters";
-import { cn } from "@/lib/utils";
+import { BrowseStoragePickerDialog } from "./browse-storage-picker-dialog";
+import { DeliveryItemRow } from "./delivery-item-row";
+import {
+  computeDeliveryDraftTotal,
+  makeDraftFromVariant,
+  parseOptionalPriceInput,
+  type DeliveryLineDraft,
+} from "./delivery-items-helpers";
 
-export interface DeliveryLineDraft {
-  readonly localKey: string;
-  readonly id?: string;
-  readonly variantId: string;
-  readonly productId: string;
-  readonly productName: string;
-  readonly variantName: string;
-  readonly sku: string;
-  readonly ean: string | null;
-  readonly imageUrl: string | null;
-  readonly quantity: number;
-  readonly initialQuantity?: number;
-  readonly consumedQuantity: number;
-  readonly remainingQuantity: number;
-  readonly currentOnHand: number;
-  readonly expiresAt: string;
-  readonly unitPurchasePriceGross: string;
-  readonly currency: string;
-}
-
-export function parseOptionalPriceInput(
-  raw: string,
-): number | null | "invalid" {
-  const trimmed = raw.trim().replace(",", ".");
-  if (trimmed.length === 0) {
-    return null;
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 999999999.99) {
-    return "invalid";
-  }
-  return Math.round(parsed * 100) / 100;
-}
-
-export function computeDeliveryDraftTotal(
-  lines: readonly DeliveryLineDraft[],
-): { total: string; currency: string } | null {
-  let hasPriced = false;
-  let totalCents = 0;
-  let currency: string | null = null;
-
-  for (const line of lines) {
-    const parsed = parseOptionalPriceInput(line.unitPurchasePriceGross);
-    if (parsed === null || parsed === "invalid") {
-      continue;
-    }
-    hasPriced = true;
-    const lineCur = line.currency.toUpperCase();
-    if (currency === null) {
-      currency = lineCur;
-    } else if (currency !== lineCur) {
-      return null;
-    }
-    totalCents += Math.round(parsed * 100) * Math.max(0, line.quantity);
-  }
-
-  if (!hasPriced || currency === null) {
-    return null;
-  }
-  return { total: (totalCents / 100).toFixed(2), currency };
-}
-
-function makeDraftFromVariant(
-  product: ProductSummary,
-  variant: ProductVariant,
-): DeliveryLineDraft {
-  return {
-    localKey: crypto.randomUUID(),
-    variantId: variant.id,
-    productId: product.id,
-    productName: product.name,
-    variantName: variant.name,
-    sku: variant.sku,
-    ean: variant.ean,
-    imageUrl: variant.imageUrl ?? product.imageUrl ?? null,
-    quantity: 1,
-    consumedQuantity: 0,
-    remainingQuantity: 0,
-    currentOnHand: variant.totalOnHand,
-    expiresAt: "",
-    unitPurchasePriceGross: variant.purchasePriceGross ?? "",
-    currency: variant.currency,
-  };
-}
-
-interface BrowseStoragePickerDialogProps {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly remainingCapacity: number;
-  readonly onAddVariants: (
-    entries: readonly {
-      readonly product: ProductSummary;
-      readonly variant: ProductVariant;
-    }[],
-  ) => void;
-}
-
-function BrowseStoragePickerDialog({
-  open,
-  onOpenChange,
-  remainingCapacity,
-  onAddVariants,
-}: BrowseStoragePickerDialogProps) {
-  const t = useTranslations("deliveries");
-  const tEntity = useTranslations("entityPicker");
-  const tCommon = useTranslations("common");
-
-  const [pickerSearch, setPickerSearch] = useState("");
-  const debouncedPickerSearch = useDebouncedValue(pickerSearch.trim(), 250);
-  const [lowStockOnly, setLowStockOnly] = useState(false);
-  const [selected, setSelected] = useState<
-    ReadonlyMap<
-      string,
-      { readonly product: ProductSummary; readonly variant: ProductVariant }
-    >
-  >(() => new Map());
-
-  const query = useInfiniteProducts(
-    {
-      status: ProductStatus.ACTIVE,
-      kind: ProductVariantKind.STANDARD,
-      stockStatus: lowStockOnly ? ProductStockStatus.LOW_STOCK : undefined,
-      search: debouncedPickerSearch || undefined,
-      limit: 20,
-    },
-    open,
-  );
-
-  const flatVariants = useMemo(() => {
-    const pages = query.data?.pages ?? [];
-    const seen = new Set<string>();
-    const items: Array<{
-      readonly product: ProductSummary;
-      readonly variant: ProductVariant;
-    }> = [];
-    for (const page of pages) {
-      for (const product of page.data) {
-        for (const variant of product.variants) {
-          if (variant.kind === ProductVariantKind.BUNDLE) continue;
-          if (seen.has(variant.id)) continue;
-          seen.add(variant.id);
-          items.push({ product, variant });
-        }
-      }
-    }
-    return items;
-  }, [query.data]);
-
-  const toggleVariant = (product: ProductSummary, variant: ProductVariant) => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (next.has(variant.id)) {
-        next.delete(variant.id);
-      } else if (next.size < remainingCapacity) {
-        next.set(variant.id, { product, variant });
-      }
-      return next;
-    });
-  };
-
-  const handleConfirm = () => {
-    if (selected.size === 0) return;
-    onAddVariants(Array.from(selected.values()));
-    setSelected(new Map());
-    setPickerSearch("");
-    onOpenChange(false);
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setSelected(new Map());
-          setPickerSearch("");
-        }
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden p-0">
-        <EntityPickerDialogShell
-          title={t("picker.title")}
-          description={t("picker.description")}
-          searchValue={pickerSearch}
-          onSearchChange={setPickerSearch}
-          searchPlaceholder={t("picker.searchPlaceholder")}
-          clearSearchLabel={tEntity("clearSearch")}
-          resetScrollKey={`${debouncedPickerSearch}:${lowStockOnly}`}
-          itemCount={flatVariants.length}
-          isInitialLoading={query.isLoading}
-          isInitialError={query.isError && !query.isFetchNextPageError}
-          initialError={query.error}
-          onRetryInitial={() => void query.refetch()}
-          hasNextPage={Boolean(query.hasNextPage)}
-          isFetchingNextPage={query.isFetchingNextPage}
-          isFetchNextPageError={query.isFetchNextPageError}
-          onLoadMore={() => void query.fetchNextPage()}
-          loadingLabel={tEntity("loading")}
-          loadingMoreLabel={tEntity("loadingMore")}
-          loadMoreLabel={tEntity("loadMore")}
-          retryLabel={tCommon("retry")}
-          endOfResultsLabel={tEntity("endOfResults", {
-            count: flatVariants.length,
-          })}
-          nextPageErrorLabel={tEntity("nextPageError")}
-          errorTitle={t("picker.loadErrorTitle")}
-          emptyState={t("picker.empty")}
-          filters={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={!lowStockOnly ? "default" : "outline"}
-                onClick={() => setLowStockOnly(false)}
-              >
-                {t("picker.allStockFilter")}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={lowStockOnly ? "default" : "outline"}
-                onClick={() => setLowStockOnly(true)}
-              >
-                {t("picker.lowStockFilter")}
-              </Button>
-            </div>
-          }
-          footer={
-            <div className="flex w-full items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onOpenChange(false)}
-              >
-                {tCommon("cancel")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={selected.size === 0}
-                onClick={handleConfirm}
-              >
-                {t("picker.addSelected", { count: selected.size })}
-              </Button>
-            </div>
-          }
-        >
-          {flatVariants.map(({ product, variant }) => {
-            const isChecked = selected.has(variant.id);
-            const displayTitle =
-              variant.name && variant.name !== product.name
-                ? `${product.name} · ${variant.name}`
-                : product.name;
-            return (
-              <EntityPickerRow
-                key={variant.id}
-                selected={isChecked}
-                disabled={!isChecked && selected.size >= remainingCapacity}
-                leadingControl={
-                  <Checkbox
-                    checked={isChecked}
-                    onCheckedChange={() => toggleVariant(product, variant)}
-                    aria-label={displayTitle}
-                  />
-                }
-                thumbnail={
-                  <EntityThumbnail
-                    src={variant.imageUrl ?? product.imageUrl}
-                    alt={displayTitle}
-                    size="sm"
-                  />
-                }
-                title={displayTitle}
-                meta={
-                  <>
-                    <span translate="no" className="font-mono">
-                      {variant.sku}
-                    </span>
-                    {variant.ean ? (
-                      <span translate="no" className="font-mono">
-                        {variant.ean}
-                      </span>
-                    ) : null}
-                  </>
-                }
-                trailingPrimary={
-                  <span
-                    className={cn(
-                      "text-xs font-medium",
-                      variant.totalSellable <= 0 && "text-destructive",
-                    )}
-                  >
-                    {t("picker.stockLabel", { count: variant.totalSellable })}
-                  </span>
-                }
-              />
-            );
-          })}
-        </EntityPickerDialogShell>
-      </DialogContent>
-    </Dialog>
-  );
-}
+export {
+  computeDeliveryDraftTotal,
+  parseOptionalPriceInput,
+  type DeliveryLineDraft,
+};
 
 export interface DeliveryItemsEditorProps {
   readonly value: readonly DeliveryLineDraft[];
@@ -500,8 +192,12 @@ export function DeliveryItemsEditor({
         }
         setBarcodeNoMatch(rawQuery);
       })
-      .catch(() => {
-        setBarcodeNoMatch(rawQuery);
+      .catch((err: unknown) => {
+        setBarcodeNoMatch(null);
+        toast.error(
+          t("barcodeLookupFailed"),
+          err instanceof Error ? err.message : undefined,
+        );
       })
       .finally(() => {
         barcodeLookupInFlightRef.current = false;
@@ -849,281 +545,19 @@ export function DeliveryItemsEditor({
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {value.map((line) => {
-                  const minQty = Math.max(1, line.consumedQuantity);
-                  const isRemoveBlocked = line.consumedQuantity > 0;
-                  const parsedPrice = parseOptionalPriceInput(
-                    line.unitPurchasePriceGross,
-                  );
-                  const lineSubtotal =
-                    parsedPrice !== null && parsedPrice !== "invalid"
-                      ? (
-                          (Math.round(parsedPrice * 100) * line.quantity) /
-                          100
-                        ).toFixed(2)
-                      : null;
-                  const displayLabel =
-                    line.variantName && line.variantName !== line.productName
-                      ? `${line.productName} · ${line.variantName}`
-                      : line.productName;
-                  const deltaFromInitial =
-                    (isEditMode || isReceiveMode) &&
-                    line.initialQuantity !== undefined
-                      ? line.quantity - line.initialQuantity
-                      : null;
-
-                  return (
-                    <tr key={line.localKey} className="align-middle">
-                      <td className="px-4 py-3">
-                        <div className="flex min-w-[220px] items-center gap-3">
-                          <EntityThumbnail
-                            src={line.imageUrl}
-                            alt={displayLabel}
-                            size="sm"
-                          />
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="truncate text-sm font-medium text-foreground">
-                              {displayLabel}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                              <span translate="no" className="font-mono">
-                                {line.sku}
-                              </span>
-                              <Badge
-                                variant="secondary"
-                                className="px-1.5 py-0 text-[10px] font-normal tabular-nums"
-                              >
-                                {t("line.currentStock", {
-                                  count: line.currentOnHand,
-                                })}
-                              </Badge>
-                              {isReceiveMode &&
-                              line.initialQuantity !== undefined ? (
-                                <Badge
-                                  variant="outline"
-                                  className="px-1.5 py-0 text-[10px] font-normal text-blue-700 tabular-nums dark:text-blue-300"
-                                >
-                                  {t("line.plannedQtyHint", {
-                                    qty: line.initialQuantity,
-                                  })}
-                                </Badge>
-                              ) : null}
-                              {line.consumedQuantity > 0 ? (
-                                <Badge
-                                  variant="secondary"
-                                  className="px-1.5 py-0 text-[10px] tabular-nums"
-                                >
-                                  {t("line.consumedHint", {
-                                    consumed: line.consumedQuantity,
-                                    remaining: line.remainingQuantity,
-                                  })}
-                                </Badge>
-                              ) : null}
-                              {deltaFromInitial !== null &&
-                              deltaFromInitial !== 0 ? (
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    "px-1.5 py-0 text-[10px] tabular-nums",
-                                    deltaFromInitial > 0
-                                      ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
-                                      : "border-amber-500/40 text-amber-700 dark:text-amber-300",
-                                  )}
-                                >
-                                  {deltaFromInitial > 0
-                                    ? `+${deltaFromInitial}`
-                                    : deltaFromInitial}
-                                </Badge>
-                              ) : null}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className="size-8"
-                              aria-label={t("line.decreaseQtyAria", {
-                                name: displayLabel,
-                              })}
-                              disabled={disabled || line.quantity <= minQty}
-                              onClick={() =>
-                                updateLine(line.localKey, {
-                                  quantity: Math.max(minQty, line.quantity - 1),
-                                })
-                              }
-                            >
-                              <Minus aria-hidden="true" className="size-3.5" />
-                            </Button>
-                            <Input
-                              id={`delivery-line-qty-${line.localKey}`}
-                              type="number"
-                              min={minQty}
-                              value={line.quantity}
-                              disabled={disabled}
-                              aria-label={t("line.quantityAria", {
-                                name: displayLabel,
-                                sku: line.sku,
-                              })}
-                              onChange={(event) => {
-                                const parsed = Number.parseInt(
-                                  event.target.value,
-                                  10,
-                                );
-                                updateLine(line.localKey, {
-                                  quantity: Number.isFinite(parsed)
-                                    ? Math.max(minQty, parsed)
-                                    : minQty,
-                                });
-                              }}
-                              className="h-8 w-16 text-center text-sm tabular-nums"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className="size-8"
-                              aria-label={t("line.increaseQtyAria", {
-                                name: displayLabel,
-                              })}
-                              disabled={disabled}
-                              onClick={() =>
-                                updateLine(line.localKey, {
-                                  quantity: line.quantity + 1,
-                                })
-                              }
-                            >
-                              <Plus aria-hidden="true" className="size-3.5" />
-                            </Button>
-                          </div>
-                          {line.consumedQuantity > 0 ? (
-                            <span className="block text-[10px] text-muted-foreground tabular-nums">
-                              {t("line.minConsumedHint", { min: minQty })}
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <div className="flex items-center gap-1">
-                          <Input
-                            id={`delivery-line-expiry-${line.localKey}`}
-                            type="date"
-                            value={line.expiresAt}
-                            disabled={disabled}
-                            placeholder={t("line.optionalExpiry")}
-                            aria-label={t("line.expiryAria", {
-                              name: displayLabel,
-                              sku: line.sku,
-                            })}
-                            onChange={(event) =>
-                              updateLine(line.localKey, {
-                                expiresAt: event.target.value,
-                              })
-                            }
-                            className="h-8 w-36 text-xs"
-                          />
-                          {line.expiresAt ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-7 text-muted-foreground"
-                              disabled={disabled}
-                              aria-label={t("line.clearExpiryAria", {
-                                name: displayLabel,
-                              })}
-                              onClick={() =>
-                                updateLine(line.localKey, { expiresAt: "" })
-                              }
-                            >
-                              <X aria-hidden="true" className="size-3.5" />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <Input
-                            id={`delivery-line-price-${line.localKey}`}
-                            type="text"
-                            inputMode="decimal"
-                            value={line.unitPurchasePriceGross}
-                            disabled={disabled}
-                            aria-label={t("line.unitPriceAria", {
-                              name: displayLabel,
-                              sku: line.sku,
-                              currency: line.currency,
-                            })}
-                            onChange={(event) =>
-                              updateLine(line.localKey, {
-                                unitPurchasePriceGross: event.target.value,
-                              })
-                            }
-                            placeholder="0.00"
-                            className={cn(
-                              "h-8 w-24 text-right text-xs tabular-nums",
-                              parsedPrice === "invalid" && "border-destructive",
-                            )}
-                          />
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            {line.currency}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3 text-right text-sm font-medium whitespace-nowrap tabular-nums">
-                        {lineSubtotal !== null
-                          ? formatMoney(lineSubtotal, line.currency, locale)
-                          : "—"}
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <div className="flex items-center justify-end gap-0.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8 text-muted-foreground"
-                            title={t("line.duplicateForExpiry")}
-                            aria-label={t("line.duplicateForExpiry")}
-                            disabled={isLocked}
-                            onClick={() => handleDuplicateLine(line)}
-                          >
-                            <CalendarPlus
-                              aria-hidden="true"
-                              className="size-4"
-                            />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8 text-muted-foreground hover:text-destructive"
-                            title={
-                              isRemoveBlocked
-                                ? t("line.removeDisabledConsumed", {
-                                    count: line.consumedQuantity,
-                                  })
-                                : t("line.removeLine")
-                            }
-                            aria-label={t("line.removeLine")}
-                            disabled={disabled || isRemoveBlocked}
-                            onClick={() => handleRemoveLine(line)}
-                          >
-                            <Trash2 aria-hidden="true" className="size-4" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {value.map((line) => (
+                  <DeliveryItemRow
+                    key={line.localKey}
+                    line={line}
+                    isEditMode={isEditMode}
+                    isReceiveMode={isReceiveMode}
+                    disabled={disabled}
+                    isLocked={isLocked}
+                    onUpdate={updateLine}
+                    onDuplicate={handleDuplicateLine}
+                    onRemove={handleRemoveLine}
+                  />
+                ))}
               </tbody>
             </table>
           </div>

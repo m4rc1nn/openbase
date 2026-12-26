@@ -1,16 +1,17 @@
 import { Type } from "@sinclair/typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import {
-  AllegroOAuthConfigResponseSchema,
-  AllegroOAuthExchangeRequestSchema,
-  AllegroOAuthExchangeResponseSchema,
-  AllegroOAuthStartRequestSchema,
-  AllegroOAuthStartResponseSchema,
   CreateIntegrationRequestSchema,
   IntegrationSchema,
   ListIntegrationSummariesResponseSchema,
   ListIntegrationsResponseSchema,
   ListOrderSyncRunsResponseSchema,
+  ListProvidersResponseSchema,
+  OAuthConfigResponseSchema,
+  OAuthExchangeRequestSchema,
+  OAuthExchangeResponseSchema,
+  OAuthStartRequestSchema,
+  OAuthStartResponseSchema,
   ProblemDetailsSchema,
   SyncIntegrationResponseSchema,
   SyncIntegrationStatusResponseSchema,
@@ -58,6 +59,30 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
         throw new UnauthorizedError("Authentication credentials are required.");
       }
       const data = await getService().listIntegrations(request.auth);
+      return { data };
+    },
+  );
+
+  fastify.get(
+    "/integrations/providers",
+    {
+      onRequest: [
+        fastify.authenticate,
+        fastify.requireScopes(["integrations:read"]),
+      ],
+      schema: {
+        tags: ["Integrations"],
+        summary:
+          "List registered integration providers and declarative form manifests",
+        response: {
+          200: ListProvidersResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async () => {
+      const data = getService().listProviders();
       return { data };
     },
   );
@@ -324,8 +349,15 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
     },
   );
 
+  const ProviderParamSchema = Type.Object(
+    {
+      provider: Type.String({ minLength: 1, maxLength: 64 }),
+    },
+    { additionalProperties: false },
+  );
+
   fastify.get(
-    "/integrations/allegro/oauth/config",
+    "/integrations/providers/:provider/oauth/config",
     {
       onRequest: [
         fastify.authenticate,
@@ -333,21 +365,24 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Integrations"],
-        summary: "Check whether server-side Allegro OAuth2 is configured",
+        summary:
+          "Check whether server-side OAuth2 is configured for a provider",
+        params: ProviderParamSchema,
         response: {
-          200: AllegroOAuthConfigResponseSchema,
+          200: OAuthConfigResponseSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
+          422: ProblemDetailsSchema,
         },
       },
     },
-    async () => {
-      return getService().getAllegroOAuthConfig();
+    async (request) => {
+      return getService().getProviderOAuthConfig(request.params.provider);
     },
   );
 
   fastify.post(
-    "/integrations/allegro/oauth/start",
+    "/integrations/providers/:provider/oauth/start",
     {
       onRequest: [
         fastify.authenticate,
@@ -355,10 +390,11 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Integrations"],
-        summary: "Generate a signed Allegro OAuth2 authorization URL",
-        body: AllegroOAuthStartRequestSchema,
+        summary: "Generate a signed OAuth2 authorization URL for a provider",
+        params: ProviderParamSchema,
+        body: OAuthStartRequestSchema,
         response: {
-          200: AllegroOAuthStartResponseSchema,
+          200: OAuthStartResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
@@ -371,12 +407,16 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      return getService().startAllegroOAuth(request.auth, request.body);
+      return getService().startProviderOAuth(
+        request.auth,
+        request.params.provider,
+        request.body,
+      );
     },
   );
 
   fastify.post(
-    "/integrations/allegro/oauth/exchange",
+    "/integrations/providers/:provider/oauth/exchange",
     {
       onRequest: [
         fastify.authenticate,
@@ -385,10 +425,11 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       schema: {
         tags: ["Integrations"],
         summary:
-          "Exchange an Allegro OAuth2 authorization code and store tokens",
-        body: AllegroOAuthExchangeRequestSchema,
+          "Exchange a provider OAuth2 authorization code and store tokens",
+        params: ProviderParamSchema,
+        body: OAuthExchangeRequestSchema,
         response: {
-          200: AllegroOAuthExchangeResponseSchema,
+          200: OAuthExchangeResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
@@ -401,7 +442,11 @@ export const integrationsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      return getService().exchangeAllegroOAuth(request.auth, request.body);
+      return getService().exchangeProviderOAuth(
+        request.auth,
+        request.params.provider,
+        request.body,
+      );
     },
   );
 };

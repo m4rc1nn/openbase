@@ -95,8 +95,8 @@ export function ProductsTable({
               for (const bundle of variant.usedInBundles) {
                 distinctBundleIds.add(bundle.productId);
               }
-            } else if ((variant.usedInBundlesCount ?? 0) > fallbackMaxBundles) {
-              fallbackMaxBundles = variant.usedInBundlesCount ?? 0;
+            } else if (variant.usedInBundlesCount > fallbackMaxBundles) {
+              fallbackMaxBundles = variant.usedInBundlesCount;
             }
           }
           const setsCount =
@@ -195,7 +195,7 @@ export function ProductsTable({
         cell: ({ row }) => {
           const stock = summarizeProductStock(row.original.variants);
           const plannedTotal = row.original.variants.reduce(
-            (sum, v) => sum + (v.plannedIncomingQuantity ?? 0),
+            (sum, v) => sum + v.plannedIncomingQuantity,
             0,
           );
           return (

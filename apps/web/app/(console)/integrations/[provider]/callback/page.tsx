@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -14,18 +14,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { useExchangeAllegroOAuthMutation } from "@/features/integrations/use-integrations-queries";
+import { useExchangeProviderOAuthMutation } from "@/features/integrations/use-integrations-queries";
 
-function AllegroOAuthCallbackInner() {
+function ProviderOAuthCallbackInner() {
   const t = useTranslations("integrations.oauthCallback");
   const router = useRouter();
+  const params = useParams<{ provider?: string }>();
   const searchParams = useSearchParams();
-  const exchangeMutation = useExchangeAllegroOAuthMutation();
+  const exchangeMutation = useExchangeProviderOAuthMutation();
   const startedRef = useRef(false);
   const [completedMode, setCompletedMode] = useState<
     "created" | "reconnected" | null
   >(null);
 
+  const provider =
+    typeof params.provider === "string"
+      ? params.provider.trim().toUpperCase()
+      : "";
   const code = searchParams.get("code")?.trim() ?? "";
   const state = searchParams.get("state")?.trim() ?? "";
   const oauthError = searchParams.get("error")?.trim() ?? "";
@@ -36,22 +41,24 @@ function AllegroOAuthCallbackInner() {
     if (startedRef.current) {
       return;
     }
-    if (oauthError || !code || !state) {
+    if (!provider || oauthError || !code || !state) {
       return;
     }
     startedRef.current = true;
     exchangeMutation.mutate(
-      { code, state },
+      { provider, payload: { code, state } },
       {
         onSuccess: (res) => {
           setCompletedMode(res.mode);
-          router.replace(`/integrations?allegro=${res.mode}`);
+          router.replace(
+            `/integrations?connected=${encodeURIComponent(provider)}&mode=${encodeURIComponent(res.mode)}`,
+          );
         },
       },
     );
-  }, [code, exchangeMutation, oauthError, router, state]);
+  }, [code, exchangeMutation, oauthError, provider, router, state]);
 
-  const missingParams = !oauthError && (!code || !state);
+  const missingParams = !oauthError && (!provider || !code || !state);
 
   return (
     <div className="mx-auto max-w-lg py-10">
@@ -81,7 +88,8 @@ function AllegroOAuthCallbackInner() {
             <ProblemAlert
               error={
                 new Error(
-                  oauthErrorDescription || `Allegro returned: ${oauthError}`,
+                  oauthErrorDescription ||
+                    `${provider} returned: ${oauthError}`,
                 )
               }
               title={t("failedTitle")}
@@ -111,18 +119,20 @@ function AllegroOAuthCallbackInner() {
             >
               {t("backToIntegrations")}
             </Link>
-            {exchangeMutation.error && code && state ? (
+            {exchangeMutation.error && provider && code && state ? (
               <Button
                 type="button"
                 size="sm"
                 onClick={() => {
                   exchangeMutation.reset();
                   exchangeMutation.mutate(
-                    { code, state },
+                    { provider, payload: { code, state } },
                     {
                       onSuccess: (res) => {
                         setCompletedMode(res.mode);
-                        router.replace(`/integrations?allegro=${res.mode}`);
+                        router.replace(
+                          `/integrations?connected=${encodeURIComponent(provider)}&mode=${encodeURIComponent(res.mode)}`,
+                        );
                       },
                     },
                   );
@@ -138,10 +148,10 @@ function AllegroOAuthCallbackInner() {
   );
 }
 
-export default function AllegroOAuthCallbackPage() {
+export default function ProviderOAuthCallbackPage() {
   return (
     <Suspense>
-      <AllegroOAuthCallbackInner />
+      <ProviderOAuthCallbackInner />
     </Suspense>
   );
 }

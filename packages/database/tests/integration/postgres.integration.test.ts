@@ -109,6 +109,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL 17 integration suite", () => {
         .returning();
       if (!integration) throw new Error("Failed to insert test integration");
 
+      const sharedCreatedAt = new Date("2026-12-26T12:00:00.000Z");
       await db.insert(orders).values([
         {
           accountId: account.id,
@@ -125,6 +126,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL 17 integration suite", () => {
             countryCode: "PL",
           },
           totalGross: "10.00",
+          createdAt: sharedCreatedAt,
         },
         {
           accountId: account.id,
@@ -141,6 +143,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL 17 integration suite", () => {
             countryCode: "PL",
           },
           totalGross: "20.00",
+          createdAt: sharedCreatedAt,
         },
       ]);
 

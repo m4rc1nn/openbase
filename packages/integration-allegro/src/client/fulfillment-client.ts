@@ -3,7 +3,6 @@ import { throwIfAllegroErrorResponse } from "./errors";
 import {
   allegroAddShipmentValidator,
   allegroCarriersValidator,
-  allegroCheckoutFormShipmentsValidator,
   allegroCheckoutFormValidator,
   allegroFulfillmentUpdateValidator,
   type AllegroAddShipmentRequest,
@@ -11,6 +10,7 @@ import {
   type AllegroCheckoutFormShipment,
   type AllegroOutboundFulfillmentStatus,
 } from "../schemas/index";
+import { fetchAllegroOrderShipments } from "./shipments-client";
 import { wouldRegressAllegroFulfillment } from "../mappers/status-mapper";
 
 const CARRIER_CACHE_TTL_MS = 60 * 60 * 1000;
@@ -87,17 +87,7 @@ export class AllegroFulfillmentClient {
   async getOrderShipments(
     checkoutFormId: string,
   ): Promise<readonly AllegroCheckoutFormShipment[]> {
-    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}/shipments`;
-    const response = await this.baseClient.fetch(url, { method: "GET" });
-
-    await throwIfAllegroErrorResponse(response, "getOrderShipments");
-
-    const data: unknown = await response.json();
-    const parsed = allegroCheckoutFormShipmentsValidator.parse(
-      data,
-      "Allegro checkout-form shipments response",
-    );
-    return parsed.shipments;
+    return fetchAllegroOrderShipments(this.baseClient, checkoutFormId);
   }
 
   async addOrderShipment(
@@ -147,14 +137,19 @@ export class AllegroFulfillmentClient {
   ): Promise<string | null> {
     const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}`;
     const response = await this.baseClient.fetch(url, { method: "GET" });
-    if (!response.ok) {
+    if (response.status === 404) {
       return null;
     }
-    const data: unknown = await response.json().catch(() => null);
-    if (!allegroCheckoutFormValidator.check(data)) {
-      return null;
-    }
-    return data.fulfillment?.status ?? null;
+    await throwIfAllegroErrorResponse(
+      response,
+      "getCheckoutFormFulfillmentStatus",
+    );
+    const data: unknown = await response.json();
+    const parsed = allegroCheckoutFormValidator.parse(
+      data,
+      "Allegro checkout-form fulfillment response",
+    );
+    return parsed.fulfillment?.status ?? null;
   }
 
   async updateFulfillmentStatus(

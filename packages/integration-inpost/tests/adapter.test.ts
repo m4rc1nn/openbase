@@ -168,4 +168,154 @@ describe("InPostCourierAdapter (Fixture Replay)", () => {
       "Przesyłka odebrana przez odbiorcę w Paczkomacie",
     );
   });
+
+  it("maps non-locker courier shipments with receiver address, apartment number, mm dimensions, and reference", async () => {
+    let capturedBody: string | undefined;
+    const mockFetcher: typeof fetch = async (_url, init) => {
+      if (typeof init?.body === "string") {
+        capturedBody = init.body;
+      }
+      return new Response(JSON.stringify(shipmentFixture), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    const adapter = new InPostCourierAdapter({ fetcher: mockFetcher });
+    await adapter.createShipment(credentials, {
+      orderId: "018d4d7a-1234-7000-8000-000000000002",
+      reference: "ORD-2026-0042",
+      sender: {
+        name: "Magazyn Centralny",
+        street: "Magazynowa",
+        buildingNumber: "1",
+        apartmentNumber: "A",
+        postalCode: "01-001",
+        city: "Warszawa",
+        countryCode: "PL",
+        email: "magazyn@example.com",
+        phoneNumber: "+48111222333",
+      },
+      receiver: {
+        name: "Anna Nowak",
+        street: "Marszalkowska",
+        buildingNumber: "12",
+        apartmentNumber: "4",
+        postalCode: "00-590",
+        city: "Warszawa",
+        countryCode: "PL",
+        email: "anna@example.com",
+        phoneNumber: "+48600700800",
+      },
+      packages: [
+        {
+          weightKg: 3.2,
+          dimensions: { lengthCm: 50, widthCm: 40, heightCm: 25 },
+        },
+      ],
+    });
+
+    expect(capturedBody).toBeDefined();
+    if (!capturedBody) return;
+    const parsed: unknown = JSON.parse(capturedBody);
+    expect(isRecord(parsed)).toBe(true);
+    if (!isRecord(parsed)) return;
+
+    expect(parsed.service).toBe("inpost_courier_standard");
+    expect(parsed.reference).toBe("ORD-2026-0042");
+    expect(parsed.receiver).toMatchObject({
+      email: "anna@example.com",
+      phone: "+48600700800",
+      address: {
+        street: "Marszalkowska",
+        building_number: "12",
+        apartment_number: "4",
+        post_code: "00-590",
+        city: "Warszawa",
+        country_code: "PL",
+      },
+    });
+    expect(parsed.sender).toMatchObject({
+      address: { apartment_number: "A" },
+    });
+    expect(parsed.parcels).toEqual([
+      {
+        dimensions: { length: 500, width: 400, height: 250, unit: "mm" },
+        weight: { amount: 3.2, unit: "kg" },
+      },
+    ]);
+  });
+
+  it("rejects shipments missing receiver email or phone instead of fabricating fake contact data", async () => {
+    const adapter = new InPostCourierAdapter({
+      fetcher: async () =>
+        new Response("should not be called", { status: 500 }),
+    });
+    const basePayload = {
+      orderId: "018d4d7a-1234-7000-8000-000000000003",
+      sender: {
+        name: "Magazyn",
+        street: "Magazynowa",
+        buildingNumber: "1",
+        postalCode: "01-001",
+        city: "Warszawa",
+        countryCode: "PL",
+      },
+      packages: [{ weightKg: 1 }],
+    };
+
+    await expect(
+      adapter.createShipment(credentials, {
+        ...basePayload,
+        receiver: {
+          name: "Jan",
+          street: "Prosta",
+          buildingNumber: "1",
+          postalCode: "00-850",
+          city: "Warszawa",
+          countryCode: "PL",
+          phoneNumber: "+48500600700",
+        },
+      }),
+    ).rejects.toThrow(/email/i);
+
+    await expect(
+      adapter.createShipment(credentials, {
+        ...basePayload,
+        receiver: {
+          name: "Jan",
+          street: "Prosta",
+          buildingNumber: "1",
+          postalCode: "00-850",
+          city: "Warszawa",
+          countryCode: "PL",
+          email: "jan@example.com",
+        },
+      }),
+    ).rejects.toThrow(/phone/i);
+  });
+
+  it("downloads shipping label directly as a Buffer", async () => {
+    const expectedPdf = Buffer.from("%PDF-1.4 Direct Buffer Label");
+    const adapter = new InPostCourierAdapter({
+      fetcher: async (url) => {
+        if (url.toString().includes("/shipments/100234/label?format=pdf")) {
+          return new Response(expectedPdf, {
+            status: 200,
+            headers: { "Content-Type": "application/pdf" },
+          });
+        }
+        return new Response("Not Found", { status: 404 });
+      },
+    });
+
+    const result = await adapter.downloadLabel(
+      credentials,
+      "100234",
+      LabelFormat.PDF,
+    );
+    expect(Buffer.isBuffer(result.buffer)).toBe(true);
+    expect(result.buffer.equals(expectedPdf)).toBe(true);
+    expect(result.format).toBe(LabelFormat.PDF);
+  });
 });

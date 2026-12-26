@@ -1,5 +1,11 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { OrderItemBundleSnapshotSchema } from "./bundles";
+import {
+  AuditActorTypeSchema,
+  CursorPageInfoSchema,
+  ShipmentStatusSchema,
+} from "./common";
+import { OrderItemMetadataSchema, OrderMetadataSchema } from "./order-metadata";
 
 export const AddressSchema = Type.Object(
   {
@@ -19,6 +25,15 @@ export const AddressSchema = Type.Object(
 );
 export type Address = Static<typeof AddressSchema>;
 
+export const ORDER_STATUSES = [
+  "NEW",
+  "PAID",
+  "PACKED",
+  "DISPATCHED",
+  "DELIVERED",
+  "CANCELLED",
+  "RETURNED",
+] as const;
 export enum OrderStatus {
   NEW = "NEW",
   PAID = "PAID",
@@ -30,6 +45,13 @@ export enum OrderStatus {
 }
 export const OrderStatusSchema = Type.Enum(OrderStatus);
 
+export const PAYMENT_STATUSES = [
+  "UNPAID",
+  "PAID",
+  "CASH_ON_DELIVERY",
+  "REFUNDED",
+  "PARTIALLY_REFUNDED",
+] as const;
 export enum PaymentStatus {
   UNPAID = "UNPAID",
   PAID = "PAID",
@@ -49,7 +71,7 @@ export const OrderItemSchema = Type.Object(
     quantity: Type.Integer({ minimum: 1 }),
     unitPriceGross: Type.Number({ minimum: 0 }),
     vatRate: Type.Number({ minimum: 0, maximum: 100, default: 23 }),
-    metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    metadata: Type.Optional(OrderItemMetadataSchema),
   },
   { additionalProperties: false },
 );
@@ -72,7 +94,7 @@ export const OrderSchema = Type.Object(
     totalGross: Type.Number({ minimum: 0 }),
     currency: Type.String({ minLength: 3, maxLength: 3, default: "PLN" }),
     items: Type.Array(OrderItemSchema),
-    metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    metadata: Type.Optional(OrderMetadataSchema),
     externalCreatedAt: Type.Optional(Type.String({ format: "date-time" })),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -151,7 +173,7 @@ export const OrderStatusHistoryEntrySchema = Type.Object(
     previousStatus: OrderStatusSchema,
     newStatus: OrderStatusSchema,
     actorId: Type.String(),
-    actorType: Type.String(),
+    actorType: AuditActorTypeSchema,
     actorName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     reason: Type.Union([Type.String(), Type.Null()]),
     correlationId: Type.Union([Type.String(), Type.Null()]),
@@ -204,6 +226,20 @@ export type OrderEstimatedMarginSummary = Static<
   typeof OrderEstimatedMarginSummarySchema
 >;
 
+export const OrderShipmentSummarySchema = Type.Object(
+  {
+    id: Type.String({ format: "uuid" }),
+    carrier: Type.String(),
+    trackingNumber: Type.String(),
+    trackingUrl: Type.Union([Type.String(), Type.Null()]),
+    status: ShipmentStatusSchema,
+    labelFormat: Type.Union([Type.String(), Type.Null()]),
+    hasLabel: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type OrderShipmentSummary = Static<typeof OrderShipmentSummarySchema>;
+
 export const OrderSummarySchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),
@@ -235,27 +271,13 @@ export const OrderSummarySchema = Type.Object(
     dispatchDeadline: Type.Optional(
       Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     ),
-    metadata: Type.Record(Type.String(), Type.Unknown()),
+    metadata: OrderMetadataSchema,
     externalCreatedAt: Type.Union([
       Type.String({ format: "date-time" }),
       Type.Null(),
     ]),
     shipment: Type.Optional(
-      Type.Union([
-        Type.Object(
-          {
-            id: Type.String({ format: "uuid" }),
-            carrier: Type.String(),
-            trackingNumber: Type.String(),
-            trackingUrl: Type.Union([Type.String(), Type.Null()]),
-            status: Type.String(),
-            labelFormat: Type.Union([Type.String(), Type.Null()]),
-            hasLabel: Type.Boolean(),
-          },
-          { additionalProperties: false },
-        ),
-        Type.Null(),
-      ]),
+      Type.Union([OrderShipmentSummarySchema, Type.Null()]),
     ),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -298,26 +320,12 @@ export const OrderLineItemResponseSchema = Type.Object(
     bundleSnapshot: Type.Optional(
       Type.Union([OrderItemBundleSnapshotSchema, Type.Null()]),
     ),
-    metadata: Type.Record(Type.String(), Type.Unknown()),
+    metadata: OrderItemMetadataSchema,
     createdAt: Type.String({ format: "date-time" }),
   },
   { additionalProperties: false },
 );
 export type OrderLineItemResponse = Static<typeof OrderLineItemResponseSchema>;
-
-export const OrderShipmentSummarySchema = Type.Object(
-  {
-    id: Type.String({ format: "uuid" }),
-    carrier: Type.String(),
-    trackingNumber: Type.String(),
-    trackingUrl: Type.Union([Type.String(), Type.Null()]),
-    status: Type.String(),
-    labelFormat: Type.Union([Type.String(), Type.Null()]),
-    hasLabel: Type.Boolean(),
-  },
-  { additionalProperties: false },
-);
-export type OrderShipmentSummary = Static<typeof OrderShipmentSummarySchema>;
 
 export const OrderDetailResponseSchema = Type.Object(
   {
@@ -348,15 +356,7 @@ export type OrderTabCounts = Static<typeof OrderTabCountsSchema>;
 export const ListOrdersResponseSchema = Type.Object(
   {
     data: Type.Array(OrderSummarySchema),
-    pageInfo: Type.Object(
-      {
-        nextCursor: Type.Union([Type.String(), Type.Null()]),
-        hasMore: Type.Boolean(),
-        limit: Type.Integer(),
-        totalCount: Type.Optional(Type.Integer({ minimum: 0 })),
-      },
-      { additionalProperties: false },
-    ),
+    pageInfo: CursorPageInfoSchema,
     counts: Type.Optional(OrderTabCountsSchema),
   },
   { additionalProperties: false },

@@ -8,7 +8,7 @@ import {
 } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
 import {
-  isRecord,
+  IntegrationAuthorizationError,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
@@ -19,26 +19,17 @@ import {
   type ShipmentTrackingResponse,
 } from "@openbase/contracts";
 import {
-  AllegroAuthorizationError,
-  AllegroMarketplaceAdapter,
-  extractAllegroPackageWaybills,
-  isAllegroWzaShipmentUuid,
-  normalizeExistingAllegroShipment,
-} from "@openbase/integration-allegro";
-import {
   NotFoundError,
   UnprocessableEntityError,
 } from "../../lib/errors/domain-errors";
-import {
-  resolveFreshAllegroCredentials,
-  type AllegroOAuthClientConfig,
-} from "./allegro-credentials";
+import { resolveFreshIntegrationCredentials } from "./integration-credentials";
 import { resolveWzaContextByIntegrationId } from "./wza-context";
 
-export interface TrackingServiceDeps extends AllegroOAuthClientConfig {
+export interface TrackingServiceDeps {
   readonly db: DbClient;
   readonly getVault: () => CredentialVault;
   readonly registry: IntegrationRegistry;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 export async function getShipmentTrackingStatus(
@@ -46,7 +37,7 @@ export async function getShipmentTrackingStatus(
   auth: AuthContext,
   orderId: string,
 ): Promise<ShipmentTrackingResponse> {
-  const { db, getVault, registry } = deps;
+  const { db, getVault, registry, env } = deps;
   let [shipmentRow] = await db
     .select()
     .from(shipments)
@@ -88,79 +79,71 @@ export async function getShipmentTrackingStatus(
       )
       .limit(1);
 
+    const marketplacePlugin = orderWithIntegration
+      ? registry.getPlugin(orderWithIntegration.integrationProvider)
+      : undefined;
+    const getExistingShipments =
+      marketplacePlugin?.marketplaceExtras?.getExistingOrderShipments;
+
     if (
       orderWithIntegration &&
+      getExistingShipments &&
       (orderWithIntegration.orderStatus === OrderStatus.DISPATCHED ||
         orderWithIntegration.orderStatus === OrderStatus.DELIVERED) &&
-      orderWithIntegration.integrationProvider.trim().toUpperCase() ===
-        "ALLEGRO" &&
       orderWithIntegration.integrationStatus === "ACTIVE"
     ) {
-      const decrypted = await resolveFreshAllegroCredentials({
+      const decrypted = await resolveFreshIntegrationCredentials({
         db,
         getVault,
+        registry,
         integration: {
           id: orderWithIntegration.integrationId,
           provider: orderWithIntegration.integrationProvider,
           encryptedCredentials: orderWithIntegration.encryptedCredentials,
           config: orderWithIntegration.config,
         },
-        oauth: {
-          allegroClientId: deps.allegroClientId,
-          allegroClientSecret: deps.allegroClientSecret,
-        },
+        env,
       });
-      const registeredAllegro = registry.getMarketplace("ALLEGRO");
-      const ownsAllegroAdapter = !(
-        registeredAllegro instanceof AllegroMarketplaceAdapter
-      );
-      const allegroAdapter =
-        registeredAllegro instanceof AllegroMarketplaceAdapter
-          ? registeredAllegro
-          : new AllegroMarketplaceAdapter();
 
-      let existingAllegroShipments: Awaited<
-        ReturnType<AllegroMarketplaceAdapter["getExistingOrderShipments"]>
-      > = [];
+      let existingShipments;
       try {
-        existingAllegroShipments =
-          await allegroAdapter.getExistingOrderShipments(
-            decrypted,
-            orderWithIntegration.externalOrderId,
-          );
+        existingShipments = await getExistingShipments(
+          decrypted,
+          orderWithIntegration.externalOrderId,
+        );
       } catch (err: unknown) {
-        if (err instanceof AllegroAuthorizationError) {
+        if (err instanceof IntegrationAuthorizationError) {
           throw new UnprocessableEntityError(
-            "Linked Allegro integration lacks order/shipment permissions. Re-authorize Allegro.",
+            "Linked marketplace integration lacks order/shipment permissions. Re-authorize the integration.",
           );
         }
-      } finally {
-        if (ownsAllegroAdapter) {
-          allegroAdapter.destroy();
-        }
+        throw err;
       }
 
-      for (const s of existingAllegroShipments) {
-        const normalized = normalizeExistingAllegroShipment(s);
-        if (!normalized) {
+      for (const s of existingShipments) {
+        const waybill = s.waybill.trim();
+        if (!waybill) {
           continue;
         }
+        const providerKey = orderWithIntegration.integrationProvider
+          .trim()
+          .toLowerCase();
         await db
           .insert(shipments)
           .values({
             accountId: auth.accountId,
             orderId,
             integrationId: orderWithIntegration.integrationId,
-            idempotencyKey: `allegro-existing:${orderWithIntegration.externalOrderId}:${normalized.waybill}`,
-            carrier: normalized.carrier,
-            externalShipmentId: normalized.externalShipmentId,
-            trackingNumber: normalized.waybill,
+            idempotencyKey: `${providerKey}-existing:${orderWithIntegration.externalOrderId}:${waybill}`,
+            carrier: s.carrierId,
+            externalShipmentId: s.shipmentId,
+            trackingNumber: waybill,
             status: "IN_TRANSIT",
             metadata: {
               source: "ALLEGRO_EXISTING",
-              allegroCarrierId: normalized.carrier,
-              ...(normalized.wzaShipmentUuid
-                ? { createdShipmentIds: [normalized.wzaShipmentUuid] }
+              carrierId: s.carrierId,
+              ...(s.nativeShipmentId
+                ? { createdShipmentIds: [s.nativeShipmentId] }
                 : {}),
             },
           })
@@ -190,33 +173,36 @@ export async function getShipmentTrackingStatus(
   const source = parsedMeta.source;
 
   if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
-    const { decryptedCredentials: decrypted, wzaAdapter } =
-      await resolveWzaContextByIntegrationId({
-        db,
-        getVault,
-        registry,
-        accountId: auth.accountId,
-        integrationId: shipmentRow.integrationId,
-        mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
-        allowInactiveCourier: true,
-      });
+    const {
+      decryptedCredentials: decrypted,
+      courierAdapter,
+      courierExtras,
+    } = await resolveWzaContextByIntegrationId({
+      db,
+      getVault,
+      registry,
+      accountId: auth.accountId,
+      integrationId: shipmentRow.integrationId,
+      mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
+      allowInactiveCourier: true,
+      env,
+    });
+
+    const isNativeId = (id: string) =>
+      courierExtras.isNativeShipmentId
+        ? courierExtras.isNativeShipmentId(id)
+        : false;
 
     let resolvedCarrierId = shipmentRow.carrier;
     const waybillsSet = new Set<string>();
 
     for (const pkg of parsedMeta.packages) {
-      const pkgWaybill =
-        typeof pkg["carrierWaybill"] === "string"
-          ? pkg["carrierWaybill"].trim()
-          : "";
+      const pkgWaybill = pkg.carrierWaybill?.trim() ?? "";
       if (pkgWaybill.length > 0) {
         waybillsSet.add(pkgWaybill);
       }
-      if (
-        typeof pkg["carrierId"] === "string" &&
-        pkg["carrierId"].trim().length > 0
-      ) {
-        resolvedCarrierId = pkg["carrierId"].trim();
+      if (pkg.carrierId && pkg.carrierId.trim().length > 0) {
+        resolvedCarrierId = pkg.carrierId.trim();
       }
     }
 
@@ -228,14 +214,12 @@ export async function getShipmentTrackingStatus(
       waybillsSet.add(shipmentRow.trackingNumber.trim());
     }
 
-    if (waybillsSet.size === 0) {
-      const rawCreatedIds = parsedMeta.createdShipmentIds.filter((id) =>
-        isAllegroWzaShipmentUuid(id),
-      );
-      const wzaIdsToCheck =
+    if (waybillsSet.size === 0 && courierExtras.getShipmentPackageWaybills) {
+      const rawCreatedIds = parsedMeta.createdShipmentIds.filter(isNativeId);
+      const idsToCheck =
         rawCreatedIds.length > 0
           ? rawCreatedIds
-          : isAllegroWzaShipmentUuid(shipmentRow.externalShipmentId)
+          : isNativeId(shipmentRow.externalShipmentId)
             ? [shipmentRow.externalShipmentId]
             : [];
 
@@ -247,9 +231,11 @@ export async function getShipmentTrackingStatus(
       }> = [];
 
       try {
-        for (const wzaId of wzaIdsToCheck) {
-          const details = await wzaAdapter.getShipmentDetails(decrypted, wzaId);
-          const extracted = extractAllegroPackageWaybills(details);
+        for (const extId of idsToCheck) {
+          const extracted = await courierExtras.getShipmentPackageWaybills(
+            decrypted,
+            extId,
+          );
           for (const entry of extracted) {
             if (entry.carrierId) {
               resolvedCarrierId = entry.carrierId;
@@ -261,14 +247,14 @@ export async function getShipmentTrackingStatus(
               packageIndex: refreshedPackages.length,
               carrierId: entry.carrierId,
               carrierWaybill: entry.carrierWaybill,
-              shipmentId: wzaId,
+              shipmentId: extId,
             });
           }
         }
       } catch (err: unknown) {
-        if (err instanceof AllegroAuthorizationError) {
+        if (err instanceof IntegrationAuthorizationError) {
           throw new UnprocessableEntityError(
-            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:read). Re-authorize Allegro.",
+            "Linked marketplace integration lacks shipment read permissions. Re-authorize the integration.",
           );
         }
         throw err;
@@ -276,16 +262,13 @@ export async function getShipmentTrackingStatus(
 
       if (waybillsSet.size > 0) {
         const firstFoundWaybill = Array.from(waybillsSet)[0] ?? "PENDING";
-        const existingMeta = isRecord(shipmentRow.metadata)
-          ? shipmentRow.metadata
-          : {};
         await db
           .update(shipments)
           .set({
             carrier: resolvedCarrierId,
             trackingNumber: firstFoundWaybill,
             metadata: {
-              ...existingMeta,
+              ...shipmentRow.metadata,
               packages: refreshedPackages,
             },
             updatedAt: new Date(),
@@ -315,45 +298,45 @@ export async function getShipmentTrackingStatus(
       };
     }
 
-    let trackingResponse;
+    if (!courierAdapter.getBatchTrackingStatus) {
+      throw new UnprocessableEntityError(
+        `Batch tracking is not supported for carrier '${resolvedCarrierId}'.`,
+      );
+    }
+
+    let trackingMap;
     try {
-      trackingResponse = await wzaAdapter.getCarrierTracking(
+      trackingMap = await courierAdapter.getBatchTrackingStatus(
         decrypted,
         resolvedCarrierId,
         waybills,
       );
     } catch (err: unknown) {
-      if (err instanceof AllegroAuthorizationError) {
+      if (err instanceof IntegrationAuthorizationError) {
         throw new UnprocessableEntityError(
-          "Linked Allegro integration lacks order/shipment permissions. Re-authorize Allegro.",
+          "Linked marketplace integration lacks order/shipment permissions. Re-authorize the integration.",
         );
       }
       throw err;
     }
 
     const primaryWaybill = waybills[0] ?? shipmentRow.trackingNumber;
-    const waybillEntry =
-      trackingResponse.waybills.find((w) => w.waybill === primaryWaybill) ??
-      trackingResponse.waybills[0];
-    const statuses = waybillEntry?.trackingDetails?.statuses ?? [];
-    const latest = statuses[statuses.length - 1];
-    const code = latest?.code?.trim() || "PENDING";
-    const allWaybillsDelivered =
+    const primaryTracking = trackingMap.get(primaryWaybill) ?? {
+      trackingNumber: primaryWaybill,
+      status: "PENDING",
+      timestamp: shipmentRow.updatedAt.toISOString(),
+      isDelivered: false,
+    };
+    const isDelivered =
       waybills.length > 0 &&
-      waybills.every((wb) => {
-        const entry = trackingResponse.waybills.find((w) => w.waybill === wb);
-        const wbStatuses = entry?.trackingDetails?.statuses ?? [];
-        const wbLatest = wbStatuses[wbStatuses.length - 1];
-        return wbLatest?.code?.trim().toUpperCase() === "DELIVERED";
-      });
-    const isDelivered = allWaybillsDelivered;
+      waybills.every((wb) => trackingMap.get(wb)?.isDelivered === true);
 
     await persistShipmentTrackingProgress(db, {
       accountId: auth.accountId,
       shipmentId: shipmentRow.id,
       orderId: shipmentRow.orderId,
       currentShipmentStatus: shipmentRow.status,
-      trackingCode: code,
+      trackingCode: primaryTracking.status,
       isDelivered,
       actorId: "carrier-tracking-sync",
       actorType: "SYSTEM",
@@ -364,13 +347,7 @@ export async function getShipmentTrackingStatus(
       shipmentId: shipmentRow.externalShipmentId,
       carrier: resolvedCarrierId,
       tracking: {
-        trackingNumber: primaryWaybill,
-        status: code,
-        statusDescription: latest?.description ?? undefined,
-        timestamp:
-          latest?.occurredAt ??
-          waybillEntry?.trackingDetails?.updatedAt ??
-          shipmentRow.updatedAt.toISOString(),
+        ...primaryTracking,
         isDelivered,
       },
     };

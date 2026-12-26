@@ -6,15 +6,11 @@ import {
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
+import { AUDIT_ACTOR_TYPES } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
-export const AUDIT_ACTOR_TYPES = [
-  "USER",
-  "SYSTEM",
-  "WORKFLOW",
-  "WEBHOOK",
-] as const;
+export { AUDIT_ACTOR_TYPES };
 
 export const auditLogs = pgTable(
   "audit_logs",

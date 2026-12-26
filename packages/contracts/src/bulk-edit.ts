@@ -6,6 +6,11 @@ export const MAX_BULK_EDIT_PREVIEW_CHUNK = 500;
 export const MAX_BULK_EDIT_SAVE_CHUNK = 100;
 export const BULK_EDIT_DIRECT_URL_IDS_LIMIT = 50;
 
+export const BULK_EDIT_ENTITY_TYPES = [
+  "PRODUCTS",
+  "SETS",
+  "MARKETPLACE_OFFERS",
+] as const;
 export enum BulkEditEntityType {
   PRODUCTS = "PRODUCTS",
   SETS = "SETS",

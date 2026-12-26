@@ -183,6 +183,27 @@
       "when": 1798150000000,
       "tag": "0025_delivery_receive_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798284404791,
+      "tag": "0026_salty_wallflower",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798285550831,
+      "tag": "0027_brainy_roland_deschain",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798302736700,
+      "tag": "0028_migrate_variant_sku_generated",
+      "breakpoints": true
     }
   ]
 }

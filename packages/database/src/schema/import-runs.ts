@@ -11,24 +11,19 @@ import {
   uniqueIndex,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import type { ImportRunConflict } from "@openbase/contracts";
+import {
+  IMPORT_RUN_STATUSES,
+  SKU_MAPPING_POLICIES,
+  type ImportRunConflict,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { integrations } from "./integrations";
+import { productVariants } from "./products";
+import { productListings } from "./product-listings";
 import { generateUuidV7 } from "../uuid";
 
-export const IMPORT_RUN_STATUSES = [
-  "PENDING",
-  "RUNNING",
-  "COMPLETED",
-  "PARTIALLY_COMPLETED",
-  "FAILED",
-] as const;
+export { IMPORT_RUN_STATUSES, SKU_MAPPING_POLICIES };
 export type ImportRunStatusDb = (typeof IMPORT_RUN_STATUSES)[number];
-
-export const SKU_MAPPING_POLICIES = [
-  "GENERATE_INTERNAL",
-  "USE_EXTERNAL_ID_AS_SKU",
-] as const;
 export type SkuMappingPolicyDb = (typeof SKU_MAPPING_POLICIES)[number];
 
 export const importRuns = pgTable(
@@ -116,6 +111,21 @@ export const importRunOffers = pgTable(
       .notNull(),
   },
   (table) => [
+    foreignKey({
+      name: "import_run_offers_integration_fk",
+      columns: [table.accountId, table.integrationId],
+      foreignColumns: [integrations.accountId, integrations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "import_run_offers_variant_fk",
+      columns: [table.accountId, table.variantId],
+      foreignColumns: [productVariants.accountId, productVariants.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "import_run_offers_listing_fk",
+      columns: [table.accountId, table.listingId],
+      foreignColumns: [productListings.accountId, productListings.id],
+    }).onDelete("cascade"),
     uniqueIndex("import_run_offers_run_offer_uidx").on(
       table.importRunId,
       table.externalOfferId,

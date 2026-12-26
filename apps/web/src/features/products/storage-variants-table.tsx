@@ -69,9 +69,7 @@ export function StorageVariantsTable({
   const tTable = useTranslations("dataTable");
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const canWriteInventory = Boolean(
-    !user || user.scopes.includes("inventory:write"),
-  );
+  const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const data = useMemo(() => [...variants], [variants]);
 
   const columns = useMemo(
@@ -101,7 +99,7 @@ export function StorageVariantsTable({
             v.name && v.name !== v.productName
               ? `${v.productName} · ${v.name}`
               : v.productName;
-          const setsCount = v.usedInBundlesCount ?? 0;
+          const setsCount = v.usedInBundlesCount;
 
           return (
             <div className="flex min-w-0 max-w-md items-center gap-3">
@@ -157,7 +155,7 @@ export function StorageVariantsTable({
         header: t("variantsTable.columns.stock"),
         cell: ({ row }) => {
           const v = row.original;
-          const planned = v.plannedIncomingQuantity ?? 0;
+          const planned = v.plannedIncomingQuantity;
           return (
             <div className="space-y-0.5 text-xs tabular-nums">
               <div className="font-semibold text-foreground">
@@ -202,7 +200,7 @@ export function StorageVariantsTable({
         header: t("variantsTable.columns.sales30d"),
         cell: ({ row }) => {
           const v = row.original;
-          const sold30d = v.sold30d ?? 0;
+          const sold30d = v.sold30d;
 
           return (
             <div className="space-y-0.5 text-xs tabular-nums">
@@ -230,9 +228,7 @@ export function StorageVariantsTable({
             <ExpiryBadge
               expiresAt={v.nearestExpiresAt}
               quantity={
-                v.nearExpiryQuantity && v.nearExpiryQuantity > 0
-                  ? v.nearExpiryQuantity
-                  : undefined
+                v.nearExpiryQuantity > 0 ? v.nearExpiryQuantity : undefined
               }
             />
           );

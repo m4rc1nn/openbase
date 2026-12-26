@@ -118,7 +118,7 @@ function SetEditorBody({
   const toast = useToast();
   const { user, features } = useAuth();
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
 
   const updateProductMutation = useUpdateProductMutation(product.id);
   const updateVariantMutation = useUpdateVariantMutation(product.id);

@@ -35,8 +35,14 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
           fetcher: options?.fetcher,
         }),
       getKey: (credentials) =>
-        `${credentials.baseUrl || "default"}:${credentials.accessToken}`,
+        `${credentials.baseUrl || "default"}:${credentials.integrationId ?? credentials.accountId ?? "default"}`,
     });
+  }
+
+  private getClient(validated: AllegroCredentials): AllegroClient {
+    const client = this.pool.get(validated);
+    client.base.setAccessToken(validated.accessToken);
+    return client;
   }
 
   async validateCredentials(
@@ -54,7 +60,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
 
     const parsedOffset = cursor ? Number.parseInt(cursor, 10) : 0;
     const offset =
@@ -88,7 +94,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     const form = await client.orders.getCheckoutForm(externalOrderId);
     return mapCheckoutFormToOrder(validated, form);
   }
@@ -100,7 +106,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     return client.orders.getOrderEventStats();
   }
 
@@ -112,7 +118,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     return client.orders.getOrderEvents(params);
   }
 
@@ -124,9 +130,11 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
 
-    const offset = cursor ? Number.parseInt(cursor, 10) : 0;
+    const parsedOffset = cursor ? Number.parseInt(cursor, 10) : 0;
+    const offset =
+      Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
     // Allegro GET /sale/offers officially supports limit 1..1000 (offset + limit <= 10,000,000).
     const limit = 1000;
 
@@ -164,7 +172,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
 
     if (trackingNumber) {
       await client.fulfillment.attachTrackingIfMissing(
@@ -193,7 +201,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
 
     for (const item of items) {
       await client.inventory.changeOfferQuantity(
@@ -211,7 +219,7 @@ export class AllegroMarketplaceAdapter implements MarketplaceAdapter {
       credentials,
       "Allegro credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     return client.shipments.getOrderShipments(externalOrderId);
   }
 

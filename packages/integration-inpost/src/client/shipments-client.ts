@@ -1,3 +1,4 @@
+import { throwIfIntegrationErrorResponse } from "@openbase/integrations-core";
 import type { InPostBaseClient } from "./base-client";
 import {
   inPostShipmentRequestValidator,
@@ -24,11 +25,13 @@ export class InPostShipmentsClient {
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to create InPost shipment: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfIntegrationErrorResponse({
+      provider: "INPOST",
+      operation: "createShipment",
+      response,
+      formatMessage: (detail) =>
+        `Failed to create InPost shipment: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+    });
 
     const data: unknown = await response.json();
     return inPostShipmentResponseValidator.parse(
@@ -44,17 +47,21 @@ export class InPostShipmentsClient {
       headers: { Accept: "application/json" },
     });
 
-    if (!response.ok && response.status !== 404) {
-      throw new Error(
-        `Failed to cancel InPost shipment: ${response.status} ${response.statusText}`,
-      );
+    if (response.status !== 404) {
+      await throwIfIntegrationErrorResponse({
+        provider: "INPOST",
+        operation: "cancelShipment",
+        response,
+        formatMessage: (detail) =>
+          `Failed to cancel InPost shipment: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+      });
     }
   }
 
-  async getLabelBase64(
+  async getLabelBuffer(
     shipmentId: string,
     format: "pdf" | "zpl" | "epl" = "pdf",
-  ): Promise<string> {
+  ): Promise<Buffer> {
     const url = `${this.baseClient.baseUrl}/v1/shipments/${encodeURIComponent(shipmentId)}/label?format=${format}`;
     const response = await this.baseClient.fetch(url, {
       method: "GET",
@@ -63,13 +70,23 @@ export class InPostShipmentsClient {
       },
     });
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to download InPost label: ${response.status} ${response.statusText}`,
-      );
-    }
+    await throwIfIntegrationErrorResponse({
+      provider: "INPOST",
+      operation: "getLabel",
+      response,
+      formatMessage: (detail) =>
+        `Failed to download InPost label: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`,
+    });
 
     const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer).toString("base64");
+    return Buffer.from(arrayBuffer);
+  }
+
+  async getLabelBase64(
+    shipmentId: string,
+    format: "pdf" | "zpl" | "epl" = "pdf",
+  ): Promise<string> {
+    const buffer = await this.getLabelBuffer(shipmentId, format);
+    return buffer.toString("base64");
   }
 }

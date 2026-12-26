@@ -86,6 +86,12 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `inventory_levels.min_stock_alert`: nullable integer (`>= 0`, CHECK constraint `inventory_levels_min_stock_alert_chk`), distinct from `safety_stock` so it triggers operator restock alerts (`isBelowMinStock`, `BELOW_MIN_ALERT`, `/` Overview, `/analytics`) without holding stock back from marketplace sales.
 - **Delivery Receipt Idempotency (`0025_delivery_receive_idempotency.sql`):**
   - `deliveries.receive_idempotency_key` and `deliveries.receive_request_hash`: nullable text columns with partial unique index `deliveries_account_receive_idempotency_uidx (account_id, receive_idempotency_key) WHERE receive_idempotency_key IS NOT NULL`, persisted atomically on `DRAFT -> RECEIVED` promotion so retrying `POST /api/v1/deliveries/:id/receive` with the same key and payload returns the recorded receipt while mismatched payloads return `409 Conflict`.
+- **Canonical Enums & Typed JSONB (`0026_salty_wallflower.sql`):**
+  - Replaced loose string/record JSONB columns and enums with canonical TypeBox-aligned Drizzle union types across orders, integrations, shipments, outbox events, products, and inventory.
+- **OAuth2 Nonce Replay Protection (`0027_brainy_roland_deschain.sql`):**
+  - `oauth_nonces` stores single-use consumed OAuth state nonces (`nonce` primary key, `expires_at` indexed via `oauth_nonces_expires_at_idx`) for atomic database-backed CSRF replay prevention across API replicas.
+- **Modular Inventory Domain Layout (`packages/database/src/inventory/`):**
+  - Split into `types.ts`, `revisions.ts`, `mappers-and-lots.ts`, `adjustments.ts`, `reservations.ts`, `bundles.ts`, and a thin re-export barrel `domain.ts`.
 
 ---
 

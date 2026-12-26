@@ -200,15 +200,14 @@ export async function persistImportedOfferInTx(
         accountId,
         productId: createdProduct.id,
         sku,
+        skuGenerated,
+        externalSku: offer.externalSku ?? null,
         ean: offer.ean,
         name: offer.name,
         priceGross: offer.priceGross,
         currency: offer.currency,
         vatRate: offer.vatRate,
-        attributes: {
-          skuGenerated,
-          ...(offer.externalSku ? { externalSku: offer.externalSku } : {}),
-        },
+        attributes: {},
         updatedAt: now,
       })
       .returning({ id: productVariants.id });

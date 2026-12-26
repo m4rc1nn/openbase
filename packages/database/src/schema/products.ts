@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   pgTable,
   text,
   timestamp,
@@ -12,18 +13,20 @@ import {
   check,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import type {
-  BulkEditOffersResponse,
-  BulkEditProductsResponse,
-  BulkEditSetsResponse,
+import {
+  PRODUCT_STATUSES,
+  PRODUCT_VARIANT_KINDS,
+  type BulkEditOffersResponse,
+  type BulkEditProductsResponse,
+  type BulkEditSetsResponse,
+  type ProductMetadata,
+  type VariantAttributes,
 } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
-export const PRODUCT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
+export { PRODUCT_STATUSES, PRODUCT_VARIANT_KINDS };
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
-
-export const PRODUCT_VARIANT_KINDS = ["STANDARD", "BUNDLE"] as const;
 export type ProductVariantKind = (typeof PRODUCT_VARIANT_KINDS)[number];
 
 export const products = pgTable(
@@ -40,10 +43,7 @@ export const products = pgTable(
     status: text("status", { enum: PRODUCT_STATUSES })
       .default("ACTIVE")
       .notNull(),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
+    metadata: jsonb("metadata").$type<ProductMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -75,6 +75,8 @@ export const productVariants = pgTable(
       .default("STANDARD")
       .notNull(),
     sku: text("sku").notNull(),
+    skuGenerated: boolean("sku_generated").default(false).notNull(),
+    externalSku: text("external_sku"),
     ean: text("ean"),
     name: text("name").notNull(),
     imageUrl: text("image_url"),
@@ -92,7 +94,7 @@ export const productVariants = pgTable(
     widthMm: integer("width_mm"),
     heightMm: integer("height_mm"),
     attributes: jsonb("attributes")
-      .$type<Record<string, unknown>>()
+      .$type<VariantAttributes>()
       .default({})
       .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })

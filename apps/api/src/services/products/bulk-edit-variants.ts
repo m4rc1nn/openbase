@@ -10,10 +10,11 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
-import type {
-  BulkEditProductLatestValues,
-  BulkEditProductRowInput,
-  BulkEditProductRowResult,
+import {
+  toAuditActorType,
+  type BulkEditProductLatestValues,
+  type BulkEditProductRowInput,
+  type BulkEditProductRowResult,
 } from "@openbase/contracts";
 import { isPgUniqueViolation } from "../../lib/inventory/errors";
 
@@ -256,7 +257,7 @@ export async function processVariantBulkEditRow(
           await applyStockAdjustmentInTx(tx, {
             accountId: auth.accountId,
             actorId: auth.actorId,
-            actorType: auth.actorType,
+            actorType: toAuditActorType(auth.actorType),
             input: {
               mode: "SET",
               variantId: row.variantId,

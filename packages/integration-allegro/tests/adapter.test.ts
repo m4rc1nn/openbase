@@ -99,7 +99,7 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
     expect(companyOnly.deliveryAddress.name).toBe("acme_corporate");
     expect(companyOnly.deliveryAddress.company).toBe("ACME GmbH");
     expect(companyOnly.paymentStatus).toBe(PaymentStatus.CASH_ON_DELIVERY);
-    expect(companyOnly.metadata?.allegroPaymentType).toBe("CASH_ON_DELIVERY");
+    expect(companyOnly.metadata?.paymentType).toBe("CASH_ON_DELIVERY");
     expect(companyOnly.pickupPointId).toBe("WAW99M");
 
     // 3. Unpaid BOUGHT order with entire payment/delivery/invoice objects set to null
@@ -229,21 +229,13 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
       updatedAt: "2026-12-05T09:01:00.000Z",
     });
 
-    expect(mapped.metadata?.allegroBuyerLogin).toBe("anna_klient");
-    expect(mapped.metadata?.allegroDeliveryMethod).toBe(
-      "Allegro Paczkomat InPost",
-    );
-    expect(mapped.metadata?.allegroDeliveryMethodId).toBe("method-paczkomat");
-    expect(mapped.metadata?.allegroPickupPointName).toBe(
-      "Paczkomat Warszawa Prosta",
-    );
-    expect(mapped.metadata?.allegroMessageToSeller).toBe(
-      "Proszę zapakować na prezent",
-    );
-    expect(mapped.metadata?.allegroDispatchDeadline).toBe(
-      "2026-12-06T15:00:00.000Z",
-    );
-    expect(mapped.metadata?.allegroInvoiceRequired).toBe(true);
+    expect(mapped.metadata?.buyerLogin).toBe("anna_klient");
+    expect(mapped.metadata?.deliveryMethod).toBe("Allegro Paczkomat InPost");
+    expect(mapped.metadata?.deliveryMethodId).toBe("method-paczkomat");
+    expect(mapped.metadata?.pickupPointName).toBe("Paczkomat Warszawa Prosta");
+    expect(mapped.metadata?.buyerMessage).toBe("Proszę zapakować na prezent");
+    expect(mapped.metadata?.dispatchDeadline).toBe("2026-12-06T15:00:00.000Z");
+    expect(mapped.metadata?.invoiceRequired).toBe(true);
   });
 
   it("extracts extended fields from fixture", async () => {
@@ -741,10 +733,10 @@ describe("AllegroMarketplaceAdapter (Fixture Replay)", () => {
 
     expect(mappedSettledCod.status).toBe(OrderStatus.DISPATCHED);
     expect(mappedSettledCod.paymentStatus).toBe(PaymentStatus.PAID);
-    expect(mappedSettledCod.metadata?.allegroPaymentType).toBe(
-      "CASH_ON_DELIVERY",
+    expect(mappedSettledCod.metadata?.paymentType).toBe("CASH_ON_DELIVERY");
+    expect(mappedSettledCod.metadata?.codSettlement?.codBookedAmount).toBe(
+      136.28,
     );
-    expect(mappedSettledCod.metadata?.allegroCodBookedAmount).toBe(136.28);
   });
 
   it("attaches tracking idempotently using /order/carriers and updates fulfillment separately", async () => {

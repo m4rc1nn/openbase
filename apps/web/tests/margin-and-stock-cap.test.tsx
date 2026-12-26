@@ -22,7 +22,7 @@ import { VariantFormFields } from "@/features/products/variant-form-fields";
 import { OrderItemsTable } from "@/features/orders/order-items-table";
 import { OrdersTable } from "@/features/orders/orders-table";
 import * as productsApi from "@/lib/api/products";
-import { createTestWrapper } from "./test-utils";
+import { createTestWrapper, DEFAULT_TEST_USER } from "./test-utils";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -191,7 +191,7 @@ describe("VariantFormFields UX & feature flag gating", () => {
     render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={DEFAULT_TEST_USER}
           features={{ offerMaxStock: false, purchaseCost: true }}
         >
           <VariantFormFields
@@ -226,7 +226,7 @@ describe("OrderItemsTable estimated margin display", () => {
     render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={DEFAULT_TEST_USER}
           features={{ offerMaxStock: false, purchaseCost: true }}
         >
           <OrderItemsTable
@@ -408,7 +408,11 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
       totalReserved: 0,
       totalUnreserved: 15,
       totalSellable: 15,
+      safetyStock: 0,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
       listingsCount: 1,
+      usedInBundlesCount: 0,
       nearestExpiresAt: null,
       nearExpiryQuantity: 0,
       createdAt: "2026-12-09T18:00:00.000Z",
@@ -555,6 +559,46 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
       <Wrapper>
         <AuthProvider
           user={pickerUser}
+          features={{ offerMaxStock: true, purchaseCost: true }}
+        >
+          <OrderItemsTable
+            currency="PLN"
+            items={[
+              {
+                id: "item-1",
+                orderId: "ord-1",
+                sku: "SKU-1",
+                ean: null,
+                name: "Item 1",
+                quantity: 1,
+                unitPriceGross: "100.00",
+                unitPurchasePriceGross: "50.00",
+                unitPurchasePriceCurrency: "PLN",
+                purchasePriceSource: "SNAPSHOT",
+                vatRate: "23.00",
+                metadata: {},
+                createdAt: "2026-12-08T10:00:00.000Z",
+              },
+            ]}
+            summary={{
+              totalGross: "100.00",
+              totalUnits: 1,
+              deliveryCostAmount: "0.00",
+            }}
+          />
+        </AuthProvider>
+      </Wrapper>,
+    );
+
+    expect(screen.queryByTestId("order-estimated-margin")).toBeNull();
+    expect(
+      screen.queryByTestId("order-estimated-margin-unavailable"),
+    ).toBeNull();
+
+    rerender(
+      <Wrapper>
+        <AuthProvider
+          user={null}
           features={{ offerMaxStock: true, purchaseCost: true }}
         >
           <OrderItemsTable

@@ -1,19 +1,29 @@
 import type {
-  AllegroOAuthConfigResponse,
-  AllegroOAuthExchangeRequest,
-  AllegroOAuthExchangeResponse,
-  AllegroOAuthStartRequest,
-  AllegroOAuthStartResponse,
   CreateIntegrationRequest,
   Integration,
   ListIntegrationSummariesResponse,
   ListIntegrationsResponse,
   ListOrderSyncRunsResponse,
+  ListProvidersResponse,
+  OAuthConfigResponse,
+  OAuthExchangeRequest,
+  OAuthExchangeResponse,
+  OAuthStartRequest,
+  OAuthStartResponse,
   SyncIntegrationResponse,
   SyncIntegrationStatusResponse,
   UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { apiRequest } from "./client";
+
+export function listIntegrationProviders(
+  signal?: AbortSignal,
+): Promise<ListProvidersResponse> {
+  return apiRequest<ListProvidersResponse>("/v1/integrations/providers", {
+    method: "GET",
+    signal,
+  });
+}
 
 export function listIntegrations(
   signal?: AbortSignal,
@@ -116,11 +126,12 @@ export function getIntegrationSyncStatus(
   );
 }
 
-export function getAllegroOAuthConfig(
+export function getProviderOAuthConfig(
+  provider: string,
   signal?: AbortSignal,
-): Promise<AllegroOAuthConfigResponse> {
-  return apiRequest<AllegroOAuthConfigResponse>(
-    "/v1/integrations/allegro/oauth/config",
+): Promise<OAuthConfigResponse> {
+  return apiRequest<OAuthConfigResponse>(
+    `/v1/integrations/providers/${encodeURIComponent(provider)}/oauth/config`,
     {
       method: "GET",
       signal,
@@ -128,11 +139,12 @@ export function getAllegroOAuthConfig(
   );
 }
 
-export function startAllegroOAuth(
-  payload: AllegroOAuthStartRequest,
-): Promise<AllegroOAuthStartResponse> {
-  return apiRequest<AllegroOAuthStartResponse>(
-    "/v1/integrations/allegro/oauth/start",
+export function startProviderOAuth(
+  provider: string,
+  payload: OAuthStartRequest,
+): Promise<OAuthStartResponse> {
+  return apiRequest<OAuthStartResponse>(
+    `/v1/integrations/providers/${encodeURIComponent(provider)}/oauth/start`,
     {
       method: "POST",
       body: payload,
@@ -140,11 +152,12 @@ export function startAllegroOAuth(
   );
 }
 
-export function exchangeAllegroOAuth(
-  payload: AllegroOAuthExchangeRequest,
-): Promise<AllegroOAuthExchangeResponse> {
-  return apiRequest<AllegroOAuthExchangeResponse>(
-    "/v1/integrations/allegro/oauth/exchange",
+export function exchangeProviderOAuth(
+  provider: string,
+  payload: OAuthExchangeRequest,
+): Promise<OAuthExchangeResponse> {
+  return apiRequest<OAuthExchangeResponse>(
+    `/v1/integrations/providers/${encodeURIComponent(provider)}/oauth/exchange`,
     {
       method: "POST",
       body: payload,

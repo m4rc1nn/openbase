@@ -1,10 +1,7 @@
 import { parseFeatureFlagsFromEnv } from "@openbase/contracts";
 import { defaultRegistry } from "@openbase/integrations-core";
-import {
-  AllegroMarketplaceAdapter,
-  AllegroWzaCourierAdapter,
-} from "@openbase/integration-allegro";
-import { InPostCourierAdapter } from "@openbase/integration-inpost";
+import { registerAllegroPlugins } from "@openbase/integration-allegro";
+import { registerInPostPlugins } from "@openbase/integration-inpost";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
 import type { Env } from "../config/env";
@@ -104,15 +101,18 @@ export function createAppServices(
     return { ...overrides };
   }
 
-  if (!defaultRegistry.getCourier("ALLEGRO_WZA")) {
-    defaultRegistry.registerCourier(new AllegroWzaCourierAdapter());
+  if (!defaultRegistry.getPlugin("ALLEGRO")) {
+    registerAllegroPlugins(defaultRegistry);
   }
-  if (!defaultRegistry.getCourier("INPOST")) {
-    defaultRegistry.registerCourier(new InPostCourierAdapter());
+  if (!defaultRegistry.getPlugin("INPOST")) {
+    registerInPostPlugins(defaultRegistry);
   }
-  if (!defaultRegistry.getMarketplace("ALLEGRO")) {
-    defaultRegistry.registerMarketplace(new AllegroMarketplaceAdapter());
-  }
+
+  const oauthEnv: Readonly<Record<string, string | undefined>> = {
+    ALLEGRO_CLIENT_ID: env.ALLEGRO_CLIENT_ID,
+    ALLEGRO_CLIENT_SECRET: env.ALLEGRO_CLIENT_SECRET,
+    ALLEGRO_REDIRECT_URI: env.ALLEGRO_REDIRECT_URI,
+  };
 
   return {
     analytics: overrides.analytics ?? createDrizzleAnalyticsService(db),
@@ -132,9 +132,8 @@ export function createAppServices(
     integrations:
       overrides.integrations ??
       createDrizzleIntegrationsService(db, getVault, {
-        allegroClientId: env.ALLEGRO_CLIENT_ID,
-        allegroClientSecret: env.ALLEGRO_CLIENT_SECRET,
-        allegroRedirectUri: env.ALLEGRO_REDIRECT_URI,
+        registry: defaultRegistry,
+        env: oauthEnv,
         stateSecret: env.OPENBASE_SECRET_KEY,
         temporalInspector: options.temporalInspector,
       }),
@@ -143,10 +142,11 @@ export function createAppServices(
       overrides.shipments ??
       createDrizzleShipmentsService(db, getVault, defaultRegistry, {
         temporalInspector: options.temporalInspector,
-        allegroClientId: env.ALLEGRO_CLIENT_ID,
-        allegroClientSecret: env.ALLEGRO_CLIENT_SECRET,
+        env: oauthEnv,
       }),
-    webhooks: overrides.webhooks ?? createDrizzleWebhooksService(db, getVault),
+    webhooks:
+      overrides.webhooks ??
+      createDrizzleWebhooksService(db, getVault, defaultRegistry),
     products:
       overrides.products ??
       createDrizzleProductsService(db, {

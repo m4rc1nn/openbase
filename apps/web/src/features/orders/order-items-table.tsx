@@ -151,7 +151,7 @@ export function OrderItemsTable({
   const locale = useLocale();
   const { user, features } = useAuth();
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
 
   if (items.length === 0) {
     return (

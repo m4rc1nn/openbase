@@ -2147,6 +2147,7 @@
     "prefillErrorTitle": "Nie udało się załadować wybranych wariantów produktów",
     "prefillEmptyNotice": "Nie znaleziono aktywnych wariantów fizycznych dla wybranych produktów.",
     "barcodeNoMatch": "Brak aktywnego produktu fizycznego dla kodu lub SKU \"{code}\".",
+    "barcodeLookupFailed": "Nie udało się wyszukać produktów dla tego kodu. Spróbuj ponownie.",
     "barcodeIncremented": "Zwiększono ilość dla {sku}.",
     "bulkHelpers": {
       "toggle": "Ustaw datę ważności / ilość dla wszystkich",

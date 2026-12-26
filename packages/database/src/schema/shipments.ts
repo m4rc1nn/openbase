@@ -7,19 +7,17 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import {
+  LABEL_FORMATS,
+  SHIPMENT_STATUSES,
+  type ShipmentMetadata,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { integrations } from "./integrations";
 import { orders } from "./orders";
 import { generateUuidV7 } from "../uuid";
 
-export const SHIPMENT_STATUSES = [
-  "CREATED",
-  "CANCELLED",
-  "IN_TRANSIT",
-  "DELIVERED",
-] as const;
-
-export const LABEL_FORMATS = ["PDF", "ZPL", "EPL"] as const;
+export { LABEL_FORMATS, SHIPMENT_STATUSES };
 
 export const shipments = pgTable(
   "shipments",
@@ -44,8 +42,8 @@ export const shipments = pgTable(
       .notNull(),
     labelFormat: text("label_format", { enum: LABEL_FORMATS }),
     metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
+      .$type<ShipmentMetadata>()
+      .default({ source: "DIRECT_COURIER" })
       .notNull(),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

@@ -1,163 +1,165 @@
 import { describe, expect, it } from "vitest";
 import {
+  CourierBindingMode,
   IntegrationStatus,
   IntegrationType,
   type Integration,
+  type ProviderManifest,
 } from "@openbase/contracts";
 import {
-  buildCredentialsPayload,
-  buildIntegrationConfig,
-  createInitialIntegrationFormValues,
-  defaultTypeForProviderMode,
-  resolveProviderMode,
-  validateAndBuildCreateIntegrationPayload,
-  validateAndBuildUpdateIntegrationPayload,
-} from "../src/features/integrations/integrations-state";
+  buildCreatePayloadFromManifest,
+  buildUpdatePayloadFromManifest,
+  createInitialDeclarativeFormState,
+  CUSTOM_PROVIDER_ID,
+} from "../src/features/integrations/declarative-form-state";
 
 const MARKETPLACE_ID = "018d4d7a-1234-7000-8000-000000000010";
 
-describe("ALLEGRO_WZA integrations-state", () => {
-  it("resolves ALLEGRO_WZA provider mode and COURIER integration type", () => {
-    expect(resolveProviderMode("ALLEGRO_WZA")).toBe("ALLEGRO_WZA");
-    expect(defaultTypeForProviderMode("ALLEGRO_WZA")).toBe(
-      IntegrationType.COURIER,
+const WZA_MANIFEST: ProviderManifest = {
+  id: "ALLEGRO_WZA",
+  displayName: "Wysyłam z Allegro",
+  type: IntegrationType.COURIER,
+  bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+  requiredParentProvider: "ALLEGRO",
+  inheritsParentCredentials: true,
+  maxActivePerParent: 1,
+  auth: { modes: ["manual"] },
+  capabilities: { supportsDeliveryProposals: true },
+  fields: [
+    {
+      key: "parentIntegrationId",
+      target: "parentIntegrationId",
+      kind: "parent-integration",
+      label: "Linked Allegro Marketplace",
+      required: true,
+      parentProvider: "ALLEGRO",
+    },
+    {
+      key: "codIban",
+      target: "config",
+      kind: "text",
+      label: "COD Payout IBAN",
+      required: false,
+    },
+    {
+      key: "senderAddress",
+      target: "config",
+      kind: "address",
+      label: "Sender Address",
+      required: false,
+    },
+  ],
+};
+
+describe("declarative-form-state", () => {
+  it("builds bound courier create payload with LINKED_MARKETPLACE credentials", () => {
+    const initial = createInitialDeclarativeFormState([WZA_MANIFEST], null);
+    const result = buildCreatePayloadFromManifest(
+      {
+        ...initial,
+        name: "My WzA",
+        fieldValues: {
+          ...initial.fieldValues,
+          parentIntegrationId: MARKETPLACE_ID,
+          codIban: "PL61109010140000071219812874",
+        },
+      },
+      WZA_MANIFEST,
     );
-  });
 
-  it("builds linked-marketplace credentials and separate sender/pickup addresses + services/properties", () => {
-    const base = createInitialIntegrationFormValues(null);
-    const values = {
-      ...base,
-      name: "WzA Główne",
-      providerMode: "ALLEGRO_WZA" as const,
-      type: IntegrationType.COURIER,
-      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
-      senderName: "Magazyn Nadawczy",
-      senderStreet: "Magazynowa",
-      senderBuildingNumber: "1",
-      senderPostalCode: "00-001",
-      senderCity: "Warszawa",
-      senderCountryCode: "PL",
-      useSamePickupAddress: false,
-      pickupName: "Rampa Odbioru",
-      pickupStreet: "Logistyczna",
-      pickupBuildingNumber: "5",
-      pickupPostalCode: "05-800",
-      pickupCity: "Pruszków",
-      pickupCountryCode: "PL",
-      codIban: "PL61 1090 1014 0000 0712 1981 2874",
-      codOwnerName: "Sklep Sp. z o.o.",
-      wzaCredentialsId: "own-dpd-1",
-      textOnLabelTemplate: "Zam {{orderNumber}}",
-      defaultAdditionalServicesText: "sendingAtPoint, sendingAtPoint",
-      defaultAdditionalPropertiesJson:
-        '{"inpost#sendingMethod": "parcel_locker"}',
-    };
-
-    const creds = buildCredentialsPayload(values);
-    expect(creds).toEqual({
-      valid: true,
-      credentials: {
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.payload.provider).toBe("ALLEGRO_WZA");
+      expect(result.payload.type).toBe(IntegrationType.COURIER);
+      expect(result.payload.parentIntegrationId).toBe(MARKETPLACE_ID);
+      expect(result.payload.credentials).toEqual({
         mode: "LINKED_MARKETPLACE",
         linkedMarketplaceIntegrationId: MARKETPLACE_ID,
+      });
+      expect(result.payload.config).toEqual({
+        codIban: "PL61109010140000071219812874",
+      });
+    }
+  });
+
+  it("rejects missing required parentIntegrationId and invalid IBAN", () => {
+    const initial = createInitialDeclarativeFormState([WZA_MANIFEST], null);
+    const result = buildCreatePayloadFromManifest(
+      {
+        ...initial,
+        name: "My WzA",
+        fieldValues: {
+          ...initial.fieldValues,
+          parentIntegrationId: "",
+          codIban: "PL00000000000000000000000000",
+        },
       },
-    });
+      WZA_MANIFEST,
+    );
 
-    const config = buildIntegrationConfig(values);
-    expect(config.valid).toBe(true);
-    if (config.valid) {
-      expect(config.config["linkedMarketplaceIntegrationId"]).toBe(
-        MARKETPLACE_ID,
-      );
-      expect(config.config["senderAddress"]).toMatchObject({
-        name: "Magazyn Nadawczy",
-        city: "Warszawa",
-      });
-      expect(config.config["defaultPickupAddress"]).toMatchObject({
-        name: "Rampa Odbioru",
-        city: "Pruszków",
-      });
-      expect(config.config["codIban"]).toBe("PL61109010140000071219812874");
-      expect(config.config["wzaCredentialsId"]).toBe("own-dpd-1");
-      expect(config.config["defaultAdditionalServices"]).toEqual([
-        "sendingAtPoint",
-      ]);
-      expect(config.config["defaultAdditionalProperties"]).toEqual({
-        "inpost#sendingMethod": "parcel_locker",
-      });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.fieldErrors["parentIntegrationId"]).toBeDefined();
+      expect(result.fieldErrors["codIban"]).toBeDefined();
     }
   });
 
-  it("rejects invalid IBAN and non-string JSON property values", () => {
-    const base = createInitialIntegrationFormValues(null);
-    const invalid = buildIntegrationConfig({
-      ...base,
-      providerMode: "ALLEGRO_WZA",
-      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
-      codIban: "PL00000000000000000000000000",
-      defaultAdditionalPropertiesJson: '{"flag": 123}',
-    });
-
-    expect(invalid.valid).toBe(false);
-    if (!invalid.valid) {
-      expect(invalid.errors.codIban).toBe("invalidIban");
-      expect(invalid.errors.defaultAdditionalPropertiesJson).toBe(
-        "jsonValuesMustBeStrings",
-      );
-    }
-  });
-
-  it("hydrates existing ALLEGRO_WZA integration into form values", () => {
+  it("preserves existing config and omits empty secrets on edit", () => {
     const existing: Integration = {
-      id: "018d4d7a-1234-7000-8000-000000000099",
+      id: "018d4d7a-1234-7000-8000-000000000020",
       accountId: "018d4d7a-1234-7000-8000-000000000001",
-      name: "WzA",
+      name: "Existing WzA",
       type: IntegrationType.COURIER,
       provider: "ALLEGRO_WZA",
       status: IntegrationStatus.ACTIVE,
-      config: {
-        linkedMarketplaceIntegrationId: MARKETPLACE_ID,
-        defaultAdditionalServices: ["sendingAtPoint"],
-        defaultPickupAddress: {
-          name: "Rampa",
-          street: "Logistyczna",
-          buildingNumber: "2",
-          postalCode: "00-002",
-          city: "Warszawa",
-          countryCode: "PL",
-        },
-      },
-      lastSyncAt: null,
-      createdAt: "2026-12-06T00:00:00.000Z",
-      updatedAt: "2026-12-06T00:00:00.000Z",
+      parentIntegrationId: MARKETPLACE_ID,
+      config: { codIban: "PL61109010140000071219812874" },
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
     };
 
-    const hydrated = createInitialIntegrationFormValues(existing);
-    expect(hydrated.providerMode).toBe("ALLEGRO_WZA");
-    expect(hydrated.linkedMarketplaceIntegrationId).toBe(MARKETPLACE_ID);
-    expect(hydrated.useSamePickupAddress).toBe(false);
-    expect(hydrated.pickupCity).toBe("Warszawa");
-    expect(hydrated.defaultAdditionalServicesText).toBe("sendingAtPoint");
-
-    const createResult = validateAndBuildCreateIntegrationPayload({
-      ...createInitialIntegrationFormValues(null),
-      name: "WzA Konto A",
-      providerMode: "ALLEGRO_WZA",
-      type: IntegrationType.COURIER,
-      linkedMarketplaceIntegrationId: MARKETPLACE_ID,
-    });
-    expect(createResult.valid).toBe(true);
-    if (createResult.valid) {
-      expect(createResult.payload.parentIntegrationId).toBe(MARKETPLACE_ID);
-    }
-
-    const updateResult = validateAndBuildUpdateIntegrationPayload(
-      hydrated,
-      existing,
+    const initial = createInitialDeclarativeFormState([WZA_MANIFEST], existing);
+    const result = buildUpdatePayloadFromManifest(
+      { ...initial, name: "Renamed WzA" },
+      WZA_MANIFEST,
     );
-    expect(updateResult.valid).toBe(true);
-    if (updateResult.valid) {
-      expect(updateResult.payload.parentIntegrationId).toBe(MARKETPLACE_ID);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.payload.name).toBe("Renamed WzA");
+      expect(result.payload.parentIntegrationId).toBe(MARKETPLACE_ID);
+      expect(result.payload.credentials).toBeUndefined();
+      expect(result.payload.config).toEqual({
+        codIban: "PL61109010140000071219812874",
+      });
+    }
+  });
+
+  it("supports custom provider JSON fallback", () => {
+    const initial = createInitialDeclarativeFormState([], null);
+    expect(initial.providerId).toBe(CUSTOM_PROVIDER_ID);
+
+    const result = buildCreatePayloadFromManifest(
+      {
+        ...initial,
+        name: "Custom API",
+        customProvider: "my_erp",
+        type: IntegrationType.INVOICE,
+        customCredentialsJson: '{"apiKey":"secret-123"}',
+        customConfigJson: '{"sandbox":true}',
+      },
+      null,
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.payload).toEqual({
+        name: "Custom API",
+        type: IntegrationType.INVOICE,
+        provider: "MY_ERP",
+        credentials: { apiKey: "secret-123" },
+        config: { sandbox: true },
+      });
     }
   });
 });

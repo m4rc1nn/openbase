@@ -6,13 +6,14 @@ import {
   IntegrationType,
   type CreateIntegrationRequest,
   type Integration,
+  type ProviderAuthMode,
+  type ProviderManifest,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -31,31 +32,26 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { DeclarativeFieldRenderer } from "./declarative-field-renderer";
 import {
-  useAllegroOAuthConfigQuery,
-  useStartAllegroOAuthMutation,
+  buildCreatePayloadFromManifest,
+  buildDefaultFieldValues,
+  buildUpdatePayloadFromManifest,
+  createInitialDeclarativeFormState,
+  CUSTOM_PROVIDER_ID,
+  isFieldVisibleForMode,
+  type DeclarativeFormState,
+  type FieldValue,
+} from "./declarative-form-state";
+import {
+  useIntegrationProvidersQuery,
+  useStartProviderOAuthMutation,
 } from "./use-integrations-queries";
-import {
-  AllegroWzaConfigFieldset,
-  InPostSenderFieldset,
-  IntegrationCredentialsFieldset,
-  IntegrationFormField,
-} from "./integration-form-fields";
-import {
-  createInitialIntegrationFormValues,
-  defaultTypeForProviderMode,
-  validateAndBuildCreateIntegrationPayload,
-  validateAndBuildUpdateIntegrationPayload,
-  type CredentialFieldKey,
-  type IntegrationFieldErrors,
-  type IntegrationFormValues,
-  type IntegrationValidationCode,
-  type ProviderPresetMode,
-} from "./integrations-state";
 
 export interface IntegrationFormDialogProps {
   readonly open: boolean;
   readonly integration: Integration | null;
+  readonly providers?: readonly ProviderManifest[];
   readonly availableIntegrations?: readonly Integration[];
   readonly isPending: boolean;
   readonly error: Error | null;
@@ -67,64 +63,22 @@ export interface IntegrationFormDialogProps {
   ) => void;
 }
 
-const VALIDATION_FIELD_ELEMENT_IDS: Record<CredentialFieldKey, string> = {
-  name: "integration-name",
-  customProvider: "integration-custom-provider",
-  linkedMarketplaceIntegrationId: "wza-linked-marketplace",
-  clientId: "allegro-oauth-client-id",
-  clientSecret: "allegro-oauth-client-secret",
-  accessToken: "integration-access-token",
-  organizationId: "integration-organization-id",
-  apiToken: "integration-api-token",
-  baseUrl: "integration-base-url",
-  webhookSecret: "integration-webhook-secret",
-  customCredentialsJson: "integration-custom-credentials",
-  customConfigJson: "integration-custom-config",
-  senderName: "integration-sender-name",
-  senderStreet: "integration-sender-street",
-  senderBuildingNumber: "integration-sender-building",
-  senderPostalCode: "integration-sender-postal",
-  senderCity: "integration-sender-city",
-  senderCountryCode: "integration-sender-country",
-  pickupName: "integration-pickup-name",
-  pickupStreet: "integration-pickup-street",
-  pickupBuildingNumber: "integration-pickup-building",
-  pickupPostalCode: "integration-pickup-postal",
-  pickupCity: "integration-pickup-city",
-  pickupCountryCode: "integration-pickup-country",
-  codIban: "wza-cod-iban",
-  defaultAdditionalPropertiesJson: "wza-additional-properties",
+const INTEGRATION_TYPE_BY_VALUE: Readonly<Record<string, IntegrationType>> = {
+  MARKETPLACE: IntegrationType.MARKETPLACE,
+  COURIER: IntegrationType.COURIER,
+  INVOICE: IntegrationType.INVOICE,
 };
 
-const VALIDATION_FIELD_ORDER: readonly CredentialFieldKey[] = [
-  "name",
-  "customProvider",
-  "linkedMarketplaceIntegrationId",
-  "senderName",
-  "senderStreet",
-  "senderBuildingNumber",
-  "senderPostalCode",
-  "senderCity",
-  "senderCountryCode",
-  "pickupName",
-  "pickupStreet",
-  "pickupBuildingNumber",
-  "pickupPostalCode",
-  "pickupCity",
-  "pickupCountryCode",
-  "codIban",
-  "defaultAdditionalPropertiesJson",
-  "accessToken",
-  "organizationId",
-  "apiToken",
-  "baseUrl",
-  "webhookSecret",
-  "customCredentialsJson",
-  "customConfigJson",
-];
+const INTEGRATION_STATUS_BY_VALUE: Readonly<Record<string, IntegrationStatus>> =
+  {
+    ACTIVE: IntegrationStatus.ACTIVE,
+    INACTIVE: IntegrationStatus.INACTIVE,
+    ERROR: IntegrationStatus.ERROR,
+  };
 
 function IntegrationFormInner({
   integration,
+  providers,
   availableIntegrations = [],
   isPending,
   error,
@@ -133,6 +87,7 @@ function IntegrationFormInner({
   onUpdate,
 }: {
   readonly integration: Integration | null;
+  readonly providers: readonly ProviderManifest[];
   readonly availableIntegrations?: readonly Integration[];
   readonly isPending: boolean;
   readonly error: Error | null;
@@ -147,59 +102,73 @@ function IntegrationFormInner({
   const tCommon = useTranslations("common");
   const isEditMode = integration !== null;
 
-  const [values, setValues] = useState<IntegrationFormValues>(() =>
-    createInitialIntegrationFormValues(integration),
+  const [state, setState] = useState<DeclarativeFormState>(() =>
+    createInitialDeclarativeFormState(providers, integration),
   );
-  const [fieldErrors, setFieldErrors] = useState<IntegrationFieldErrors>({});
+  const [fieldErrors, setFieldErrors] = useState<
+    Readonly<Record<string, string>>
+  >({});
 
-  const oauthConfigQuery = useAllegroOAuthConfigQuery(
-    values.providerMode === "ALLEGRO",
+  const startOAuthMutation = useStartProviderOAuthMutation();
+
+  const selectedManifest =
+    providers.find((p) => p.id === state.providerId) ?? null;
+  const supportsOAuth = Boolean(
+    selectedManifest?.auth.modes.includes("oauth2"),
   );
-  const startOAuthMutation = useStartAllegroOAuthMutation();
-  const isAllegroOAuthConfigured = oauthConfigQuery.data?.configured === true;
-  const trimmedClientId = values.clientId.trim();
-  const trimmedClientSecret = values.clientSecret.trim();
-  const hasUiClientApp =
-    trimmedClientId.length > 0 && trimmedClientSecret.length > 0;
-  const canStartAllegroOAuth =
-    isAllegroOAuthConfigured || isEditMode || hasUiClientApp;
+  const supportsManual =
+    !selectedManifest || selectedManifest.auth.modes.includes("manual");
 
-  const handleConnectWithAllegro = () => {
-    const trimmedName = values.name.trim();
-    if (!isEditMode && trimmedName.length === 0) {
-      setFieldErrors((prev) => ({ ...prev, name: "required" }));
-      document.getElementById("integration-name")?.focus();
-      return;
+  const handleProviderChange = (nextProviderId: string | null) => {
+    if (nextProviderId === null) return;
+    const nextManifest = providers.find((p) => p.id === nextProviderId) ?? null;
+    const nextAuthMode: ProviderAuthMode =
+      nextManifest?.auth.modes[0] ?? "manual";
+    setState((prev) => ({
+      ...prev,
+      providerId: nextProviderId,
+      type: nextManifest?.type ?? prev.type,
+      authMode: nextAuthMode,
+      fieldValues: buildDefaultFieldValues(nextManifest, null),
+    }));
+    setFieldErrors({});
+    startOAuthMutation.reset();
+  };
+
+  const handleFieldChange = (key: string, nextValue: FieldValue) => {
+    setState((prev) => ({
+      ...prev,
+      fieldValues: { ...prev.fieldValues, [key]: nextValue },
+    }));
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)),
+      );
     }
+  };
 
-    if (!isAllegroOAuthConfigured && !isEditMode) {
-      const nextErrors: IntegrationFieldErrors = {};
-      if (trimmedClientId.length === 0) {
-        nextErrors.clientId = "required";
-      }
-      if (trimmedClientSecret.length === 0) {
-        nextErrors.clientSecret = "required";
-      }
-      if (Object.keys(nextErrors).length > 0) {
-        setFieldErrors((prev) => ({ ...prev, ...nextErrors }));
-        return;
-      }
-    }
-
-    const redirectUri =
-      oauthConfigQuery.data?.defaultRedirectUri ??
-      `${window.location.origin}/integrations/allegro/callback`;
+  const handleStartOAuth = () => {
+    if (!selectedManifest) return;
+    const clientIdVal = state.fieldValues["clientId"];
+    const clientSecretVal = state.fieldValues["clientSecret"];
+    const sandboxVal = state.fieldValues["sandbox"];
+    const redirectUri = `${window.location.origin}/integrations/${encodeURIComponent(selectedManifest.id.toLowerCase())}/callback`;
 
     startOAuthMutation.mutate(
       {
-        name: trimmedName || integration?.name || "Allegro",
-        sandbox: values.sandbox,
-        ...(integration ? { integrationId: integration.id } : {}),
-        ...(trimmedClientId.length > 0 ? { clientId: trimmedClientId } : {}),
-        ...(trimmedClientSecret.length > 0
-          ? { clientSecret: trimmedClientSecret }
-          : {}),
-        redirectUri,
+        provider: selectedManifest.id,
+        payload: {
+          name: state.name.trim() || selectedManifest.displayName,
+          sandbox: sandboxVal === true,
+          redirectUri,
+          ...(integration ? { integrationId: integration.id } : {}),
+          ...(typeof clientIdVal === "string" && clientIdVal.trim()
+            ? { clientId: clientIdVal.trim() }
+            : {}),
+          ...(typeof clientSecretVal === "string" && clientSecretVal.trim()
+            ? { clientSecret: clientSecretVal.trim() }
+            : {}),
+        },
       },
       {
         onSuccess: (res) => {
@@ -209,162 +178,12 @@ function IntegrationFormInner({
     );
   };
 
-  const resolveErrorText = (
-    code: IntegrationValidationCode | undefined,
-  ): string | undefined => {
-    if (!code) {
-      return undefined;
-    }
-    return t(`validation.${code}`);
-  };
-
-  const runValidation = (
-    nextValues: IntegrationFormValues,
-  ): IntegrationFieldErrors => {
-    const result = integration
-      ? validateAndBuildUpdateIntegrationPayload(nextValues, integration)
-      : validateAndBuildCreateIntegrationPayload(nextValues);
-    return result.valid ? {} : result.errors;
-  };
-
-  const handleFieldChange = <K extends keyof IntegrationFormValues>(
-    field: K,
-    value: IntegrationFormValues[K],
-  ) => {
-    setValues((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleFieldBlur = (field: CredentialFieldKey) => {
-    const allErrors = runValidation(values);
-    setFieldErrors((prev) => ({
-      ...prev,
-      [field]: allErrors[field],
-    }));
-  };
-
-  const busyAllegroMarketplaceIds = new Set<string>(
-    availableIntegrations
-      .filter(
-        (item) =>
-          item.id !== integration?.id &&
-          item.type === IntegrationType.COURIER &&
-          item.provider.toUpperCase() === "ALLEGRO_WZA" &&
-          item.status === IntegrationStatus.ACTIVE,
-      )
-      .map((item) => {
-        if (item.parentIntegrationId) {
-          return item.parentIntegrationId;
-        }
-        const raw = item.config["linkedMarketplaceIntegrationId"];
-        return typeof raw === "string" ? raw : "";
-      })
-      .filter((id) => id.length > 0),
-  );
-
-  const handleProviderModeChange = (nextValue: string | null) => {
-    if (
-      nextValue !== "ALLEGRO" &&
-      nextValue !== "ALLEGRO_WZA" &&
-      nextValue !== "INPOST" &&
-      nextValue !== "CUSTOM"
-    ) {
-      return;
-    }
-    const mode: ProviderPresetMode = nextValue;
-    const defaultLinkedId =
-      mode === "ALLEGRO_WZA"
-        ? (availableIntegrations.find(
-            (item) =>
-              item.type === IntegrationType.MARKETPLACE &&
-              item.provider.toUpperCase() === "ALLEGRO" &&
-              item.status === IntegrationStatus.ACTIVE &&
-              !busyAllegroMarketplaceIds.has(item.id),
-          )?.id ?? "")
-        : "";
-    setValues((prev) => ({
-      ...prev,
-      providerMode: mode,
-      type: defaultTypeForProviderMode(mode),
-      linkedMarketplaceIntegrationId: defaultLinkedId,
-      accessToken: "",
-      organizationId: "",
-      apiToken: "",
-      baseUrl: "",
-      webhookSecret: "",
-      customCredentialsJson: mode === "CUSTOM" ? '{\n  "apiKey": ""\n}' : "",
-    }));
-    setFieldErrors({});
-  };
-
-  const handleTypeChange = (nextValue: string | null) => {
-    if (
-      nextValue === IntegrationType.MARKETPLACE ||
-      nextValue === IntegrationType.COURIER ||
-      nextValue === IntegrationType.INVOICE
-    ) {
-      setValues((prev) => ({ ...prev, type: nextValue }));
-    }
-  };
-
-  const handleStatusChange = (nextValue: string | null) => {
-    if (
-      nextValue === IntegrationStatus.ACTIVE ||
-      nextValue === IntegrationStatus.INACTIVE ||
-      nextValue === IntegrationStatus.ERROR
-    ) {
-      setValues((prev) => ({ ...prev, status: nextValue }));
-    }
-  };
-
-  const handleRotateToggle = (checked: boolean) => {
-    setValues((prev) => ({
-      ...prev,
-      rotateCredentials: checked,
-      ...(checked
-        ? {}
-        : {
-            accessToken: "",
-            organizationId: "",
-            apiToken: "",
-            baseUrl: "",
-            webhookSecret: "",
-            customCredentialsJson: "",
-          }),
-    }));
-    setFieldErrors((prev) => ({
-      ...prev,
-      accessToken: undefined,
-      organizationId: undefined,
-      apiToken: undefined,
-      baseUrl: undefined,
-      webhookSecret: undefined,
-      customCredentialsJson: undefined,
-    }));
-  };
-
-  const focusFirstInvalidField = (errors: IntegrationFieldErrors) => {
-    const firstKey = VALIDATION_FIELD_ORDER.find(
-      (key) => errors[key] !== undefined,
-    );
-    if (firstKey) {
-      document.getElementById(VALIDATION_FIELD_ELEMENT_IDS[firstKey])?.focus();
-    }
-  };
-
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isPending) {
-      return;
-    }
-
-    if (integration) {
-      const result = validateAndBuildUpdateIntegrationPayload(
-        values,
-        integration,
-      );
-      if (!result.valid) {
-        setFieldErrors(result.errors);
-        focusFirstInvalidField(result.errors);
+    if (isEditMode) {
+      const result = buildUpdatePayloadFromManifest(state, selectedManifest);
+      if (!result.ok) {
+        setFieldErrors(result.fieldErrors);
         return;
       }
       setFieldErrors({});
@@ -372,433 +191,319 @@ function IntegrationFormInner({
       return;
     }
 
-    const result = validateAndBuildCreateIntegrationPayload(values);
-    if (!result.valid) {
-      setFieldErrors(result.errors);
-      focusFirstInvalidField(result.errors);
+    const result = buildCreatePayloadFromManifest(state, selectedManifest);
+    if (!result.ok) {
+      setFieldErrors(result.fieldErrors);
       return;
     }
-
     setFieldErrors({});
     onCreate(result.payload);
   };
 
+  const visibleFields = selectedManifest
+    ? selectedManifest.fields.filter((field) =>
+        isFieldVisibleForMode(field, state.authMode),
+      )
+    : [];
+
   return (
-    <form noValidate onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-3">
-        <IntegrationFormField
-          htmlFor="integration-name"
-          label={t("form.nameLabel")}
-          errorId="integration-name-error"
-          errorText={resolveErrorText(fieldErrors.name)}
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="integration-provider"
+          className="text-xs font-medium text-foreground"
         >
-          <Input
-            id="integration-name"
-            name="name"
-            value={values.name}
-            onChange={(event) => handleFieldChange("name", event.target.value)}
-            onBlur={() => handleFieldBlur("name")}
-            placeholder={t("form.namePlaceholder")}
-            autoComplete="off"
-            aria-invalid={Boolean(fieldErrors.name)}
-            aria-describedby={
-              fieldErrors.name ? "integration-name-error" : undefined
-            }
-            maxLength={120}
-            autoFocus
-            required
-          />
-        </IntegrationFormField>
+          {t("form.providerLabel")}
+        </label>
+        <Select
+          value={state.providerId}
+          disabled={isEditMode}
+          onValueChange={handleProviderChange}
+        >
+          <SelectTrigger id="integration-provider">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {providers.map((manifest) => (
+              <SelectItem key={manifest.id} value={manifest.id}>
+                {manifest.displayName} ({t(`types.${manifest.type}`)})
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM_PROVIDER_ID}>
+              {t("form.providers.CUSTOM")}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
+      {!selectedManifest ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
             <label
-              htmlFor="integration-provider"
-              className="mb-1 block text-xs font-medium text-foreground"
+              htmlFor="integration-custom-provider"
+              className="text-xs font-medium text-foreground"
             >
-              {t("form.providerLabel")}
+              {t("form.customProviderLabel")} *
             </label>
-            {isEditMode ? (
-              <Input
-                id="integration-provider"
-                value={integration.provider}
-                readOnly
-                disabled
-                className="font-mono text-xs"
-              />
-            ) : (
-              <Select
-                value={values.providerMode}
-                onValueChange={handleProviderModeChange}
-              >
-                <SelectTrigger id="integration-provider" className="w-full">
-                  <SelectValue>
-                    {t(`form.providers.${values.providerMode}`)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALLEGRO">
-                    {t("form.providers.ALLEGRO")}
-                  </SelectItem>
-                  <SelectItem value="ALLEGRO_WZA">
-                    {t("form.providers.ALLEGRO_WZA")}
-                  </SelectItem>
-                  <SelectItem value="INPOST">
-                    {t("form.providers.INPOST")}
-                  </SelectItem>
-                  <SelectItem value="CUSTOM">
-                    {t("form.providers.CUSTOM")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            )}
+            <Input
+              id="integration-custom-provider"
+              value={state.customProvider}
+              disabled={isEditMode}
+              placeholder="SHOPIFY"
+              onChange={(e) =>
+                setState((prev) => ({
+                  ...prev,
+                  customProvider: e.target.value,
+                }))
+              }
+            />
+            {fieldErrors["customProvider"] ? (
+              <p role="alert" className="text-xs text-destructive">
+                {fieldErrors["customProvider"]}
+              </p>
+            ) : null}
           </div>
-
-          <div>
+          <div className="space-y-1.5">
             <label
               htmlFor="integration-type"
-              className="mb-1 block text-xs font-medium text-foreground"
+              className="text-xs font-medium text-foreground"
             >
               {t("form.typeLabel")}
             </label>
-            {isEditMode || values.providerMode !== "CUSTOM" ? (
-              <Input
-                id="integration-type"
-                name="type"
-                value={t(
-                  `types.${isEditMode ? integration.type : values.type}`,
-                )}
-                readOnly
-                disabled
-              />
-            ) : (
-              <Select value={values.type} onValueChange={handleTypeChange}>
-                <SelectTrigger id="integration-type" className="w-full">
-                  <SelectValue>{t(`types.${values.type}`)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={IntegrationType.MARKETPLACE}>
-                    {t(`types.${IntegrationType.MARKETPLACE}`)}
-                  </SelectItem>
-                  <SelectItem value={IntegrationType.COURIER}>
-                    {t(`types.${IntegrationType.COURIER}`)}
-                  </SelectItem>
-                  <SelectItem value={IntegrationType.INVOICE}>
-                    {t(`types.${IntegrationType.INVOICE}`)}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        </div>
-
-        {!isEditMode && values.providerMode === "CUSTOM" ? (
-          <IntegrationFormField
-            htmlFor="integration-custom-provider"
-            label={t("form.customProviderLabel")}
-            errorId="integration-custom-provider-error"
-            errorText={resolveErrorText(fieldErrors.customProvider)}
-          >
-            <Input
-              id="integration-custom-provider"
-              name="customProvider"
-              value={values.customProvider}
-              onChange={(event) =>
-                handleFieldChange("customProvider", event.target.value)
-              }
-              onBlur={() => handleFieldBlur("customProvider")}
-              placeholder={t("form.customProviderPlaceholder")}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono text-xs"
-              aria-invalid={Boolean(fieldErrors.customProvider)}
-              aria-describedby={
-                fieldErrors.customProvider
-                  ? "integration-custom-provider-error"
-                  : undefined
-              }
-              maxLength={64}
-              required
-            />
-          </IntegrationFormField>
-        ) : null}
-
-        {isEditMode ? (
-          <div>
-            <label
-              htmlFor="integration-status"
-              className="mb-1 block text-xs font-medium text-foreground"
+            <Select
+              value={state.type}
+              disabled={isEditMode}
+              onValueChange={(nextType) => {
+                if (nextType === null) return;
+                const resolved = INTEGRATION_TYPE_BY_VALUE[nextType];
+                if (resolved) {
+                  setState((prev) => ({
+                    ...prev,
+                    type: resolved,
+                  }));
+                }
+              }}
             >
-              {t("form.statusLabel")}
-            </label>
-            <Select value={values.status} onValueChange={handleStatusChange}>
-              <SelectTrigger id="integration-status" className="w-full">
-                <SelectValue>{t(`status.${values.status}`)}</SelectValue>
+              <SelectTrigger id="integration-type">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={IntegrationStatus.ACTIVE}>
-                  {t(`status.${IntegrationStatus.ACTIVE}`)}
+                <SelectItem value={IntegrationType.MARKETPLACE}>
+                  {t("types.MARKETPLACE")}
                 </SelectItem>
-                <SelectItem value={IntegrationStatus.INACTIVE}>
-                  {t(`status.${IntegrationStatus.INACTIVE}`)}
+                <SelectItem value={IntegrationType.COURIER}>
+                  {t("types.COURIER")}
                 </SelectItem>
-                <SelectItem value={IntegrationStatus.ERROR}>
-                  {t(`status.${IntegrationStatus.ERROR}`)}
+                <SelectItem value={IntegrationType.INVOICE}>
+                  {t("types.INVOICE")}
                 </SelectItem>
               </SelectContent>
             </Select>
           </div>
+        </div>
+      ) : null}
+
+      <div className="space-y-1.5">
+        <label
+          htmlFor="integration-name"
+          className="text-xs font-medium text-foreground"
+        >
+          {t("form.nameLabel")} *
+        </label>
+        <Input
+          id="integration-name"
+          value={state.name}
+          placeholder={selectedManifest?.displayName ?? "My Integration"}
+          aria-invalid={Boolean(fieldErrors["name"])}
+          onChange={(e) =>
+            setState((prev) => ({ ...prev, name: e.target.value }))
+          }
+        />
+        {fieldErrors["name"] ? (
+          <p role="alert" className="text-xs text-destructive">
+            {fieldErrors["name"]}
+          </p>
         ) : null}
-
-        {values.providerMode === "CUSTOM" ? (
-          <IntegrationFormField
-            htmlFor="integration-custom-config"
-            label={t("form.customConfigLabel")}
-            errorId="integration-custom-config-error"
-            errorText={resolveErrorText(fieldErrors.customConfigJson)}
-          >
-            <Textarea
-              id="integration-custom-config"
-              name="customConfigJson"
-              value={values.customConfigJson}
-              onChange={(event) =>
-                handleFieldChange("customConfigJson", event.target.value)
-              }
-              onBlur={() => handleFieldBlur("customConfigJson")}
-              spellCheck={false}
-              className="min-h-20 font-mono text-xs"
-              aria-invalid={Boolean(fieldErrors.customConfigJson)}
-              aria-describedby={
-                fieldErrors.customConfigJson
-                  ? "integration-custom-config-error"
-                  : undefined
-              }
-            />
-          </IntegrationFormField>
-        ) : (
-          <div className="space-y-3">
-            {values.providerMode !== "ALLEGRO_WZA" ? (
-              <label
-                htmlFor="integration-sandbox"
-                className="flex cursor-pointer items-center gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs font-medium text-foreground select-none"
-              >
-                <Checkbox
-                  id="integration-sandbox"
-                  checked={values.sandbox}
-                  onCheckedChange={(checked) =>
-                    handleFieldChange("sandbox", Boolean(checked))
-                  }
-                />
-                <span>{t("form.sandboxLabel")}</span>
-              </label>
-            ) : null}
-
-            {values.providerMode === "INPOST" ? (
-              <InPostSenderFieldset
-                values={values}
-                fieldErrors={fieldErrors}
-                onChangeField={handleFieldChange}
-                onBlurField={handleFieldBlur}
-                resolveErrorText={resolveErrorText}
-              />
-            ) : null}
-
-            {values.providerMode === "ALLEGRO_WZA" ? (
-              <AllegroWzaConfigFieldset
-                values={values}
-                fieldErrors={fieldErrors}
-                busyMarketplaceIds={
-                  !isEditMode || values.status === IntegrationStatus.ACTIVE
-                    ? busyAllegroMarketplaceIds
-                    : undefined
-                }
-                activeAllegroMarketplaces={availableIntegrations.filter(
-                  (item) =>
-                    item.type === IntegrationType.MARKETPLACE &&
-                    item.provider.toUpperCase() === "ALLEGRO" &&
-                    item.status === IntegrationStatus.ACTIVE,
-                )}
-                onChangeField={handleFieldChange}
-                onBlurField={handleFieldBlur}
-                resolveErrorText={resolveErrorText}
-              />
-            ) : null}
-          </div>
-        )}
       </div>
+
+      {isEditMode ? (
+        <div className="space-y-1.5">
+          <label
+            htmlFor="integration-status"
+            className="text-xs font-medium text-foreground"
+          >
+            {t("form.statusLabel")}
+          </label>
+          <Select
+            value={state.status}
+            onValueChange={(nextStatus) => {
+              if (nextStatus === null) return;
+              const resolved = INTEGRATION_STATUS_BY_VALUE[nextStatus];
+              if (resolved) {
+                setState((prev) => ({
+                  ...prev,
+                  status: resolved,
+                }));
+              }
+            }}
+          >
+            <SelectTrigger id="integration-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={IntegrationStatus.ACTIVE}>
+                {t("status.ACTIVE")}
+              </SelectItem>
+              <SelectItem value={IntegrationStatus.INACTIVE}>
+                {t("status.INACTIVE")}
+              </SelectItem>
+              <SelectItem value={IntegrationStatus.ERROR}>
+                {t("status.ERROR")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      {supportsOAuth && supportsManual ? (
+        <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-1">
+          <Button
+            type="button"
+            size="sm"
+            variant={state.authMode === "oauth2" ? "default" : "ghost"}
+            className="flex-1"
+            onClick={() =>
+              setState((prev) => ({ ...prev, authMode: "oauth2" }))
+            }
+          >
+            OAuth2
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={state.authMode === "manual" ? "default" : "ghost"}
+            className="flex-1"
+            onClick={() =>
+              setState((prev) => ({ ...prev, authMode: "manual" }))
+            }
+          >
+            Manual credentials
+          </Button>
+        </div>
+      ) : null}
 
       <Separator />
 
-      {values.providerMode === "ALLEGRO_WZA" ? null : values.providerMode ===
-        "ALLEGRO" ? (
+      {selectedManifest ? (
         <div className="space-y-3">
-          <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3.5">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-foreground">
-                {t("form.allegro.oauthTitle")}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {isAllegroOAuthConfigured
-                  ? t("form.allegro.oauthDescription")
-                  : t("form.allegro.oauthUiDescription")}
-              </p>
-            </div>
-
-            {!isAllegroOAuthConfigured ? (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="allegro-oauth-client-id"
-                    className="text-xs font-medium"
-                  >
-                    {t("form.allegro.clientId")}
-                  </label>
-                  <Input
-                    id="allegro-oauth-client-id"
-                    name="allegroOAuthClientId"
-                    value={values.clientId}
-                    onChange={(event) => {
-                      handleFieldChange("clientId", event.target.value);
-                      if (fieldErrors.clientId) {
-                        setFieldErrors((prev) => ({
-                          ...prev,
-                          clientId: undefined,
-                        }));
-                      }
-                    }}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder={
-                      isEditMode
-                        ? t("form.allegro.clientAppEditPlaceholder")
-                        : t("form.allegro.clientIdPlaceholder")
-                    }
-                    aria-invalid={Boolean(fieldErrors.clientId)}
-                  />
-                  {fieldErrors.clientId ? (
-                    <p className="text-xs text-destructive">
-                      {resolveErrorText(fieldErrors.clientId)}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="space-y-1">
-                  <label
-                    htmlFor="allegro-oauth-client-secret"
-                    className="text-xs font-medium"
-                  >
-                    {t("form.allegro.clientSecret")}
-                  </label>
-                  <Input
-                    id="allegro-oauth-client-secret"
-                    name="allegroOAuthClientSecret"
-                    type="password"
-                    value={values.clientSecret}
-                    onChange={(event) => {
-                      handleFieldChange("clientSecret", event.target.value);
-                      if (fieldErrors.clientSecret) {
-                        setFieldErrors((prev) => ({
-                          ...prev,
-                          clientSecret: undefined,
-                        }));
-                      }
-                    }}
-                    autoComplete="new-password"
-                    spellCheck={false}
-                    placeholder={
-                      isEditMode
-                        ? t("form.allegro.clientAppEditPlaceholder")
-                        : t("form.allegro.clientSecretPlaceholder")
-                    }
-                    aria-invalid={Boolean(fieldErrors.clientSecret)}
-                  />
-                  {fieldErrors.clientSecret ? (
-                    <p className="text-xs text-destructive">
-                      {resolveErrorText(fieldErrors.clientSecret)}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-
-            {startOAuthMutation.error ? (
-              <ProblemAlert
-                error={startOAuthMutation.error}
-                title={t("form.allegro.oauthTitle")}
-              />
-            ) : null}
-
-            <Button
-              type="button"
-              className="w-full"
-              disabled={
-                !canStartAllegroOAuth ||
-                startOAuthMutation.isPending ||
-                isPending
-              }
-              onClick={handleConnectWithAllegro}
-            >
-              {startOAuthMutation.isPending ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <ExternalLink aria-hidden="true" className="size-4" />
-              )}
-              <span>
-                {isEditMode
-                  ? t("form.allegro.reconnectButton")
-                  : t("form.allegro.connectButton")}
-              </span>
-            </Button>
-          </div>
-
-          <details className="rounded-lg border p-3">
-            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-              {t("form.allegro.manualToggle")}
-            </summary>
-            <div className="mt-3">
-              <IntegrationCredentialsFieldset
-                isEditMode={isEditMode}
-                values={values}
-                fieldErrors={fieldErrors}
-                onToggleRotate={handleRotateToggle}
-                onChangeField={handleFieldChange}
-                onBlurField={handleFieldBlur}
-                resolveErrorText={resolveErrorText}
-              />
-            </div>
-          </details>
+          {visibleFields.map((field) => (
+            <DeclarativeFieldRenderer
+              key={field.key}
+              field={field}
+              value={state.fieldValues[field.key]}
+              error={fieldErrors[field.key]}
+              isEditMode={isEditMode}
+              availableIntegrations={availableIntegrations}
+              onChange={handleFieldChange}
+            />
+          ))}
         </div>
       ) : (
-        <IntegrationCredentialsFieldset
-          isEditMode={isEditMode}
-          values={values}
-          fieldErrors={fieldErrors}
-          onToggleRotate={handleRotateToggle}
-          onChangeField={handleFieldChange}
-          onBlurField={handleFieldBlur}
-          resolveErrorText={resolveErrorText}
-        />
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="integration-custom-credentials"
+              className="text-xs font-medium text-foreground"
+            >
+              Credentials JSON{isEditMode ? "" : " *"}
+            </label>
+            <Textarea
+              id="integration-custom-credentials"
+              value={state.customCredentialsJson}
+              placeholder={
+                isEditMode
+                  ? "Leave blank to keep existing credentials"
+                  : '{"apiKey": "..."}'
+              }
+              rows={4}
+              className="font-mono text-xs"
+              onChange={(e) =>
+                setState((prev) => ({
+                  ...prev,
+                  customCredentialsJson: e.target.value,
+                }))
+              }
+            />
+            {fieldErrors["customCredentialsJson"] ? (
+              <p role="alert" className="text-xs text-destructive">
+                {fieldErrors["customCredentialsJson"]}
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="integration-custom-config"
+              className="text-xs font-medium text-foreground"
+            >
+              Config JSON
+            </label>
+            <Textarea
+              id="integration-custom-config"
+              value={state.customConfigJson}
+              rows={3}
+              className="font-mono text-xs"
+              onChange={(e) =>
+                setState((prev) => ({
+                  ...prev,
+                  customConfigJson: e.target.value,
+                }))
+              }
+            />
+            {fieldErrors["customConfigJson"] ? (
+              <p role="alert" className="text-xs text-destructive">
+                {fieldErrors["customConfigJson"]}
+              </p>
+            ) : null}
+          </div>
+        </div>
       )}
 
-      {error ? (
-        <ProblemAlert error={error} title={t("form.submitErrorTitle")} />
+      {startOAuthMutation.error ? (
+        <ProblemAlert error={startOAuthMutation.error} />
       ) : null}
+      {error ? <ProblemAlert error={error} /> : null}
 
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isPending}
-          onClick={onClose}
-        >
+      <DialogFooter className="gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>
           {tCommon("cancel")}
         </Button>
-        <Button type="submit" disabled={isPending}>
-          {isPending
-            ? t("form.saving")
-            : isEditMode
-              ? t("form.saveChanges")
-              : t("form.createSubmit")}
-        </Button>
+        {supportsOAuth && state.authMode === "oauth2" && selectedManifest ? (
+          <Button
+            type="button"
+            disabled={startOAuthMutation.isPending}
+            onClick={handleStartOAuth}
+          >
+            {startOAuthMutation.isPending ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : (
+              <ExternalLink aria-hidden="true" className="size-4" />
+            )}
+            <span>
+              {isEditMode
+                ? `Reconnect ${selectedManifest.displayName}`
+                : `Connect ${selectedManifest.displayName}`}
+            </span>
+          </Button>
+        ) : (
+          <Button type="submit" disabled={isPending}>
+            {isPending ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : null}
+            <span>
+              {isEditMode ? t("form.saveChanges") : t("actions.addIntegration")}
+            </span>
+          </Button>
+        )}
       </DialogFooter>
     </form>
   );
@@ -807,6 +512,7 @@ function IntegrationFormInner({
 export function IntegrationFormDialog({
   open,
   integration,
+  providers: providersProp,
   availableIntegrations = [],
   isPending,
   error,
@@ -815,25 +521,20 @@ export function IntegrationFormDialog({
   onUpdate,
 }: IntegrationFormDialogProps) {
   const t = useTranslations("integrations");
-  const isEditMode = integration !== null;
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!isPending) {
-      onOpenChange(nextOpen);
-    }
-  };
+  const providersQuery = useIntegrationProvidersQuery(
+    open && providersProp === undefined,
+  );
+  const providers = providersProp ?? providersQuery.data?.data ?? [];
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {isEditMode
-              ? t("form.editTitle", { name: integration.name })
-              : t("form.createTitle")}
+            {integration ? t("form.editTitle") : t("form.createTitle")}
           </DialogTitle>
           <DialogDescription>
-            {isEditMode
+            {integration
               ? t("form.editDescription")
               : t("form.createDescription")}
           </DialogDescription>
@@ -841,12 +542,13 @@ export function IntegrationFormDialog({
 
         {open ? (
           <IntegrationFormInner
-            key={integration?.id ?? "__create__"}
+            key={`${integration?.id ?? "new"}:${providers.length}`}
             integration={integration}
+            providers={providers}
             availableIntegrations={availableIntegrations}
             isPending={isPending}
             error={error}
-            onClose={() => handleOpenChange(false)}
+            onClose={() => onOpenChange(false)}
             onCreate={onCreate}
             onUpdate={onUpdate}
           />

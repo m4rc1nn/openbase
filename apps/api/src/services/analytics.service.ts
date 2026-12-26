@@ -65,10 +65,14 @@ function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function safeMoney(value: string | number | null | undefined): number {
-  if (value === null || value === undefined) return 0;
+function parseRequiredMoney(value: string | number): number {
   const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
+  if (!Number.isFinite(parsed)) {
+    throw new Error(
+      `Invalid numeric money value in database: '${String(value)}'`,
+    );
+  }
+  return parsed;
 }
 
 function calcDeltaPct(current: number, previous: number): number | null {
@@ -477,7 +481,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
               : null;
         if (resolvedPlanned && resolvedPlanned.currency === dominantCurrency) {
           plannedIncomingCostValue +=
-            safeMoney(resolvedPlanned.cost) * item.quantity;
+            parseRequiredMoney(resolvedPlanned.cost) * item.quantity;
         }
       }
 
@@ -515,7 +519,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
 
       let grossRevenue = 0;
       for (const ord of dominantCurrentOrders) {
-        const orderTotal = safeMoney(ord.totalGross);
+        const orderTotal = parseRequiredMoney(ord.totalGross);
         grossRevenue += orderTotal;
         const dateKey = toIsoDate(new Date(ord.effectiveAt));
         const dayBucket = dailyMap.get(dateKey);
@@ -542,7 +546,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
       }
 
       const previousGrossRevenue = dominantPreviousOrders.reduce(
-        (sum, ord) => sum + safeMoney(ord.totalGross),
+        (sum, ord) => sum + parseRequiredMoney(ord.totalGross),
         0,
       );
 
@@ -571,8 +575,9 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
       for (const line of lineItems) {
         const ord = orderById.get(line.orderId);
         if (!ord) continue;
-        const lineGross = safeMoney(line.unitPriceGross) * line.quantity;
-        const vatRate = safeMoney(line.vatRate);
+        const lineGross =
+          parseRequiredMoney(line.unitPriceGross) * line.quantity;
+        const vatRate = parseRequiredMoney(line.vatRate);
         const lineNet =
           vatRate > 0 ? lineGross / (1 + vatRate / 100) : lineGross;
         netRevenue += lineNet;
@@ -591,7 +596,7 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           resolvedCost?.unitPurchasePriceGross !== null &&
           resolvedCost?.unitPurchasePriceGross !== undefined &&
           costCurrency === dominantCurrency
-            ? safeMoney(resolvedCost.unitPurchasePriceGross)
+            ? parseRequiredMoney(resolvedCost.unitPurchasePriceGross)
             : null;
 
         let lineProfit = 0;
@@ -679,9 +684,10 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         }
 
         if (onHand > 0 && variant.currency === dominantCurrency) {
-          storageRetailValue += onHand * safeMoney(variant.priceGross);
+          storageRetailValue += onHand * parseRequiredMoney(variant.priceGross);
           if (variant.purchasePriceGross !== null) {
-            storageCostValue += onHand * safeMoney(variant.purchasePriceGross);
+            storageCostValue +=
+              onHand * parseRequiredMoney(variant.purchasePriceGross);
           }
         }
 
@@ -707,12 +713,11 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         }
 
         if (onHand > 0 && sold30d === 0) {
-          const hasMatchingCost =
+          const costNum =
             variant.purchasePriceGross !== null &&
-            variant.currency === dominantCurrency;
-          const costNum = hasMatchingCost
-            ? onHand * safeMoney(variant.purchasePriceGross)
-            : null;
+            variant.currency === dominantCurrency
+              ? onHand * parseRequiredMoney(variant.purchasePriceGross)
+              : null;
           slowStockCandidates.push({
             costNum,
             row: {

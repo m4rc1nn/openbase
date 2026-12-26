@@ -37,10 +37,10 @@ export class AllegroOrdersClient {
     if (params?.status) {
       url.searchParams.set("status", params.status);
     }
-    if (params?.limit) {
+    if (params?.limit !== undefined) {
       url.searchParams.set("limit", params.limit.toString());
     }
-    if (params?.offset) {
+    if (params?.offset !== undefined) {
       url.searchParams.set("offset", params.offset.toString());
     }
 

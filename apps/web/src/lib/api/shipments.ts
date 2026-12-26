@@ -1,15 +1,15 @@
 import type {
   CancelShipmentResponse,
+  CreatePickupRequest,
+  CreatePickupResponse,
+  DeliveryProposalsResponse,
   DispatchShipmentRequest,
   DispatchShipmentResponse,
   LabelDisposition,
+  PickupProposalsRequest,
+  PickupProposalsResponse,
   ShipmentDispatchStatusResponse,
   ShipmentTrackingResponse,
-  WzaCreatePickupRequest,
-  WzaCreatePickupResponse,
-  WzaDeliveryProposalsResponse,
-  WzaPickupProposalsRequest,
-  WzaPickupProposalsResponse,
 } from "@openbase/contracts";
 import { API_PROXY_BASE, apiRequest } from "./client";
 import { parseApiErrorResponse } from "./errors";
@@ -55,12 +55,12 @@ export function getWzaDeliveryProposals(
   orderId: string,
   courierIntegrationId?: string,
   signal?: AbortSignal,
-): Promise<WzaDeliveryProposalsResponse> {
+): Promise<DeliveryProposalsResponse> {
   const qs = courierIntegrationId
     ? `?courierIntegrationId=${encodeURIComponent(courierIntegrationId)}`
     : "";
-  return apiRequest<WzaDeliveryProposalsResponse>(
-    `/v1/orders/${encodeURIComponent(orderId)}/wza/delivery-proposals${qs}`,
+  return apiRequest<DeliveryProposalsResponse>(
+    `/v1/orders/${encodeURIComponent(orderId)}/delivery-proposals${qs}`,
     {
       method: "GET",
       signal,
@@ -142,7 +142,7 @@ export async function fetchWzaProtocolPdf(
   disposition: LabelDisposition = "inline",
 ): Promise<Blob> {
   const { blob } = await fetchPdfResponse(
-    "/v1/shipments/wza/protocol",
+    "/v1/shipments/protocol",
     orderIds,
     disposition,
   );
@@ -150,23 +150,20 @@ export async function fetchWzaProtocolPdf(
 }
 
 export function fetchWzaPickupProposals(
-  payload: WzaPickupProposalsRequest,
+  payload: PickupProposalsRequest,
   signal?: AbortSignal,
-): Promise<WzaPickupProposalsResponse> {
-  return apiRequest<WzaPickupProposalsResponse>(
-    "/v1/shipments/wza/pickup-proposals",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
+): Promise<PickupProposalsResponse> {
+  return apiRequest<PickupProposalsResponse>("/v1/shipments/pickup-proposals", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
 }
 
 export function createWzaPickup(
-  payload: WzaCreatePickupRequest,
-): Promise<WzaCreatePickupResponse> {
-  return apiRequest<WzaCreatePickupResponse>("/v1/shipments/wza/pickups", {
+  payload: CreatePickupRequest,
+): Promise<CreatePickupResponse> {
+  return apiRequest<CreatePickupResponse>("/v1/shipments/pickups", {
     method: "POST",
     body: payload,
   });

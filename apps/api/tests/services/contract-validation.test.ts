@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { PERMISSIONS, type AuthContext } from "@openbase/authorization";
 import { IntegrationType } from "@openbase/contracts";
 import type { DbClient } from "@openbase/database";
+import { registerAllegroPlugins } from "@openbase/integration-allegro";
+import { registerInPostPlugins } from "@openbase/integration-inpost";
+import { IntegrationRegistry } from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
 import { UnprocessableEntityError } from "../../src/lib/errors/domain-errors";
 import {
@@ -28,7 +31,16 @@ const TEST_VAULT = new CredentialVault(
 
 describe("API service contract boundary validation", () => {
   it("rejects mismatched provider/type and invalid credentials in createIntegration", async () => {
-    const service = createDrizzleIntegrationsService(MOCK_DB, () => TEST_VAULT);
+    const registry = new IntegrationRegistry();
+    registerAllegroPlugins(registry);
+    registerInPostPlugins(registry);
+    const service = createDrizzleIntegrationsService(
+      MOCK_DB,
+      () => TEST_VAULT,
+      {
+        registry,
+      },
+    );
 
     await expect(
       service.createIntegration(ADMIN_USER_AUTH, {

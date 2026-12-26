@@ -95,11 +95,12 @@ describe("Integrations /api/v1/integrations routes", () => {
           pagesProcessed: 1,
         }),
       ),
-      getAllegroOAuthConfig: vi
+      listProviders: vi.fn().mockReturnValue([]),
+      getProviderOAuthConfig: vi
         .fn()
         .mockReturnValue({ configured: false, defaultRedirectUri: null }),
-      startAllegroOAuth: vi.fn(),
-      exchangeAllegroOAuth: vi.fn(),
+      startProviderOAuth: vi.fn(),
+      exchangeProviderOAuth: vi.fn(),
     };
 
     const app = await ctx.createApp({ integrations: service });
@@ -198,9 +199,10 @@ describe("Integrations /api/v1/integrations routes", () => {
       triggerOrderSync: vi.fn(),
       listOrderSyncRuns: vi.fn(),
       getOrderSyncStatus: vi.fn(),
-      getAllegroOAuthConfig: vi.fn(),
-      startAllegroOAuth: vi.fn(),
-      exchangeAllegroOAuth: vi.fn(),
+      listProviders: vi.fn(),
+      getProviderOAuthConfig: vi.fn(),
+      startProviderOAuth: vi.fn(),
+      exchangeProviderOAuth: vi.fn(),
     };
     const app = await ctx.createApp({ integrations: service });
     const token = await ctx.signUserToken({
@@ -253,9 +255,10 @@ describe("Integrations /api/v1/integrations routes", () => {
       triggerOrderSync: vi.fn(),
       listOrderSyncRuns: vi.fn(),
       getOrderSyncStatus: vi.fn(),
-      getAllegroOAuthConfig: vi.fn(),
-      startAllegroOAuth: vi.fn(),
-      exchangeAllegroOAuth: vi.fn(),
+      listProviders: vi.fn(),
+      getProviderOAuthConfig: vi.fn(),
+      startProviderOAuth: vi.fn(),
+      exchangeProviderOAuth: vi.fn(),
     };
     const app = await ctx.createApp({ integrations: service });
     const pickerToken = await ctx.signUserToken({

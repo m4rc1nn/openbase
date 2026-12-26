@@ -518,13 +518,17 @@ export function VariantOffersList({
         isPending={adjustStockMutation.isPending || pullLevelQuery.isLoading}
         onConfirm={() => {
           if (!pendingPullListing) return;
+          if (!pendingPullLevel) {
+            toast.error(t("pullStockErrorTitle"));
+            return;
+          }
           adjustStockMutation.mutate(
             {
               payload: {
                 mode: "SET",
                 variantId: variant.id,
                 quantity: pendingPullListing.offerStock,
-                expectedStockVersion: pendingPullLevel?.stockVersion ?? 0,
+                expectedStockVersion: pendingPullLevel.stockVersion,
                 reason: t("pullStockReason", {
                   offerId: pendingPullListing.externalOfferId,
                 }),

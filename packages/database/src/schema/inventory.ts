@@ -13,30 +13,20 @@ import {
   foreignKey,
   check,
 } from "drizzle-orm/pg-core";
-import type { BulkStockAdjustmentResponse } from "@openbase/contracts";
+import {
+  AUDIT_ACTOR_TYPES,
+  INVENTORY_MOVEMENT_TYPES,
+  INVENTORY_REFERENCE_TYPES,
+  type BulkStockAdjustmentResponse,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { productVariants } from "./products";
 import { orders } from "./orders";
 import { orderItems } from "./order-items";
 import { generateUuidV7 } from "../uuid";
 
-export const INVENTORY_MOVEMENT_TYPES = [
-  "ADJUSTMENT",
-  "RECEIPT",
-  "OPENING_BALANCE",
-  "RESERVATION",
-  "RELEASE",
-  "DISPATCH",
-  "RETURN",
-] as const;
+export { INVENTORY_MOVEMENT_TYPES, INVENTORY_REFERENCE_TYPES };
 export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number];
-
-export const INVENTORY_REFERENCE_TYPES = [
-  "ORDER",
-  "MANUAL",
-  "IMPORT",
-  "DELIVERY",
-] as const;
 export type InventoryReferenceType = (typeof INVENTORY_REFERENCE_TYPES)[number];
 
 export const INVENTORY_RESERVATION_STATUSES = [
@@ -152,7 +142,7 @@ export const inventoryMovements = pgTable(
     idempotencyKey: text("idempotency_key"),
     requestHash: text("request_hash"),
     actorId: text("actor_id").notNull(),
-    actorType: text("actor_type").notNull(),
+    actorType: text("actor_type", { enum: AUDIT_ACTOR_TYPES }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

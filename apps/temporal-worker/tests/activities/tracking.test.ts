@@ -161,7 +161,7 @@ describe("tracking activities", () => {
                       status: "IN_TRANSIT",
                       metadata: {
                         source: "ALLEGRO_WZA",
-                        allegroCarrierId: "INPOST",
+                        carrierId: "INPOST",
                       },
                       orderIntegrationId: "allegro-1",
                     },
@@ -355,7 +355,7 @@ describe("tracking activities", () => {
                       status: "IN_TRANSIT",
                       metadata: {
                         source: "ALLEGRO_WZA",
-                        allegroCarrierId: "INPOST",
+                        carrierId: "INPOST",
                       },
                       orderIntegrationId: "allegro-1",
                     },
@@ -439,7 +439,7 @@ describe("tracking activities", () => {
       carrier: "DPD",
       trackingNumber: `WB-${i + 1}`,
       status: "CREATED" as const,
-      metadata: { source: "ALLEGRO_WZA", allegroCarrierId: "DPD" },
+      metadata: { source: "ALLEGRO_WZA", carrierId: "DPD" },
       orderIntegrationId: "allegro-1",
     }));
 

@@ -1,0 +1,327 @@
+"use client";
+
+import {
+  IntegrationType,
+  type Integration,
+  type ProviderField,
+} from "@openbase/contracts";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  createEmptyAddressDraft,
+  type AddressDraft,
+  type FieldValue,
+} from "./declarative-form-state";
+
+export interface DeclarativeFieldRendererProps {
+  readonly field: ProviderField;
+  readonly value: FieldValue | undefined;
+  readonly error?: string;
+  readonly isEditMode: boolean;
+  readonly availableIntegrations: readonly Integration[];
+  readonly onChange: (key: string, nextValue: FieldValue) => void;
+}
+
+function asAddressDraft(value: FieldValue | undefined): AddressDraft {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    "street" in value
+  ) {
+    return value;
+  }
+  return createEmptyAddressDraft();
+}
+
+const ADDRESS_INPUTS: readonly {
+  readonly key: keyof AddressDraft;
+  readonly label: string;
+  readonly placeholder?: string;
+}[] = [
+  { key: "name", label: "Contact name" },
+  { key: "company", label: "Company" },
+  { key: "street", label: "Street" },
+  { key: "buildingNumber", label: "Building no." },
+  { key: "apartmentNumber", label: "Apartment no." },
+  { key: "postalCode", label: "Postal code", placeholder: "00-001" },
+  { key: "city", label: "City" },
+  { key: "countryCode", label: "Country code", placeholder: "PL" },
+  { key: "phoneNumber", label: "Phone" },
+  { key: "email", label: "Email" },
+];
+
+export function DeclarativeFieldRenderer({
+  field,
+  value,
+  error,
+  isEditMode,
+  availableIntegrations,
+  onChange,
+}: DeclarativeFieldRendererProps) {
+  const inputId = `provider-field-${field.key}`;
+  const errorId = `${inputId}-error`;
+  const isRequired =
+    Boolean(field.required) && !(isEditMode && field.target === "credentials");
+
+  if (field.kind === "boolean") {
+    return (
+      <div className="space-y-1">
+        <label
+          htmlFor={inputId}
+          className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground"
+        >
+          <Checkbox
+            id={inputId}
+            checked={value === true}
+            onCheckedChange={(checked) => onChange(field.key, checked === true)}
+          />
+          <span>{field.label}</span>
+        </label>
+        {field.description ? (
+          <p className="pl-6 text-xs text-muted-foreground">
+            {field.description}
+          </p>
+        ) : null}
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (field.kind === "address") {
+    const draft = asAddressDraft(value);
+    return (
+      <fieldset className="space-y-2 rounded-lg border p-3">
+        <legend className="px-1 text-xs font-medium text-foreground">
+          {field.label}
+        </legend>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {ADDRESS_INPUTS.map((addrField) => {
+            const addrInputId = `${inputId}-${addrField.key}`;
+            return (
+              <div key={addrField.key} className="space-y-1">
+                <label
+                  htmlFor={addrInputId}
+                  className="text-xs text-muted-foreground"
+                >
+                  {addrField.label}
+                </label>
+                <Input
+                  id={addrInputId}
+                  value={draft[addrField.key]}
+                  placeholder={addrField.placeholder}
+                  onChange={(e) =>
+                    onChange(field.key, {
+                      ...draft,
+                      [addrField.key]: e.target.value,
+                    })
+                  }
+                />
+              </div>
+            );
+          })}
+        </div>
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </fieldset>
+    );
+  }
+
+  if (field.kind === "parent-integration") {
+    const parentProvider = field.parentProvider?.trim().toUpperCase();
+    const candidates = availableIntegrations.filter(
+      (item) =>
+        item.type === IntegrationType.MARKETPLACE &&
+        (!parentProvider || item.provider.toUpperCase() === parentProvider),
+    );
+    const stringVal = typeof value === "string" ? value : "";
+    return (
+      <div className="space-y-1.5">
+        <label
+          htmlFor={inputId}
+          className="text-xs font-medium text-foreground"
+        >
+          {field.label}
+          {isRequired ? " *" : ""}
+        </label>
+        <Select
+          value={stringVal || undefined}
+          onValueChange={(nextVal) => {
+            if (nextVal !== null) {
+              onChange(field.key, nextVal);
+            }
+          }}
+        >
+          <SelectTrigger id={inputId} aria-invalid={Boolean(error)}>
+            <SelectValue placeholder="Select marketplace integration" />
+          </SelectTrigger>
+          <SelectContent>
+            {candidates.map((candidate) => (
+              <SelectItem key={candidate.id} value={candidate.id}>
+                {candidate.name} ({candidate.provider})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {candidates.length === 0 ? (
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            Create an active {parentProvider ?? "marketplace"} integration
+            first.
+          </p>
+        ) : null}
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (field.kind === "select") {
+    const stringVal = typeof value === "string" ? value : "";
+    return (
+      <div className="space-y-1.5">
+        <label
+          htmlFor={inputId}
+          className="text-xs font-medium text-foreground"
+        >
+          {field.label}
+          {isRequired ? " *" : ""}
+        </label>
+        <Select
+          value={stringVal || undefined}
+          onValueChange={(nextVal) => {
+            if (nextVal !== null) {
+              onChange(field.key, nextVal);
+            }
+          }}
+        >
+          <SelectTrigger id={inputId} aria-invalid={Boolean(error)}>
+            <SelectValue placeholder={field.placeholder ?? "Select option"} />
+          </SelectTrigger>
+          <SelectContent>
+            {(field.options ?? []).map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (field.kind === "string-list") {
+    const listText = Array.isArray(value) ? value.join("\n") : "";
+    return (
+      <div className="space-y-1.5">
+        <label
+          htmlFor={inputId}
+          className="text-xs font-medium text-foreground"
+        >
+          {field.label}
+        </label>
+        <Textarea
+          id={inputId}
+          value={listText}
+          placeholder={field.placeholder ?? "One value per line"}
+          rows={3}
+          onChange={(e) =>
+            onChange(
+              field.key,
+              e.target.value
+                .split("\n")
+                .map((line) => line.trim())
+                .filter(Boolean),
+            )
+          }
+        />
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (field.kind === "key-value") {
+    const stringVal = typeof value === "string" ? value : "";
+    return (
+      <div className="space-y-1.5">
+        <label
+          htmlFor={inputId}
+          className="text-xs font-medium text-foreground"
+        >
+          {field.label}
+        </label>
+        <Textarea
+          id={inputId}
+          value={stringVal}
+          placeholder={field.placeholder ?? '{"key": "value"}'}
+          rows={3}
+          className="font-mono text-xs"
+          onChange={(e) => onChange(field.key, e.target.value)}
+        />
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const stringVal = typeof value === "string" ? value : "";
+  const isPassword = field.kind === "password" || field.secret === true;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={inputId} className="text-xs font-medium text-foreground">
+        {field.label}
+        {isRequired ? " *" : ""}
+      </label>
+      <Input
+        id={inputId}
+        type={isPassword ? "password" : "text"}
+        value={stringVal}
+        placeholder={
+          isEditMode && isPassword
+            ? "Leave blank to keep existing value"
+            : field.placeholder
+        }
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        onChange={(e) => onChange(field.key, e.target.value)}
+      />
+      {field.description ? (
+        <p className="text-xs text-muted-foreground">{field.description}</p>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

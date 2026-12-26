@@ -54,7 +54,7 @@ function hasScope(
   required: string,
 ): boolean {
   if (!scopes) {
-    return true;
+    return false;
   }
   return scopes.includes(required);
 }
@@ -184,6 +184,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
       paidCount,
       packedCount,
       dueTodayCount,
+      isTruncated: rows.length < toShipCount,
     };
   }, [ordersSummaryQuery.data]);
 
@@ -341,7 +342,8 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
                       <span className="text-3xl font-semibold tracking-tight text-foreground tabular-nums">
                         {orderMetrics.toShipCount}
                       </span>
-                      {orderMetrics.dueTodayCount > 0 ? (
+                      {!orderMetrics.isTruncated &&
+                      orderMetrics.dueTodayCount > 0 ? (
                         <Badge
                           variant="secondary"
                           className="border border-amber-500/30 bg-amber-500/15 font-medium text-amber-800 tabular-nums dark:text-amber-200"
@@ -398,7 +400,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
                   )}
 
                   <CardDescription className="tabular-nums">
-                    {ordersSummaryQuery.isPending
+                    {ordersSummaryQuery.isPending || orderMetrics.isTruncated
                       ? tOverview("packingStationDescriptionFallback")
                       : tOverview("packingBreakdown", {
                           awaitingLabel: orderMetrics.paidCount,

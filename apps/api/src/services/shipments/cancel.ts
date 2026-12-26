@@ -8,7 +8,10 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
-import type { IntegrationRegistry } from "@openbase/integrations-core";
+import {
+  IntegrationAuthorizationError,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
 import {
   IntegrationType,
@@ -17,18 +20,17 @@ import {
   resolveIntegrationBaseUrl,
   type CancelShipmentResponse,
 } from "@openbase/contracts";
-import { AllegroAuthorizationError } from "@openbase/integration-allegro";
 import {
   NotFoundError,
   UnprocessableEntityError,
 } from "../../lib/errors/domain-errors";
-import type { AllegroOAuthClientConfig } from "./allegro-credentials";
 import { resolveWzaContextByIntegrationId } from "./wza-context";
 
-export interface CancelShipmentDeps extends AllegroOAuthClientConfig {
+export interface CancelShipmentDeps {
   readonly db: DbClient;
   readonly getVault: () => CredentialVault;
   readonly registry: IntegrationRegistry;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 export async function cancelOrderShipment(
@@ -91,7 +93,7 @@ export async function cancelOrderShipment(
       : [shipmentRow.externalShipmentId];
 
   if (source === "ALLEGRO_WZA") {
-    const { decryptedCredentials: decrypted, wzaAdapter } =
+    const { decryptedCredentials: decrypted, courierAdapter } =
       await resolveWzaContextByIntegrationId({
         db,
         getVault,
@@ -100,15 +102,16 @@ export async function cancelOrderShipment(
         integrationId: shipmentRow.integrationId,
         mode: "wza",
         allowInactiveCourier: true,
+        env: deps.env,
       });
 
     for (const targetId of targetShipmentIds) {
       try {
-        await wzaAdapter.cancelWzaShipment(decrypted, targetId);
+        await courierAdapter.cancelShipment(decrypted, targetId);
       } catch (err: unknown) {
-        if (err instanceof AllegroAuthorizationError) {
+        if (err instanceof IntegrationAuthorizationError) {
           throw new UnprocessableEntityError(
-            "Linked Allegro integration lacks shipment permissions (allegro:api:shipments:write). Re-authorize Allegro.",
+            "Linked marketplace integration lacks shipment write permissions. Re-authorize the integration.",
           );
         }
         const msg = err instanceof Error ? err.message : String(err);

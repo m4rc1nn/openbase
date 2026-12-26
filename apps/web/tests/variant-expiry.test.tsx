@@ -68,9 +68,13 @@ const sampleVariant: ProductVariant = {
   totalReserved: 0,
   totalUnreserved: 10,
   totalSellable: 10,
+  safetyStock: 0,
+  plannedIncomingQuantity: 0,
+  sold30d: 0,
   nearestExpiresAt: "2027-01-15",
   nearExpiryQuantity: 4,
   listingsCount: 0,
+  usedInBundlesCount: 0,
   createdAt: "2026-11-28T12:00:00.000Z",
   updatedAt: "2026-11-28T12:00:00.000Z",
 };
@@ -308,7 +312,7 @@ describe("VariantLotsList and ProductMovementsTable expiry presentation", () => 
                 referenceType: InventoryReferenceType.MANUAL,
                 referenceId: null,
                 actorId: "user-1",
-                actorType: "user",
+                actorType: "USER",
                 createdAt: "2026-12-03T10:00:00.000Z",
               },
             ]}

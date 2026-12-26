@@ -1,4 +1,6 @@
 import {
+  HealthReadyResponseSchema,
+  isContractValue,
   resolveProblemType,
   type HealthCheckDetail,
   type HealthCheckStatus,
@@ -6,7 +8,7 @@ import {
   type HealthReadyResponse,
 } from "@openbase/contracts";
 import { API_PROXY_BASE, apiRequest } from "./client";
-import { ApiProblemError, isAbortError, isRecord } from "./errors";
+import { ApiProblemError, isAbortError } from "./errors";
 
 export type {
   HealthCheckDetail,
@@ -16,18 +18,7 @@ export type {
 };
 
 function isHealthReadyResponse(value: unknown): value is HealthReadyResponse {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const status = value["status"];
-  const checks = value["checks"];
-  return (
-    (status === "ready" || status === "degraded" || status === "unavailable") &&
-    isRecord(checks) &&
-    isRecord(checks["database"]) &&
-    isRecord(checks["temporal"]) &&
-    typeof value["timestamp"] === "string"
-  );
+  return isContractValue(HealthReadyResponseSchema, value);
 }
 
 export function getHealthLive(

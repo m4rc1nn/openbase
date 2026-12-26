@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
   integrations,
@@ -7,9 +6,11 @@ import {
   type DbClient,
 } from "@openbase/database";
 import {
-  verifyWebhookSignature,
-  type CredentialVault,
-} from "@openbase/security";
+  createHmacWebhookCapability,
+  defaultRegistry,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
+import type { CredentialVault } from "@openbase/security";
 import type { WebhookAckResponse } from "@openbase/contracts";
 import {
   BadRequestError,
@@ -36,70 +37,18 @@ export type WebhookSignatureVerifier = (options: {
   secret: string;
 }) => boolean;
 
-function getSingleHeader(
-  headers: Record<string, string | string[] | undefined>,
-  name: string,
-): string | undefined {
-  const value = headers[name.toLowerCase()];
-  if (typeof value === "string" && value.trim().length > 0) {
-    return value.trim();
-  }
-  return undefined;
-}
-
-const PROVIDER_SIGNATURE_HEADERS: Readonly<Record<string, readonly string[]>> =
-  {
-    ALLEGRO: ["x-allegro-signature", "x-webhook-signature"],
-    INPOST: ["x-inpost-signature", "x-webhook-signature"],
-  };
-
-function verifyHmacWithHeaders(
-  headerNames: readonly string[],
-): WebhookSignatureVerifier {
-  return ({ rawBody, headers, secret }) => {
-    for (const headerName of headerNames) {
-      const signature = getSingleHeader(headers, headerName);
-      if (signature) {
-        return verifyWebhookSignature(rawBody, signature, secret);
-      }
-    }
-    return false;
-  };
-}
-
-const DEFAULT_VERIFIER = verifyHmacWithHeaders(["x-webhook-signature"]);
-
-const PROVIDER_VERIFIERS: Readonly<Record<string, WebhookSignatureVerifier>> = {
-  ALLEGRO: verifyHmacWithHeaders(
-    PROVIDER_SIGNATURE_HEADERS.ALLEGRO ?? ["x-webhook-signature"],
-  ),
-  INPOST: verifyHmacWithHeaders(
-    PROVIDER_SIGNATURE_HEADERS.INPOST ?? ["x-webhook-signature"],
-  ),
-};
-
-function extractEventMetadata(
-  payload: Record<string, unknown>,
-  rawBody: Buffer | string,
-): { externalEventId: string; eventType: string } {
-  const rawId = payload.id ?? payload.eventId ?? payload.externalEventId;
-  const externalEventId =
-    typeof rawId === "string" && rawId.trim().length > 0
-      ? rawId.trim()
-      : createHash("sha256").update(rawBody).digest("hex");
-
-  const rawType = payload.type ?? payload.eventType ?? payload.event;
-  const eventType =
-    typeof rawType === "string" && rawType.trim().length > 0
-      ? rawType.trim()
-      : "WEBHOOK_EVENT";
-
-  return { externalEventId, eventType };
-}
+const DEFAULT_WEBHOOK_CAPABILITY = createHmacWebhookCapability({
+  signatureHeaders: ["x-webhook-signature"],
+  classifyWebhookEvent: (event) => ({
+    kind: "IGNORE",
+    reason: `No webhook plugin registered for event '${event.eventType}'.`,
+  }),
+});
 
 export function createDrizzleWebhooksService(
   db: DbClient,
   getVault: () => CredentialVault,
+  registry: IntegrationRegistry = defaultRegistry,
 ): WebhooksService {
   return {
     async ingestWebhook(
@@ -141,9 +90,10 @@ export function createDrizzleWebhooksService(
         );
       }
 
-      const verifier =
-        PROVIDER_VERIFIERS[normalizedProvider] ?? DEFAULT_VERIFIER;
-      const isValidSignature = verifier({
+      const webhookCapability =
+        registry.getPlugin(normalizedProvider)?.webhooks ??
+        DEFAULT_WEBHOOK_CAPABILITY;
+      const isValidSignature = webhookCapability.verifySignature({
         rawBody: input.rawBody,
         headers: input.headers,
         secret: webhookSecret,
@@ -153,10 +103,8 @@ export function createDrizzleWebhooksService(
         throw new UnauthorizedError("Invalid webhook signature.");
       }
 
-      const { externalEventId, eventType } = extractEventMetadata(
-        input.payload,
-        input.rawBody,
-      );
+      const { externalEventId, eventType } =
+        webhookCapability.extractEventMetadata(input.payload, input.rawBody);
 
       return db.transaction(async (tx) => {
         const [inserted] = await tx

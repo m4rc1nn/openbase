@@ -2,6 +2,8 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import {
   mapCarrierTrackingToShipmentStatus,
   OrderStatus,
+  type AuditActorType,
+  type ShipmentStatus,
 } from "@openbase/contracts";
 import type { DbClient } from "../client";
 import {
@@ -17,11 +19,11 @@ export interface PersistShipmentTrackingProgressParams {
   readonly accountId: string;
   readonly shipmentId: string;
   readonly orderId: string;
-  readonly currentShipmentStatus: string;
+  readonly currentShipmentStatus: ShipmentStatus;
   readonly trackingCode: string;
   readonly isDelivered: boolean;
   readonly actorId: string;
-  readonly actorType: "USER" | "SYSTEM" | "WORKFLOW" | "WEBHOOK";
+  readonly actorType: AuditActorType;
   readonly reason?: string;
   readonly now?: Date;
 }

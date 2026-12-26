@@ -1,21 +1,21 @@
 import { and, eq } from "drizzle-orm";
 import { integrations, type DbClient } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
-import type { IntegrationRegistry } from "@openbase/integrations-core";
-import { resolveEffectiveParentIntegrationId } from "@openbase/integrations-core";
+import {
+  resolveEffectiveParentIntegrationId,
+  type CourierAdapter,
+  type CourierProposalAndPickupCapability,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import {
   AddressSchema,
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  isContractValue,
   type Address,
 } from "@openbase/contracts";
-import { Value } from "@sinclair/typebox/value";
-import { AllegroWzaCourierAdapter } from "@openbase/integration-allegro";
-import {
-  resolveFreshAllegroCredentials,
-  type AllegroOAuthClientConfig,
-} from "./allegro-credentials";
+import { resolveFreshIntegrationCredentials } from "./integration-credentials";
 import {
   NotFoundError,
   UnprocessableEntityError,
@@ -25,21 +25,29 @@ export interface ResolvedWzaContext {
   readonly wzaIntegration?: typeof integrations.$inferSelect;
   readonly linkedMarketplace: typeof integrations.$inferSelect;
   readonly decryptedCredentials: Record<string, unknown>;
-  readonly wzaAdapter: AllegroWzaCourierAdapter;
-  readonly ownsAdapter: boolean;
+  readonly courierAdapter: CourierAdapter;
+  readonly courierExtras: CourierProposalAndPickupCapability;
   readonly defaultPickupAddress?: Address;
   readonly senderAddress?: Address;
 }
 
-export function resolveWzaAdapter(registry: IntegrationRegistry): {
-  readonly adapter: AllegroWzaCourierAdapter;
-  readonly ownsAdapter: boolean;
+export function resolveBoundCourierCapabilities(
+  registry: IntegrationRegistry,
+  provider: string = CoreIntegrationProvider.ALLEGRO_WZA,
+): {
+  readonly courierAdapter: CourierAdapter;
+  readonly courierExtras: CourierProposalAndPickupCapability;
 } {
-  const registered = registry.getCourier(CoreIntegrationProvider.ALLEGRO_WZA);
-  if (registered instanceof AllegroWzaCourierAdapter) {
-    return { adapter: registered, ownsAdapter: false };
+  const plugin = registry.getPlugin(provider);
+  const courierAdapter =
+    plugin?.courierAdapter ?? registry.getCourier(provider);
+  const courierExtras = plugin?.courierExtras;
+  if (!courierAdapter || !courierExtras) {
+    throw new UnprocessableEntityError(
+      `Courier plugin '${provider}' is not registered with required capabilities.`,
+    );
   }
-  return { adapter: new AllegroWzaCourierAdapter(), ownsAdapter: true };
+  return { courierAdapter, courierExtras };
 }
 
 export async function resolveWzaContextByIntegrationId(params: {
@@ -52,7 +60,7 @@ export async function resolveWzaContextByIntegrationId(params: {
   readonly expectedOrderIntegrationId?: string;
   readonly allowInactiveCourier?: boolean;
   readonly preloadedIntegration?: typeof integrations.$inferSelect;
-  readonly allegroOAuth?: AllegroOAuthClientConfig;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }): Promise<ResolvedWzaContext> {
   const {
     db,
@@ -64,7 +72,7 @@ export async function resolveWzaContextByIntegrationId(params: {
     expectedOrderIntegrationId,
     allowInactiveCourier = false,
     preloadedIntegration,
-    allegroOAuth,
+    env,
   } = params;
 
   let wzaIntegration: typeof integrations.$inferSelect | undefined;
@@ -79,7 +87,6 @@ export async function resolveWzaContextByIntegrationId(params: {
           eq(integrations.id, integrationId),
           eq(integrations.accountId, accountId),
           eq(integrations.type, IntegrationType.MARKETPLACE),
-          eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
           eq(integrations.status, IntegrationStatus.ACTIVE),
         ),
       )
@@ -105,18 +112,19 @@ export async function resolveWzaContextByIntegrationId(params: {
       throw new NotFoundError(`Integration '${integrationId}' was not found.`);
     }
 
-    const isWza =
+    const plugin = registry.getPlugin(integrationRow.provider);
+    const isBoundCourier =
       mode === "wza" ||
-      integrationRow.provider.toUpperCase() ===
-        CoreIntegrationProvider.ALLEGRO_WZA;
+      (integrationRow.type === IntegrationType.COURIER &&
+        plugin?.manifest.inheritsParentCredentials === true);
 
-    if (isWza) {
+    if (isBoundCourier) {
       if (
         !allowInactiveCourier &&
         integrationRow.status !== IntegrationStatus.ACTIVE
       ) {
         throw new UnprocessableEntityError(
-          `ALLEGRO_WZA integration '${integrationRow.id}' is not active.`,
+          `Courier integration '${integrationRow.id}' is not active.`,
         );
       }
       wzaIntegration = integrationRow;
@@ -125,7 +133,7 @@ export async function resolveWzaContextByIntegrationId(params: {
 
       if (!linkedId) {
         throw new UnprocessableEntityError(
-          "ALLEGRO_WZA integration is missing parentIntegrationId.",
+          `Courier integration '${integrationRow.provider}' is missing parentIntegrationId.`,
         );
       }
 
@@ -146,7 +154,6 @@ export async function resolveWzaContextByIntegrationId(params: {
             eq(integrations.id, linkedId),
             eq(integrations.accountId, accountId),
             eq(integrations.type, IntegrationType.MARKETPLACE),
-            eq(integrations.provider, CoreIntegrationProvider.ALLEGRO),
             eq(integrations.status, IntegrationStatus.ACTIVE),
           ),
         )
@@ -154,19 +161,17 @@ export async function resolveWzaContextByIntegrationId(params: {
 
       if (!foundMarketplace) {
         throw new UnprocessableEntityError(
-          `Linked active ALLEGRO marketplace integration '${linkedId}' was not found.`,
+          `Linked active marketplace integration '${linkedId}' was not found.`,
         );
       }
       linkedMarketplace = foundMarketplace;
     } else {
       if (
         integrationRow.type !== IntegrationType.MARKETPLACE ||
-        integrationRow.provider.toUpperCase() !==
-          CoreIntegrationProvider.ALLEGRO ||
         integrationRow.status !== IntegrationStatus.ACTIVE
       ) {
         throw new UnprocessableEntityError(
-          `Linked active ALLEGRO marketplace integration '${integrationId}' was not found.`,
+          `Linked active marketplace integration '${integrationId}' was not found.`,
         );
       }
       linkedMarketplace = integrationRow;
@@ -175,7 +180,7 @@ export async function resolveWzaContextByIntegrationId(params: {
 
   if (!linkedMarketplace) {
     throw new NotFoundError(
-      "Linked active ALLEGRO marketplace integration was not found.",
+      "Linked active marketplace integration was not found.",
     );
   }
 
@@ -188,33 +193,42 @@ export async function resolveWzaContextByIntegrationId(params: {
     );
   }
 
-  const decryptedCredentials = await resolveFreshAllegroCredentials({
+  const decryptedCredentials = await resolveFreshIntegrationCredentials({
     db,
     getVault,
+    registry,
     integration: linkedMarketplace,
-    oauth: allegroOAuth,
+    env,
   });
 
   let defaultPickupAddress: Address | undefined;
   let senderAddress: Address | undefined;
   if (wzaIntegration) {
     if (
-      Value.Check(AddressSchema, wzaIntegration.config["defaultPickupAddress"])
+      isContractValue(
+        AddressSchema,
+        wzaIntegration.config["defaultPickupAddress"],
+      )
     ) {
       defaultPickupAddress = wzaIntegration.config["defaultPickupAddress"];
     }
-    if (Value.Check(AddressSchema, wzaIntegration.config["senderAddress"])) {
+    if (
+      isContractValue(AddressSchema, wzaIntegration.config["senderAddress"])
+    ) {
       senderAddress = wzaIntegration.config["senderAddress"];
     }
   }
 
-  const { adapter: wzaAdapter, ownsAdapter } = resolveWzaAdapter(registry);
+  const { courierAdapter, courierExtras } = resolveBoundCourierCapabilities(
+    registry,
+    wzaIntegration?.provider ?? CoreIntegrationProvider.ALLEGRO_WZA,
+  );
   return {
     wzaIntegration,
     linkedMarketplace,
     decryptedCredentials,
-    wzaAdapter,
-    ownsAdapter,
+    courierAdapter,
+    courierExtras,
     defaultPickupAddress,
     senderAddress,
   };

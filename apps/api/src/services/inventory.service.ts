@@ -38,8 +38,10 @@ import {
   computeUnreservedStock,
   InventoryMovementType,
   InventoryReferenceType,
+  OrderStatus,
   isValidIsoCalendarDate,
   OUTBOX_WORKFLOW_MAP,
+  toAuditActorType,
   type BulkStockAdjustmentItemResult,
   type BulkStockAdjustmentRequest,
   type BulkStockAdjustmentResponse,
@@ -70,6 +72,18 @@ import {
   mapInventoryDomainError,
 } from "../lib/inventory/errors";
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
+
+const ORDER_STATUS_LOOKUP: Readonly<
+  Record<(typeof orders.$inferSelect)["status"], OrderStatus>
+> = {
+  NEW: OrderStatus.NEW,
+  PAID: OrderStatus.PAID,
+  PACKED: OrderStatus.PACKED,
+  DISPATCHED: OrderStatus.DISPATCHED,
+  DELIVERED: OrderStatus.DELIVERED,
+  CANCELLED: OrderStatus.CANCELLED,
+  RETURNED: OrderStatus.RETURNED,
+};
 
 export interface InventoryService {
   listInventoryLevels(
@@ -290,7 +304,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           return applyStockAdjustmentInTx(tx, {
             accountId: auth.accountId,
             actorId: auth.actorId,
-            actorType: auth.actorType,
+            actorType: toAuditActorType(auth.actorType),
             idempotencyKey,
             input,
           });
@@ -343,7 +357,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
             applyStockAdjustmentInTx(tx, {
               accountId: auth.accountId,
               actorId: auth.actorId,
-              actorType: auth.actorType,
+              actorType: toAuditActorType(auth.actorType),
               input: item,
             }),
           );
@@ -558,7 +572,9 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
         orderId: row.reservation.orderId,
         orderItemId: row.reservation.orderItemId,
         externalOrderId: row.externalOrderId ?? undefined,
-        orderStatus: row.orderStatus ?? undefined,
+        orderStatus: row.orderStatus
+          ? ORDER_STATUS_LOOKUP[row.orderStatus]
+          : undefined,
         variantId: row.reservation.variantId,
         quantity: row.reservation.quantity,
         status: row.reservation.status,

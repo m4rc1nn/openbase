@@ -1,5 +1,41 @@
 import { Type, type Static } from "@sinclair/typebox";
 
+export const AUDIT_ACTOR_TYPES = [
+  "USER",
+  "API_KEY",
+  "SYSTEM",
+  "WORKFLOW",
+  "WEBHOOK",
+] as const;
+export type AuditActorType = (typeof AUDIT_ACTOR_TYPES)[number];
+export const AuditActorTypeSchema = Type.Union([
+  Type.Literal("USER"),
+  Type.Literal("API_KEY"),
+  Type.Literal("SYSTEM"),
+  Type.Literal("WORKFLOW"),
+  Type.Literal("WEBHOOK"),
+]);
+
+export function toAuditActorType(
+  actorType: "user" | "api_key",
+): "USER" | "API_KEY" {
+  return actorType === "user" ? "USER" : "API_KEY";
+}
+
+export const SHIPMENT_STATUSES = [
+  "CREATED",
+  "CANCELLED",
+  "IN_TRANSIT",
+  "DELIVERED",
+] as const;
+export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
+export const ShipmentStatusSchema = Type.Union([
+  Type.Literal("CREATED"),
+  Type.Literal("CANCELLED"),
+  Type.Literal("IN_TRANSIT"),
+  Type.Literal("DELIVERED"),
+]);
+
 export const UuidParamSchema = Type.Object(
   {
     id: Type.String({ format: "uuid" }),

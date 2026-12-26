@@ -325,9 +325,9 @@ export function ProductsCatalog() {
         { header: "Sellable", accessor: (v) => v.totalSellable },
         {
           header: "Planned Incoming",
-          accessor: (v) => v.plannedIncomingQuantity ?? 0,
+          accessor: (v) => v.plannedIncomingQuantity,
         },
-        { header: "Sold 30d", accessor: (v) => v.sold30d ?? 0 },
+        { header: "Sold 30d", accessor: (v) => v.sold30d },
         { header: "Min Stock Alert", accessor: (v) => v.minStockAlert ?? "" },
         { header: "Nearest Expiry", accessor: (v) => v.nearestExpiresAt ?? "" },
       ]);

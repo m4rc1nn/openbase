@@ -1,3 +1,4 @@
+import type { OrderMetadata } from "./order-metadata";
 import { PaymentStatus } from "./orders";
 
 export type CodBlockCode =
@@ -39,10 +40,10 @@ export type CodResolutionResult =
     };
 
 export interface CodResolvableOrder {
-  readonly paymentStatus: PaymentStatus | string;
+  readonly paymentStatus: PaymentStatus;
   readonly totalGross: string | number;
   readonly currency: string;
-  readonly metadata?: Readonly<Record<string, unknown>> | null;
+  readonly metadata?: OrderMetadata | null;
 }
 
 export interface ResolveCodAmountOptions {
@@ -53,12 +54,8 @@ export interface ResolveCodAmountOptions {
   readonly supportedCurrencies?: readonly string[];
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function normalizeCurrency(value: unknown): string | null {
-  if (typeof value !== "string") {
+function normalizeCurrency(value: string | null | undefined): string | null {
+  if (!value) {
     return null;
   }
   const normalized = value.trim().toUpperCase();
@@ -68,7 +65,9 @@ function normalizeCurrency(value: unknown): string | null {
   return normalized;
 }
 
-function parseMoneyToMinorUnits(value: unknown): number | null {
+function parseMoneyToMinorUnits(
+  value: string | number | null | undefined,
+): number | null {
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
       return null;
@@ -90,7 +89,7 @@ function parseMoneyToMinorUnits(value: unknown): number | null {
 }
 
 function parseOptionalMoneyToMinorUnits(
-  value: unknown,
+  value: string | number | null | undefined,
 ):
   | { readonly present: false }
   | { readonly present: true; readonly minor: number | null } {
@@ -102,8 +101,8 @@ function parseOptionalMoneyToMinorUnits(
 
 /**
  * Deterministically resolves the exact Cash-on-Delivery (COD) amount due on
- * delivery. Never blindly falls back to `order.totalGross` when verified
- * settlement details are missing or inconsistent.
+ * delivery from canonical `metadata.codSettlement`. Never blindly falls back
+ * to `order.totalGross` when verified settlement details are missing or inconsistent.
  */
 export function resolveCodAmountDue(
   order: CodResolvableOrder,
@@ -119,7 +118,7 @@ export function resolveCodAmountDue(
       isCod: true,
       status: "BLOCKED",
       code: "UNSUPPORTED_CURRENCY",
-      currency: String(order.currency ?? ""),
+      currency: order.currency,
       reason:
         "Order currency is missing or invalid; COD amount cannot be determined safely.",
     };
@@ -151,293 +150,142 @@ export function resolveCodAmountDue(
     };
   }
 
-  const metadata = isPlainRecord(order.metadata) ? order.metadata : {};
-
-  // Path 1: Explicit channel-agnostic `metadata.codSettlement` structure.
-  const rawSettlement = metadata["codSettlement"];
-  if (rawSettlement !== undefined && rawSettlement !== null) {
-    if (!isPlainRecord(rawSettlement)) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason:
-          "Order COD settlement metadata is malformed; verify the payable COD amount before dispatching.",
-      };
-    }
-
-    const settlementCurrency = normalizeCurrency(rawSettlement["currency"]);
-    if (!settlementCurrency || settlementCurrency !== orderCurrency) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "CURRENCY_MISMATCH",
-        currency: orderCurrency,
-        reason: `COD settlement currency '${String(rawSettlement["currency"] ?? "")}' does not match order currency '${orderCurrency}'.`,
-      };
-    }
-
-    const totalDueMinor = parseMoneyToMinorUnits(rawSettlement["totalDue"]);
-    if (totalDueMinor === null || totalDueMinor < 0) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason:
-          "COD settlement totalDue is missing or invalid; verify the payable COD amount before dispatching.",
-      };
-    }
-
-    const paidParsed = parseOptionalMoneyToMinorUnits(
-      rawSettlement["paidAmount"],
-    );
-    if (
-      paidParsed.present &&
-      (paidParsed.minor === null || paidParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "COD settlement paidAmount is invalid.",
-      };
-    }
-    const paidMinor = paidParsed.present ? (paidParsed.minor ?? 0) : 0;
-
-    const codBookedParsed = parseOptionalMoneyToMinorUnits(
-      rawSettlement["codBookedAmount"],
-    );
-    if (
-      codBookedParsed.present &&
-      (codBookedParsed.minor === null || codBookedParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "COD settlement codBookedAmount is invalid.",
-      };
-    }
-    const codBookedMinor = codBookedParsed.present
-      ? (codBookedParsed.minor ?? 0)
-      : 0;
-
-    const shippingParsed = parseOptionalMoneyToMinorUnits(
-      rawSettlement["shippingCost"],
-    );
-    if (
-      shippingParsed.present &&
-      (shippingParsed.minor === null || shippingParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "COD settlement shippingCost is invalid.",
-      };
-    }
-
-    const discountParsed = parseOptionalMoneyToMinorUnits(
-      rawSettlement["discountAmount"],
-    );
-    if (
-      discountParsed.present &&
-      (discountParsed.minor === null || discountParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "COD settlement discountAmount is invalid.",
-      };
-    }
-
-    if (Math.abs(totalDueMinor - orderTotalGrossMinor) > 1) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "AMOUNT_DISCREPANCY",
-        currency: orderCurrency,
-        reason: `Order total (${(orderTotalGrossMinor / 100).toFixed(2)} ${orderCurrency}) does not match COD settlement total (${(totalDueMinor / 100).toFixed(2)} ${orderCurrency}).`,
-      };
-    }
-
-    const outstandingMinor = totalDueMinor - paidMinor - codBookedMinor;
-    if (outstandingMinor <= 0) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "ZERO_OR_NEGATIVE_OUTSTANDING",
-        currency: orderCurrency,
-        reason:
-          "Calculated COD amount due on delivery is 0.00 or less after subtracting recorded payments. Verify payment status before dispatching.",
-      };
-    }
-
+  const settlement = order.metadata?.codSettlement;
+  if (!settlement) {
     return {
       isCod: true,
-      status: "RESOLVED",
-      amount: outstandingMinor / 100,
-      amountMinor: outstandingMinor,
+      status: "BLOCKED",
+      code: "UNVERIFIED_COD_AMOUNT",
       currency: orderCurrency,
-      breakdown: {
-        totalDueMinor,
-        paidMinor,
-        codBookedMinor,
-        deliveryCostMinor: shippingParsed.present ? shippingParsed.minor : null,
-        discountMinor: discountParsed.present ? discountParsed.minor : null,
-        outstandingMinor,
-      },
+      reason:
+        "Verified COD settlement breakdown (shipping, discounts, and partial payments) is missing for this order. Re-sync the order or verify the exact COD amount before creating a shipment.",
     };
   }
 
-  // Path 2: Allegro checkout-form settlement metadata (`allegroTotalToPayAmount`,
-  // which already accounts for items, delivery cost, and discounts/vouchers).
-  const rawAllegroTotal = metadata["allegroTotalToPayAmount"];
-  if (rawAllegroTotal !== undefined && rawAllegroTotal !== null) {
-    const allegroTotalMinor = parseMoneyToMinorUnits(rawAllegroTotal);
-    if (allegroTotalMinor === null || allegroTotalMinor < 0) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason:
-          "Allegro totalToPay amount is invalid; COD amount cannot be determined safely.",
-      };
-    }
-
-    const currencyFields: ReadonlyArray<readonly [string, unknown]> = [
-      ["allegroTotalToPayCurrency", metadata["allegroTotalToPayCurrency"]],
-      ["allegroDeliveryCostCurrency", metadata["allegroDeliveryCostCurrency"]],
-      ["allegroPaidCurrency", metadata["allegroPaidCurrency"]],
-      ["allegroCodBookedCurrency", metadata["allegroCodBookedCurrency"]],
-    ];
-
-    for (const [fieldName, rawCurrency] of currencyFields) {
-      if (
-        rawCurrency === undefined ||
-        rawCurrency === null ||
-        rawCurrency === ""
-      ) {
-        continue;
-      }
-      const parsedCurrency = normalizeCurrency(rawCurrency);
-      if (!parsedCurrency || parsedCurrency !== orderCurrency) {
-        return {
-          isCod: true,
-          status: "BLOCKED",
-          code: "CURRENCY_MISMATCH",
-          currency: orderCurrency,
-          reason: `Payment currency mismatch in '${fieldName}' (${String(rawCurrency)}) vs order currency '${orderCurrency}'.`,
-        };
-      }
-    }
-
-    if (Math.abs(allegroTotalMinor - orderTotalGrossMinor) > 1) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "AMOUNT_DISCREPANCY",
-        currency: orderCurrency,
-        reason: `Order total (${(orderTotalGrossMinor / 100).toFixed(2)} ${orderCurrency}) does not match marketplace totalToPay (${(allegroTotalMinor / 100).toFixed(2)} ${orderCurrency}).`,
-      };
-    }
-
-    const paidParsed = parseOptionalMoneyToMinorUnits(
-      metadata["allegroPaidAmount"],
-    );
-    if (
-      paidParsed.present &&
-      (paidParsed.minor === null || paidParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "Allegro paidAmount metadata is invalid.",
-      };
-    }
-    const paidMinor = paidParsed.present ? (paidParsed.minor ?? 0) : 0;
-
-    const codBookedParsed = parseOptionalMoneyToMinorUnits(
-      metadata["allegroCodBookedAmount"],
-    );
-    if (
-      codBookedParsed.present &&
-      (codBookedParsed.minor === null || codBookedParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "Allegro codBookedAmount metadata is invalid.",
-      };
-    }
-    const codBookedMinor = codBookedParsed.present
-      ? (codBookedParsed.minor ?? 0)
-      : 0;
-
-    const deliveryParsed = parseOptionalMoneyToMinorUnits(
-      metadata["allegroDeliveryCostAmount"],
-    );
-    if (
-      deliveryParsed.present &&
-      (deliveryParsed.minor === null || deliveryParsed.minor < 0)
-    ) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "INVALID_AMOUNT",
-        currency: orderCurrency,
-        reason: "Allegro delivery cost metadata is invalid.",
-      };
-    }
-
-    const outstandingMinor = allegroTotalMinor - paidMinor - codBookedMinor;
-    if (outstandingMinor <= 0) {
-      return {
-        isCod: true,
-        status: "BLOCKED",
-        code: "ZERO_OR_NEGATIVE_OUTSTANDING",
-        currency: orderCurrency,
-        reason:
-          "Calculated COD amount due on delivery is 0.00 or less after subtracting recorded payments. Verify payment status before dispatching.",
-      };
-    }
-
+  const settlementCurrency = normalizeCurrency(settlement.currency);
+  if (!settlementCurrency || settlementCurrency !== orderCurrency) {
     return {
       isCod: true,
-      status: "RESOLVED",
-      amount: outstandingMinor / 100,
-      amountMinor: outstandingMinor,
+      status: "BLOCKED",
+      code: "CURRENCY_MISMATCH",
       currency: orderCurrency,
-      breakdown: {
-        totalDueMinor: allegroTotalMinor,
-        paidMinor,
-        codBookedMinor,
-        deliveryCostMinor: deliveryParsed.present ? deliveryParsed.minor : null,
-        discountMinor: null,
-        outstandingMinor,
-      },
+      reason: `COD settlement currency '${settlement.currency}' does not match order currency '${orderCurrency}'.`,
     };
   }
 
-  // Never blindly fall back to `order.totalGross` without verified settlement breakdown.
+  const totalDueMinor = parseMoneyToMinorUnits(settlement.totalDue);
+  if (totalDueMinor === null || totalDueMinor < 0) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "INVALID_AMOUNT",
+      currency: orderCurrency,
+      reason:
+        "COD settlement totalDue is missing or invalid; verify the payable COD amount before dispatching.",
+    };
+  }
+
+  const paidParsed = parseOptionalMoneyToMinorUnits(settlement.paidAmount);
+  if (
+    paidParsed.present &&
+    (paidParsed.minor === null || paidParsed.minor < 0)
+  ) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "INVALID_AMOUNT",
+      currency: orderCurrency,
+      reason: "COD settlement paidAmount is invalid.",
+    };
+  }
+  const paidMinor = paidParsed.present ? (paidParsed.minor ?? 0) : 0;
+
+  const codBookedParsed = parseOptionalMoneyToMinorUnits(
+    settlement.codBookedAmount,
+  );
+  if (
+    codBookedParsed.present &&
+    (codBookedParsed.minor === null || codBookedParsed.minor < 0)
+  ) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "INVALID_AMOUNT",
+      currency: orderCurrency,
+      reason: "COD settlement codBookedAmount is invalid.",
+    };
+  }
+  const codBookedMinor = codBookedParsed.present
+    ? (codBookedParsed.minor ?? 0)
+    : 0;
+
+  const shippingParsed = parseOptionalMoneyToMinorUnits(
+    settlement.shippingCost,
+  );
+  if (
+    shippingParsed.present &&
+    (shippingParsed.minor === null || shippingParsed.minor < 0)
+  ) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "INVALID_AMOUNT",
+      currency: orderCurrency,
+      reason: "COD settlement shippingCost is invalid.",
+    };
+  }
+
+  const discountParsed = parseOptionalMoneyToMinorUnits(
+    settlement.discountAmount,
+  );
+  if (
+    discountParsed.present &&
+    (discountParsed.minor === null || discountParsed.minor < 0)
+  ) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "INVALID_AMOUNT",
+      currency: orderCurrency,
+      reason: "COD settlement discountAmount is invalid.",
+    };
+  }
+
+  if (Math.abs(totalDueMinor - orderTotalGrossMinor) > 1) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "AMOUNT_DISCREPANCY",
+      currency: orderCurrency,
+      reason: `Order total (${(orderTotalGrossMinor / 100).toFixed(2)} ${orderCurrency}) does not match COD settlement total (${(totalDueMinor / 100).toFixed(2)} ${orderCurrency}).`,
+    };
+  }
+
+  const outstandingMinor = totalDueMinor - paidMinor - codBookedMinor;
+  if (outstandingMinor <= 0) {
+    return {
+      isCod: true,
+      status: "BLOCKED",
+      code: "ZERO_OR_NEGATIVE_OUTSTANDING",
+      currency: orderCurrency,
+      reason:
+        "Calculated COD amount due on delivery is 0.00 or less after subtracting recorded payments. Verify payment status before dispatching.",
+    };
+  }
+
   return {
     isCod: true,
-    status: "BLOCKED",
-    code: "UNVERIFIED_COD_AMOUNT",
+    status: "RESOLVED",
+    amount: outstandingMinor / 100,
+    amountMinor: outstandingMinor,
     currency: orderCurrency,
-    reason:
-      "Verified COD settlement breakdown (shipping, discounts, and partial payments) is missing for this order. Re-sync the order or verify the exact COD amount before creating a shipment.",
+    breakdown: {
+      totalDueMinor,
+      paidMinor,
+      codBookedMinor,
+      deliveryCostMinor: shippingParsed.present ? shippingParsed.minor : null,
+      discountMinor: discountParsed.present ? discountParsed.minor : null,
+      outstandingMinor,
+    },
   };
 }

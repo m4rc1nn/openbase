@@ -4,12 +4,15 @@ import {
   LabelFormat,
   parseShipmentMetadata,
   resolveIntegrationBaseUrl,
+  type ShipmentMetadata,
 } from "@openbase/contracts";
-import { AllegroAuthorizationError } from "@openbase/integration-allegro";
-import type { IntegrationRegistry } from "@openbase/integrations-core";
+import {
+  IntegrationAuthorizationError,
+  IntegrationNotFoundError,
+  type IntegrationRegistry,
+} from "@openbase/integrations-core";
 import type { CredentialVault } from "@openbase/security";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
-import type { AllegroOAuthClientConfig } from "./allegro-credentials";
 import { lookupWzaShipmentIds, pollPendingWzaCommands } from "./wza-commands";
 import { resolveWzaContextByIntegrationId } from "./wza-context";
 
@@ -19,19 +22,18 @@ export interface LiveLabelShipmentRow {
   readonly integrationId: string;
   readonly externalShipmentId: string;
   readonly carrier: string;
-  readonly labelFormat: string | null;
-  readonly metadata: Record<string, unknown>;
+  readonly labelFormat: "PDF" | "ZPL" | "EPL" | null;
+  readonly metadata: ShipmentMetadata;
 }
 
-function toLabelFormat(format: string | null | undefined): LabelFormat {
-  switch (format?.trim().toUpperCase()) {
-    case "ZPL":
-      return LabelFormat.ZPL;
-    case "EPL":
-      return LabelFormat.EPL;
-    default:
-      return LabelFormat.PDF;
-  }
+const LABEL_FORMAT_MAP: Readonly<Record<"PDF" | "ZPL" | "EPL", LabelFormat>> = {
+  PDF: LabelFormat.PDF,
+  ZPL: LabelFormat.ZPL,
+  EPL: LabelFormat.EPL,
+};
+
+function toLabelFormat(format: "PDF" | "ZPL" | "EPL" | null): LabelFormat {
+  return format ? LABEL_FORMAT_MAP[format] : LabelFormat.PDF;
 }
 
 export async function fetchLiveShipmentLabel(params: {
@@ -40,10 +42,9 @@ export async function fetchLiveShipmentLabel(params: {
   readonly registry: IntegrationRegistry;
   readonly accountId: string;
   readonly shipmentRow: LiveLabelShipmentRow;
-  readonly allegroOAuth?: AllegroOAuthClientConfig;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }> {
-  const { db, getVault, registry, accountId, shipmentRow, allegroOAuth } =
-    params;
+  const { db, getVault, registry, accountId, shipmentRow, env } = params;
   const source = parseShipmentMetadata(shipmentRow.metadata).source;
 
   let buffer: Buffer;
@@ -56,8 +57,9 @@ export async function fetchLiveShipmentLabel(params: {
       orderId: shipmentRow.orderId,
       externalShipmentId: shipmentRow.externalShipmentId,
       metadata: shipmentRow.metadata,
+      registry,
     });
-    const { decryptedCredentials, wzaAdapter, ownsAdapter } =
+    const { decryptedCredentials, courierAdapter, courierExtras } =
       await resolveWzaContextByIntegrationId({
         db,
         getVault,
@@ -66,7 +68,7 @@ export async function fetchLiveShipmentLabel(params: {
         integrationId: shipmentRow.integrationId,
         mode: source === "ALLEGRO_WZA" ? "wza" : "marketplace",
         allowInactiveCourier: true,
-        allegroOAuth,
+        env,
       });
 
     try {
@@ -75,29 +77,47 @@ export async function fetchLiveShipmentLabel(params: {
           ? lookup.ids
           : await pollPendingWzaCommands({
               db,
-              wzaAdapter,
+              courierExtras,
               credentials: decryptedCredentials,
               accountId,
               shipmentRow,
               pending: lookup.pending,
+              registry,
             });
-      buffer = await wzaAdapter.downloadWzaLabelA6Pdf(
-        decryptedCredentials,
-        wzaIds,
-      );
-      format = LabelFormat.PDF;
-    } catch (err: unknown) {
-      if (err instanceof UnprocessableEntityError) throw err;
-      if (err instanceof AllegroAuthorizationError) {
+      if (courierExtras.downloadBatchLabels) {
+        const result = await courierExtras.downloadBatchLabels(
+          decryptedCredentials,
+          wzaIds,
+          LabelFormat.PDF,
+        );
+        buffer = result.buffer;
+        format = result.format;
+      } else if (courierAdapter.downloadLabel && wzaIds[0]) {
+        const result = await courierAdapter.downloadLabel(
+          decryptedCredentials,
+          wzaIds[0],
+          LabelFormat.PDF,
+        );
+        buffer = result.buffer;
+        format = result.format;
+      } else {
         throw new UnprocessableEntityError(
-          "Linked Allegro integration lacks permission to download shipping labels. Re-authorize Allegro in Integrations.",
+          `Automatic label retrieval is not supported for carrier '${shipmentRow.carrier}'.`,
         );
       }
-      throw new UnprocessableEntityError(
-        "Could not retrieve the shipping label from Allegro. The label may have expired or been cancelled.",
-      );
-    } finally {
-      if (ownsAdapter) wzaAdapter.destroy();
+    } catch (err: unknown) {
+      if (err instanceof UnprocessableEntityError) throw err;
+      if (err instanceof IntegrationAuthorizationError) {
+        throw new UnprocessableEntityError(
+          "Linked marketplace integration lacks permission to download shipping labels. Re-authorize in Integrations.",
+        );
+      }
+      if (err instanceof IntegrationNotFoundError) {
+        throw new UnprocessableEntityError(
+          "Could not retrieve the shipping label from the carrier. The label may have expired or been cancelled.",
+        );
+      }
+      throw err;
     }
   } else {
     const [integrationRow] = await db
@@ -137,10 +157,14 @@ export async function fetchLiveShipmentLabel(params: {
       );
       buffer = result.buffer;
       format = result.format;
-    } catch {
-      throw new UnprocessableEntityError(
-        `Could not retrieve the shipping label from ${shipmentRow.carrier}. The label may have expired or the courier account may need attention.`,
-      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      if (/\b(404|410)\b/.test(msg)) {
+        throw new UnprocessableEntityError(
+          `Could not retrieve the shipping label from ${shipmentRow.carrier}. The label may have expired or been cancelled.`,
+        );
+      }
+      throw err;
     }
   }
 

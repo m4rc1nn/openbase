@@ -43,26 +43,22 @@ export interface ImportRunsService {
   ): Promise<ImportRun>;
 }
 
-function toImportRunStatus(status: string): ImportRunStatus {
-  switch (status) {
-    case "RUNNING":
-      return ImportRunStatus.RUNNING;
-    case "COMPLETED":
-      return ImportRunStatus.COMPLETED;
-    case "PARTIALLY_COMPLETED":
-      return ImportRunStatus.PARTIALLY_COMPLETED;
-    case "FAILED":
-      return ImportRunStatus.FAILED;
-    default:
-      return ImportRunStatus.PENDING;
-  }
-}
+const IMPORT_RUN_STATUS_MAP: Readonly<
+  Record<(typeof importRuns.$inferSelect)["status"], ImportRunStatus>
+> = {
+  PENDING: ImportRunStatus.PENDING,
+  RUNNING: ImportRunStatus.RUNNING,
+  COMPLETED: ImportRunStatus.COMPLETED,
+  PARTIALLY_COMPLETED: ImportRunStatus.PARTIALLY_COMPLETED,
+  FAILED: ImportRunStatus.FAILED,
+};
 
-function toSkuPolicy(policy: string): SkuMappingPolicy {
-  return policy === SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU
-    ? SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU
-    : SkuMappingPolicy.GENERATE_INTERNAL;
-}
+const SKU_MAPPING_POLICY_MAP: Readonly<
+  Record<(typeof importRuns.$inferSelect)["skuMappingPolicy"], SkuMappingPolicy>
+> = {
+  GENERATE_INTERNAL: SkuMappingPolicy.GENERATE_INTERNAL,
+  USE_EXTERNAL_ID_AS_SKU: SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU,
+};
 
 function toImportRunDto(row: typeof importRuns.$inferSelect): ImportRun {
   return {
@@ -70,8 +66,8 @@ function toImportRunDto(row: typeof importRuns.$inferSelect): ImportRun {
     accountId: row.accountId,
     integrationId: row.integrationId,
     importInitialStock: row.importInitialStock,
-    skuMappingPolicy: toSkuPolicy(row.skuMappingPolicy),
-    status: toImportRunStatus(row.status),
+    skuMappingPolicy: SKU_MAPPING_POLICY_MAP[row.skuMappingPolicy],
+    status: IMPORT_RUN_STATUS_MAP[row.status],
     totalOffers: row.totalOffers,
     processedOffers: row.processedOffers,
     createdProducts: row.createdProducts,

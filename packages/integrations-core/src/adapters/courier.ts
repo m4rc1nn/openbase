@@ -52,4 +52,6 @@ export interface CourierAdapter {
     shipmentId: string,
     format?: LabelFormat,
   ): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }>;
+
+  destroy?(): void;
 }

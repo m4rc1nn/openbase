@@ -9,6 +9,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { OrderItemMetadata } from "@openbase/contracts";
 import { orders } from "./orders";
 import { generateUuidV7 } from "../uuid";
 
@@ -37,7 +38,7 @@ export const orderItems = pgTable(
       .default("23.00")
       .notNull(),
     metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
+      .$type<OrderItemMetadata>()
       .default({})
       .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })

@@ -13,7 +13,7 @@ export interface InPostClientConfig {
 }
 
 export class InPostBaseClient extends BaseHttpClient {
-  readonly token: string;
+  private currentToken: string;
   readonly organizationId: string;
 
   constructor(config: InPostClientConfig) {
@@ -25,8 +25,16 @@ export class InPostBaseClient extends BaseHttpClient {
       rateLimiter: config.rateLimiter,
       defaultRateLimit: { maxRequestsPerInterval: 10, intervalMs: 1000 },
     });
-    this.token = config.token;
+    this.currentToken = config.token;
     this.organizationId = config.organizationId;
+  }
+
+  get token(): string {
+    return this.currentToken;
+  }
+
+  setToken(token: string): void {
+    this.currentToken = token;
   }
 
   override async fetch(
@@ -35,7 +43,7 @@ export class InPostBaseClient extends BaseHttpClient {
   ): Promise<Response> {
     const headers = new Headers(init?.headers);
     if (!headers.has("Authorization")) {
-      headers.set("Authorization", `Bearer ${this.token}`);
+      headers.set("Authorization", `Bearer ${this.currentToken}`);
     }
     return super.fetch(url, {
       ...init,

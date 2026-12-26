@@ -345,12 +345,12 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
       buyerMessage: "Proszę o szybką wysyłkę",
       dispatchDeadline: "2099-12-06T15:00:00.000Z",
       metadata: {
-        allegroTotalToPayAmount: "149.90",
-        allegroTotalToPayCurrency: "PLN",
-        allegroDeliveryCostAmount: "10.00",
-        allegroDeliveryCostCurrency: "PLN",
-        allegroPaidAmount: "0.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "149.90",
+          currency: "PLN",
+          shippingCost: "10.00",
+          paidAmount: "0.00",
+        },
       },
     };
 
@@ -836,10 +836,11 @@ describe("Stage 1 UI safety guards", () => {
           error: "Carrier cancel timeout",
           occurredAt: "2026-12-05T10:02:00.000Z",
         },
-        allegroTotalToPayAmount: "149.90",
-        allegroTotalToPayCurrency: "PLN",
-        allegroPaidAmount: "20.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "149.90",
+          currency: "PLN",
+          paidAmount: "20.00",
+        },
       },
     };
 
@@ -970,10 +971,11 @@ describe("OrdersBlockList and view toggle", () => {
         },
       ],
       metadata: {
-        allegroTotalToPayAmount: "149.90",
-        allegroTotalToPayCurrency: "PLN",
-        allegroPaidAmount: "0.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "149.90",
+          currency: "PLN",
+          paidAmount: "0.00",
+        },
       },
     };
 

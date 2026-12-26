@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { RateLimiter } from "../src/resilience/rate-limiter";
+import {
+  RateLimiter,
+  RateLimiterDestroyedError,
+} from "../src/resilience/rate-limiter";
 
 describe("RateLimiter (Token Bucket Throttling)", () => {
   beforeEach(() => {
@@ -48,19 +51,20 @@ describe("RateLimiter (Token Bucket Throttling)", () => {
     limiter.destroy();
   });
 
-  it("flushes pending requests when destroyed", async () => {
+  it("rejects pending requests when destroyed", async () => {
     const limiter = new RateLimiter(1, 1000);
     await limiter.acquire();
 
-    let flushed = false;
-    const pendingAcquire = limiter.acquire().then(() => {
-      flushed = true;
-    });
+    const pendingAcquire = limiter.acquire();
 
     expect(limiter.getQueueLength()).toBe(1);
     limiter.destroy();
 
-    await pendingAcquire;
-    expect(flushed).toBe(true);
+    await expect(pendingAcquire).rejects.toBeInstanceOf(
+      RateLimiterDestroyedError,
+    );
+    await expect(limiter.acquire()).rejects.toBeInstanceOf(
+      RateLimiterDestroyedError,
+    );
   });
 });

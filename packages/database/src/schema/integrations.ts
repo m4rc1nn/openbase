@@ -11,11 +11,15 @@ import {
   check,
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
-import type { EncryptedCredentialsDto } from "@openbase/contracts";
+import {
+  INTEGRATION_STATUSES,
+  INTEGRATION_TYPES,
+  type EncryptedCredentialsDto,
+  type IntegrationConfig,
+} from "@openbase/contracts";
 import { generateUuidV7 } from "../uuid";
 
-export const INTEGRATION_TYPES = ["MARKETPLACE", "COURIER", "INVOICE"] as const;
-export const INTEGRATION_STATUSES = ["ACTIVE", "INACTIVE", "ERROR"] as const;
+export { INTEGRATION_STATUSES, INTEGRATION_TYPES };
 
 export const integrations = pgTable(
   "integrations",
@@ -34,10 +38,7 @@ export const integrations = pgTable(
     encryptedCredentials: jsonb("encrypted_credentials")
       .$type<EncryptedCredentialsDto>()
       .notNull(),
-    config: jsonb("config")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
+    config: jsonb("config").$type<IntegrationConfig>().default({}).notNull(),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

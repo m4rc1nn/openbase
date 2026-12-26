@@ -25,15 +25,15 @@ import {
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
   type CancelShipmentResponse,
+  type CreatePickupRequest,
+  type CreatePickupResponse,
+  type DeliveryProposalsResponse,
   type DispatchShipmentRequest,
   type DispatchShipmentResponse,
+  type PickupProposalsRequest,
+  type PickupProposalsResponse,
   type ShipmentDispatchStatusResponse,
   type ShipmentTrackingResponse,
-  type WzaCreatePickupRequest,
-  type WzaCreatePickupResponse,
-  type WzaDeliveryProposalsResponse,
-  type WzaPickupProposalsRequest,
-  type WzaPickupProposalsResponse,
 } from "@openbase/contracts";
 import {
   getBatchShipmentLabelsStream,
@@ -42,12 +42,13 @@ import {
   type ShipmentLabelStream,
 } from "./shipments/label-stream";
 import { getShipmentTrackingStatus } from "./shipments/tracking";
+import { PAYMENT_STATUS_MAP } from "./orders/queries-and-mappers";
 import { cancelOrderShipment } from "./shipments/cancel";
 import {
-  createWzaPickupOperation,
-  downloadWzaProtocolPdfOperation,
-  getWzaDeliveryProposalsOperation,
-  getWzaPickupProposalsOperation,
+  createPickupOperation,
+  downloadProtocolPdfOperation,
+  getDeliveryProposalsOperation,
+  getPickupProposalsOperation,
 } from "./shipments/wza-operations";
 import {
   ConflictError,
@@ -80,27 +81,27 @@ export interface ShipmentsService {
     auth: AuthContext,
     orderId: string,
   ): Promise<ShipmentTrackingResponse>;
-  getWzaDeliveryProposals(
+  getDeliveryProposals(
     auth: AuthContext,
     orderId: string,
     courierIntegrationId?: string,
-  ): Promise<WzaDeliveryProposalsResponse>;
+  ): Promise<DeliveryProposalsResponse>;
   cancelShipment(
     auth: AuthContext,
     orderId: string,
   ): Promise<CancelShipmentResponse>;
-  downloadWzaProtocolPdf(
+  downloadProtocolPdf(
     auth: AuthContext,
     orderIds: readonly string[],
   ): Promise<ShipmentLabelStream>;
-  getWzaPickupProposals(
+  getPickupProposals(
     auth: AuthContext,
-    input: WzaPickupProposalsRequest,
-  ): Promise<WzaPickupProposalsResponse>;
-  createWzaPickup(
+    input: PickupProposalsRequest,
+  ): Promise<PickupProposalsResponse>;
+  createPickup(
     auth: AuthContext,
-    input: WzaCreatePickupRequest,
-  ): Promise<WzaCreatePickupResponse>;
+    input: CreatePickupRequest,
+  ): Promise<CreatePickupResponse>;
 }
 
 const LABEL_FORMATS: ReadonlySet<unknown> = new Set(Object.values(LabelFormat));
@@ -119,16 +120,25 @@ export function createDrizzleShipmentsService(
   registry: IntegrationRegistry = defaultRegistry,
   options: {
     readonly temporalInspector?: TemporalWorkflowInspector;
+    readonly env?: Readonly<Record<string, string | undefined>>;
     readonly allegroClientId?: string;
     readonly allegroClientSecret?: string;
   } = {},
 ): ShipmentsService {
+  const mergedEnv: Readonly<Record<string, string | undefined>> = {
+    ...(options.allegroClientId
+      ? { ALLEGRO_CLIENT_ID: options.allegroClientId }
+      : {}),
+    ...(options.allegroClientSecret
+      ? { ALLEGRO_CLIENT_SECRET: options.allegroClientSecret }
+      : {}),
+    ...options.env,
+  };
   const sharedDeps = {
     db,
     getVault,
     registry,
-    allegroClientId: options.allegroClientId,
-    allegroClientSecret: options.allegroClientSecret,
+    env: mergedEnv,
   };
   return {
     async dispatchShipment(
@@ -151,14 +161,18 @@ export function createDrizzleShipmentsService(
           .limit(1);
 
         if (existingOutbox) {
-          if (existingOutbox.payload.requestHash !== requestHash) {
+          const payload = existingOutbox.payload;
+          if (
+            !("requestHash" in payload) ||
+            payload.requestHash !== requestHash
+          ) {
             throw new ConflictError(
               `Idempotency-Key '${idempotencyKey}' was already used with a different payload.`,
             );
           }
           const existingCourierId =
-            typeof existingOutbox.payload.courierIntegrationId === "string"
-              ? existingOutbox.payload.courierIntegrationId
+            typeof payload.courierIntegrationId === "string"
+              ? payload.courierIntegrationId
               : (input.courierIntegrationId ?? null);
           return {
             dispatchId: existingOutbox.id,
@@ -364,12 +378,20 @@ export function createDrizzleShipmentsService(
           );
         }
 
-        const codResolution = resolveCodAmountDue(order, {
-          supportedCurrencies: courier
-            ? getCourierProviderDescriptor(courier.provider)
-                .supportedCodCurrencies
-            : undefined,
-        });
+        const codResolution = resolveCodAmountDue(
+          {
+            paymentStatus: PAYMENT_STATUS_MAP[order.paymentStatus],
+            totalGross: order.totalGross,
+            currency: order.currency,
+            metadata: order.metadata,
+          },
+          {
+            supportedCurrencies: courier
+              ? getCourierProviderDescriptor(courier.provider)
+                  .supportedCodCurrencies
+              : undefined,
+          },
+        );
         if (codResolution.status === "BLOCKED") {
           throw new UnprocessableEntityError(codResolution.reason);
         }
@@ -561,10 +583,7 @@ export function createDrizzleShipmentsService(
         registry,
         auth,
         orderId,
-        allegroOAuth: {
-          allegroClientId: options.allegroClientId,
-          allegroClientSecret: options.allegroClientSecret,
-        },
+        env: mergedEnv,
       });
     },
 
@@ -578,10 +597,7 @@ export function createDrizzleShipmentsService(
         registry,
         auth,
         orderIds,
-        allegroOAuth: {
-          allegroClientId: options.allegroClientId,
-          allegroClientSecret: options.allegroClientSecret,
-        },
+        env: mergedEnv,
       });
     },
 
@@ -592,12 +608,12 @@ export function createDrizzleShipmentsService(
       return getShipmentTrackingStatus(sharedDeps, auth, orderId);
     },
 
-    async getWzaDeliveryProposals(
+    async getDeliveryProposals(
       auth: AuthContext,
       orderId: string,
       courierIntegrationId?: string,
-    ): Promise<WzaDeliveryProposalsResponse> {
-      return getWzaDeliveryProposalsOperation(
+    ): Promise<DeliveryProposalsResponse> {
+      return getDeliveryProposalsOperation(
         sharedDeps,
         auth,
         orderId,
@@ -612,25 +628,25 @@ export function createDrizzleShipmentsService(
       return cancelOrderShipment(sharedDeps, auth, orderId);
     },
 
-    async downloadWzaProtocolPdf(
+    async downloadProtocolPdf(
       auth: AuthContext,
       orderIds: readonly string[],
     ): Promise<ShipmentLabelStream> {
-      return downloadWzaProtocolPdfOperation(sharedDeps, auth, orderIds);
+      return downloadProtocolPdfOperation(sharedDeps, auth, orderIds);
     },
 
-    async getWzaPickupProposals(
+    async getPickupProposals(
       auth: AuthContext,
-      input: WzaPickupProposalsRequest,
-    ): Promise<WzaPickupProposalsResponse> {
-      return getWzaPickupProposalsOperation(sharedDeps, auth, input);
+      input: PickupProposalsRequest,
+    ): Promise<PickupProposalsResponse> {
+      return getPickupProposalsOperation(sharedDeps, auth, input);
     },
 
-    async createWzaPickup(
+    async createPickup(
       auth: AuthContext,
-      input: WzaCreatePickupRequest,
-    ): Promise<WzaCreatePickupResponse> {
-      return createWzaPickupOperation(sharedDeps, auth, input);
+      input: CreatePickupRequest,
+    ): Promise<CreatePickupResponse> {
+      return createPickupOperation(sharedDeps, auth, input);
     },
   };
 }
