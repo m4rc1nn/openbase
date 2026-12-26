@@ -375,6 +375,7 @@ export function createDrizzleIntegrationsService(
             assertValidProviderCredentials(
               existing.provider,
               input.credentials,
+              registry,
             );
           }
 

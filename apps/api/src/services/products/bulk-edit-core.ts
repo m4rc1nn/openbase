@@ -26,7 +26,9 @@ const PRODUCT_STATUS_MAP: Readonly<
   ARCHIVED: ProductStatus.ARCHIVED,
 };
 
-function toProductStatus(raw: (typeof products.$inferSelect)["status"]): ProductStatus {
+function toProductStatus(
+  raw: (typeof products.$inferSelect)["status"],
+): ProductStatus {
   return PRODUCT_STATUS_MAP[raw];
 }
 

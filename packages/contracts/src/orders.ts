@@ -5,10 +5,7 @@ import {
   CursorPageInfoSchema,
   ShipmentStatusSchema,
 } from "./common";
-import {
-  OrderItemMetadataSchema,
-  OrderMetadataSchema,
-} from "./order-metadata";
+import { OrderItemMetadataSchema, OrderMetadataSchema } from "./order-metadata";
 
 export const AddressSchema = Type.Object(
   {

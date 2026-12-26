@@ -74,10 +74,7 @@ import {
 import { decodeOrdersCursor, encodeOrdersCursor } from "./orders.service";
 
 const ORDER_STATUS_LOOKUP: Readonly<
-  Record<
-    (typeof orders.$inferSelect)["status"],
-    OrderStatus
-  >
+  Record<(typeof orders.$inferSelect)["status"], OrderStatus>
 > = {
   NEW: OrderStatus.NEW,
   PAID: OrderStatus.PAID,

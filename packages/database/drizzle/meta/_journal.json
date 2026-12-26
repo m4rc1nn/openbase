@@ -197,6 +197,13 @@
       "when": 1798285550831,
       "tag": "0027_brainy_roland_deschain",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798302736700,
+      "tag": "0028_migrate_variant_sku_generated",
+      "breakpoints": true
     }
   ]
 }

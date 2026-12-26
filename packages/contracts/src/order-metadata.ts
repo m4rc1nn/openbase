@@ -119,7 +119,9 @@ function trimToNull(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function normalizeIsoTimestamp(value: string | null | undefined): string | null {
+function normalizeIsoTimestamp(
+  value: string | null | undefined,
+): string | null {
   const trimmed = trimToNull(value);
   if (!trimmed) {
     return null;

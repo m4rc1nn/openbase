@@ -68,7 +68,9 @@ function toIsoDate(date: Date): string {
 function parseRequiredMoney(value: string | number): number {
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(parsed)) {
-    throw new Error(`Invalid numeric money value in database: '${String(value)}'`);
+    throw new Error(
+      `Invalid numeric money value in database: '${String(value)}'`,
+    );
   }
   return parsed;
 }
@@ -573,7 +575,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
       for (const line of lineItems) {
         const ord = orderById.get(line.orderId);
         if (!ord) continue;
-        const lineGross = parseRequiredMoney(line.unitPriceGross) * line.quantity;
+        const lineGross =
+          parseRequiredMoney(line.unitPriceGross) * line.quantity;
         const vatRate = parseRequiredMoney(line.vatRate);
         const lineNet =
           vatRate > 0 ? lineGross / (1 + vatRate / 100) : lineGross;

@@ -48,10 +48,7 @@ export interface FailImportRunActivityInput {
 const offersActivityLogger = pino({ name: "temporal-worker:offers" });
 
 const SKU_MAPPING_POLICY_MAP: Readonly<
-  Record<
-    "GENERATE_INTERNAL" | "USE_EXTERNAL_ID_AS_SKU",
-    SkuMappingPolicy
-  >
+  Record<"GENERATE_INTERNAL" | "USE_EXTERNAL_ID_AS_SKU", SkuMappingPolicy>
 > = {
   GENERATE_INTERNAL: SkuMappingPolicy.GENERATE_INTERNAL,
   USE_EXTERNAL_ID_AS_SKU: SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU,
