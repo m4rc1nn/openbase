@@ -167,10 +167,11 @@ describe("createDrizzleShipmentsService Stage 1 safety guards", () => {
         totalGross: "165.80",
         currency: "PLN",
         metadata: {
-          allegroTotalToPayAmount: "165.80",
-          allegroTotalToPayCurrency: "PLN",
-          allegroPaidAmount: "15.80",
-          allegroPaidCurrency: "PLN",
+          codSettlement: {
+            totalDue: "165.80",
+            currency: "PLN",
+            paidAmount: "15.80",
+          },
         },
       },
     });

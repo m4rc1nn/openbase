@@ -38,6 +38,7 @@ import {
   type ProductListing,
   type ProductSummary,
   type ProductVariant,
+  type VariantAttributes,
   type VariantBundleUsage,
 } from "@openbase/contracts";
 import { UnprocessableEntityError } from "../../lib/errors/domain-errors";
@@ -45,7 +46,7 @@ import { resolveMarketplaceOfferUrl } from "../marketplace-offers.service";
 
 export function normalizeVariantAttributesOrThrow(
   attributes: Record<string, unknown> | undefined,
-): Record<string, unknown> {
+): VariantAttributes {
   if (!attributes) {
     return {};
   }
@@ -56,10 +57,17 @@ export function normalizeVariantAttributesOrThrow(
   return result.value;
 }
 
-export function toProductStatus(status: string): ProductStatus {
-  return status === ProductStatus.ARCHIVED
-    ? ProductStatus.ARCHIVED
-    : ProductStatus.ACTIVE;
+const PRODUCT_STATUS_MAP: Readonly<
+  Record<(typeof products.$inferSelect)["status"], ProductStatus>
+> = {
+  ACTIVE: ProductStatus.ACTIVE,
+  ARCHIVED: ProductStatus.ARCHIVED,
+};
+
+export function toProductStatus(
+  status: (typeof products.$inferSelect)["status"],
+): ProductStatus {
+  return PRODUCT_STATUS_MAP[status];
 }
 
 export function toProductListingDto(
@@ -602,7 +610,7 @@ export async function hydrateProductSummaries(
     let totalSellable: number;
     let bundleComponents: BundleComponentSummary[] | undefined;
     let bundleBottleneck: BundleStockBottleneck | null | undefined;
-    let usedInBundlesCount: number | undefined;
+    let usedInBundlesCount = 0;
     let usedInBundles: VariantBundleUsage[] | undefined;
 
     if (isBundle) {
@@ -712,7 +720,7 @@ export async function hydrateProductSummaries(
       daysOfStockLeft: computeDaysOfStockLeft(totalSellable, sold30d),
       lastSoldAt: metrics?.lastSoldAt ?? null,
       ...(isBundle ? { bundleComponents, bundleBottleneck } : {}),
-      ...(usedInBundlesCount !== undefined ? { usedInBundlesCount } : {}),
+      usedInBundlesCount,
       ...(usedInBundles !== undefined ? { usedInBundles } : {}),
       nearestExpiresAt: expiry?.nearestExpiresAt ?? null,
       nearExpiryQuantity: expiry?.nearExpiryQuantity ?? 0,

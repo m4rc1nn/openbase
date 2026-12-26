@@ -40,6 +40,7 @@ import {
   ProductStockStatus,
   ProductVariantKind,
   StorageVariantSort,
+  toAuditActorType,
   type BulkEditProductsPreviewRequest,
   type BulkEditProductsPreviewResponse,
   type BulkEditProductsRequest,
@@ -1377,7 +1378,7 @@ export function createDrizzleProductsService(
               await applyStockAdjustmentInTx(tx, {
                 accountId: auth.accountId,
                 actorId: auth.actorId,
-                actorType: auth.actorType,
+                actorType: toAuditActorType(auth.actorType),
                 movementTypeOverride: InventoryMovementType.OPENING_BALANCE,
                 input: {
                   mode: "DELTA",
@@ -1855,7 +1856,7 @@ export function createDrizzleProductsService(
             await applyStockAdjustmentInTx(tx, {
               accountId: auth.accountId,
               actorId: auth.actorId,
-              actorType: auth.actorType,
+              actorType: toAuditActorType(auth.actorType),
               movementTypeOverride: InventoryMovementType.OPENING_BALANCE,
               input: {
                 mode: "DELTA",

@@ -4,6 +4,7 @@ import {
   LabelFormat,
   parseShipmentMetadata,
   resolveIntegrationBaseUrl,
+  type ShipmentMetadata,
 } from "@openbase/contracts";
 import {
   AllegroApiError,
@@ -22,19 +23,20 @@ export interface LiveLabelShipmentRow {
   readonly integrationId: string;
   readonly externalShipmentId: string;
   readonly carrier: string;
-  readonly labelFormat: string | null;
-  readonly metadata: Record<string, unknown>;
+  readonly labelFormat: "PDF" | "ZPL" | "EPL" | null;
+  readonly metadata: ShipmentMetadata;
 }
 
-function toLabelFormat(format: string | null | undefined): LabelFormat {
-  switch (format?.trim().toUpperCase()) {
-    case "ZPL":
-      return LabelFormat.ZPL;
-    case "EPL":
-      return LabelFormat.EPL;
-    default:
-      return LabelFormat.PDF;
-  }
+const LABEL_FORMAT_MAP: Readonly<
+  Record<"PDF" | "ZPL" | "EPL", LabelFormat>
+> = {
+  PDF: LabelFormat.PDF,
+  ZPL: LabelFormat.ZPL,
+  EPL: LabelFormat.EPL,
+};
+
+function toLabelFormat(format: "PDF" | "ZPL" | "EPL" | null): LabelFormat {
+  return format ? LABEL_FORMAT_MAP[format] : LabelFormat.PDF;
 }
 
 export async function fetchLiveShipmentLabel(params: {

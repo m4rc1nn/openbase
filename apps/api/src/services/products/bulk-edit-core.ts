@@ -19,10 +19,15 @@ import {
 class CoreRowConflictError extends Error {}
 class CoreRowValidationError extends Error {}
 
-function toProductStatus(raw: string): ProductStatus {
-  return raw === ProductStatus.ARCHIVED
-    ? ProductStatus.ARCHIVED
-    : ProductStatus.ACTIVE;
+const PRODUCT_STATUS_MAP: Readonly<
+  Record<(typeof products.$inferSelect)["status"], ProductStatus>
+> = {
+  ACTIVE: ProductStatus.ACTIVE,
+  ARCHIVED: ProductStatus.ARCHIVED,
+};
+
+function toProductStatus(raw: (typeof products.$inferSelect)["status"]): ProductStatus {
+  return PRODUCT_STATUS_MAP[raw];
 }
 
 async function loadLatestCoreValues(

@@ -299,8 +299,7 @@ export function ProductExpandedRow({
                     {tExpanded("tabs.sets", {
                       count:
                         variant.usedInBundles?.length ??
-                        variant.usedInBundlesCount ??
-                        0,
+                        variant.usedInBundlesCount,
                     })}
                   </Button>
                   <Button

@@ -1,5 +1,11 @@
 import { Type, type Static } from "@sinclair/typebox";
 
+export const WEBHOOK_STATUSES = [
+  "PENDING",
+  "PROCESSED",
+  "FAILED",
+  "IGNORED",
+] as const;
 export enum WebhookEventStatus {
   PENDING = "PENDING",
   PROCESSED = "PROCESSED",

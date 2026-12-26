@@ -12,8 +12,10 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { Value } from "@sinclair/typebox/value";
 import {
   BulkEditEntityType,
+  BulkEditProductsResponseSchema,
   ProductStatus,
   ProductVariantKind,
   type BulkEditCoreProductPreviewRow,
@@ -41,13 +43,7 @@ import { hydrateProductSummaries } from "./hydration";
 function isBulkEditProductsResponse(
   value: unknown,
 ): value is BulkEditProductsResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "results" in value &&
-    Array.isArray(value.results) &&
-    "updatedCount" in value
-  );
+  return Value.Check(BulkEditProductsResponseSchema, value);
 }
 
 export async function bulkUpdateProductStatusOperation(

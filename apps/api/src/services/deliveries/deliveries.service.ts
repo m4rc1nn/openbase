@@ -35,6 +35,7 @@ import {
   isValidIsoCalendarDate,
   ProductStatus,
   ProductVariantKind,
+  toAuditActorType,
   type CreateDeliveryRequest,
   type DeliveriesQuery,
   type DeliveryDetail,
@@ -1247,7 +1248,7 @@ export function createDrizzleDeliveriesService(
               plannedAt,
               receivedAt: null,
               notes: normalizeOptionalText(input.notes),
-              createdByUserId: auth.actorId,
+              createdByUserId: auth.actorType === "user" ? auth.actorId : null,
               idempotencyKey: trimmedKey,
               requestHash,
               createdAt: now,
@@ -1348,7 +1349,7 @@ export function createDrizzleDeliveriesService(
             ),
             receivedAt,
             notes: normalizeOptionalText(input.notes),
-            createdByUserId: auth.actorId,
+            createdByUserId: auth.actorType === "user" ? auth.actorId : null,
             idempotencyKey: trimmedKey,
             requestHash,
             createdAt: now,
@@ -1418,7 +1419,7 @@ export function createDrizzleDeliveriesService(
               referenceType: InventoryReferenceType.DELIVERY,
               referenceId: createdDelivery.id,
               actorId: auth.actorId,
-              actorType: auth.actorType,
+              actorType: toAuditActorType(auth.actorType),
             })
             .returning();
 
@@ -1757,7 +1758,7 @@ export function createDrizzleDeliveriesService(
               referenceType: InventoryReferenceType.DELIVERY,
               referenceId: receivedDelivery.id,
               actorId: auth.actorId,
-              actorType: auth.actorType,
+              actorType: toAuditActorType(auth.actorType),
             })
             .returning();
 
@@ -1897,7 +1898,7 @@ export function createDrizzleDeliveriesService(
                 plannedAt,
                 receivedAt: null,
                 notes: `Remainder from ${existingDelivery.number}`,
-                createdByUserId: auth.actorId,
+                createdByUserId: auth.actorType === "user" ? auth.actorId : null,
                 createdAt: now,
                 updatedAt: now,
               })
@@ -2383,7 +2384,7 @@ export function createDrizzleDeliveriesService(
               referenceType: InventoryReferenceType.DELIVERY,
               referenceId: existingDelivery.id,
               actorId: auth.actorId,
-              actorType: auth.actorType,
+              actorType: toAuditActorType(auth.actorType),
             });
           }
         };
@@ -2432,7 +2433,7 @@ export function createDrizzleDeliveriesService(
               referenceType: InventoryReferenceType.DELIVERY,
               referenceId: existingDelivery.id,
               actorId: auth.actorId,
-              actorType: auth.actorType,
+              actorType: toAuditActorType(auth.actorType),
             })
             .returning();
 
@@ -2541,7 +2542,7 @@ export function createDrizzleDeliveriesService(
             referenceType: InventoryReferenceType.DELIVERY,
             referenceId: existingDelivery.id,
             actorId: auth.actorId,
-            actorType: auth.actorType,
+            actorType: toAuditActorType(auth.actorType),
           });
         }
 
@@ -2801,7 +2802,7 @@ export function createDrizzleDeliveriesService(
             referenceType: InventoryReferenceType.DELIVERY,
             referenceId: existingDelivery.id,
             actorId: auth.actorId,
-            actorType: auth.actorType,
+            actorType: toAuditActorType(auth.actorType),
           });
         }
 

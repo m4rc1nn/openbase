@@ -4,6 +4,7 @@ import {
   extractOrderItemImageUrl,
   extractOrderItemOfferId,
   OrderStatus,
+  type AuditActorType,
   type CreateOrderRequest,
 } from "@openbase/contracts";
 import {
@@ -27,7 +28,6 @@ import {
   reserveOrderInventoryInTx,
   type DbClient,
 } from "@openbase/database";
-import { isRecord } from "@openbase/integrations-core";
 import type { ActivityContext } from "../context";
 import {
   mergeOrderMetadataWithConflict,
@@ -39,6 +39,14 @@ import type {
   PersistOrdersActivityInput,
   PersistOrdersActivityOutput,
 } from "./types";
+
+function parseOptionalDispatchDeadline(value: string | undefined): Date | null {
+  if (!value) {
+    return null;
+  }
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : new Date(ms);
+}
 
 export async function persistOrdersInTx(
   tx: DbTransaction,
@@ -475,6 +483,11 @@ export async function persistOrdersInTx(
           customerName: order.customerName,
           customerEmail: order.customerEmail,
           customerPhone: order.customerPhone || null,
+          buyerLogin: order.metadata?.buyerLogin ?? null,
+          deliveryMethod: order.metadata?.deliveryMethod ?? null,
+          dispatchDeadline: parseOptionalDispatchDeadline(
+            order.metadata?.dispatchDeadline,
+          ),
           deliveryAddress: order.deliveryAddress,
           invoiceAddress: order.invoiceAddress || null,
           pickupPointId: order.pickupPointId || null,
@@ -506,10 +519,10 @@ export async function persistOrdersInTx(
     const newOrderHistoryEntries: Array<{
       orderId: string;
       accountId: string;
-      previousStatus: string;
-      newStatus: string;
+      previousStatus: (typeof orderStatusHistory.$inferInsert)["previousStatus"];
+      newStatus: (typeof orderStatusHistory.$inferInsert)["newStatus"];
       actorId: string;
-      actorType: string;
+      actorType: AuditActorType;
       reason: string;
     }> = [];
 
@@ -640,11 +653,15 @@ export async function persistOrdersInTx(
       });
 
       if (warnings.length > 0) {
-        const baseMeta = isRecord(order.metadata) ? { ...order.metadata } : {};
-        baseMeta["inventoryWarnings"] = warnings;
         await tx
           .update(orders)
-          .set({ metadata: baseMeta, updatedAt: now })
+          .set({
+            metadata: {
+              ...order.metadata,
+              inventoryWarnings: warnings.map((w) => ({ ...w })),
+            },
+            updatedAt: now,
+          })
           .where(eq(orders.id, orderId));
       }
     }
@@ -712,10 +729,10 @@ export async function persistOrdersInTx(
     const statusHistoryBatch: Array<{
       orderId: string;
       accountId: string;
-      previousStatus: string;
-      newStatus: string;
+      previousStatus: (typeof orderStatusHistory.$inferInsert)["previousStatus"];
+      newStatus: (typeof orderStatusHistory.$inferInsert)["newStatus"];
       actorId: string;
-      actorType: string;
+      actorType: AuditActorType;
       reason: string;
     }> = [];
 
@@ -747,6 +764,11 @@ export async function persistOrdersInTx(
           customerName: order.customerName,
           customerEmail: order.customerEmail,
           customerPhone: order.customerPhone || null,
+          buyerLogin: mergedMetadata.buyerLogin ?? null,
+          deliveryMethod: mergedMetadata.deliveryMethod ?? null,
+          dispatchDeadline: parseOptionalDispatchDeadline(
+            mergedMetadata.dispatchDeadline,
+          ),
           deliveryAddress: order.deliveryAddress,
           invoiceAddress: order.invoiceAddress || null,
           pickupPointId: order.pickupPointId || null,
@@ -771,14 +793,12 @@ export async function persistOrdersInTx(
           reason: `${marketplaceLabel} sync updated status from ${existing.status} to ${resolution.status}.`,
         });
       } else if (resolution.conflict) {
-        const prevMeta = isRecord(existing.metadata) ? existing.metadata : {};
-        const prevConflict = prevMeta["marketplaceConflict"];
+        const prevConflict = existing.metadata?.marketplaceConflict;
         const isDuplicateConflict =
-          isRecord(prevConflict) &&
-          prevConflict["type"] === resolution.conflict.type &&
-          prevConflict["existingStatus"] ===
-            resolution.conflict.existingStatus &&
-          prevConflict["incomingStatus"] === resolution.conflict.incomingStatus;
+          prevConflict !== undefined &&
+          prevConflict.type === resolution.conflict.type &&
+          prevConflict.existingStatus === resolution.conflict.existingStatus &&
+          prevConflict.incomingStatus === resolution.conflict.incomingStatus;
 
         if (!isDuplicateConflict) {
           statusHistoryBatch.push({
@@ -838,21 +858,24 @@ export async function persistOrdersInTx(
         } catch (err) {
           if (err instanceof InventoryDomainError) {
             const existingWarnings = Array.isArray(
-              mergedMetadata["inventoryWarnings"],
+              mergedMetadata.inventoryWarnings,
             )
-              ? mergedMetadata["inventoryWarnings"]
+              ? mergedMetadata.inventoryWarnings
               : [];
-            mergedMetadata["inventoryWarnings"] = [
-              ...existingWarnings,
-              {
-                code: err.code,
-                message: err.message,
-                detectedAt: nowIso,
-              },
-            ];
+            const updatedMetadata = {
+              ...mergedMetadata,
+              inventoryWarnings: [
+                ...existingWarnings,
+                {
+                  code: err.code,
+                  message: err.message,
+                  detectedAt: nowIso,
+                },
+              ],
+            };
             await tx
               .update(orders)
-              .set({ metadata: mergedMetadata, updatedAt: now })
+              .set({ metadata: updatedMetadata, updatedAt: now })
               .where(eq(orders.id, existing.id));
           } else {
             throw err;
@@ -876,13 +899,8 @@ export async function persistOrdersInTx(
         }> = [];
 
         for (const incomingItem of order.items ?? []) {
-          const incomingMeta = isRecord(incomingItem.metadata)
-            ? incomingItem.metadata
-            : {};
-          const rawIncomingOfferId =
-            incomingMeta["externalOfferId"] ?? incomingMeta["allegroOfferId"];
           const incomingOfferId =
-            typeof rawIncomingOfferId === "string" ? rawIncomingOfferId : null;
+            incomingItem.metadata?.externalOfferId ?? null;
 
           const match = existingBySku.get(incomingItem.sku);
           if (match) {
@@ -961,7 +979,7 @@ export async function persistOrdersInTx(
               .set({
                 metadata: {
                   ...mergedMetadata,
-                  inventoryWarnings: warnings,
+                  inventoryWarnings: warnings.map((w) => ({ ...w })),
                 },
                 updatedAt: now,
               })
@@ -1066,7 +1084,7 @@ export async function backfillMissingOrderStatusHistory(
         previousStatus: row.status,
         newStatus: row.status,
         actorId: "sync-orders",
-        actorType: "WORKFLOW",
+        actorType: "WORKFLOW" as const,
         reason: `Order imported from ${providerLabel} with status ${row.status}${fulfillmentSuffix}.`,
         createdAt: row.externalCreatedAt ?? row.createdAt,
       };

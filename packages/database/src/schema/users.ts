@@ -10,10 +10,11 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { ROLES } from "@openbase/authorization";
+import { USER_STATUSES } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
-export const USER_STATUSES = ["ACTIVE", "DISABLED"] as const;
+export { USER_STATUSES };
 export type UserStatusDb = (typeof USER_STATUSES)[number];
 
 export const users = pgTable(

@@ -1,8 +1,7 @@
 import pino from "pino";
 import { Context } from "@temporalio/activity";
 import { sanitizeErrorMessage } from "@openbase/security";
-import { OrderStatus } from "@openbase/contracts";
-import { isRecord } from "@openbase/integrations-core";
+import { OrderStatus, type OrderMetadata } from "@openbase/contracts";
 import type {
   InboundStatusResolution,
   MarketplaceConflictWarning,
@@ -132,13 +131,13 @@ export function resolveOrderSyncSince(options: {
 }
 
 export function mergeOrderMetadataWithConflict(
-  existingMetadata: unknown,
-  incomingMetadata: unknown,
+  existingMetadata: OrderMetadata | null | undefined,
+  incomingMetadata: OrderMetadata | null | undefined,
   conflict?: MarketplaceConflictWarning,
-): Record<string, unknown> {
-  const base = isRecord(existingMetadata) ? { ...existingMetadata } : {};
-  const incoming = isRecord(incomingMetadata) ? incomingMetadata : {};
-  const merged: Record<string, unknown> = {
+): OrderMetadata {
+  const base: OrderMetadata = existingMetadata ? { ...existingMetadata } : {};
+  const incoming: OrderMetadata = incomingMetadata ?? {};
+  const merged: OrderMetadata = {
     ...base,
     ...incoming,
   };
@@ -147,19 +146,23 @@ export function mergeOrderMetadataWithConflict(
     return merged;
   }
 
-  const existingConflict = base["marketplaceConflict"];
+  const existingConflict = base.marketplaceConflict;
   if (
-    isRecord(existingConflict) &&
-    existingConflict["type"] === conflict.type &&
-    existingConflict["existingStatus"] === conflict.existingStatus &&
-    existingConflict["incomingStatus"] === conflict.incomingStatus
+    existingConflict &&
+    existingConflict.type === conflict.type &&
+    existingConflict.existingStatus === conflict.existingStatus &&
+    existingConflict.incomingStatus === conflict.incomingStatus
   ) {
-    merged["marketplaceConflict"] = existingConflict;
-    return merged;
+    return {
+      ...merged,
+      marketplaceConflict: existingConflict,
+    };
   }
 
-  merged["marketplaceConflict"] = conflict;
-  return merged;
+  return {
+    ...merged,
+    marketplaceConflict: conflict,
+  };
 }
 
 export function sanitizeOrderSyncErrorMessage(raw: string): string {

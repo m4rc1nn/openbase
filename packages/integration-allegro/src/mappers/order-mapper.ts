@@ -194,31 +194,32 @@ export function mapCheckoutFormToOrder(
   const deliveryCostCurrency = normalizeOptionalString(
     form.delivery?.cost?.currency,
   );
-  const allegroPaymentType = normalizeOptionalString(form.payment?.type);
-  const allegroPaidAmount = normalizeOptionalString(
-    form.payment?.paidAmount?.amount,
-  );
-  const allegroPaidCurrency = normalizeOptionalString(
+  const paymentType = normalizeOptionalString(form.payment?.type);
+  const paidAmount = normalizeOptionalString(form.payment?.paidAmount?.amount);
+  const paidCurrency = normalizeOptionalString(
     form.payment?.paidAmount?.currency,
   );
-  const allegroCodBookedAmount = sumAllegroCodBookedAmount(
-    form.codBookedPayments,
-  );
-  const allegroCodBookedCurrency = normalizeOptionalString(
+  const codBookedAmount = sumAllegroCodBookedAmount(form.codBookedPayments);
+  const codBookedCurrency = normalizeOptionalString(
     form.codBookedPayments?.find((entry) =>
       normalizeOptionalString(entry.paidAmount?.currency),
     )?.paidAmount?.currency,
   );
-  const allegroMessageToSeller = normalizeOptionalString(form.messageToSeller);
-  const allegroDispatchDeadline = normalizeOptionalIsoTimestamp(
+  const buyerMessage = normalizeOptionalString(form.messageToSeller);
+  const dispatchDeadline = normalizeOptionalIsoTimestamp(
     form.delivery?.time?.dispatch?.to,
   );
-  const allegroDeliveryMethodId = normalizeOptionalString(
-    form.delivery?.method?.id,
-  );
-  const allegroPickupPointName = normalizeOptionalString(
+  const deliveryMethod = normalizeOptionalString(form.delivery?.method?.name);
+  const deliveryMethodId = normalizeOptionalString(form.delivery?.method?.id);
+  const pickupPointName = normalizeOptionalString(
     form.delivery?.pickupPoint?.name,
   );
+  const orderCurrency = totalToPayCurrency ?? "PLN";
+  const hasCurrencyMismatch =
+    (deliveryCostCurrency !== undefined &&
+      deliveryCostCurrency !== orderCurrency) ||
+    (paidCurrency !== undefined && paidCurrency !== orderCurrency) ||
+    (codBookedCurrency !== undefined && codBookedCurrency !== orderCurrency);
 
   return {
     accountId,
@@ -236,7 +237,7 @@ export function mapCheckoutFormToOrder(
     invoiceAddress,
     pickupPointId: normalizeOptionalString(form.delivery?.pickupPoint?.id),
     totalGross: Number.isFinite(totalAmount) ? totalAmount : 0,
-    currency: totalToPayCurrency ?? "PLN",
+    currency: orderCurrency,
     items: form.lineItems.map((item) => {
       const unitPriceGross = Number.parseFloat(item.price.amount);
       if (!Number.isFinite(unitPriceGross)) {
@@ -254,39 +255,38 @@ export function mapCheckoutFormToOrder(
         vatRate: 23,
         metadata: {
           externalOfferId: item.offer.id,
-          allegroOfferId: item.offer.id,
-          allegroLineItemId: item.id,
+          externalLineItemId: item.id,
         },
       };
     }),
     externalCreatedAt: resolveAllegroExternalCreatedAt(form),
     metadata: {
-      allegroBuyerLogin: form.buyer.login,
-      allegroDeliveryMethod: normalizeOptionalString(
-        form.delivery?.method?.name,
-      ),
-      ...(allegroDeliveryMethodId ? { allegroDeliveryMethodId } : {}),
-      ...(allegroPickupPointName ? { allegroPickupPointName } : {}),
-      ...(allegroMessageToSeller ? { allegroMessageToSeller } : {}),
-      ...(allegroDispatchDeadline ? { allegroDispatchDeadline } : {}),
-      ...(form.invoice?.required ? { allegroInvoiceRequired: true } : {}),
-      ...(totalToPayAmount
-        ? { allegroTotalToPayAmount: totalToPayAmount }
+      buyerLogin: form.buyer.login,
+      ...(deliveryMethod ? { deliveryMethod } : {}),
+      ...(deliveryMethodId ? { deliveryMethodId } : {}),
+      ...(pickupPointName ? { pickupPointName } : {}),
+      ...(buyerMessage ? { buyerMessage } : {}),
+      ...(dispatchDeadline ? { dispatchDeadline } : {}),
+      ...(form.invoice?.required ? { invoiceRequired: true } : {}),
+      ...(paymentType ? { paymentType } : {}),
+      ...(deliveryCostAmount ? { deliveryCostAmount } : {}),
+      ...(deliveryCostCurrency ? { deliveryCostCurrency } : {}),
+      ...(totalToPayAmount && !hasCurrencyMismatch
+        ? {
+            codSettlement: {
+              currency: totalToPayCurrency ?? orderCurrency,
+              totalDue: totalToPayAmount,
+              ...(paidAmount ? { paidAmount } : {}),
+              ...(codBookedAmount > 0 ? { codBookedAmount } : {}),
+              ...(deliveryCostAmount
+                ? { shippingCost: deliveryCostAmount }
+                : {}),
+            },
+          }
         : {}),
-      ...(totalToPayCurrency
-        ? { allegroTotalToPayCurrency: totalToPayCurrency }
+      ...(form.fulfillment?.status
+        ? { fulfillmentStatus: form.fulfillment.status }
         : {}),
-      ...(deliveryCostAmount
-        ? { allegroDeliveryCostAmount: deliveryCostAmount }
-        : {}),
-      ...(deliveryCostCurrency
-        ? { allegroDeliveryCostCurrency: deliveryCostCurrency }
-        : {}),
-      ...(allegroPaymentType ? { allegroPaymentType } : {}),
-      ...(allegroPaidAmount ? { allegroPaidAmount } : {}),
-      ...(allegroPaidCurrency ? { allegroPaidCurrency } : {}),
-      ...(allegroCodBookedAmount > 0 ? { allegroCodBookedAmount } : {}),
-      ...(allegroCodBookedCurrency ? { allegroCodBookedCurrency } : {}),
     },
   };
 }

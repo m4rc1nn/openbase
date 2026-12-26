@@ -11,6 +11,7 @@ import {
   validateAllegroWzaCredentials,
   validateInPostCredentials,
   type Integration,
+  type IntegrationConfig,
 } from "@openbase/contracts";
 import {
   getCourierBindingMode,
@@ -28,14 +29,19 @@ export type DbTransaction = Parameters<
   Parameters<DbClient["transaction"]>[0]
 >[0];
 
-export const INTEGRATION_TYPE_MAP: Readonly<Record<string, IntegrationType>> = {
+type DbIntegrationType = (typeof integrations.$inferSelect)["type"];
+type DbIntegrationStatus = (typeof integrations.$inferSelect)["status"];
+
+export const INTEGRATION_TYPE_MAP: Readonly<
+  Record<DbIntegrationType, IntegrationType>
+> = {
   MARKETPLACE: IntegrationType.MARKETPLACE,
   COURIER: IntegrationType.COURIER,
   INVOICE: IntegrationType.INVOICE,
 };
 
 export const INTEGRATION_STATUS_MAP: Readonly<
-  Record<string, IntegrationStatus>
+  Record<DbIntegrationStatus, IntegrationStatus>
 > = {
   ACTIVE: IntegrationStatus.ACTIVE,
   INACTIVE: IntegrationStatus.INACTIVE,
@@ -47,15 +53,15 @@ export function toIntegrationDto(row: {
   accountId: string;
   parentIntegrationId?: string | null;
   name: string;
-  type: string;
+  type: DbIntegrationType;
   provider: string;
-  status: string;
-  config: Record<string, unknown>;
+  status: DbIntegrationStatus;
+  config: IntegrationConfig;
   lastSyncAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }): Integration {
-  const type = INTEGRATION_TYPE_MAP[row.type] ?? IntegrationType.MARKETPLACE;
+  const type = INTEGRATION_TYPE_MAP[row.type];
   return {
     id: row.id,
     accountId: row.accountId,
@@ -64,7 +70,7 @@ export function toIntegrationDto(row: {
     name: row.name,
     type,
     provider: row.provider,
-    status: INTEGRATION_STATUS_MAP[row.status] ?? IntegrationStatus.ACTIVE,
+    status: INTEGRATION_STATUS_MAP[row.status],
     config: row.config,
     lastSyncAt: row.lastSyncAt ? row.lastSyncAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),

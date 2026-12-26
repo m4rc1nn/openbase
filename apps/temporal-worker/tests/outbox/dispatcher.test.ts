@@ -12,7 +12,9 @@ import {
 import { loadEnv } from "../../src/config/env";
 
 function makeEvent(
-  overrides: Partial<ClaimedOutboxEvent> = {},
+  overrides: Partial<
+    Extract<ClaimedOutboxEvent, { eventType: "syncOrdersWorkflow" }>
+  > = {},
 ): ClaimedOutboxEvent {
   return {
     id: "evt-1",
@@ -20,7 +22,7 @@ function makeEvent(
     eventType: "syncOrdersWorkflow",
     aggregateType: "integration",
     aggregateId: "int-1",
-    payload: { integrationId: "int-1" },
+    payload: { integrationId: "int-1", syncRunId: "run-1" },
     retryCount: 0,
     maxAttempts: 5,
     deduplicationKey: "sync:int-1:100",
@@ -56,6 +58,34 @@ describe("OutboxDispatcher", () => {
         aggregateType: "integration",
         aggregateId: "int-1",
         payload: ["not-an-object"],
+        retryCount: 0,
+        maxAttempts: 5,
+        deduplicationKey: null,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      toClaimedOutboxEvent({
+        id: "evt-2",
+        accountId: null,
+        eventType: "unregisteredEventType",
+        aggregateType: "integration",
+        aggregateId: "int-1",
+        payload: {},
+        retryCount: 0,
+        maxAttempts: 5,
+        deduplicationKey: null,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      toClaimedOutboxEvent({
+        id: "evt-3",
+        accountId: "acc-1",
+        eventType: "syncOrdersWorkflow",
+        aggregateType: "integration",
+        aggregateId: "int-1",
+        payload: { integrationId: "int-1" },
         retryCount: 0,
         maxAttempts: 5,
         deduplicationKey: null,
@@ -254,11 +284,13 @@ describe("OutboxDispatcher", () => {
       handler(makeEvent(), abortedController.signal),
     ).rejects.toThrow("aborted");
 
+    const unknownEvent = {
+      ...makeEvent(),
+      eventType: "unregisteredEventType",
+      payload: {},
+    } as unknown as ClaimedOutboxEvent;
     await expect(
-      handler(
-        makeEvent({ eventType: "unregisteredEventType", payload: {} }),
-        new AbortController().signal,
-      ),
+      handler(unknownEvent, new AbortController().signal),
     ).rejects.toThrow("Unknown outbox eventType");
   });
 });

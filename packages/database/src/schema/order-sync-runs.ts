@@ -9,24 +9,17 @@ import {
   uniqueIndex,
   foreignKey,
 } from "drizzle-orm/pg-core";
+import {
+  ORDER_SYNC_RUN_STATUSES,
+  ORDER_SYNC_TRIGGER_SOURCES,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { integrations } from "./integrations";
 import { outboxEvents } from "./outbox-events";
 import { generateUuidV7 } from "../uuid";
 
-export const ORDER_SYNC_RUN_STATUSES = [
-  "PENDING",
-  "RUNNING",
-  "COMPLETED",
-  "FAILED",
-] as const;
+export { ORDER_SYNC_RUN_STATUSES, ORDER_SYNC_TRIGGER_SOURCES };
 export type OrderSyncRunStatusDb = (typeof ORDER_SYNC_RUN_STATUSES)[number];
-
-export const ORDER_SYNC_TRIGGER_SOURCES = [
-  "MANUAL",
-  "INITIAL",
-  "SCHEDULED",
-] as const;
 export type OrderSyncTriggerSourceDb =
   (typeof ORDER_SYNC_TRIGGER_SOURCES)[number];
 

@@ -50,6 +50,10 @@ export const productListings = pgTable(
       columns: [table.accountId, table.integrationId],
       foreignColumns: [integrations.accountId, integrations.id],
     }).onDelete("restrict"),
+    uniqueIndex("product_listings_account_id_uidx").on(
+      table.accountId,
+      table.id,
+    ),
     uniqueIndex("product_listings_integration_offer_uidx").on(
       table.integrationId,
       table.externalOfferId,

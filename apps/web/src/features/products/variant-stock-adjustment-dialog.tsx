@@ -97,7 +97,7 @@ function VariantStockAdjustmentBody({
   const displaySellable = effectiveLevel?.sellable ?? variant.totalSellable;
   const safetyStock =
     safetyStockOverride ??
-    String(effectiveLevel?.safetyStock ?? variant.safetyStock ?? 0);
+    String(effectiveLevel?.safetyStock ?? variant.safetyStock);
   const resolvedMinStockAlert =
     effectiveLevel !== null
       ? effectiveLevel.minStockAlert

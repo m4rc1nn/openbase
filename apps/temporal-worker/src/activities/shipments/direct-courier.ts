@@ -1,5 +1,6 @@
 import { ApplicationFailure } from "@temporalio/activity";
 import {
+  PaymentStatus,
   resolveCodAmountDue,
   type CreateShipmentPayload,
   type LabelFormat,
@@ -91,10 +92,27 @@ export async function createDirectCourierShipment(params: {
     : {};
   const senderAddress = resolveSenderAddress(courierConfig);
 
-  const codResolution = resolveCodAmountDue(order, {
-    supportedCurrencies:
-      getCourierProviderDescriptor(provider).supportedCodCurrencies,
-  });
+  const PAYMENT_STATUS_MAP: Readonly<
+    Record<(typeof order)["paymentStatus"], PaymentStatus>
+  > = {
+    UNPAID: PaymentStatus.UNPAID,
+    PAID: PaymentStatus.PAID,
+    CASH_ON_DELIVERY: PaymentStatus.CASH_ON_DELIVERY,
+    REFUNDED: PaymentStatus.REFUNDED,
+    PARTIALLY_REFUNDED: PaymentStatus.PARTIALLY_REFUNDED,
+  };
+  const codResolution = resolveCodAmountDue(
+    {
+      paymentStatus: PAYMENT_STATUS_MAP[order.paymentStatus],
+      totalGross: order.totalGross,
+      currency: order.currency,
+      metadata: order.metadata,
+    },
+    {
+      supportedCurrencies:
+        getCourierProviderDescriptor(provider).supportedCodCurrencies,
+    },
+  );
   if (codResolution.status === "BLOCKED") {
     throw ApplicationFailure.nonRetryable(
       codResolution.reason,

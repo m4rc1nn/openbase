@@ -108,7 +108,7 @@ export function summarizeProductExpiry(
         nearestExpiresAt = variant.nearestExpiresAt;
       }
     }
-    nearExpiryQuantity += variant.nearExpiryQuantity ?? 0;
+    nearExpiryQuantity += variant.nearExpiryQuantity;
   }
 
   return { nearestExpiresAt, nearExpiryQuantity };

@@ -1,6 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { shipmentCommands, shipments, type DbClient } from "@openbase/database";
-import { parseShipmentMetadata } from "@openbase/contracts";
+import {
+  parseShipmentMetadata,
+  type ShipmentMetadata,
+} from "@openbase/contracts";
 import {
   isAllegroWzaShipmentUuid,
   type AllegroWzaCourierAdapter,
@@ -34,7 +37,7 @@ function isRecoverableCommand(row: {
 
 export function isShipmentLabelDownloadable(shipment: {
   readonly externalShipmentId: string;
-  readonly metadata: Record<string, unknown>;
+  readonly metadata: ShipmentMetadata;
   readonly cancelledAt: Date | null;
 }): boolean {
   if (shipment.cancelledAt !== null) return false;
@@ -117,7 +120,7 @@ export async function lookupWzaShipmentIds(params: {
   readonly accountId: string;
   readonly orderId: string;
   readonly externalShipmentId: string;
-  readonly metadata: Record<string, unknown>;
+  readonly metadata: ShipmentMetadata;
 }): Promise<WzaShipmentIdLookup> {
   const parsed = parseShipmentMetadata(params.metadata);
   const created = parsed.createdShipmentIds.filter(isAllegroWzaShipmentUuid);
@@ -158,7 +161,7 @@ export async function pollPendingWzaCommands(params: {
   readonly accountId: string;
   readonly shipmentRow: {
     readonly id: string;
-    readonly metadata: Record<string, unknown>;
+    readonly metadata: ShipmentMetadata;
   };
   readonly pending: readonly WzaCommandRow[];
 }): Promise<readonly string[]> {

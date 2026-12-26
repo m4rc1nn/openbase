@@ -32,9 +32,9 @@ export function VariantRowActions({
       ? tExpanded("cannotDeleteReservedVariant")
       : variant.listingsCount > 0
         ? tExpanded("cannotDeleteLinkedVariant")
-        : (variant.usedInBundlesCount ?? 0) > 0
+        : variant.usedInBundlesCount > 0
           ? tBundles("cannotDeleteUsedInSet", {
-              count: variant.usedInBundlesCount ?? 0,
+              count: variant.usedInBundlesCount,
             })
           : undefined;
 

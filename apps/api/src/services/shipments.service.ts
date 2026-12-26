@@ -42,6 +42,7 @@ import {
   type ShipmentLabelStream,
 } from "./shipments/label-stream";
 import { getShipmentTrackingStatus } from "./shipments/tracking";
+import { PAYMENT_STATUS_MAP } from "./orders/queries-and-mappers";
 import { cancelOrderShipment } from "./shipments/cancel";
 import {
   createWzaPickupOperation,
@@ -151,14 +152,18 @@ export function createDrizzleShipmentsService(
           .limit(1);
 
         if (existingOutbox) {
-          if (existingOutbox.payload.requestHash !== requestHash) {
+          const payload = existingOutbox.payload;
+          if (
+            !("requestHash" in payload) ||
+            payload.requestHash !== requestHash
+          ) {
             throw new ConflictError(
               `Idempotency-Key '${idempotencyKey}' was already used with a different payload.`,
             );
           }
           const existingCourierId =
-            typeof existingOutbox.payload.courierIntegrationId === "string"
-              ? existingOutbox.payload.courierIntegrationId
+            typeof payload.courierIntegrationId === "string"
+              ? payload.courierIntegrationId
               : (input.courierIntegrationId ?? null);
           return {
             dispatchId: existingOutbox.id,
@@ -364,12 +369,20 @@ export function createDrizzleShipmentsService(
           );
         }
 
-        const codResolution = resolveCodAmountDue(order, {
-          supportedCurrencies: courier
-            ? getCourierProviderDescriptor(courier.provider)
-                .supportedCodCurrencies
-            : undefined,
-        });
+        const codResolution = resolveCodAmountDue(
+          {
+            paymentStatus: PAYMENT_STATUS_MAP[order.paymentStatus],
+            totalGross: order.totalGross,
+            currency: order.currency,
+            metadata: order.metadata,
+          },
+          {
+            supportedCurrencies: courier
+              ? getCourierProviderDescriptor(courier.provider)
+                  .supportedCodCurrencies
+              : undefined,
+          },
+        );
         if (codResolution.status === "BLOCKED") {
           throw new UnprocessableEntityError(codResolution.reason);
         }

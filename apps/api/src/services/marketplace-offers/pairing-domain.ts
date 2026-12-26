@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   ProductStatus,
+  type AuditActorType,
   type AutoPairConflict,
   type AutoPairMarketplaceOffersRequest,
   type AutoPairMarketplaceOffersResponse,
@@ -63,7 +64,7 @@ export async function pairMarketplaceOfferInTx(
     initializeLocalStock?: boolean;
     idempotencyKey?: string;
     actorId?: string;
-    actorType?: string;
+    actorType?: AuditActorType;
   },
 ): Promise<{ listingId: string }> {
   const {
@@ -649,16 +650,15 @@ export async function autoPairMarketplaceOffersInTx(
         accountId,
         productId: createdProduct.id,
         sku: resolvedSku,
+        skuGenerated,
+        externalSku: offer.externalSku ?? null,
         ean: offer.ean,
         name: offer.name,
         imageUrl: offer.imageUrl ?? null,
         priceGross: offer.priceGross,
         currency: offer.currency,
         vatRate: null,
-        attributes: {
-          skuGenerated,
-          ...(offer.externalSku ? { externalSku: offer.externalSku } : {}),
-        },
+        attributes: {},
         updatedAt: now,
       })
       .returning({ id: productVariants.id });
@@ -866,7 +866,7 @@ export async function bulkPairMarketplaceOffers(
     initializeLocalStockFromOfferId?: string;
     idempotencyKey: string;
     actorId?: string;
-    actorType?: string;
+    actorType?: AuditActorType;
   },
 ): Promise<BulkPairMarketplaceOffersResponse> {
   const {

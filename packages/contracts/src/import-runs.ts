@@ -1,5 +1,12 @@
 import { Type, type Static } from "@sinclair/typebox";
 
+export const IMPORT_RUN_STATUSES = [
+  "PENDING",
+  "RUNNING",
+  "COMPLETED",
+  "PARTIALLY_COMPLETED",
+  "FAILED",
+] as const;
 export enum ImportRunStatus {
   PENDING = "PENDING",
   RUNNING = "RUNNING",
@@ -9,6 +16,10 @@ export enum ImportRunStatus {
 }
 export const ImportRunStatusSchema = Type.Enum(ImportRunStatus);
 
+export const SKU_MAPPING_POLICIES = [
+  "GENERATE_INTERNAL",
+  "USE_EXTERNAL_ID_AS_SKU",
+] as const;
 export enum SkuMappingPolicy {
   GENERATE_INTERNAL = "GENERATE_INTERNAL",
   USE_EXTERNAL_ID_AS_SKU = "USE_EXTERNAL_ID_AS_SKU",

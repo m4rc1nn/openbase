@@ -12,12 +12,14 @@ import {
   foreignKey,
   check,
 } from "drizzle-orm/pg-core";
+import { DELIVERY_STATUSES } from "@openbase/contracts";
 import { accounts } from "./accounts";
+import { users } from "./users";
 import { productVariants } from "./products";
 import { inventoryLots } from "./inventory";
 import { generateUuidV7 } from "../uuid";
 
-export const DELIVERY_STATUSES = ["DRAFT", "RECEIVED"] as const;
+export { DELIVERY_STATUSES };
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export const deliveries = pgTable(
@@ -37,7 +39,9 @@ export const deliveries = pgTable(
     plannedAt: timestamp("planned_at", { withTimezone: true }),
     receivedAt: timestamp("received_at", { withTimezone: true }),
     notes: text("notes"),
-    createdByUserId: text("created_by_user_id"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     idempotencyKey: text("idempotency_key"),
     requestHash: text("request_hash"),
     receiveIdempotencyKey: text("receive_idempotency_key"),

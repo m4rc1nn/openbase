@@ -7,10 +7,7 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
-import {
-  isRecord,
-  type IntegrationRegistry,
-} from "@openbase/integrations-core";
+import type { IntegrationRegistry } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
 import {
   OrderStatus,
@@ -159,7 +156,7 @@ export async function getShipmentTrackingStatus(
             status: "IN_TRANSIT",
             metadata: {
               source: "ALLEGRO_EXISTING",
-              allegroCarrierId: normalized.carrier,
+              carrierId: normalized.carrier,
               ...(normalized.wzaShipmentUuid
                 ? { createdShipmentIds: [normalized.wzaShipmentUuid] }
                 : {}),
@@ -214,18 +211,12 @@ export async function getShipmentTrackingStatus(
       const waybillsSet = new Set<string>();
 
       for (const pkg of parsedMeta.packages) {
-        const pkgWaybill =
-          typeof pkg["carrierWaybill"] === "string"
-            ? pkg["carrierWaybill"].trim()
-            : "";
+        const pkgWaybill = pkg.carrierWaybill?.trim() ?? "";
         if (pkgWaybill.length > 0) {
           waybillsSet.add(pkgWaybill);
         }
-        if (
-          typeof pkg["carrierId"] === "string" &&
-          pkg["carrierId"].trim().length > 0
-        ) {
-          resolvedCarrierId = pkg["carrierId"].trim();
+        if (pkg.carrierId && pkg.carrierId.trim().length > 0) {
+          resolvedCarrierId = pkg.carrierId.trim();
         }
       }
 
@@ -288,16 +279,13 @@ export async function getShipmentTrackingStatus(
 
         if (waybillsSet.size > 0) {
           const firstFoundWaybill = Array.from(waybillsSet)[0] ?? "PENDING";
-          const existingMeta = isRecord(shipmentRow.metadata)
-            ? shipmentRow.metadata
-            : {};
           await db
             .update(shipments)
             .set({
               carrier: resolvedCarrierId,
               trackingNumber: firstFoundWaybill,
               metadata: {
-                ...existingMeta,
+                ...shipmentRow.metadata,
                 packages: refreshedPackages,
               },
               updatedAt: new Date(),

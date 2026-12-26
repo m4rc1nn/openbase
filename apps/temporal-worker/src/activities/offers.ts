@@ -47,11 +47,15 @@ export interface FailImportRunActivityInput {
 
 const offersActivityLogger = pino({ name: "temporal-worker:offers" });
 
-function toSkuMappingPolicy(value: string): SkuMappingPolicy {
-  return value === SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU
-    ? SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU
-    : SkuMappingPolicy.GENERATE_INTERNAL;
-}
+const SKU_MAPPING_POLICY_MAP: Readonly<
+  Record<
+    "GENERATE_INTERNAL" | "USE_EXTERNAL_ID_AS_SKU",
+    SkuMappingPolicy
+  >
+> = {
+  GENERATE_INTERNAL: SkuMappingPolicy.GENERATE_INTERNAL,
+  USE_EXTERNAL_ID_AS_SKU: SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU,
+};
 
 export async function importOffersPage(
   context: ActivityContext,
@@ -149,7 +153,7 @@ export async function importOffersPage(
   let skippedOffersDelta = 0;
   let failedOffersDelta = 0;
   const pageConflicts: ImportRunConflict[] = [];
-  const policy = toSkuMappingPolicy(run.skuMappingPolicy);
+  const policy = SKU_MAPPING_POLICY_MAP[run.skuMappingPolicy];
 
   for (let i = 0; i < page.offers.length; i += 1) {
     try {

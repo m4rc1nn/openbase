@@ -2,6 +2,7 @@ import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import "./formats";
 
+export const PRODUCT_VARIANT_KINDS = ["STANDARD", "BUNDLE"] as const;
 export enum ProductVariantKind {
   STANDARD = "STANDARD",
   BUNDLE = "BUNDLE",

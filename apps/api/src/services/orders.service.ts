@@ -33,6 +33,7 @@ import {
   OrderStatusGroup,
   parseFeatureFlagsFromEnv,
   parseOrderItemBundleSnapshot,
+  toAuditActorType,
   type BatchUpdateOrderStatus,
   type BatchUpdateOrderStatusResponse,
   type FeatureFlags,
@@ -136,7 +137,7 @@ export function createDrizzleOrdersService(
           ilike(orders.customerEmail, pattern),
           ilike(orders.customerPhone, pattern),
           sql`${orders.deliveryAddress}->>'phoneNumber' ILIKE ${pattern}`,
-          sql`${orders.metadata}->>'allegroBuyerLogin' ILIKE ${pattern}`,
+          ilike(orders.buyerLogin, pattern),
           sql`EXISTS (SELECT 1 FROM ${shipments} WHERE ${shipments.orderId} = ${orders.id} AND ${shipments.accountId} = ${orders.accountId} AND ${shipments.cancelledAt} IS NULL AND ${shipments.trackingNumber} ILIKE ${pattern})`,
           sql`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${orders.id} AND (${orderItems.name} ILIKE ${pattern} OR ${orderItems.sku} ILIKE ${pattern} OR ${orderItems.ean} ILIKE ${pattern}))`,
         );
@@ -947,8 +948,7 @@ export function createDrizzleOrdersService(
           }
 
           const now = new Date();
-          const historyActorType =
-            auth.actorType === "user" ? "USER" : "API_KEY";
+          const historyActorType = toAuditActorType(auth.actorType);
           const auditActorType: "USER" | "SYSTEM" =
             auth.actorType === "user" ? "USER" : "SYSTEM";
 
@@ -1028,16 +1028,16 @@ export function createDrizzleOrdersService(
           await tx.insert(outboxEvents).values(
             existingRows.map((row) => ({
               accountId: auth.accountId,
-              eventType: "orderStatusChanged",
+              eventType: "orderStatusChanged" as const,
               aggregateType: "order",
               aggregateId: row.id,
               deduplicationKey: `order-status:${row.id}:${row.status}:${input.status}:${now.getTime()}`,
               payload: {
                 orderId: row.id,
                 accountId: auth.accountId,
-                previousStatus: row.status,
+                previousStatus: ORDER_STATUS_MAP[row.status],
                 newStatus: input.status,
-                origin: "OPENBASE",
+                origin: "OPENBASE" as const,
                 correlationId: correlationId ?? null,
               },
             })),

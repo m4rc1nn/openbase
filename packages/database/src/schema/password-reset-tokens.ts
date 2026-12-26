@@ -6,11 +6,12 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { PASSWORD_RESET_PURPOSES } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { users } from "./users";
 import { generateUuidV7 } from "../uuid";
 
-export const PASSWORD_RESET_PURPOSES = ["INVITE", "RESET"] as const;
+export { PASSWORD_RESET_PURPOSES };
 export type PasswordResetPurposeDb = (typeof PASSWORD_RESET_PURPOSES)[number];
 
 export const passwordResetTokens = pgTable(

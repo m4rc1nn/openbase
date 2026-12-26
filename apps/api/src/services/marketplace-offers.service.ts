@@ -193,18 +193,17 @@ async function recoverStaleSyncRuns(
     );
 }
 
-function toSyncRunStatus(status: string): MarketplaceOfferSyncRunStatus {
-  switch (status) {
-    case "RUNNING":
-      return MarketplaceOfferSyncRunStatus.RUNNING;
-    case "COMPLETED":
-      return MarketplaceOfferSyncRunStatus.COMPLETED;
-    case "FAILED":
-      return MarketplaceOfferSyncRunStatus.FAILED;
-    default:
-      return MarketplaceOfferSyncRunStatus.PENDING;
-  }
-}
+const OFFER_SYNC_RUN_STATUS_MAP: Readonly<
+  Record<
+    (typeof marketplaceOfferSyncRuns.$inferSelect)["status"],
+    MarketplaceOfferSyncRunStatus
+  >
+> = {
+  PENDING: MarketplaceOfferSyncRunStatus.PENDING,
+  RUNNING: MarketplaceOfferSyncRunStatus.RUNNING,
+  COMPLETED: MarketplaceOfferSyncRunStatus.COMPLETED,
+  FAILED: MarketplaceOfferSyncRunStatus.FAILED,
+};
 
 function toSyncRunDto(
   row: typeof marketplaceOfferSyncRuns.$inferSelect,
@@ -213,7 +212,7 @@ function toSyncRunDto(
     id: row.id,
     accountId: row.accountId,
     integrationId: row.integrationId,
-    status: toSyncRunStatus(row.status),
+    status: OFFER_SYNC_RUN_STATUS_MAP[row.status],
     fetchedCount: row.fetchedCount,
     processedCount: row.processedCount,
     failedCount: row.failedCount,

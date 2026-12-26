@@ -7,6 +7,7 @@ import {
   InventoryReferenceType,
   isValidIsoCalendarDate,
   OUTBOX_WORKFLOW_MAP,
+  type AuditActorType,
   type InventoryLevel,
   type InventoryLot,
   type InventoryMovement,
@@ -243,37 +244,32 @@ function toInventoryLevelDto(params: {
   };
 }
 
-function toMovementType(value: string): InventoryMovementType {
-  switch (value) {
-    case "RECEIPT":
-      return InventoryMovementType.RECEIPT;
-    case "OPENING_BALANCE":
-      return InventoryMovementType.OPENING_BALANCE;
-    case "RESERVATION":
-      return InventoryMovementType.RESERVATION;
-    case "RELEASE":
-      return InventoryMovementType.RELEASE;
-    case "DISPATCH":
-      return InventoryMovementType.DISPATCH;
-    case "RETURN":
-      return InventoryMovementType.RETURN;
-    default:
-      return InventoryMovementType.ADJUSTMENT;
-  }
-}
+const MOVEMENT_TYPE_BY_VALUE: Readonly<
+  Record<
+    (typeof inventoryMovements.$inferSelect)["type"],
+    InventoryMovementType
+  >
+> = {
+  ADJUSTMENT: InventoryMovementType.ADJUSTMENT,
+  RECEIPT: InventoryMovementType.RECEIPT,
+  OPENING_BALANCE: InventoryMovementType.OPENING_BALANCE,
+  RESERVATION: InventoryMovementType.RESERVATION,
+  RELEASE: InventoryMovementType.RELEASE,
+  DISPATCH: InventoryMovementType.DISPATCH,
+  RETURN: InventoryMovementType.RETURN,
+};
 
-function toReferenceType(value: string): InventoryReferenceType {
-  switch (value) {
-    case "ORDER":
-      return InventoryReferenceType.ORDER;
-    case "IMPORT":
-      return InventoryReferenceType.IMPORT;
-    case "DELIVERY":
-      return InventoryReferenceType.DELIVERY;
-    default:
-      return InventoryReferenceType.MANUAL;
-  }
-}
+const REFERENCE_TYPE_BY_VALUE: Readonly<
+  Record<
+    (typeof inventoryMovements.$inferSelect)["referenceType"],
+    InventoryReferenceType
+  >
+> = {
+  ORDER: InventoryReferenceType.ORDER,
+  MANUAL: InventoryReferenceType.MANUAL,
+  IMPORT: InventoryReferenceType.IMPORT,
+  DELIVERY: InventoryReferenceType.DELIVERY,
+};
 
 function toInventoryMovementDto(
   row: typeof inventoryMovements.$inferSelect,
@@ -284,7 +280,7 @@ function toInventoryMovementDto(
     accountId: row.accountId,
     variantId: row.variantId,
     sku,
-    type: toMovementType(row.type),
+    type: MOVEMENT_TYPE_BY_VALUE[row.type],
     deltaOnHand: row.deltaOnHand,
     deltaReserved: row.deltaReserved,
     resultingOnHand: row.resultingOnHand,
@@ -293,7 +289,7 @@ function toInventoryMovementDto(
     resultingAggregateRevision: row.resultingAggregateRevision,
     expiresAt: row.expiresAt ?? null,
     reason: row.reason,
-    referenceType: toReferenceType(row.referenceType),
+    referenceType: REFERENCE_TYPE_BY_VALUE[row.referenceType],
     referenceId: row.referenceId,
     actorId: row.actorId,
     actorType: row.actorType,
@@ -513,7 +509,7 @@ export async function applyStockAdjustmentInTx(
   params: {
     accountId: string;
     actorId: string;
-    actorType: string;
+    actorType: AuditActorType;
     idempotencyKey?: string;
     referenceType?: InventoryReferenceType;
     referenceId?: string | null;
@@ -821,7 +817,7 @@ export async function reserveOrderInventoryInTx(
     orderId: string;
     items: readonly InventoryOrderLineInput[];
     actorId: string;
-    actorType: string;
+    actorType: AuditActorType;
   },
 ): Promise<{ warnings: OrderInventoryWarning[] }> {
   const { accountId, integrationId, orderId, items, actorId, actorType } =
@@ -1343,7 +1339,7 @@ export async function releaseOrderInventoryInTx(
     orderId: string;
     reason: string;
     actorId: string;
-    actorType: string;
+    actorType: AuditActorType;
   },
 ): Promise<{ releasedCount: number }> {
   const { accountId, orderId, reason, actorId, actorType } = params;
@@ -1467,7 +1463,7 @@ export async function fulfillOrderInventoryInTx(
     accountId: string;
     orderId: string;
     actorId: string;
-    actorType: string;
+    actorType: AuditActorType;
   },
 ): Promise<{ fulfilledCount: number }> {
   const { accountId, orderId, actorId, actorType } = params;

@@ -8,6 +8,7 @@ import {
 import { CursorPageInfoSchema } from "./common";
 import { IsoDateSchema } from "./inventory";
 
+export const PRODUCT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
 export enum ProductStatus {
   ACTIVE = "ACTIVE",
   ARCHIVED = "ARCHIVED",
@@ -132,9 +133,18 @@ export type VariantParameterEntry = Static<typeof VariantParameterEntrySchema>;
 
 export const VariantAttributesSchema = Type.Record(
   Type.String({ minLength: 1, maxLength: 64 }),
-  Type.Unknown(),
+  VariantParameterEntrySchema,
 );
 export type VariantAttributes = Record<string, VariantParameterEntry>;
+
+export interface ProductMetadata {
+  readonly createdFromOfferId?: string;
+  readonly integrationId?: string;
+  readonly importedFromIntegrationId?: string;
+  readonly importedExternalOfferId?: string;
+  readonly duplicatedFromProductId?: string;
+  readonly [key: string]: unknown;
+}
 
 export const VariantParameterRowSchema = Type.Object(
   {
@@ -157,8 +167,7 @@ export type VariantAttributesValidationResult =
 /**
  * Validates and normalizes variant parameters into the canonical
  * `{ [normalizedKey]: { name, value } }` JSONB shape, enforcing unique
- * normalized keys and length bounds. Preserves compatibility when reading or
- * normalizing scalar string/number legacy values into `{ name, value }`.
+ * normalized keys and length bounds.
  */
 export function validateAndNormalizeVariantAttributes(
   raw: Record<string, unknown>,
@@ -192,56 +201,39 @@ export function validateAndNormalizeVariantAttributes(
     seenKeys.add(key);
 
     if (
-      typeof rawEntry === "object" &&
-      rawEntry !== null &&
-      !Array.isArray(rawEntry)
+      typeof rawEntry !== "object" ||
+      rawEntry === null ||
+      Array.isArray(rawEntry)
     ) {
-      const rawName = "name" in rawEntry ? rawEntry.name : undefined;
-      const rawValue = "value" in rawEntry ? rawEntry.value : undefined;
-      if (typeof rawName !== "string" || typeof rawValue !== "string") {
-        return {
-          ok: false,
-          message: `Parameter '${key}' must specify string 'name' and 'value'.`,
-        };
-      }
-      const name = rawName.trim();
-      const value = rawValue.trim();
-      if (name.length === 0 || name.length > 120) {
-        return {
-          ok: false,
-          message: `Parameter '${key}' name must be between 1 and 120 characters.`,
-        };
-      }
-      if (value.length === 0 || value.length > 500) {
-        return {
-          ok: false,
-          message: `Parameter '${key}' value must be between 1 and 500 characters.`,
-        };
-      }
-      normalized[key] = { name, value };
-      continue;
+      return {
+        ok: false,
+        message: `Parameter '${key}' must be a { name, value } object.`,
+      };
     }
 
-    if (
-      typeof rawEntry === "string" ||
-      typeof rawEntry === "number" ||
-      typeof rawEntry === "boolean"
-    ) {
-      const value = String(rawEntry).trim();
-      if (value.length === 0 || value.length > 500) {
-        return {
-          ok: false,
-          message: `Parameter '${key}' value must be between 1 and 500 characters.`,
-        };
-      }
-      normalized[key] = { name: rawKey.trim(), value };
-      continue;
+    const rawName = "name" in rawEntry ? rawEntry.name : undefined;
+    const rawValue = "value" in rawEntry ? rawEntry.value : undefined;
+    if (typeof rawName !== "string" || typeof rawValue !== "string") {
+      return {
+        ok: false,
+        message: `Parameter '${key}' must specify string 'name' and 'value'.`,
+      };
     }
-
-    return {
-      ok: false,
-      message: `Parameter '${key}' must be a { name, value } object.`,
-    };
+    const name = rawName.trim();
+    const value = rawValue.trim();
+    if (name.length === 0 || name.length > 120) {
+      return {
+        ok: false,
+        message: `Parameter '${key}' name must be between 1 and 120 characters.`,
+      };
+    }
+    if (value.length === 0 || value.length > 500) {
+      return {
+        ok: false,
+        message: `Parameter '${key}' value must be between 1 and 500 characters.`,
+      };
+    }
+    normalized[key] = { name, value };
   }
 
   return { ok: true, value: normalized };
@@ -279,24 +271,24 @@ export const ProductVariantSchema = Type.Object(
     lengthMm: Type.Union([Type.Integer(), Type.Null()]),
     widthMm: Type.Union([Type.Integer(), Type.Null()]),
     heightMm: Type.Union([Type.Integer(), Type.Null()]),
-    attributes: Type.Record(Type.String(), Type.Unknown()),
+    attributes: VariantAttributesSchema,
     aggregateRevision: Type.Integer(),
     totalOnHand: Type.Integer(),
     totalReserved: Type.Integer(),
     totalUnreserved: Type.Integer(),
     totalSellable: Type.Integer(),
-    safetyStock: Type.Optional(Type.Integer({ minimum: 0 })),
+    safetyStock: Type.Integer({ minimum: 0 }),
     minStockAlert: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),
     isBelowMinStock: Type.Optional(Type.Boolean()),
-    plannedIncomingQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
+    plannedIncomingQuantity: Type.Integer({ minimum: 0 }),
     plannedDeliveriesCount: Type.Optional(Type.Integer({ minimum: 0 })),
     nextPlannedAt: Type.Optional(
       Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     ),
     sold7d: Type.Optional(Type.Integer({ minimum: 0 })),
-    sold30d: Type.Optional(Type.Integer({ minimum: 0 })),
+    sold30d: Type.Integer({ minimum: 0 }),
     daysOfStockLeft: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),
@@ -304,14 +296,14 @@ export const ProductVariantSchema = Type.Object(
       Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
     ),
     nearestExpiresAt: Type.Optional(Type.Union([IsoDateSchema, Type.Null()])),
-    nearExpiryQuantity: Type.Optional(Type.Integer({ minimum: 0 })),
+    nearExpiryQuantity: Type.Integer({ minimum: 0 }),
     listingsCount: Type.Integer(),
     kind: Type.Optional(ProductVariantKindSchema),
     bundleComponents: Type.Optional(Type.Array(BundleComponentSummarySchema)),
     bundleBottleneck: Type.Optional(
       Type.Union([BundleStockBottleneckSchema, Type.Null()]),
     ),
-    usedInBundlesCount: Type.Optional(Type.Integer({ minimum: 0 })),
+    usedInBundlesCount: Type.Integer({ minimum: 0 }),
     usedInBundles: Type.Optional(Type.Array(VariantBundleUsageSchema)),
     createdAt: Type.String({ format: "date-time" }),
     updatedAt: Type.String({ format: "date-time" }),
@@ -342,7 +334,7 @@ export const CreateProductVariantInputSchema = Type.Object(
     lengthMm: Type.Optional(Type.Integer({ minimum: 0 })),
     widthMm: Type.Optional(Type.Integer({ minimum: 0 })),
     heightMm: Type.Optional(Type.Integer({ minimum: 0 })),
-    attributes: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    attributes: Type.Optional(VariantAttributesSchema),
     initialStock: Type.Optional(Type.Integer({ minimum: 0 })),
     initialStockExpiresAt: Type.Optional(
       Type.Union([IsoDateSchema, Type.Null()]),
@@ -388,7 +380,7 @@ export const UpdateProductVariantRequestSchema = Type.Object(
     heightMm: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),
-    attributes: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    attributes: Type.Optional(VariantAttributesSchema),
   },
   { additionalProperties: false },
 );
@@ -854,4 +846,15 @@ export const BulkEditProductsResponseSchema = Type.Object(
 );
 export type BulkEditProductsResponse = Static<
   typeof BulkEditProductsResponseSchema
+>;
+
+export const CreateSetFromOfferResponseSchema = Type.Object(
+  {
+    product: ProductSummarySchema,
+    listing: ProductListingSchema,
+  },
+  { additionalProperties: false },
+);
+export type CreateSetFromOfferResponse = Static<
+  typeof CreateSetFromOfferResponseSchema
 >;

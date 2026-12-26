@@ -11,7 +11,6 @@ import type { CredentialVault } from "@openbase/security";
 import {
   evaluateCourierEligibilityForOrder,
   formatCourierIneligibilityMessage,
-  isRecord,
   type IntegrationRegistry,
 } from "@openbase/integrations-core";
 import type { AuthContext } from "@openbase/authorization";
@@ -474,12 +473,11 @@ export async function createWzaPickupOperation(
 
   await db.transaction(async (tx) => {
     for (const row of ctx.shipmentRows) {
-      const prevMeta = isRecord(row.metadata) ? row.metadata : {};
       await tx
         .update(shipments)
         .set({
           metadata: {
-            ...prevMeta,
+            ...row.metadata,
             pickup: {
               commandId: cmdResult.commandId,
               pickupId,

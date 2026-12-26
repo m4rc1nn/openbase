@@ -30,19 +30,19 @@ describe("resolveCodAmountDue", () => {
     }
   });
 
-  it("resolves Allegro COD amount accounting for delivery cost, discounts, and partial upfront payments", () => {
+  it("resolves canonical codSettlement accounting for shipping cost, discounts, and partial upfront payments", () => {
     const result = resolveCodAmountDue(
       {
         paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
         totalGross: "165.80",
         currency: "PLN",
         metadata: {
-          allegroTotalToPayAmount: "165.80",
-          allegroTotalToPayCurrency: "PLN",
-          allegroDeliveryCostAmount: "15.90",
-          allegroDeliveryCostCurrency: "PLN",
-          allegroPaidAmount: "20.00",
-          allegroPaidCurrency: "PLN",
+          codSettlement: {
+            currency: "PLN",
+            totalDue: "165.80",
+            shippingCost: "15.90",
+            paidAmount: "20.00",
+          },
         },
       },
       { supportedCurrencies: ["PLN"] },
@@ -58,7 +58,7 @@ describe("resolveCodAmountDue", () => {
     }
   });
 
-  it("resolves generic codSettlement metadata and blocks on totalGross discrepancy", () => {
+  it("resolves canonical codSettlement metadata and blocks on totalGross discrepancy", () => {
     const ok = resolveCodAmountDue({
       paymentStatus: PaymentStatus.CASH_ON_DELIVERY,
       totalGross: "120.00",
@@ -103,8 +103,10 @@ describe("resolveCodAmountDue", () => {
         totalGross: "50.00",
         currency: "EUR",
         metadata: {
-          allegroTotalToPayAmount: "50.00",
-          allegroTotalToPayCurrency: "EUR",
+          codSettlement: {
+            totalDue: "50.00",
+            currency: "EUR",
+          },
         },
       },
       { supportedCurrencies: ["PLN"] },
@@ -119,8 +121,10 @@ describe("resolveCodAmountDue", () => {
       totalGross: "50.00",
       currency: "PLN",
       metadata: {
-        allegroTotalToPayAmount: "50.00",
-        allegroTotalToPayCurrency: "EUR",
+        codSettlement: {
+          totalDue: "50.00",
+          currency: "EUR",
+        },
       },
     });
     expect(currencyMismatch.status).toBe("BLOCKED");
@@ -133,10 +137,11 @@ describe("resolveCodAmountDue", () => {
       totalGross: "50.00",
       currency: "PLN",
       metadata: {
-        allegroTotalToPayAmount: "50.00",
-        allegroTotalToPayCurrency: "PLN",
-        allegroPaidAmount: "50.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "50.00",
+          currency: "PLN",
+          paidAmount: "50.00",
+        },
       },
     });
     expect(fullyPaid.status).toBe("BLOCKED");
@@ -146,8 +151,8 @@ describe("resolveCodAmountDue", () => {
   });
 });
 
-describe("order alert metadata parsers", () => {
-  it("parses marketplaceConflict and compensationFailure safely", () => {
+describe("order alert metadata readers", () => {
+  it("reads marketplaceConflict and compensationFailure from typed OrderMetadata", () => {
     expect(
       parseOrderMarketplaceConflict({
         marketplaceConflict: {

@@ -163,7 +163,7 @@ export async function backfillMissingAllegroShipments(
               status: "IN_TRANSIT",
               metadata: {
                 source: "ALLEGRO_EXISTING",
-                allegroCarrierId: normalized.carrier,
+                carrierId: normalized.carrier,
                 ...(normalized.wzaShipmentUuid
                   ? { createdShipmentIds: [normalized.wzaShipmentUuid] }
                   : {}),

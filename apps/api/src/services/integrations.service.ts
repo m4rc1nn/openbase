@@ -233,19 +233,7 @@ export function createDrizzleIntegrationsService(
           });
 
         let inserted:
-          | {
-              id: string;
-              accountId: string;
-              parentIntegrationId: string | null;
-              name: string;
-              type: string;
-              provider: string;
-              status: string;
-              config: Record<string, unknown>;
-              lastSyncAt: Date | null;
-              createdAt: Date;
-              updatedAt: Date;
-            }
+          | Omit<typeof integrations.$inferSelect, "encryptedCredentials">
           | undefined;
 
         try {
@@ -400,19 +388,7 @@ export function createDrizzleIntegrationsService(
 
           const now = new Date();
           let row:
-            | {
-                id: string;
-                accountId: string;
-                parentIntegrationId: string | null;
-                name: string;
-                type: string;
-                provider: string;
-                status: string;
-                config: Record<string, unknown>;
-                lastSyncAt: Date | null;
-                createdAt: Date;
-                updatedAt: Date;
-              }
+            | Omit<typeof integrations.$inferSelect, "encryptedCredentials">
             | undefined;
 
           try {

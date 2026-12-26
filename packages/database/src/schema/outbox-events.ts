@@ -8,17 +8,16 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import {
+  OUTBOX_EVENT_TYPES,
+  OUTBOX_STATUSES,
+  type OutboxEventPayload,
+  type OutboxStatus,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
-export const OUTBOX_STATUSES = [
-  "PENDING",
-  "PROCESSING",
-  "PROCESSED",
-  "FAILED",
-] as const;
-
-export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
+export { OUTBOX_STATUSES, type OutboxStatus };
 
 export const outboxEvents = pgTable(
   "outbox_events",
@@ -27,10 +26,10 @@ export const outboxEvents = pgTable(
     accountId: uuid("account_id").references(() => accounts.id, {
       onDelete: "cascade",
     }),
-    eventType: text("event_type").notNull(),
+    eventType: text("event_type", { enum: OUTBOX_EVENT_TYPES }).notNull(),
     aggregateType: text("aggregate_type").notNull(),
     aggregateId: text("aggregate_id").notNull(),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    payload: jsonb("payload").$type<OutboxEventPayload>().notNull(),
     status: text("status", { enum: OUTBOX_STATUSES })
       .default("PENDING")
       .notNull(),

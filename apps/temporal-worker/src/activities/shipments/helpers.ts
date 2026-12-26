@@ -210,17 +210,12 @@ export function filterValidAdditionalProperties(
 export function mapExistingShipmentToResult(
   existing: typeof shipments.$inferSelect,
 ): CourierShipmentResult {
-  const existingMeta = isRecord(existing.metadata) ? existing.metadata : {};
-  const existingSource =
-    existingMeta["source"] === "ALLEGRO_EXISTING" ||
-    existingMeta["source"] === "ALLEGRO_WZA"
-      ? existingMeta["source"]
-      : "DIRECT_COURIER";
-  const existingCreatedIds = Array.isArray(existingMeta["createdShipmentIds"])
-    ? existingMeta["createdShipmentIds"].filter(
-        (id): id is string => typeof id === "string" && id.length > 0,
-      )
-    : [existing.externalShipmentId];
+  const existingSource = existing.metadata.source ?? "DIRECT_COURIER";
+  const existingCreatedIds =
+    existing.metadata.createdShipmentIds &&
+    existing.metadata.createdShipmentIds.length > 0
+      ? existing.metadata.createdShipmentIds
+      : [existing.externalShipmentId];
   return {
     shipmentRecordId: existing.id,
     shipmentId: existing.externalShipmentId,
