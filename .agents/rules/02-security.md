@@ -29,6 +29,10 @@ Marketplaces (e.g., Allegro) and couriers (e.g., InPost) send webhooks to notify
 3. **Idempotency & Replay Protection:**
    - Webhook deliveries must include an idempotency key check (using a dedicated `webhook_events` deduplication table with unique event IDs).
    - If an event ID has already been received within the retention window, respond with `200 OK` without re-triggering the downstream workflow.
+4. **OAuth2 CSRF & Single-Use Nonce Replay Protection:**
+   - Provider OAuth flows (`/api/v1/integrations/providers/:provider/oauth/start` & `/exchange`) encrypt CSRF state with AES-256-GCM and consume single-use nonces atomically in PostgreSQL (`oauth_nonces` table) so replayed callbacks are rejected across restarts and replicas.
+5. **Fail-Closed UI Auth Checks:**
+   - Operator console auth checks must fail closed on missing or invalid session responses (never treating unknown/error states as authenticated).
 
 ---
 

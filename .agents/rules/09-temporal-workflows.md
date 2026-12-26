@@ -115,7 +115,17 @@ To prevent race conditions where an older inventory snapshot overwrites a newer 
 
 ---
 
-## 7. Worker Lifecycle & Temporal Schedules
+## 7. Plugin-Driven Activities, Unified Errors & Outbox Typing
+
+- `apps/temporal-worker/src/activities/context.ts` is the sole plugin registration site (`registerAllegroPlugins`, `registerInPostPlugins`).
+- `activities/credentials.ts` uses `plugin.oauth`, `plugin.resolveBaseUrl`, and unified `IntegrationAuthenticationError` / `IntegrationAuthorizationError` classes from `@openbase/integrations-core` (non-retryable `IntegrationAuthorizationError` / `SchemaValidationError`, single forced refresh on `401`).
+- `activities/webhooks.ts` classifies inbound events through `plugin.webhooks.classifyWebhookEvent` (`IGNORE`, `SYNC_ORDER`, `SYNC_OFFER`, `UPDATE_TRACKING`).
+- `outbox/dispatcher.ts` models `ClaimedOutboxEvent` as a discriminated union over `OutboxEventType` with runtime validation per event type and uses Temporal SDK error classes instead of error message string matching.
+- Order persistence in `activities/orders/` is decomposed into `persist-helpers.ts`, `persist-new.ts`, `persist-existing.ts`, and the `persist.ts` orchestrator.
+
+---
+
+## 8. Worker Lifecycle & Temporal Schedules
 
 1. **Temporal Schedules:**
    - Recurring marketplace syncs must be registered via the Temporal Schedules API (`client.schedule.create(...)`), NOT implemented as infinite polling loops inside workers.
