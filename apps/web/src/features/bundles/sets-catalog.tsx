@@ -33,7 +33,6 @@ import {
   resolveQueryLimit,
   serializePageSizeParam,
   useEntitySelection,
-  useTablePageSize,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
@@ -160,15 +159,6 @@ export function SetsCatalog() {
     () => setsQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [setsQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(setsQuery.hasNextPage),
-    isFetchingNextPage: setsQuery.isFetchingNextPage,
-    isFetchNextPageError: setsQuery.isFetchNextPageError,
-    loadedCount: loadedSets.length,
-    fetchNextPage: setsQuery.fetchNextPage,
-  });
 
   const selectedSets = useMemo(
     () =>
@@ -327,11 +317,6 @@ export function SetsCatalog() {
           <DataTablePageSizeSelect
             value={pageSize}
             onChange={(next) => handleFilterChange({ pageSize: next }, "push")}
-            totalCount={totalCount}
-            loadedCount={loadedSets.length}
-            isLoadingAll={isLoadingAll}
-            reachedCap={reachedCap}
-            onStopLoadingAll={stopLoadingAll}
           />
         }
         activeFilterChips={
@@ -590,6 +575,7 @@ export function SetsCatalog() {
 
       <ConfirmActionDialog
         open={Boolean(pendingBulkStatus)}
+        tone="default"
         title={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulk.archiveTitle", { count: selectedActiveCount })
@@ -625,6 +611,7 @@ export function SetsCatalog() {
 
       <ConfirmActionDialog
         open={Boolean(pendingArchive)}
+        tone="default"
         title={
           isArchivingPending
             ? t("archiveConfirmTitle")

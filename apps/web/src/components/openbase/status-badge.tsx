@@ -1,4 +1,5 @@
 import {
+  DeliveryStatus,
   IntegrationStatus,
   InventoryMovementType,
   OrderStatus,
@@ -111,6 +112,15 @@ export function mapProductStatusTone(status: ProductStatus): StatusTone {
       return "success";
     case ProductStatus.ARCHIVED:
       return "neutral";
+  }
+}
+
+export function mapDeliveryStatusTone(status: DeliveryStatus): StatusTone {
+  switch (status) {
+    case DeliveryStatus.DRAFT:
+      return "info";
+    case DeliveryStatus.RECEIVED:
+      return "success";
   }
 }
 

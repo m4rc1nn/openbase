@@ -28,7 +28,6 @@ import {
   DataTableSkeleton,
   resolveQueryLimit,
   useEntitySelection,
-  useTablePageSize,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -254,15 +253,6 @@ export function MarketplaceOffersWorkspace() {
     () => offersQuery.data?.pages.flatMap((p) => p.data) ?? [],
     [offersQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(offersQuery.hasNextPage),
-    isFetchingNextPage: offersQuery.isFetchingNextPage,
-    isFetchNextPageError: offersQuery.isFetchNextPageError,
-    loadedCount: loadedOffers.length,
-    fetchNextPage: offersQuery.fetchNextPage,
-  });
   const summary = offersQuery.data?.pages[0]?.summary ?? {
     total: 0,
     linked: 0,
@@ -680,11 +670,6 @@ export function MarketplaceOffersWorkspace() {
         onPageSizeChange={(next) =>
           handleFilterChange({ pageSize: next }, "push")
         }
-        totalCount={totalCount}
-        loadedCount={loadedOffers.length}
-        isLoadingAll={isLoadingAll}
-        reachedCap={reachedCap}
-        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />

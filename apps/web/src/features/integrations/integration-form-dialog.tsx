@@ -13,6 +13,7 @@ import {
 import { ExternalLink, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { SegmentedControl } from "@/components/openbase/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -413,30 +414,18 @@ function IntegrationFormInner({
       ) : null}
 
       {supportsOAuth && supportsManual ? (
-        <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={state.authMode === "oauth2" ? "default" : "ghost"}
-            className="flex-1"
-            onClick={() =>
-              setState((prev) => ({ ...prev, authMode: "oauth2" }))
-            }
-          >
-            {t("form.authModes.oauth2")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={state.authMode === "manual" ? "default" : "ghost"}
-            className="flex-1"
-            onClick={() =>
-              setState((prev) => ({ ...prev, authMode: "manual" }))
-            }
-          >
-            {t("form.authModes.manual")}
-          </Button>
-        </div>
+        <SegmentedControl
+          ariaLabel={t("form.providerLabel")}
+          fullWidth
+          value={state.authMode}
+          onChange={(nextMode) =>
+            setState((prev) => ({ ...prev, authMode: nextMode }))
+          }
+          options={[
+            { value: "oauth2", label: t("form.authModes.oauth2") },
+            { value: "manual", label: t("form.authModes.manual") },
+          ]}
+        />
       ) : null}
 
       <Separator />

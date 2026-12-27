@@ -332,6 +332,7 @@ export function UsersWorkspace() {
             statusMutation.reset();
           }
         }}
+        tone={statusTarget?.status === "DISABLED" ? "default" : "destructive"}
         title={
           statusTarget?.status === "DISABLED"
             ? t("statusDialog.enableTitle")

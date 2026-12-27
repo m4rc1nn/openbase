@@ -11,6 +11,7 @@ import {
   type StockAdjustmentRequest,
 } from "@openbase/contracts";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { SegmentedControl } from "@/components/openbase/segmented-control";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -240,29 +241,22 @@ function VariantStockAdjustmentBody({
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="variant-adjust-mode" className="text-xs font-medium">
-          {t("mode")}
-        </label>
-        <Select
+        <span className="block text-xs font-medium">{t("mode")}</span>
+        <SegmentedControl
+          ariaLabel={t("mode")}
+          fullWidth
           value={mode}
-          onValueChange={(val) => {
-            const next = val === "SET" ? "SET" : "DELTA";
+          onChange={(next) => {
             setMode(next);
             if (next === "SET") {
               setQuantity(String(displayOnHand));
             }
           }}
-        >
-          <SelectTrigger id="variant-adjust-mode" className="w-full">
-            <SelectValue>
-              {mode === "SET" ? t("modeSet") : t("modeDelta")}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="SET">{t("modeSet")}</SelectItem>
-            <SelectItem value="DELTA">{t("modeDelta")}</SelectItem>
-          </SelectContent>
-        </Select>
+          options={[
+            { value: "SET", label: t("modeSet") },
+            { value: "DELTA", label: t("modeDelta") },
+          ]}
+        />
       </div>
 
       {mode === "DELTA" ? (

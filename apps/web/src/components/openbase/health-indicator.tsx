@@ -29,21 +29,16 @@ export function HealthIndicator() {
     retry: 1,
   });
 
+  if (isPending || (!isError && data?.status === "ready")) {
+    return null;
+  }
+
   const summary = ((): {
     label: string;
     tone: StatusTone;
     tooltip: string;
     announce: boolean;
   } => {
-    if (isPending) {
-      return {
-        label: t("checkingApi"),
-        tone: "neutral",
-        tooltip: t("checkingApiTooltip"),
-        announce: false,
-      };
-    }
-
     if (isError || !data) {
       return {
         label: t("apiUnreachable"),
@@ -59,15 +54,6 @@ export function HealthIndicator() {
     });
 
     const readyData: HealthReadyResponse = data;
-    if (readyData.status === "ready") {
-      return {
-        label: t("systemReady"),
-        tone: "success",
-        tooltip,
-        announce: true,
-      };
-    }
-
     if (readyData.status === "degraded") {
       return {
         label: t("systemDegraded"),

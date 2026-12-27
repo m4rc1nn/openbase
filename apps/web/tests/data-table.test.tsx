@@ -25,7 +25,6 @@ import {
   parsePageSizeParam,
   resolveQueryLimit,
   useEntitySelection,
-  useTablePageSize,
 } from "@/components/data-table";
 import { parseVerticalClipboard } from "@/components/bulk-edit";
 import { NAV_GROUPS, PRIMARY_NAV_ITEMS } from "@/components/layout/navigation";
@@ -419,6 +418,31 @@ describe("ConfirmActionDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+  it("supports tone='default' without destructive warning styling", () => {
+    const wrapper = createTestWrapper({ locale: "en" });
+    render(
+      <ConfirmActionDialog
+        open={true}
+        tone="default"
+        title="Save changes"
+        description="Apply updated fields."
+        confirmLabel="Save"
+        pendingLabel="Saving…"
+        errorTitle="Save failed"
+        isPending={false}
+        error={null}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.querySelector("svg")).toBeNull();
+    const saveBtn = screen.getByRole("button", { name: "Save" });
+    expect(saveBtn.className).toContain("bg-primary");
+    expect(saveBtn.className).not.toContain("bg-destructive");
+  });
 });
 
 describe("DataTableToolbar, DataTablePagination, and DataTableEmptyState", () => {
@@ -732,13 +756,18 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     ).toBeDefined();
   });
 
-  it("parses page-size settings, streams Show All up to cap, and parses vertical clipboard", () => {
+  it("parses fixed page-size settings (25, 50, 100), drops 'all' auto-fetching, and parses vertical clipboard", () => {
     expect(parsePageSizeParam(null)).toBe(50);
-    expect(parsePageSizeParam("250")).toBe(250);
-    expect(parsePageSizeParam("all")).toBe("all");
+    expect(parsePageSizeParam("25")).toBe(25);
+    expect(parsePageSizeParam("50")).toBe(50);
+    expect(parsePageSizeParam("100")).toBe(100);
+    expect(parsePageSizeParam("all")).toBe(50);
+    expect(parsePageSizeParam("250")).toBe(50);
+    expect(parsePageSizeParam("500")).toBe(50);
     expect(parsePageSizeParam("999")).toBe(50);
+    expect(resolveQueryLimit(25)).toBe(25);
     expect(resolveQueryLimit(50)).toBe(50);
-    expect(resolveQueryLimit("all")).toBe(500);
+    expect(resolveQueryLimit(100)).toBe(100);
 
     expect(parseVerticalClipboard("Single")).toEqual([]);
     expect(parseVerticalClipboard("Coffee A\t10\r\nCoffee B\t20\r\n")).toEqual([
@@ -749,104 +778,35 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
       parseVerticalClipboard('"Line 1\nLine 2"\t10\n"Row ""B"""\t20\n'),
     ).toEqual(["Line 1\nLine 2", 'Row "B"']);
 
-    const fetchNextPage = vi.fn();
-    const { result, rerender } = renderHook(
-      ({
-        setting,
-        loadedCount,
-        hasNextPage,
-        isFetchNextPageError,
-      }: {
-        setting: "all" | 50;
-        loadedCount: number;
-        hasNextPage: boolean;
-        isFetchNextPageError: boolean;
-      }) =>
-        useTablePageSize({
-          setting,
-          filtersKey: "k1",
-          hasNextPage,
-          isFetchingNextPage: false,
-          isFetchNextPageError,
-          loadedCount,
-          fetchNextPage,
-          maxRows: 100,
-        }),
-      {
-        initialProps: {
-          setting: "all" as "all" | 50,
-          loadedCount: 50,
-          hasNextPage: true,
-          isFetchNextPageError: false,
-        },
-      },
-    );
-
-    expect(fetchNextPage).toHaveBeenCalledTimes(1);
-    expect(result.current.isLoadingAll).toBe(true);
-    expect(result.current.reachedCap).toBe(false);
-
-    // Next-page error pauses automatic fetching
-    rerender({
-      setting: "all",
-      loadedCount: 50,
-      hasNextPage: true,
-      isFetchNextPageError: true,
+    render(<DataTablePageSizeSelect value={50} onChange={vi.fn()} />, {
+      wrapper: createTestWrapper({ locale: "en" }),
     });
-    expect(fetchNextPage).toHaveBeenCalledTimes(1);
-    expect(result.current.isLoadingAll).toBe(false);
+    const selectTrigger = screen.getByRole("combobox", { name: /show:/i });
+    expect(selectTrigger.textContent).toContain("50");
+    fireEvent.click(selectTrigger);
+    expect(screen.getByRole("option", { name: "25" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "50" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "100" })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /all/i })).toBeNull();
+  });
 
-    // Clearing error resumes, then Stop pauses, then 50 -> All clears Stop
-    rerender({
-      setting: "all",
-      loadedCount: 50,
-      hasNextPage: true,
-      isFetchNextPageError: false,
-    });
-    expect(fetchNextPage).toHaveBeenCalledTimes(2);
-
-    act(() => {
-      result.current.stopLoadingAll();
-    });
-    expect(result.current.isLoadingAll).toBe(false);
-
-    rerender({
-      setting: 50,
-      loadedCount: 50,
-      hasNextPage: true,
-      isFetchNextPageError: false,
-    });
-    rerender({
-      setting: "all",
-      loadedCount: 50,
-      hasNextPage: true,
-      isFetchNextPageError: false,
-    });
-    expect(result.current.isLoadingAll).toBe(true);
-    expect(fetchNextPage).toHaveBeenCalledTimes(3);
-
-    rerender({
-      setting: "all",
-      loadedCount: 100,
-      hasNextPage: true,
-      isFetchNextPageError: false,
-    });
-    expect(result.current.reachedCap).toBe(true);
-
+  it("supports showLabel on DataTableRowActions primary actions", () => {
     render(
-      <DataTablePageSizeSelect
-        value="all"
-        onChange={vi.fn()}
-        totalCount={482}
-        loadedCount={100}
-        isLoadingAll={true}
-        reachedCap={true}
-        onStopLoadingAll={vi.fn()}
+      <DataTableRowActions
+        ariaLabel="Operations for SKU-1"
+        primaryAction={{
+          id: "adjust",
+          label: "Adjust stock",
+          showLabel: true,
+          onSelect: vi.fn(),
+        }}
+        groups={[]}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
-    expect(screen.getByText("All (482)")).toBeDefined();
-    expect(screen.getByText("Loading 100 of 482…")).toBeDefined();
+
+    const btn = screen.getByRole("button", { name: "Adjust stock" });
+    expect(btn.textContent).toContain("Adjust stock");
   });
 });
 

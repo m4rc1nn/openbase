@@ -7,6 +7,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { SegmentedControl } from "@/components/openbase/segmented-control";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,7 +31,6 @@ import { isApiProblemError } from "@/lib/api/errors";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { formatMoney } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
-import { cn } from "@/lib/utils";
 import { AnalyticsTrendChart } from "./analytics-trend-chart";
 import { AnalyticsVariantsCard } from "./analytics-variants-card";
 
@@ -112,28 +112,15 @@ export function AnalyticsDashboard() {
         description={t("pageSubtitle")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label={t("periodAria")}
-              className="inline-flex h-8 items-center rounded-lg border border-border bg-muted/40 p-0.5"
-            >
-              {PERIOD_OPTIONS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={period === option}
-                  onClick={() => setPeriod(option)}
-                  className={cn(
-                    "inline-flex h-full items-center rounded-md px-2.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                    period === option
-                      ? "bg-background font-medium text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t(`periods.${option}`)}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel={t("periodAria")}
+              value={period}
+              onChange={setPeriod}
+              options={PERIOD_OPTIONS.map((option) => ({
+                value: option,
+                label: t(`periods.${option}`),
+              }))}
+            />
 
             {marketplaceIntegrations.length > 0 ? (
               <Select

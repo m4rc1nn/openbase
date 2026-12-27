@@ -45,11 +45,6 @@ export interface ProductsToolbarProps {
   readonly onViewModeChange?: (mode: StorageViewMode) => void;
   readonly pageSize?: TablePageSizeSetting;
   readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
-  readonly totalCount?: number;
-  readonly loadedCount?: number;
-  readonly isLoadingAll?: boolean;
-  readonly reachedCap?: boolean;
-  readonly onStopLoadingAll?: () => void;
   readonly onFilterChange: (
     patch: ProductsUrlPatch,
     mode: "push" | "replace",
@@ -65,11 +60,6 @@ export function ProductsToolbar({
   onViewModeChange,
   pageSize,
   onPageSizeChange,
-  totalCount,
-  loadedCount,
-  isLoadingAll,
-  reachedCap,
-  onStopLoadingAll,
   onFilterChange,
   onClearFilters,
 }: ProductsToolbarProps) {
@@ -324,11 +314,6 @@ export function ProductsToolbar({
             <DataTablePageSizeSelect
               value={pageSize}
               onChange={onPageSizeChange}
-              totalCount={totalCount}
-              loadedCount={loadedCount}
-              isLoadingAll={isLoadingAll}
-              reachedCap={reachedCap}
-              onStopLoadingAll={onStopLoadingAll}
             />
           ) : null}
           {viewMode && onViewModeChange ? (

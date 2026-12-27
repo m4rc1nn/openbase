@@ -143,6 +143,7 @@ export function BulkEditShell({
           <ConfirmActionDialog
             open={confirmOpen}
             onOpenChange={onConfirmOpenChange}
+            tone="default"
             title={confirmTitle}
             description={confirmDescription}
             confirmLabel={confirmSubmitLabel}

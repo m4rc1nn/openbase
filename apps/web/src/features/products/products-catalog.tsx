@@ -31,7 +31,6 @@ import {
   DataTableSkeleton,
   resolveQueryLimit,
   useEntitySelection,
-  useTablePageSize,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -180,24 +179,6 @@ export function ProductsCatalog() {
   const totalCount = isVariantsMode
     ? variantsQuery.data?.pages[0]?.pageInfo.totalCount
     : productsQuery.data?.pages[0]?.pageInfo.totalCount;
-
-  const pageSizeState = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: isVariantsMode
-      ? Boolean(variantsQuery.hasNextPage)
-      : Boolean(productsQuery.hasNextPage),
-    isFetchingNextPage: isVariantsMode
-      ? variantsQuery.isFetchingNextPage
-      : productsQuery.isFetchingNextPage,
-    isFetchNextPageError: isVariantsMode
-      ? variantsQuery.isFetchNextPageError
-      : productsQuery.isFetchNextPageError,
-    loadedCount: isVariantsMode ? loadedVariants.length : loadedProducts.length,
-    fetchNextPage: isVariantsMode
-      ? variantsQuery.fetchNextPage
-      : productsQuery.fetchNextPage,
-  });
 
   const marketplaceIntegrations = useMemo(
     () =>
@@ -432,11 +413,6 @@ export function ProductsCatalog() {
         onPageSizeChange={(next) =>
           handleFilterChange({ pageSize: next }, "push")
         }
-        totalCount={totalCount}
-        loadedCount={loadedCount}
-        isLoadingAll={pageSizeState.isLoadingAll}
-        reachedCap={pageSizeState.reachedCap}
-        onStopLoadingAll={pageSizeState.stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -751,6 +727,7 @@ export function ProductsCatalog() {
 
       <ConfirmActionDialog
         open={Boolean(pendingBulkStatus)}
+        tone="default"
         title={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulkConfirm.archiveTitle", {

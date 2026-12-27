@@ -501,9 +501,18 @@ export function AppShell({ children }: AppShellProps) {
                   </span>
                 </>
               ) : null}
-              <span className="truncate font-medium text-foreground">
-                {tNav(`${activeItem.key}.label`)}
-              </span>
+              {pathname !== activeItem.href ? (
+                <Link
+                  href={activeItem.href}
+                  className="truncate font-medium text-foreground underline-offset-4 hover:underline"
+                >
+                  {tNav(`${activeItem.key}.label`)}
+                </Link>
+              ) : (
+                <span className="truncate font-medium text-foreground">
+                  {tNav(`${activeItem.key}.label`)}
+                </span>
+              )}
             </nav>
           </div>
           <HealthIndicator />

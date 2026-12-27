@@ -14,7 +14,6 @@ import {
   FilterChip,
   FilterOptionButton,
   resolveQueryLimit,
-  useTablePageSize,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
@@ -81,7 +80,6 @@ export function DeliveriesCatalog() {
   );
 
   const receivedFrom = computeDateFrom(datePreset);
-  const filtersKey = `${debouncedSearch}:${statusFilter ?? "ALL"}:${datePreset}`;
 
   const deliveriesQuery = useInfiniteDeliveries({
     status: statusFilter ?? undefined,
@@ -98,15 +96,6 @@ export function DeliveriesCatalog() {
     () => deliveriesQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [deliveriesQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(deliveriesQuery.hasNextPage),
-    isFetchingNextPage: deliveriesQuery.isFetchingNextPage,
-    isFetchNextPageError: deliveriesQuery.isFetchNextPageError,
-    loadedCount: deliveries.length,
-    fetchNextPage: deliveriesQuery.fetchNextPage,
-  });
 
   const panelFilterCount =
     (statusFilter !== null ? 1 : 0) + (datePreset !== "ALL" ? 1 : 0);
@@ -296,15 +285,7 @@ export function DeliveriesCatalog() {
           </div>
         }
         trailingMeta={
-          <DataTablePageSizeSelect
-            value={pageSize}
-            onChange={setPageSize}
-            totalCount={totalCount}
-            loadedCount={deliveries.length}
-            isLoadingAll={isLoadingAll}
-            reachedCap={reachedCap}
-            onStopLoadingAll={stopLoadingAll}
-          />
+          <DataTablePageSizeSelect value={pageSize} onChange={setPageSize} />
         }
       />
 

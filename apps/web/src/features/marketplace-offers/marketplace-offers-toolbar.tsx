@@ -47,11 +47,6 @@ export interface MarketplaceOffersToolbarProps {
   readonly isTriggeringSync?: boolean;
   readonly pageSize?: TablePageSizeSetting;
   readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
-  readonly totalCount?: number;
-  readonly loadedCount?: number;
-  readonly isLoadingAll?: boolean;
-  readonly reachedCap?: boolean;
-  readonly onStopLoadingAll?: () => void;
   readonly onFilterChange: (
     patch: MarketplaceOffersUrlPatch,
     mode: "push" | "replace",
@@ -70,11 +65,6 @@ export function MarketplaceOffersToolbar({
   isTriggeringSync,
   pageSize,
   onPageSizeChange,
-  totalCount,
-  loadedCount,
-  isLoadingAll,
-  reachedCap,
-  onStopLoadingAll,
   onFilterChange,
   onClearFilters,
   onTriggerSync,
@@ -368,11 +358,6 @@ export function MarketplaceOffersToolbar({
           <DataTablePageSizeSelect
             value={pageSize}
             onChange={onPageSizeChange}
-            totalCount={totalCount}
-            loadedCount={loadedCount}
-            isLoadingAll={isLoadingAll}
-            reachedCap={reachedCap}
-            onStopLoadingAll={onStopLoadingAll}
           />
         ) : undefined
       }

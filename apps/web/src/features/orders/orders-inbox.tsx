@@ -16,7 +16,6 @@ import {
   DataTableSkeleton,
   resolveQueryLimit,
   useEntitySelection,
-  useTablePageSize,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -115,7 +114,6 @@ export function OrdersInbox({
     ...filters,
     limit: resolveQueryLimit(pageSize),
   });
-  const totalCount = ordersQuery.data?.pages[0]?.pageInfo.totalCount;
   const integrationsQuery = useIntegrationsFilterQuery();
   const singleMutation = useUpdateOrderStatusMutation();
   const batchMutation = useBatchUpdateOrderStatusMutation();
@@ -138,15 +136,6 @@ export function OrdersInbox({
     () => ordersQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [ordersQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(ordersQuery.hasNextPage),
-    isFetchingNextPage: ordersQuery.isFetchingNextPage,
-    isFetchNextPageError: ordersQuery.isFetchNextPageError,
-    loadedCount: loadedOrders.length,
-    fetchNextPage: ordersQuery.fetchNextPage,
-  });
 
   const tabCounts = ordersQuery.data?.pages[0]?.counts;
 
@@ -391,11 +380,6 @@ export function OrdersInbox({
         onPageSizeChange={(next) =>
           handleFilterChange({ pageSize: next }, "push")
         }
-        totalCount={totalCount}
-        loadedCount={loadedOrders.length}
-        isLoadingAll={isLoadingAll}
-        reachedCap={reachedCap}
-        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
