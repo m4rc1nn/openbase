@@ -298,7 +298,9 @@ export function StorageVariantsTable({
                           {
                             id: "duplicate-variant",
                             label: t("expandedRow.duplicateVariant"),
-                            icon: <Copy aria-hidden="true" className="size-4" />,
+                            icon: (
+                              <Copy aria-hidden="true" className="size-4" />
+                            ),
                             onSelect: () => onDuplicateVariant(v),
                           },
                         ]
