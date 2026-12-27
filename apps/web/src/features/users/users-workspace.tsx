@@ -25,6 +25,7 @@ import {
 } from "@/components/openbase/query-state-cards";
 import { useToast } from "@/components/openbase/toast-provider";
 import { useAuth } from "@/components/layout/auth-context";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { issueUserPasswordReset, listUsers, updateUser } from "@/lib/api/users";
 import { formatTimestamp } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
@@ -46,6 +47,7 @@ export function UsersWorkspace() {
   const locale = useLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { presentError } = useHumanError();
   const { user: currentUser } = useAuth();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -79,7 +81,7 @@ export function UsersWorkspace() {
     onError: (err) => {
       toast.error(
         t("errors.updateFailed"),
-        err instanceof Error ? err.message : undefined,
+        presentError(err, { operationKind: "write" }).description,
       );
     },
   });
@@ -98,7 +100,7 @@ export function UsersWorkspace() {
     onError: (err) => {
       toast.error(
         t("errors.resetLinkFailed"),
-        err instanceof Error ? err.message : undefined,
+        presentError(err, { operationKind: "write" }).description,
       );
     },
   });

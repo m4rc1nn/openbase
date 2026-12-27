@@ -11,8 +11,13 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFeatureFlags } from "@/components/layout/auth-context";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
 import { formatTimestamp } from "@/lib/formatters";
 import { toSafeExternalUrl } from "@/lib/safe-url";
 
@@ -184,7 +189,18 @@ export function OfferExpandedRow({
       </div>
 
       {linked?.lastSyncError ? (
-        <p className="text-destructive">{linked.lastSyncError}</p>
+        isSafeDomainDetail(linked.lastSyncError) ? (
+          <p className="break-words text-destructive">{linked.lastSyncError}</p>
+        ) : (
+          <div className="space-y-1 text-destructive">
+            <p>{t("syncStatus.FAILED")}</p>
+            <TechnicalDetailsDisclosure
+              details={{
+                rawDetail: sanitizeDiagnosticText(linked.lastSyncError),
+              }}
+            />
+          </div>
+        )
       ) : null}
     </div>
   );

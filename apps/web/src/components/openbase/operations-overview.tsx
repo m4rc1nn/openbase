@@ -17,7 +17,7 @@ import {
   type HealthCheckDetail,
   type HealthCheckStatus,
 } from "@/lib/api/health";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { queryKeys } from "@/lib/query-keys";
 import { StatusBadge, type StatusTone } from "./status-badge";
 
@@ -91,12 +91,9 @@ export function OperationsOverview() {
     }).format(date);
   };
 
+  const { presentError } = useHumanError();
   const errorMessage = error
-    ? isApiProblemError(error)
-      ? (error.detail ?? error.title)
-      : error instanceof Error
-        ? error.message
-        : t("apiNotRespondingTitle")
+    ? presentError(error, { operationKind: "read" }).description
     : undefined;
 
   return (
@@ -113,7 +110,7 @@ export function OperationsOverview() {
             {t("readinessDescription")}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span
             aria-live="polite"
             className="text-xs text-muted-foreground tabular-nums"
@@ -147,7 +144,7 @@ export function OperationsOverview() {
       ) : (
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Server
                   aria-hidden="true"
@@ -167,7 +164,7 @@ export function OperationsOverview() {
           </Card>
 
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Database
                   aria-hidden="true"
@@ -201,7 +198,7 @@ export function OperationsOverview() {
           </Card>
 
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Workflow
                   aria-hidden="true"

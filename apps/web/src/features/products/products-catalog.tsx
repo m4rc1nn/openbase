@@ -446,14 +446,11 @@ export function ProductsCatalog() {
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
-            isForbiddenError
-              ? t("errors.permissionDeniedTitle")
-              : isApiProblemError(activeError)
-                ? activeError.title
-                : t("errors.loadFailedTitle")
+            isForbiddenError ? t("errors.permissionDeniedTitle") : undefined
           }
           action={
             <Button

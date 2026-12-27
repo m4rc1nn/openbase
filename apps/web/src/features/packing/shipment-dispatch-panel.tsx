@@ -27,7 +27,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { queryKeys } from "@/lib/query-keys";
 import {
   buildMultiPackagePayloads,
@@ -87,6 +87,7 @@ export function ShipmentDispatchPanel({
   onSelectNextOrder,
 }: ShipmentDispatchPanelProps) {
   const t = useTranslations("packing.dispatch");
+  const { presentError } = useHumanError();
   const queryClient = useQueryClient();
   const integrationsQuery = useIntegrationSummariesQuery();
   const dispatchMutation = useDispatchShipmentMutation();
@@ -530,10 +531,9 @@ export function ShipmentDispatchPanel({
             className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
           >
             {t("courierLoadError", {
-              reason: isApiProblemError(integrationsQuery.error)
-                ? (integrationsQuery.error.detail ??
-                  integrationsQuery.error.title)
-                : integrationsQuery.error.message,
+              reason: presentError(integrationsQuery.error, {
+                operationKind: "read",
+              }).description,
             })}
           </div>
         ) : !integrationsQuery.isPending &&

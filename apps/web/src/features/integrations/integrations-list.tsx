@@ -111,11 +111,7 @@ export function IntegrationsList({
         title={t("list.permissionDeniedTitle")}
         description={t("list.permissionDeniedDescription")}
         correlationId={isApiProblemError(error) ? error.correlationId : null}
-      >
-        {isApiProblemError(error) && error.detail ? (
-          <p>{error.detail}</p>
-        ) : null}
-      </QueryNoticeCard>
+      />
     );
   }
 
@@ -146,7 +142,7 @@ export function IntegrationsList({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
         <div className="space-y-1">
           <CardTitle className="text-base">{t("list.heading")}</CardTitle>
           <CardDescription>

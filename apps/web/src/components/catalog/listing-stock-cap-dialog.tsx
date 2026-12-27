@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { useUpdateListingMutation } from "@/hooks/use-catalog-queries";
 
 export interface ListingStockCapDialogProps {
@@ -47,6 +47,7 @@ function ListingStockCapDialogBody({
   const t = useTranslations("products.stockCap");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const { presentError } = useHumanError();
   const updateListingMutation = useUpdateListingMutation(productId);
 
   const [value, setValue] = useState(
@@ -70,11 +71,7 @@ function ListingStockCapDialogBody({
     } catch (err) {
       toast.error(
         t("saveFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : String(err),
+        presentError(err, { operationKind: "write" }).description,
       );
     }
   };
@@ -172,7 +169,7 @@ function ListingStockCapDialogBody({
             </Button>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
             variant="ghost"

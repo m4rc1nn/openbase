@@ -249,6 +249,7 @@ export function CreateDeliveryBody() {
       {createMutation.error ? (
         <ProblemAlert
           error={createMutation.error}
+          operationKind="dispatch"
           showIcon
           title={t("saveErrorTitle")}
         />
@@ -257,6 +258,7 @@ export function CreateDeliveryBody() {
       {prefillQuery.error ? (
         <ProblemAlert
           error={prefillQuery.error}
+          operationKind="read"
           showIcon
           title={t("prefillErrorTitle")}
           action={
@@ -289,7 +291,7 @@ export function CreateDeliveryBody() {
 
       <Card>
         <CardContent className="space-y-3 pt-5">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-1">
               <label
                 htmlFor="delivery-supplier"
@@ -327,7 +329,7 @@ export function CreateDeliveryBody() {
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <label htmlFor="delivery-date" className="text-xs font-medium">
                 {t("receivedAtLabel")}
               </label>

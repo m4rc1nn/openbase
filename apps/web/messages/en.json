@@ -2289,5 +2289,277 @@
         "expiry": "Expiry"
       }
     }
+  },
+  "errors": {
+    "types": {
+      "bad-request": {
+        "title": "Invalid request",
+        "description": "Some of the provided information could not be accepted. Check your input and try again."
+      },
+      "validation-error": {
+        "title": "Please check the entered data",
+        "description": "One or more fields need attention before we can continue."
+      },
+      "unauthorized": {
+        "title": "Sign-in required",
+        "description": "Your session has expired or you are not signed in. Please sign in again to continue."
+      },
+      "forbidden": {
+        "title": "Access denied",
+        "description": "Your account does not have permission to perform this action. Contact an administrator if you need access."
+      },
+      "not-found": {
+        "title": "Item not found",
+        "description": "This record does not exist or may have been removed. Refresh the list and check again."
+      },
+      "method-not-allowed": {
+        "title": "Action not supported",
+        "description": "This operation is not available right now. Refresh the page and try again."
+      },
+      "conflict": {
+        "title": "Data conflict",
+        "description": "Someone else or another process may have changed this item. Refresh the view and review the current state before saving again."
+      },
+      "gone": {
+        "title": "No longer available",
+        "description": "This item or link has expired or been permanently removed."
+      },
+      "unprocessable-entity": {
+        "title": "Cannot complete this action",
+        "description": "The current state does not allow this operation. Review the details below and adjust your input."
+      },
+      "too-many-requests": {
+        "title": "Too many requests",
+        "description": "Please wait a moment before trying again."
+      },
+      "internal-server-error": {
+        "title": "Something went wrong",
+        "description": "The server could not load this data right now. Please try again in a moment.",
+        "writeDescription": "The server could not confirm whether your change was saved. Refresh the page to check the current state before trying again.",
+        "dispatchDescription": "The server could not confirm whether this action was started. Check the current status before repeating it to avoid duplicates."
+      },
+      "bad-gateway": {
+        "title": "External service unavailable",
+        "description": "OpenBase could not get a valid response from the connected service. Please try again shortly.",
+        "writeDescription": "The connected service did not return a clear answer. Refresh and check the current state before repeating the change.",
+        "dispatchDescription": "The connected service did not confirm this operation. Check whether it already went through before trying again to avoid duplicates."
+      },
+      "service-unavailable": {
+        "title": "Service temporarily unavailable",
+        "description": "The system is busy or restarting. Please try again in a moment.",
+        "writeDescription": "The system was temporarily unavailable while saving. Refresh the page to check whether the change was saved before repeating it.",
+        "dispatchDescription": "The system was temporarily unavailable. Check the current status before repeating this action to avoid duplicates."
+      },
+      "gateway-timeout": {
+        "title": "Request took too long",
+        "description": "Loading timed out before the server responded. Please try again.",
+        "writeDescription": "Saving timed out before confirmation arrived. Refresh the page to verify whether the change was saved before trying again.",
+        "dispatchDescription": "The request timed out before confirmation arrived. Verify whether the shipment, receipt, or sync was already created before repeating it."
+      },
+      "password-change-required": {
+        "title": "Password change required",
+        "description": "You need to set a new password before using this part of the console."
+      },
+      "setup-already-completed": {
+        "title": "Setup already finished",
+        "description": "Initial system setup has already been completed. Sign in with your administrator account."
+      },
+      "payload-too-large": {
+        "title": "Data is too large",
+        "description": "The submitted request exceeds the allowed size limit. Reduce the number of items or file size and try again."
+      },
+      "csrf-validation-failed": {
+        "title": "Security check failed",
+        "description": "For your protection, this request was blocked. Refresh the page and try again."
+      },
+      "invalid-proxy-path": {
+        "title": "Invalid request address",
+        "description": "The requested page action could not be processed. Refresh the page and try again."
+      },
+      "proxy-path-not-allowed": {
+        "title": "Action blocked",
+        "description": "This request is not permitted by the console. Refresh the page or contact support."
+      },
+      "bff-misconfigured": {
+        "title": "Console configuration problem",
+        "description": "The web console cannot reach the backend due to a configuration issue. Contact your system administrator."
+      },
+      "network-error": {
+        "title": "Connection problem",
+        "description": "Could not reach the server. Check your internet connection and try again.",
+        "writeDescription": "The connection dropped before confirmation arrived. Check your connection and refresh to verify whether your change was saved before repeating it.",
+        "dispatchDescription": "The connection dropped before confirmation arrived. Check the current status before repeating this action to avoid duplicates."
+      },
+      "invalid-json-response": {
+        "title": "Unexpected server response",
+        "description": "The server returned data in an unexpected format. Please try again in a moment.",
+        "writeDescription": "The server returned an unexpected response. Refresh to verify whether your change was saved before repeating it.",
+        "dispatchDescription": "The server returned an unexpected response. Check the current status before repeating this action to avoid duplicates."
+      },
+      "readiness-check-failed": {
+        "title": "System check failed",
+        "description": "One or more background services are not responding right now. Please try again shortly."
+      },
+      "unknown-error": {
+        "title": "Unexpected error",
+        "description": "Something went wrong. Please try again or check technical details when contacting support."
+      }
+    },
+    "worker": {
+      "workflow-failed": {
+        "title": "Background task failed",
+        "description": "The task did not finish successfully. Review the technical details and try again when the issue is resolved."
+      },
+      "workflow-terminated": {
+        "title": "Background task stopped unexpectedly",
+        "description": "The task stopped before completion. Please try again.",
+        "writeDescription": "The task stopped unexpectedly. Verify the current state before trying again.",
+        "dispatchDescription": "The task stopped unexpectedly. Check whether any orders or shipments were already processed before starting it again."
+      },
+      "workflow-timed-out": {
+        "title": "Background task took too long",
+        "description": "The task exceeded the time limit. Please try again shortly.",
+        "writeDescription": "The task exceeded the time limit. Refresh and verify the current state before trying again.",
+        "dispatchDescription": "The task exceeded the time limit. Check the current status before starting it again to avoid duplicate processing."
+      },
+      "workflow-cancelled": {
+        "title": "Background task was cancelled",
+        "description": "The task was stopped before finishing."
+      },
+      "workflow-not-found": {
+        "title": "Task status unavailable",
+        "description": "Could not find the status of this background task. Refresh the page and check again.",
+        "writeDescription": "Could not find the status of this background task. Verify whether the change took effect before repeating it.",
+        "dispatchDescription": "Could not find the status of this background task. Check whether the operation already ran before starting it again."
+      },
+      "outbox-event-missing": {
+        "title": "Task could not be queued",
+        "description": "The request to start this background task is missing. Start the task again from the list."
+      },
+      "outbox-dispatch-failed": {
+        "title": "Could not start background task",
+        "description": "The system could not send this job to the background worker. Please try again shortly.",
+        "writeDescription": "The system could not confirm starting this job. Verify the current state before repeating it.",
+        "dispatchDescription": "The system could not confirm starting this job. Check the recent runs list before repeating it."
+      },
+      "outbox-dead-letter": {
+        "title": "Task stopped after repeated failures",
+        "description": "The system tried several times without success. Review the integration settings or technical details before retrying."
+      },
+      "sync-workflow-error": {
+        "title": "Synchronization failed",
+        "description": "Orders or offers could not be synchronized right now. Check the integration connection and try again."
+      },
+      "integration-auth-error": {
+        "title": "Integration sign-in expired",
+        "description": "The connected account rejected our credentials. Reconnect or update the account credentials in Integrations."
+      },
+      "integration-forbidden": {
+        "title": "Missing integration permissions",
+        "description": "The connected account does not grant permission for this action. Reconnect the account and verify its permissions."
+      },
+      "integration-not-found": {
+        "title": "Resource not found in external service",
+        "description": "The requested item was not found in the connected marketplace or courier account."
+      },
+      "integration-rate-limit": {
+        "title": "External service limit reached",
+        "description": "The connected service asked us to slow down. Wait a moment before running this again."
+      },
+      "integration-validation-error": {
+        "title": "External service rejected the data",
+        "description": "Some required details were rejected by the marketplace or courier. Check the order, parcel, or account settings."
+      },
+      "integration-api-error": {
+        "title": "External service error",
+        "description": "The connected marketplace or courier reported a problem. Please try again shortly."
+      },
+      "integration-error": {
+        "title": "Integration error",
+        "description": "Could not complete the operation with the connected account. Check the integration status and try again."
+      },
+      "unknown-worker-error": {
+        "title": "Background task failed",
+        "description": "The background task could not be completed. Open technical details for diagnostic information."
+      }
+    },
+    "fields": {
+      "unknown": "Field",
+      "itemIndex": "Item {index}",
+      "email": "Email address",
+      "password": "Password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "name": "Name",
+      "sku": "SKU",
+      "ean": "EAN / barcode",
+      "priceGross": "Gross price",
+      "purchasePriceGross": "Purchase price",
+      "currency": "Currency",
+      "quantity": "Quantity",
+      "expiresAt": "Expiry date",
+      "plannedAt": "Planned date",
+      "receivedAt": "Received date",
+      "supplierName": "Supplier",
+      "externalDocumentNumber": "Document number",
+      "notes": "Notes",
+      "category": "Category",
+      "description": "Description",
+      "status": "Status",
+      "reason": "Reason",
+      "role": "Role",
+      "safetyStock": "Safety stock",
+      "minStockAlert": "Minimum stock alert",
+      "maxPublishedStock": "Max published stock",
+      "weightKg": "Weight (kg)",
+      "lengthCm": "Length (cm)",
+      "widthCm": "Width (cm)",
+      "heightCm": "Height (cm)",
+      "customerEmail": "Customer email",
+      "customerPhone": "Customer phone",
+      "pickupPointId": "Pickup point",
+      "items": "Items",
+      "variants": "Variants",
+      "components": "Components",
+      "redirectUri": "Callback URL",
+      "provider": "Provider",
+      "code": "Authorization code",
+      "state": "Security state",
+      "trackingNumber": "Tracking number",
+      "integrationId": "Integration"
+    },
+    "validation": {
+      "required": "This field is required.",
+      "minLength": "Enter at least {count} characters.",
+      "maxLength": "Enter no more than {count} characters.",
+      "minItems": "Add at least {count} items.",
+      "maxItems": "No more than {count} items are allowed.",
+      "min": "Value must be at least {value}.",
+      "exclusiveMin": "Value must be greater than {value}.",
+      "max": "Value must be at most {value}.",
+      "exclusiveMax": "Value must be less than {value}.",
+      "integer": "Enter a whole number.",
+      "number": "Enter a valid number.",
+      "string": "Enter text.",
+      "boolean": "Choose yes or no.",
+      "formatEmail": "Enter a valid email address.",
+      "formatUrl": "Enter a valid URL.",
+      "formatDate": "Enter a valid date.",
+      "formatDateTime": "Enter a valid date and time.",
+      "formatUuid": "Invalid identifier format.",
+      "invalidFormat": "The format is not valid.",
+      "enum": "Choose one of the allowed options.",
+      "additionalProperties": "Contains an unexpected field.",
+      "invalidValue": "Invalid value."
+    },
+    "technical": {
+      "code": "Code: {value}",
+      "status": "HTTP status: {value}",
+      "type": "Type: {value}",
+      "correlationId": "Correlation ID: {value}",
+      "details": "Details: {value}",
+      "copyId": "Copy ID",
+      "copied": "Copied"
+    }
   }
 }

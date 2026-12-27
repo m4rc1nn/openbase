@@ -115,7 +115,7 @@ export function WzaPickupDialog({
         }
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Truck aria-hidden="true" className="size-4" />
@@ -135,7 +135,7 @@ export function WzaPickupDialog({
           ) : null}
 
           {proposalsQuery.error ? (
-            <ProblemAlert error={proposalsQuery.error} />
+            <ProblemAlert error={proposalsQuery.error} operationKind="read" />
           ) : null}
 
           {!proposalsQuery.isPending &&
@@ -252,7 +252,10 @@ export function WzaPickupDialog({
           ) : null}
 
           {createPickupMutation.error ? (
-            <ProblemAlert error={createPickupMutation.error} />
+            <ProblemAlert
+              error={createPickupMutation.error}
+              operationKind="dispatch"
+            />
           ) : null}
         </div>
 

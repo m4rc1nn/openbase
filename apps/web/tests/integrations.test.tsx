@@ -618,8 +618,16 @@ describe("IntegrationsManager", () => {
       screen.getByRole("button", { name: /deactivate integration/i }),
     );
     expect(
-      await screen.findByText(/temporal outbox insert failed/i),
+      await screen.findByText(
+        /could not confirm whether your change was saved/i,
+      ),
     ).toBeDefined();
+    expect(screen.queryByText(/temporal outbox insert failed/i)).not.toBeNull();
+    // Raw diagnostic detail stays collapsed inside Technical details
+    const details = screen
+      .getByText(/temporal outbox insert failed/i)
+      .closest("details");
+    expect(details?.hasAttribute("open")).toBe(false);
     expect(screen.getByText("Main Allegro")).toBeDefined();
 
     // Retry deactivate succeeds and invalidates integrations + orders

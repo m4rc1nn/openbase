@@ -7,7 +7,7 @@ import {
 } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
 import { useToast } from "@/components/openbase/toast-provider";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import {
   fetchBatchShipmentLabelsPdf,
   fetchWzaProtocolPdf,
@@ -43,6 +43,7 @@ export function useOrdersBatchActions(params: {
 }) {
   const { selectedOrders, onOpenWzaPickup } = params;
   const tOrders = useTranslations("orders");
+  const { presentError } = useHumanError();
   const toast = useToast();
   const [isPrintingLabels, setIsPrintingLabels] = useState(false);
 
@@ -71,16 +72,12 @@ export function useOrdersBatchActions(params: {
     } catch (err) {
       toast.error(
         tOrders("toasts.batchLabelsFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : "",
+        presentError(err, { operationKind: "read" }).description,
       );
     } finally {
       setIsPrintingLabels(false);
     }
-  }, [selectedOrders, tOrders, toast]);
+  }, [presentError, selectedOrders, tOrders, toast]);
 
   const handleDownloadWzaProtocol = useCallback(async () => {
     const orderIds = selectedOrders
@@ -96,14 +93,10 @@ export function useOrdersBatchActions(params: {
     } catch (err: unknown) {
       toast.error(
         tOrders("batch.wzaProtocolFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : tOrders("batch.wzaProtocolFailedFallback"),
+        presentError(err, { operationKind: "read" }).description,
       );
     }
-  }, [selectedOrders, tOrders, toast]);
+  }, [presentError, selectedOrders, tOrders, toast]);
 
   const handleScheduleWzaPickup = useCallback(() => {
     const orderIds = selectedOrders

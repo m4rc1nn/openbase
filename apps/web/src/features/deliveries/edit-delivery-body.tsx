@@ -517,6 +517,7 @@ function EditDeliveryBody({
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind={isDraft ? "dispatch" : "write"}
           showIcon
           title={t("saveErrorTitle")}
         />
@@ -579,7 +580,7 @@ function EditDeliveryBody({
 
       <Card>
         <CardContent className="space-y-3 pt-5">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-1">
               <label
                 htmlFor="delivery-supplier"
@@ -617,7 +618,7 @@ function EditDeliveryBody({
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <label htmlFor="delivery-date" className="text-xs font-medium">
                 {isDraft && !isReceiveMode
                   ? t("plannedAtLabel")

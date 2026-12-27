@@ -29,7 +29,12 @@ import {
   useAdjustStockMutation,
   useInfiniteInventoryLevels,
 } from "./use-inventory-queries";
-import { isApiProblemError } from "@/lib/api/errors";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import {
   useDeleteListingMutation,
@@ -74,6 +79,7 @@ export function VariantOffersList({
   const t = useTranslations("products.detail");
   const tProducts = useTranslations("products");
   const tTable = useTranslations("dataTable");
+  const { presentError } = useHumanError();
   const locale = useLocale();
   const toast = useToast();
   const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
@@ -242,9 +248,22 @@ export function VariantOffersList({
                       ) : null}
                     </div>
                     {listing.lastSyncError ? (
-                      <p className="text-xs text-destructive">
-                        {listing.lastSyncError}
-                      </p>
+                      isSafeDomainDetail(listing.lastSyncError) ? (
+                        <p className="break-words text-xs text-destructive">
+                          {listing.lastSyncError}
+                        </p>
+                      ) : (
+                        <div className="space-y-1 text-xs text-destructive">
+                          <p>{tProducts("toasts.listingSyncFailedTitle")}</p>
+                          <TechnicalDetailsDisclosure
+                            details={{
+                              rawDetail: sanitizeDiagnosticText(
+                                listing.lastSyncError,
+                              ),
+                            }}
+                          />
+                        </div>
+                      )
                     ) : null}
                   </div>
                 </div>
@@ -291,9 +310,9 @@ export function VariantOffersList({
                               onError: (err) => {
                                 toast.error(
                                   tProducts("toasts.listingSyncFailedTitle"),
-                                  isApiProblemError(err)
-                                    ? (err.detail ?? err.title)
-                                    : err.message,
+                                  presentError(err, {
+                                    operationKind: "dispatch",
+                                  }).description,
                                 );
                               },
                             },
@@ -359,9 +378,9 @@ export function VariantOffersList({
                                         tProducts(
                                           "toasts.listingSyncToggleFailedTitle",
                                         ),
-                                        isApiProblemError(err)
-                                          ? (err.detail ?? err.title)
-                                          : err.message,
+                                        presentError(err, {
+                                          operationKind: "write",
+                                        }).description,
                                       );
                                     },
                                   },
@@ -470,9 +489,7 @@ export function VariantOffersList({
               onError: (err) => {
                 toast.error(
                   tProducts("toasts.listingUnlinkFailedTitle"),
-                  isApiProblemError(err)
-                    ? (err.detail ?? err.title)
-                    : err.message,
+                  presentError(err, { operationKind: "write" }).description,
                 );
               },
             },
@@ -543,9 +560,7 @@ export function VariantOffersList({
               onError: (err) => {
                 toast.error(
                   t("pullStockErrorTitle"),
-                  isApiProblemError(err)
-                    ? (err.detail ?? err.title)
-                    : err.message,
+                  presentError(err, { operationKind: "dispatch" }).description,
                 );
               },
             },

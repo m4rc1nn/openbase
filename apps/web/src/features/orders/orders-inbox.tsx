@@ -24,6 +24,7 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { useOrdersBatchActions } from "./use-orders-batch-actions";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
@@ -76,6 +77,7 @@ export function OrdersInbox({
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const { presentError } = useHumanError();
   const router = useRouter();
   const pathname = usePathname() ?? "/orders";
   const searchParams = useSearchParams();
@@ -240,7 +242,7 @@ export function OrdersInbox({
       onError: (err) => {
         toast.error(
           tOrders("toasts.syncFailedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "dispatch" }).description,
         );
       },
     });
@@ -250,6 +252,7 @@ export function OrdersInbox({
     syncMutation,
     tOrders,
     toast,
+    presentError,
   ]);
 
   const {
@@ -402,6 +405,7 @@ export function OrdersInbox({
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
@@ -409,9 +413,7 @@ export function OrdersInbox({
               ? tOrders("errors.authRequiredTitle")
               : isForbiddenError
                 ? tOrders("errors.forbiddenTitle")
-                : isApiProblemError(activeError)
-                  ? activeError.title
-                  : tOrders("errors.loadFailedTitle")
+                : undefined
           }
           hint={isAuthError ? tOrders("errors.authRequiredHint") : undefined}
           action={

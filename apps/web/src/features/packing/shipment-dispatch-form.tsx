@@ -198,7 +198,7 @@ export function ShipmentDispatchForm({
         open={hasAnyPackageError || packages.length > 1 ? true : undefined}
         className="rounded-lg border bg-muted/20 p-3"
       >
-        <summary className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+        <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-xs font-medium text-foreground">
           <SlidersHorizontal aria-hidden="true" className="size-3.5" />
           <span>{t("packageOverrideToggle")}</span>
           <span className="ml-auto text-muted-foreground tabular-nums">
@@ -498,6 +498,7 @@ export function ShipmentDispatchForm({
       {submitError ? (
         <ProblemAlert
           error={submitError}
+          operationKind="dispatch"
           action={
             <Button
               type="submit"

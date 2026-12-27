@@ -38,7 +38,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { formatMoney } from "@/lib/formatters";
 import { prefetchVariantStockTab, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const tExpanded = useTranslations("products.expandedRow");
   const locale = useLocale();
   const toast = useToast();
+  const { presentError } = useHumanError();
   const { user } = useAuth();
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const router = useRouter();
@@ -222,7 +223,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
       onError: (err) => {
         toast.error(
           tProducts("toasts.duplicateFailedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "write" }).description,
         );
       },
     });
@@ -245,7 +246,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         onError: (err) => {
           toast.error(
             tProducts("toasts.statusUpdateFailedTitle"),
-            isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+            presentError(err, { operationKind: "write" }).description,
           );
         },
       },
@@ -317,8 +318,8 @@ export function ProductEditor({ productId }: ProductEditorProps) {
       <ProductCoreCard product={product} />
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="h-fit lg:col-span-4 xl:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+        <Card className="h-fit min-w-0 lg:col-span-4 xl:col-span-3">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
             <CardTitle className="text-base">
               {t("variants")} ({standardVariants.length})
             </CardTitle>
@@ -414,19 +415,19 @@ export function ProductEditor({ productId }: ProductEditorProps) {
           </CardContent>
         </Card>
 
-        <div className="lg:col-span-8 xl:col-span-9">
+        <div className="min-w-0 lg:col-span-8 xl:col-span-9">
           {activeVariant ? (
             <Card>
               <CardHeader className="space-y-4 border-b pb-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                  <div className="flex w-full min-w-0 flex-1 items-center gap-3 sm:w-auto">
                     <EntityThumbnail
                       src={activeVariant.imageUrl ?? product.imageUrl}
                       alt={activeVariant.name}
                       size="md"
                     />
-                    <div className="min-w-0">
-                      <CardTitle className="truncate text-base">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="break-words text-base">
                         {activeVariant.name}
                       </CardTitle>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">

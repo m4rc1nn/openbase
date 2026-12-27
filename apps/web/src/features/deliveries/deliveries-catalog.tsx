@@ -25,7 +25,7 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { QueryNoticeCard } from "@/components/openbase/query-state-cards";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { cn } from "@/lib/utils";
 import { DeliveriesTable } from "./deliveries-table";
 import {
@@ -62,6 +62,7 @@ export function DeliveriesCatalog() {
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const { presentError } = useHumanError();
   const { user } = useAuth();
   const canReadInventory = Boolean(user?.scopes.includes("inventory:read"));
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
@@ -131,7 +132,7 @@ export function DeliveriesCatalog() {
     } catch (err) {
       toast.error(
         t("deleteErrorTitle"),
-        isApiProblemError(err) ? (err.detail ?? err.title) : String(err),
+        presentError(err, { operationKind: "write" }).description,
       );
     }
   };
@@ -312,6 +313,7 @@ export function DeliveriesCatalog() {
       ) : deliveriesQuery.error ? (
         <ProblemAlert
           error={deliveriesQuery.error}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={t("loadErrorTitle")}

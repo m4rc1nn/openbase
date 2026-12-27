@@ -48,7 +48,6 @@ import {
   useDeleteProductMutation,
 } from "@/features/products/use-products-queries";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
-import { isApiProblemError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { CreateSetDialog } from "./create-set-dialog";
 import { SetsTable } from "./sets-table";
@@ -464,13 +463,9 @@ export function SetsCatalog() {
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
-          title={
-            isApiProblemError(activeError)
-              ? activeError.title
-              : t("loadErrorTitle")
-          }
           action={
             <Button
               type="button"
@@ -500,6 +495,7 @@ export function SetsCatalog() {
       ) : (
         <div
           className={cn(
+            "min-w-0 w-full",
             setsQuery.isPlaceholderData && "opacity-60 transition-opacity",
           )}
         >

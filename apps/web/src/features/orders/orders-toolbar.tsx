@@ -20,6 +20,7 @@ import {
 } from "@/components/data-table";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
@@ -137,6 +138,7 @@ export function OrdersToolbar({
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
+  const { presentError } = useHumanError();
 
   const isIntegrationsForbidden =
     isApiProblemError(integrationsError) &&
@@ -341,7 +343,7 @@ export function OrdersToolbar({
                   );
                 })}
               </div>
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label
                     htmlFor="orders-filter-created-from"
@@ -492,9 +494,9 @@ export function OrdersToolbar({
           <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
           <span>
             {t("toolbar.integrationsUnavailable", {
-              reason: isApiProblemError(integrationsError)
-                ? (integrationsError.detail ?? integrationsError.title)
-                : (integrationsError?.message ?? ""),
+              reason: presentError(integrationsError, {
+                operationKind: "read",
+              }).description,
             })}
           </span>
         </div>

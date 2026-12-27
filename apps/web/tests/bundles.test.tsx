@@ -466,7 +466,14 @@ describe("product sets UI", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText("Components conflict")).toBeTruthy();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Something went wrong. Please try again or check technical details when contacting support.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText("Technical details"));
+    expect(screen.getByText(/Components conflict/)).toBeTruthy();
     const spoonInput = screen.getByLabelText(
       "Quantity of Spoon per set",
     ) as HTMLInputElement;

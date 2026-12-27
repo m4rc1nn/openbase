@@ -12,7 +12,12 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
 import { toSafeExternalUrl } from "@/lib/safe-url";
 
@@ -66,7 +71,10 @@ export function ShipmentSuccessBanner({
         <p className="text-xs text-muted-foreground">{description}</p>
       ) : null}
       {trackingNumber ? (
-        <p translate="no" className="font-mono text-xs text-foreground">
+        <p
+          translate="no"
+          className="break-all font-mono text-xs text-foreground"
+        >
           {t("trackingNumber", { trackingNumber })}
         </p>
       ) : null}
@@ -211,27 +219,44 @@ export function ShipmentDispatchStatusCard({
         </div>
       )}
 
-      {dispatchStatus.status === "FAILED" && (
-        <div
-          role="alert"
-          className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive"
-        >
-          <div className="flex items-center gap-2 font-medium">
-            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            <span>{t("dispatchFailed")}</span>
-          </div>
-          <p>{dispatchStatus.lastError ?? t("unknownDispatchError")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onStartFreshDispatchAttempt}
-          >
-            <RotateCcw aria-hidden="true" className="size-3.5" />
-            <span>{t("retryNewDispatch")}</span>
-          </Button>
-        </div>
-      )}
+      {dispatchStatus.status === "FAILED" &&
+        (() => {
+          const rawError = dispatchStatus.lastError ?? undefined;
+          const safeMessage =
+            rawError && isSafeDomainDetail(rawError)
+              ? rawError.trim()
+              : t("unknownDispatchError");
+          const diagnostic =
+            rawError && safeMessage !== rawError.trim()
+              ? sanitizeDiagnosticText(rawError)
+              : undefined;
+          return (
+            <div
+              role="alert"
+              className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive"
+            >
+              <div className="flex items-center gap-2 font-medium">
+                <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+                <span>{t("dispatchFailed")}</span>
+              </div>
+              <p className="break-words">{safeMessage}</p>
+              {diagnostic ? (
+                <TechnicalDetailsDisclosure
+                  details={{ rawDetail: diagnostic }}
+                />
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onStartFreshDispatchAttempt}
+              >
+                <RotateCcw aria-hidden="true" className="size-3.5" />
+                <span>{t("retryNewDispatch")}</span>
+              </Button>
+            </div>
+          );
+        })()}
     </div>
   );
 }

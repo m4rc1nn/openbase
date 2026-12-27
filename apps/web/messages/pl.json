@@ -2289,5 +2289,277 @@
         "expiry": "Ważność"
       }
     }
+  },
+  "errors": {
+    "types": {
+      "bad-request": {
+        "title": "Nieprawidłowe żądanie",
+        "description": "Część wprowadzonych danych nie mogła zostać przyjęta. Sprawdź formularz i spróbuj ponownie."
+      },
+      "validation-error": {
+        "title": "Sprawdź wprowadzone dane",
+        "description": "Jedno lub więcej pól wymaga poprawy, zanim będzie można kontynuować."
+      },
+      "unauthorized": {
+        "title": "Wymagane logowanie",
+        "description": "Twoja sesja wygasła lub nie jesteś zalogowany. Zaloguj się ponownie, aby kontynuować."
+      },
+      "forbidden": {
+        "title": "Brak uprawnień",
+        "description": "Twoje konto nie ma uprawnień do wykonania tej operacji. Skontaktuj się z administratorem, jeśli potrzebujesz dostępu."
+      },
+      "not-found": {
+        "title": "Nie znaleziono elementu",
+        "description": "Ten rekord nie istnieje lub został usunięty. Odśwież listę i sprawdź ponownie."
+      },
+      "method-not-allowed": {
+        "title": "Akcja niedostępna",
+        "description": "Ta operacja nie jest teraz obsługiwana. Odśwież stronę i spróbuj ponownie."
+      },
+      "conflict": {
+        "title": "Konflikt danych",
+        "description": "Ktoś inny lub inny proces mógł zmienić ten rekord. Odśwież widok i sprawdź aktualny stan przed ponownym zapisem."
+      },
+      "gone": {
+        "title": "Element jest już niedostępny",
+        "description": "Ten element lub link wygasł albo został trwale usunięty."
+      },
+      "unprocessable-entity": {
+        "title": "Nie można wykonać tej operacji",
+        "description": "Aktualny stan nie pozwala na wykonanie tej akcji. Sprawdź szczegóły poniżej i popraw dane."
+      },
+      "too-many-requests": {
+        "title": "Zbyt wiele prób",
+        "description": "Odczekaj chwilę przed kolejną próbą."
+      },
+      "internal-server-error": {
+        "title": "Wystąpił błąd serwera",
+        "description": "Nie udało się teraz pobrać danych. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Serwer nie potwierdził, czy zmiana została zapisana. Odśwież stronę i sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "Serwer nie potwierdził, czy operacja została uruchomiona. Sprawdź aktualny status przed jej powtórzeniem, aby uniknąć duplikatów."
+      },
+      "bad-gateway": {
+        "title": "Usługa zewnętrzna niedostępna",
+        "description": "OpenBase nie otrzymał poprawnej odpowiedzi z połączonej usługi. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Połączona usługa nie zwróciła jednoznacznej odpowiedzi. Odśwież widok i sprawdź aktualny stan przed powtórzeniem zmiany.",
+        "dispatchDescription": "Połączona usługa nie potwierdziła tej operacji. Sprawdź, czy nie została już wykonana, zanim spróbujesz ponownie."
+      },
+      "service-unavailable": {
+        "title": "System chwilowo niedostępny",
+        "description": "Usługa jest przeciążona lub właśnie się uruchamia. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Usługa była chwilowo niedostępna podczas zapisu. Odśwież stronę i sprawdź, czy zmiana została zapisana, zanim spróbujesz ponownie.",
+        "dispatchDescription": "Usługa była chwilowo niedostępna. Sprawdź aktualny status przed powtórzeniem tej operacji, aby uniknąć duplikatów."
+      },
+      "gateway-timeout": {
+        "title": "Przekroczono czas oczekiwania",
+        "description": "Ładowanie trwało zbyt długo i zostało przerwane. Spróbuj ponownie.",
+        "writeDescription": "Zapis trwał zbyt długo i nie otrzymano potwierdzenia. Odśwież stronę i sprawdź, czy zmiana została zapisana, zanim spróbujesz ponownie.",
+        "dispatchDescription": "Żądanie trwało zbyt długo i nie otrzymano potwierdzenia. Sprawdź, czy przesyłka, przyjęcie lub synchronizacja nie zostały już utworzone, zanim ponowisz próbę."
+      },
+      "password-change-required": {
+        "title": "Wymagana zmiana hasła",
+        "description": "Musisz ustawić nowe hasło, zanim uzyskasz dostęp do tej części konsoli."
+      },
+      "setup-already-completed": {
+        "title": "Konfiguracja już zakończona",
+        "description": "Pierwsza konfiguracja systemu została już wykonana. Zaloguj się na konto administratora."
+      },
+      "payload-too-large": {
+        "title": "Za duży rozmiar danych",
+        "description": "Wysyłane dane przekraczają dozwolony limit. Zmniejsz liczbę pozycji lub rozmiar pliku i spróbuj ponownie."
+      },
+      "csrf-validation-failed": {
+        "title": "Błąd weryfikacji bezpieczeństwa",
+        "description": "Ze względów bezpieczeństwa to żądanie zostało zablokowane. Odśwież stronę i spróbuj ponownie."
+      },
+      "invalid-proxy-path": {
+        "title": "Nieprawidłowy adres żądania",
+        "description": "Nie udało się obsłużyć tego żądania. Odśwież stronę i spróbuj ponownie."
+      },
+      "proxy-path-not-allowed": {
+        "title": "Akcja zablokowana",
+        "description": "To żądanie nie jest dozwolone w konsoli. Odśwież stronę lub skontaktuj się z pomocą techniczną."
+      },
+      "bff-misconfigured": {
+        "title": "Problem z konfiguracją konsoli",
+        "description": "Konsola nie może połączyć się z serwerem z powodu błędu konfiguracji. Skontaktuj się z administratorem."
+      },
+      "network-error": {
+        "title": "Problem z połączeniem",
+        "description": "Nie udało się połączyć z serwerem. Sprawdź połączenie z internetem i spróbuj ponownie.",
+        "writeDescription": "Połączenie zostało przerwane przed potwierdzeniem. Sprawdź połączenie i odśwież widok, aby upewnić się, czy zmiana została zapisana.",
+        "dispatchDescription": "Połączenie zostało przerwane przed potwierdzeniem. Sprawdź aktualny status przed powtórzeniem tej operacji, aby uniknąć duplikatów."
+      },
+      "invalid-json-response": {
+        "title": "Nieoczekiwana odpowiedź serwera",
+        "description": "Serwer zwrócił dane w nieoczekiwanym formacie. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Serwer zwrócił nieoczekiwaną odpowiedź. Odśwież widok, aby sprawdzić, czy zmiana została zapisana.",
+        "dispatchDescription": "Serwer zwrócił nieoczekiwaną odpowiedź. Sprawdź aktualny status przed powtórzeniem tej operacji, aby uniknąć duplikatów."
+      },
+      "readiness-check-failed": {
+        "title": "Błąd sprawdzania stanu systemu",
+        "description": "Co najmniej jedna usługa działająca w tle nie odpowiada. Spróbuj ponownie za chwilę."
+      },
+      "unknown-error": {
+        "title": "Nieoczekiwany błąd",
+        "description": "Coś poszło nie tak. Spróbuj ponownie lub przekaż szczegóły techniczne wsparciu."
+      }
+    },
+    "worker": {
+      "workflow-failed": {
+        "title": "Zadanie w tle nie powiodło się",
+        "description": "Zadanie nie zostało ukończone poprawnie. Sprawdź szczegóły techniczne i spróbuj ponownie po usunięciu przyczyny."
+      },
+      "workflow-terminated": {
+        "title": "Zadanie w tle zostało przerwane",
+        "description": "Zadanie zakończyło się niespodziewanie przed końcem. Spróbuj ponownie.",
+        "writeDescription": "Zadanie zostało niespodziewanie przerwane. Sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "Zadanie zostało niespodziewanie przerwane. Sprawdź, czy część zamówień lub przesyłek nie została już przetworzona, zanim uruchomisz je ponownie."
+      },
+      "workflow-timed-out": {
+        "title": "Zadanie w tle trwało zbyt długo",
+        "description": "Przekroczono limit czasu zadania. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Przekroczono limit czasu zadania. Odśwież widok i sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "Przekroczono limit czasu zadania. Sprawdź aktualny status przed ponownym uruchomieniem, aby uniknąć duplikatów."
+      },
+      "workflow-cancelled": {
+        "title": "Zadanie w tle zostało anulowane",
+        "description": "Zadanie zostało zatrzymane przed ukończeniem."
+      },
+      "workflow-not-found": {
+        "title": "Brak statusu zadania",
+        "description": "Nie udało się odnaleźć statusu tego zadania w tle. Odśwież stronę i sprawdź ponownie.",
+        "writeDescription": "Nie udało się odnaleźć statusu tego zadania w tle. Sprawdź, czy zmiana została już wprowadzona, zanim ją powtórzysz.",
+        "dispatchDescription": "Nie udało się odnaleźć statusu tego zadania w tle. Sprawdź, czy operacja nie została już wykonana, zanim uruchomisz ją ponownie."
+      },
+      "outbox-event-missing": {
+        "title": "Nie udało się zlecić zadania",
+        "description": "Brakuje zgłoszenia do uruchomienia tego zadania w tle. Uruchom zadanie ponownie z listy."
+      },
+      "outbox-dispatch-failed": {
+        "title": "Nie udało się uruchomić zadania w tle",
+        "description": "System nie mógł przekazać zadania do wykonania w tle. Spróbuj ponownie za chwilę.",
+        "writeDescription": "System nie potwierdził uruchomienia zadania. Sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "System nie potwierdził uruchomienia zadania. Sprawdź listę ostatnich uruchomień przed ponowieniem."
+      },
+      "outbox-dead-letter": {
+        "title": "Zadanie zatrzymane po kolejnych błędach",
+        "description": "System ponawiał próbę bez powodzenia. Sprawdź konfigurację integracji lub szczegóły techniczne przed ponownym uruchomieniem."
+      },
+      "sync-workflow-error": {
+        "title": "Synchronizacja nie powiodła się",
+        "description": "Nie udało się teraz zsynchronizować zamówień lub ofert. Sprawdź połączenie z integracją i spróbuj ponownie."
+      },
+      "integration-auth-error": {
+        "title": "Wygasło logowanie integracji",
+        "description": "Połączone konto odrzuciło dane dostępowe. Połącz konto ponownie lub zaktualizuj dane w zakładce Integracje."
+      },
+      "integration-forbidden": {
+        "title": "Brak uprawnień w integracji",
+        "description": "Połączone konto nie ma uprawnień do tej operacji. Połącz konto ponownie i sprawdź jego uprawnienia."
+      },
+      "integration-not-found": {
+        "title": "Nie znaleziono w usłudze zewnętrznej",
+        "description": "Wskazanego elementu nie ma w połączonym koncie marketplace lub u kuriera."
+      },
+      "integration-rate-limit": {
+        "title": "Przekroczono limit usługi zewnętrznej",
+        "description": "Połączona usługa prosi o chwilę przerwy. Odczekaj moment przed kolejną próbą."
+      },
+      "integration-validation-error": {
+        "title": "Usługa zewnętrzna odrzuciła dane",
+        "description": "Marketplace lub kurier odrzucił część danych. Sprawdź dane zamówienia, paczki lub ustawienia konta."
+      },
+      "integration-api-error": {
+        "title": "Błąd usługi zewnętrznej",
+        "description": "Połączony marketplace lub kurier zgłosił błąd. Spróbuj ponownie za chwilę."
+      },
+      "integration-error": {
+        "title": "Błąd integracji",
+        "description": "Nie udało się wykonać operacji na połączonym koncie. Sprawdź status integracji i spróbuj ponownie."
+      },
+      "unknown-worker-error": {
+        "title": "Zadanie w tle nie powiodło się",
+        "description": "Nie udało się ukończyć zadania w tle. Rozwiń szczegóły techniczne, aby sprawdzić informacje diagnostyczne."
+      }
+    },
+    "fields": {
+      "unknown": "Pole",
+      "itemIndex": "Pozycja {index}",
+      "email": "Adres e-mail",
+      "password": "Hasło",
+      "currentPassword": "Obecne hasło",
+      "newPassword": "Nowe hasło",
+      "name": "Nazwa",
+      "sku": "SKU",
+      "ean": "EAN / kod kreskowy",
+      "priceGross": "Cena brutto",
+      "purchasePriceGross": "Cena zakupu",
+      "currency": "Waluta",
+      "quantity": "Ilość",
+      "expiresAt": "Data ważności",
+      "plannedAt": "Planowana data",
+      "receivedAt": "Data przyjęcia",
+      "supplierName": "Dostawca",
+      "externalDocumentNumber": "Numer dokumentu",
+      "notes": "Uwagi",
+      "category": "Kategoria",
+      "description": "Opis",
+      "status": "Status",
+      "reason": "Powód",
+      "role": "Rola",
+      "safetyStock": "Zapas bezpieczeństwa",
+      "minStockAlert": "Minimalny stan alarmowy",
+      "maxPublishedStock": "Maks. stan publikowany",
+      "weightKg": "Waga (kg)",
+      "lengthCm": "Długość (cm)",
+      "widthCm": "Szerokość (cm)",
+      "heightCm": "Wysokość (cm)",
+      "customerEmail": "E-mail klienta",
+      "customerPhone": "Telefon klienta",
+      "pickupPointId": "Punkt odbioru",
+      "items": "Pozycje",
+      "variants": "Warianty",
+      "components": "Składniki",
+      "redirectUri": "Adres powrotu (callback)",
+      "provider": "Dostawca integracji",
+      "code": "Kod autoryzacji",
+      "state": "Stan bezpieczeństwa",
+      "trackingNumber": "Numer przesyłki",
+      "integrationId": "Integracja"
+    },
+    "validation": {
+      "required": "To pole jest wymagane.",
+      "minLength": "Wpisz co najmniej {count} znaków.",
+      "maxLength": "Wpisz maksymalnie {count} znaków.",
+      "minItems": "Dodaj co najmniej {count} pozycji.",
+      "maxItems": "Dozwolona liczba pozycji to maksymalnie {count}.",
+      "min": "Wartość musi być co najmniej {value}.",
+      "exclusiveMin": "Wartość musi być większa niż {value}.",
+      "max": "Wartość może wynosić maksymalnie {value}.",
+      "exclusiveMax": "Wartość musi być mniejsza niż {value}.",
+      "integer": "Wpisz liczbę całkowitą.",
+      "number": "Wpisz poprawną liczbę.",
+      "string": "Wpisz tekst.",
+      "boolean": "Wybierz tak lub nie.",
+      "formatEmail": "Wpisz poprawny adres e-mail.",
+      "formatUrl": "Wpisz poprawny adres URL.",
+      "formatDate": "Wpisz poprawną datę.",
+      "formatDateTime": "Wpisz poprawną datę i godzinę.",
+      "formatUuid": "Nieprawidłowy format identyfikatora.",
+      "invalidFormat": "Nieprawidłowy format danych.",
+      "enum": "Wybierz jedną z dostępnych opcji.",
+      "additionalProperties": "Zawiera nieoczekiwane pole.",
+      "invalidValue": "Nieprawidłowa wartość."
+    },
+    "technical": {
+      "code": "Kod: {value}",
+      "status": "Status HTTP: {value}",
+      "type": "Typ: {value}",
+      "correlationId": "ID korelacji: {value}",
+      "details": "Szczegóły: {value}",
+      "copyId": "Kopiuj ID",
+      "copied": "Skopiowano"
+    }
   }
 }

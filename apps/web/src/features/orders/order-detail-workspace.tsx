@@ -125,14 +125,13 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
         <BackLink href={backHref} label={tOrders("detail.backToOrders")} />
         <ProblemAlert
           error={err}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
             isApiProblemError(err) && err.status === 404
               ? tOrders("detail.notFoundTitle")
-              : isApiProblemError(err)
-                ? err.title
-                : tOrders("detail.loadErrorTitle")
+              : undefined
           }
           action={
             <Button
@@ -236,7 +235,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
               </div>
             </div>
 
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <div className="text-xs text-muted-foreground">
                 {tOrders("table.columns.total")}
               </div>
@@ -332,7 +331,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-amber-950 dark:text-amber-100">
-            <p className="whitespace-pre-wrap">{buyerMessage}</p>
+            <p className="whitespace-pre-wrap break-words">{buyerMessage}</p>
           </CardContent>
         </Card>
       ) : null}

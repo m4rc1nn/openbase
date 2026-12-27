@@ -183,6 +183,7 @@ export function EntityPickerDialogShell({
                   ? initialError
                   : new Error(errorTitle)
               }
+              operationKind="read"
               title={errorTitle}
             />
             <div className="flex justify-center">

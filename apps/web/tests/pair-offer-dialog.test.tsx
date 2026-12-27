@@ -272,8 +272,10 @@ describe("PairOfferDialog", () => {
       </Wrapper>,
     );
 
-    // Initial error -> retry succeeds
-    expect(await screen.findByText("Catalog load failed")).toBeTruthy();
+    // Initial error -> retry succeeds (raw message stays inside Technical details)
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const details = screen.getByText(/Catalog load failed/).closest("details");
+    expect(details?.hasAttribute("open")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     const longTitleEl = await screen.findByText(/Bardzo Długa Nazwa/);
     expect(longTitleEl.className).toContain("truncate");

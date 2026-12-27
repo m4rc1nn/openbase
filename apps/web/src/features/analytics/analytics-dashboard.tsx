@@ -144,7 +144,7 @@ export function AnalyticsDashboard() {
                   )
                 }
               >
-                <SelectTrigger className="h-8 w-44 text-xs">
+                <SelectTrigger className="h-8 w-full text-xs sm:w-44">
                   <SelectValue>{selectedChannelName}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -185,9 +185,10 @@ export function AnalyticsDashboard() {
       ) : analyticsQuery.error ? (
         <ProblemAlert
           error={analyticsQuery.error}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
-          title={isForbidden ? t("permissionDeniedTitle") : t("loadErrorTitle")}
+          title={isForbidden ? t("permissionDeniedTitle") : undefined}
           action={
             isForbidden ? undefined : (
               <Button
@@ -217,7 +218,7 @@ export function AnalyticsDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.grossSales")}</CardDescription>
-                <CardTitle className="flex items-baseline justify-between gap-2 text-2xl tabular-nums">
+                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
                   <span>
                     {formatMoney(data.kpis.grossRevenue, data.currency, locale)}
                   </span>
@@ -245,7 +246,7 @@ export function AnalyticsDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.ordersAndAov")}</CardDescription>
-                <CardTitle className="flex items-baseline justify-between gap-2 text-2xl tabular-nums">
+                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
                   <span>{data.kpis.ordersCount}</span>
                   {ordersDelta ? (
                     <Badge
@@ -272,7 +273,7 @@ export function AnalyticsDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.estimatedProfit")}</CardDescription>
-                <CardTitle className="flex items-baseline justify-between gap-2 text-2xl tabular-nums">
+                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
                   <span>
                     {formatMoney(
                       data.kpis.estimatedGrossProfit,
@@ -372,7 +373,7 @@ export function AnalyticsDashboard() {
                           }}
                         />
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
                         <span>
                           {t("channels.ordersShare", {
                             orders: ch.ordersCount,

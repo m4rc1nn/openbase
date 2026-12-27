@@ -43,6 +43,10 @@ import {
   computeVariantMargin,
   getMarginToneClass,
 } from "@/features/products/margin";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OFFER_PUBLICATION_STATUSES } from "./filters";
@@ -230,10 +234,12 @@ export function MarketplaceOffersTable({
               </div>
               {linked.lastSyncError ? (
                 <p
-                  title={linked.lastSyncError}
+                  title={sanitizeDiagnosticText(linked.lastSyncError)}
                   className="truncate text-xs text-destructive"
                 >
-                  {linked.lastSyncError}
+                  {isSafeDomainDetail(linked.lastSyncError)
+                    ? linked.lastSyncError
+                    : t("syncStatus.FAILED")}
                 </p>
               ) : null}
             </div>

@@ -22,7 +22,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { isApiProblemError } from "@/lib/api/errors";
 
 function isDestructiveTransition(status: OrderStatus | null): boolean {
   return status === OrderStatus.CANCELLED || status === OrderStatus.RETURNED;
@@ -267,16 +266,7 @@ export function StatusTransitionDialog({
           />
         </div>
 
-        {error ? (
-          <ProblemAlert
-            error={error}
-            title={
-              isApiProblemError(error)
-                ? error.title
-                : tOrders("dialog.errorTitle")
-            }
-          />
-        ) : null}
+        {error ? <ProblemAlert error={error} operationKind="write" /> : null}
 
         <DialogFooter>
           <Button

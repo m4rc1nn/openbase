@@ -150,12 +150,14 @@ export function PackingStation() {
       />
 
       <div className="grid gap-6 lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]">
-        <PackingQueue
-          selectedOrderId={activeOrderId}
-          onSelectOrder={handleSelectOrder}
-        />
+        <div className="min-w-0">
+          <PackingQueue
+            selectedOrderId={activeOrderId}
+            onSelectOrder={handleSelectOrder}
+          />
+        </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {!activeOrderId ? (
             <EmptyState
               icon={<PackageCheck className="size-5" />}
@@ -171,6 +173,7 @@ export function PackingStation() {
           ) : detailQuery.error ? (
             <ProblemAlert
               error={detailQuery.error}
+              operationKind="read"
               title={t("workspace.orderErrorTitle")}
               className="rounded-xl p-4"
             />

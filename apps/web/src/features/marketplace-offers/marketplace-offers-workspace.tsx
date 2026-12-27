@@ -38,7 +38,13 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
 import { isApiProblemError } from "@/lib/api/errors";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
@@ -83,6 +89,7 @@ export function MarketplaceOffersWorkspace() {
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
+  const { presentError } = useHumanError();
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname() ?? "/marketplace-offers";
@@ -356,11 +363,18 @@ export function MarketplaceOffersWorkspace() {
       onError: (err) => {
         toast.error(
           t("syncProgress.failedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "dispatch" }).description,
         );
       },
     });
-  }, [activeSyncIntegration, queryClient, syncMutation, t, toast]);
+  }, [
+    activeSyncIntegration,
+    presentError,
+    queryClient,
+    syncMutation,
+    t,
+    toast,
+  ]);
 
   const handleToggleSyncStock = useCallback(
     (offer: MarketplaceOfferSummary) => {
@@ -388,13 +402,13 @@ export function MarketplaceOffersWorkspace() {
           onError: (err) => {
             toast.error(
               t("toasts.syncToggleFailedTitle"),
-              isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+              presentError(err, { operationKind: "write" }).description,
             );
           },
         },
       );
     },
-    [t, toast, updateListingMutation],
+    [presentError, t, toast, updateListingMutation],
   );
 
   const handleSyncSingleListing = useCallback(
@@ -421,13 +435,13 @@ export function MarketplaceOffersWorkspace() {
           onError: (err) => {
             toast.error(
               t("toasts.stockSyncFailedTitle"),
-              isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+              presentError(err, { operationKind: "dispatch" }).description,
             );
           },
         },
       );
     },
-    [syncListingsMutation, t, toast],
+    [presentError, syncListingsMutation, t, toast],
   );
 
   const handleSyncSelectedListings = useCallback(() => {
@@ -445,11 +459,18 @@ export function MarketplaceOffersWorkspace() {
       onError: (err) => {
         toast.error(
           t("toasts.stockSyncFailedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "dispatch" }).description,
         );
       },
     });
-  }, [selectedSyncableListings, selection, syncListingsMutation, t, toast]);
+  }, [
+    presentError,
+    selectedSyncableListings,
+    selection,
+    syncListingsMutation,
+    t,
+    toast,
+  ]);
 
   const handleConfirmUnpair = useCallback(() => {
     if (!pendingUnpair) return;
@@ -596,15 +617,34 @@ export function MarketplaceOffersWorkspace() {
               <p className="font-medium">
                 {t(`syncProgress.status.${currentSyncRun.status}`)}
               </p>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {currentSyncRun.error
-                  ? currentSyncRun.error
-                  : t("syncProgress.counters", {
+              <div className="text-xs text-muted-foreground tabular-nums">
+                {currentSyncRun.error ? (
+                  isSafeDomainDetail(currentSyncRun.error) ? (
+                    <p className="break-words text-destructive">
+                      {currentSyncRun.error}
+                    </p>
+                  ) : (
+                    <div className="space-y-1 text-destructive">
+                      <p>{t("syncProgress.failedTitle")}</p>
+                      <TechnicalDetailsDisclosure
+                        details={{
+                          rawDetail: sanitizeDiagnosticText(
+                            currentSyncRun.error,
+                          ),
+                        }}
+                      />
+                    </div>
+                  )
+                ) : (
+                  <p>
+                    {t("syncProgress.counters", {
                       fetched: currentSyncRun.fetchedCount,
                       processed: currentSyncRun.processedCount,
                       failed: currentSyncRun.failedCount,
                     })}
-              </p>
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -654,14 +694,11 @@ export function MarketplaceOffersWorkspace() {
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
-            isForbiddenError
-              ? t("errors.permissionDeniedTitle")
-              : isApiProblemError(activeError)
-                ? activeError.title
-                : t("errors.loadFailedTitle")
+            isForbiddenError ? t("errors.permissionDeniedTitle") : undefined
           }
           action={
             <Button

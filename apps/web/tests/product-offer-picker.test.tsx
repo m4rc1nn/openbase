@@ -419,8 +419,12 @@ describe("VariantOfferPickerDialog", () => {
       </Wrapper>,
     );
 
-    // Initial error -> retry succeeds
-    expect(await screen.findByText("Initial network failure")).toBeTruthy();
+    // Initial error -> retry succeeds (raw message stays inside Technical details)
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const details = screen
+      .getByText(/Initial network failure/)
+      .closest("details");
+    expect(details?.hasAttribute("open")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Page 1 Offer")).toBeTruthy();
 
