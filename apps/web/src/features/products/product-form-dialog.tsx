@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { generateVariantSku } from "@/lib/sku-generator";
 import { useCreateProductMutation } from "./use-products-queries";
 
 export interface ProductFormDialogProps {
@@ -26,6 +27,7 @@ interface InitialVariantDraft {
   readonly id: string;
   readonly name: string;
   readonly sku: string;
+  readonly skuManuallyEdited: boolean;
   readonly ean: string;
   readonly priceGross: string;
   readonly currency: string;
@@ -38,6 +40,7 @@ function createEmptyVariantDraft(index: number): InitialVariantDraft {
     id: `init-var-${index}-${Date.now()}`,
     name: "",
     sku: "",
+    skuManuallyEdited: false,
     ean: "",
     priceGross: "0.00",
     currency: "PLN",
@@ -61,18 +64,73 @@ export function ProductFormDialog({
     createEmptyVariantDraft(0),
   ]);
 
+  const recomputeUneditedSkus = (
+    nextProductName: string,
+    drafts: InitialVariantDraft[],
+  ): InitialVariantDraft[] => {
+    const taken: string[] = [];
+    for (const draft of drafts) {
+      if (draft.skuManuallyEdited && draft.sku.trim().length > 0) {
+        taken.push(draft.sku.trim());
+      }
+    }
+    return drafts.map((draft) => {
+      if (draft.skuManuallyEdited) {
+        return draft;
+      }
+      const generated = generateVariantSku(nextProductName, draft.name, taken);
+      if (generated.length > 0) {
+        taken.push(generated);
+      }
+      return { ...draft, sku: generated };
+    });
+  };
+
+  const handleProductNameChange = (nextName: string) => {
+    setName(nextName);
+    setVariants((prev) => recomputeUneditedSkus(nextName, prev));
+  };
+
   const updateVariantField = (
     id: string,
-    field: keyof Omit<InitialVariantDraft, "id">,
+    field: keyof Omit<InitialVariantDraft, "id" | "skuManuallyEdited">,
     value: string,
   ) => {
-    setVariants((prev) =>
-      prev.map((v) => (v.id === id ? { ...v, [field]: value } : v)),
-    );
+    setVariants((prev) => {
+      const updated = prev.map((v) => {
+        if (v.id !== id) return v;
+        if (field === "sku") {
+          return {
+            ...v,
+            sku: value,
+            skuManuallyEdited: value.trim().length > 0,
+          };
+        }
+        return { ...v, [field]: value };
+      });
+      if (field === "name") {
+        return recomputeUneditedSkus(name, updated);
+      }
+      return updated;
+    });
+  };
+
+  const handleRegenerateSku = (id: string) => {
+    setVariants((prev) => {
+      const reset = prev.map((v) =>
+        v.id === id ? { ...v, skuManuallyEdited: false } : v,
+      );
+      return recomputeUneditedSkus(name, reset);
+    });
   };
 
   const handleAddVariant = () => {
-    setVariants((prev) => [...prev, createEmptyVariantDraft(prev.length)]);
+    setVariants((prev) =>
+      recomputeUneditedSkus(name, [
+        ...prev,
+        createEmptyVariantDraft(prev.length),
+      ]),
+    );
   };
 
   const handleRemoveVariant = (id: string) => {
@@ -151,7 +209,7 @@ export function ProductFormDialog({
                     required
                     autoComplete="off"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => handleProductNameChange(e.target.value)}
                   />
                 </div>
 
@@ -206,10 +264,7 @@ export function ProductFormDialog({
               </div>
 
               {variants.map((variant, index) => (
-                <div
-                  key={variant.id}
-                  className="space-y-3 rounded-lg border p-3"
-                >
+                <div key={variant.id} className="space-y-3 rounded-lg border p-3">
                   {variants.length > 1 ? (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-muted-foreground">
@@ -253,17 +308,34 @@ export function ProductFormDialog({
                       >
                         {t("sku")}
                       </label>
-                      <Input
-                        id={`product-sku-${index}`}
-                        required
-                        spellCheck={false}
-                        autoComplete="off"
-                        value={variant.sku}
-                        onChange={(e) =>
-                          updateVariantField(variant.id, "sku", e.target.value)
-                        }
-                        className="font-mono"
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          id={`product-sku-${index}`}
+                          required
+                          spellCheck={false}
+                          autoComplete="off"
+                          value={variant.sku}
+                          onChange={(e) =>
+                            updateVariantField(
+                              variant.id,
+                              "sku",
+                              e.target.value,
+                            )
+                          }
+                          className="font-mono"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-10 w-10 shrink-0"
+                          title={t("regenerateSku")}
+                          aria-label={t("regenerateSku")}
+                          onClick={() => handleRegenerateSku(variant.id)}
+                        >
+                          <RefreshCw aria-hidden="true" className="size-3.5" />
+                        </Button>
+                      </div>
                     </div>
 
                     <div className="space-y-1">

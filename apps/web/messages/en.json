@@ -1163,6 +1163,7 @@
       "removeVariant": "Remove variant",
       "defaultVariantPlaceholder": "Default",
       "sku": "SKU",
+      "regenerateSku": "Generate SKU from name",
       "ean": "EAN (optional)",
       "variantName": "Variant name",
       "priceGross": "Gross price",

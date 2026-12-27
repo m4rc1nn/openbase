@@ -6,7 +6,7 @@ import type {
   ProductVariant,
   UpdateProductVariantRequest,
 } from "@openbase/contracts";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/formatters";
+import { generateVariantSku } from "@/lib/sku-generator";
 import { cn } from "@/lib/utils";
 import { computeVariantMargin } from "./margin";
 import {
@@ -34,6 +35,7 @@ export interface VariantFormFieldsProps {
   readonly productName: string;
   readonly productImageUrl?: string | null;
   readonly variant?: ProductVariant | null;
+  readonly existingSkus?: readonly string[];
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly idPrefix: string;
@@ -56,6 +58,7 @@ export function VariantFormFields({
   productName,
   productImageUrl,
   variant,
+  existingSkus = [],
   isPending,
   error,
   idPrefix,
@@ -72,7 +75,14 @@ export function VariantFormFields({
   const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
   const [name, setName] = useState(variant?.name ?? "");
-  const [sku, setSku] = useState(variant?.sku ?? "");
+  const [sku, setSku] = useState(() =>
+    mode === "create"
+      ? generateVariantSku(productName, variant?.name ?? "", existingSkus)
+      : (variant?.sku ?? ""),
+  );
+  const [skuManuallyEdited, setSkuManuallyEdited] = useState(
+    () => mode === "edit",
+  );
   const [ean, setEan] = useState(variant?.ean ?? "");
   const [imageUrl, setImageUrl] = useState(variant?.imageUrl ?? "");
   const [priceGross, setPriceGross] = useState(variant?.priceGross ?? "0.00");
@@ -210,7 +220,13 @@ export function VariantFormFields({
             autoComplete="off"
             placeholder={t("namePlaceholder")}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              const nextName = e.target.value;
+              setName(nextName);
+              if (mode === "create" && !skuManuallyEdited) {
+                setSku(generateVariantSku(productName, nextName, existingSkus));
+              }
+            }}
           />
         </div>
 
@@ -218,16 +234,40 @@ export function VariantFormFields({
           <label htmlFor={`${idPrefix}-sku`} className="text-xs font-medium">
             {tProducts("form.sku")}
           </label>
-          <Input
-            id={`${idPrefix}-sku`}
-            required
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={t("skuPlaceholder")}
-            value={sku}
-            onChange={(e) => setSku(e.target.value)}
-            className="font-mono"
-          />
+          <div className="flex items-center gap-1.5">
+            <Input
+              id={`${idPrefix}-sku`}
+              required
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={t("skuPlaceholder")}
+              value={sku}
+              onChange={(e) => {
+                const nextSku = e.target.value;
+                setSku(nextSku);
+                if (mode === "create") {
+                  setSkuManuallyEdited(nextSku.trim().length > 0);
+                }
+              }}
+              className="font-mono"
+            />
+            {mode === "create" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-10 w-10 shrink-0"
+                title={tProducts("form.regenerateSku")}
+                aria-label={tProducts("form.regenerateSku")}
+                onClick={() => {
+                  setSkuManuallyEdited(false);
+                  setSku(generateVariantSku(productName, name, existingSkus));
+                }}
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div className="space-y-1">

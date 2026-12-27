@@ -20,58 +20,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useCreateProductMutation } from "@/hooks/use-catalog-queries";
+import { generateSetSkuFromName } from "@/lib/sku-generator";
 import {
   BundleComponentsEditor,
   type BundleComponentDraft,
 } from "./bundle-components-editor";
 import { useCreateSetFromOfferMutation } from "./use-bundles-queries";
 
-const POLISH_CHAR_MAP: Readonly<Record<string, string>> = {
-  ą: "A",
-  Ą: "A",
-  ć: "C",
-  Ć: "C",
-  ę: "E",
-  Ę: "E",
-  ł: "L",
-  Ł: "L",
-  ń: "N",
-  Ń: "N",
-  ó: "O",
-  Ó: "O",
-  ś: "S",
-  Ś: "S",
-  ź: "Z",
-  Ź: "Z",
-  ż: "Z",
-  Ż: "Z",
-};
-
-export function generateSetSkuFromName(name: string): string {
-  const transliterated = [...name]
-    .map((ch) => POLISH_CHAR_MAP[ch] ?? ch)
-    .join("")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  if (transliterated.length === 0) {
-    return "";
-  }
-
-  const withoutPrefix = transliterated
-    .replace(/^(?:SET|ZESTAW)-+(.+)$/, "$1")
-    .slice(0, 32)
-    .replace(/-+$/g, "");
-
-  if (withoutPrefix.length === 0) {
-    return "";
-  }
-
-  return `SET-${withoutPrefix}`;
-}
+export { generateSetSkuFromName };
 
 export interface CreateSetDialogProps {
   readonly open: boolean;
