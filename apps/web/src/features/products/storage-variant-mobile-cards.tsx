@@ -194,15 +194,6 @@ export function StorageVariantMobileCards({
                         reserved: v.totalReserved,
                       })}
                     </div>
-                  </div>
-
-                  <div className="min-w-0 space-y-0.5 border-l border-border/70 pl-2">
-                    <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      {t("variantsTable.columns.sales30d")}
-                    </div>
-                    <div className="text-sm font-semibold text-foreground">
-                      {t("variantsTable.soldCount", { count: v.sold30d })}
-                    </div>
                     {v.totalSellable <= 0 ? (
                       <div className="text-[11px] font-medium text-destructive">
                         {t("variantsTable.outOfStockLabel")}
@@ -212,10 +203,35 @@ export function StorageVariantMobileCards({
 
                   <div className="min-w-0 space-y-0.5 border-l border-border/70 pl-2">
                     <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      {v.nearestExpiresAt
-                        ? t("variantsTable.columns.expiry")
-                        : t("variantsTable.columns.offersAndCost")}
+                      {t("variantsTable.columns.sales30d")}
                     </div>
+                    <div className="text-sm font-semibold text-foreground">
+                      {t("variantsTable.soldCount", { count: v.sold30d })}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 space-y-0.5 border-l border-border/70 pl-2">
+                    <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("variantsTable.columns.offersAndCost")}
+                    </div>
+                    <div className="flex items-center gap-1 text-foreground">
+                      <Link2
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted-foreground"
+                      />
+                      <span>
+                        {t("variantsTable.offersCount", {
+                          count: v.listingsCount,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {v.isBelowMinStock ||
+                v.plannedIncomingQuantity > 0 ||
+                v.nearestExpiresAt ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     {v.nearestExpiresAt ? (
                       <ExpiryBadge
                         expiresAt={v.nearestExpiresAt}
@@ -225,24 +241,7 @@ export function StorageVariantMobileCards({
                             : undefined
                         }
                       />
-                    ) : (
-                      <div className="flex items-center gap-1 text-foreground">
-                        <Link2
-                          aria-hidden="true"
-                          className="size-3 shrink-0 text-muted-foreground"
-                        />
-                        <span>
-                          {t("variantsTable.offersCount", {
-                            count: v.listingsCount,
-                          })}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {v.isBelowMinStock || v.plannedIncomingQuantity > 0 ? (
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    ) : null}
                     {v.isBelowMinStock ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                         <AlertTriangle

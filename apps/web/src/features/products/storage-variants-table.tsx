@@ -111,7 +111,7 @@ export function StorageVariantsTable({
           const setsCount = v.usedInBundlesCount;
 
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
+            <div className="flex min-w-0 max-w-[230px] items-center gap-2.5 xl:max-w-[260px] 2xl:max-w-sm">
               <EntityThumbnail
                 src={v.imageUrl ?? v.productImageUrl}
                 alt={displayTitle}
@@ -179,6 +179,11 @@ export function StorageVariantsTable({
                   reserved: v.totalReserved,
                 })}
               </div>
+              {v.totalSellable <= 0 ? (
+                <div className="text-[11px] font-medium whitespace-nowrap text-destructive">
+                  {t("variantsTable.outOfStockLabel")}
+                </div>
+              ) : null}
               {v.isBelowMinStock ? (
                 <div className="inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-amber-700 dark:text-amber-300">
                   <AlertTriangle
@@ -212,15 +217,8 @@ export function StorageVariantsTable({
           const sold30d = v.sold30d;
 
           return (
-            <div className="space-y-0.5 text-xs tabular-nums">
-              <div className="font-semibold text-foreground">
-                {t("variantsTable.soldCount", { count: sold30d })}
-              </div>
-              {v.totalSellable <= 0 ? (
-                <div className="font-medium text-destructive">
-                  {t("variantsTable.outOfStockLabel")}
-                </div>
-              ) : null}
+            <div className="text-xs font-semibold whitespace-nowrap text-foreground tabular-nums">
+              {t("variantsTable.soldCount", { count: sold30d })}
             </div>
           );
         },

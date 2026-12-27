@@ -178,41 +178,46 @@ export function ProductMobileCards({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 px-3.5 py-3 text-xs tabular-nums">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                    {t("columns.sellable")}
+              <div className="space-y-2.5 px-3.5 py-3 text-xs tabular-nums">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("columns.sellable")}
+                    </div>
+                    <div
+                      className={cn(
+                        "text-sm font-semibold",
+                        stock.sellable <= 0
+                          ? "text-destructive"
+                          : "text-foreground",
+                      )}
+                    >
+                      {t("variantsTable.sellableCount", {
+                        count: stock.sellable,
+                      })}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {t("variantsTable.stockBreakdown", {
+                        onHand: stock.onHand,
+                        reserved: stock.reserved,
+                      })}
+                    </div>
                   </div>
-                  <div
-                    className={cn(
-                      "text-sm font-semibold",
-                      stock.sellable <= 0
-                        ? "text-destructive"
-                        : "text-foreground",
-                    )}
-                  >
-                    {t("variantsTable.sellableCount", {
-                      count: stock.sellable,
-                    })}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    {t("variantsTable.stockBreakdown", {
-                      onHand: stock.onHand,
-                      reserved: stock.reserved,
-                    })}
+
+                  <div className="min-w-0 space-y-0.5 border-l border-border/70 pl-3">
+                    <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("columns.price")}
+                    </div>
+                    <div className="text-sm font-semibold text-foreground">
+                      {prices.length > 0
+                        ? prices.map((p) => p.formatted).join(" · ")
+                        : "—"}
+                    </div>
                   </div>
                 </div>
 
-                <div className="min-w-0 space-y-0.5 border-l border-border/70 pl-3">
-                  <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                    {t("columns.price")}
-                  </div>
-                  <div className="text-sm font-semibold text-foreground">
-                    {prices.length > 0
-                      ? prices.map((p) => p.formatted).join(" · ")
-                      : "—"}
-                  </div>
-                  {expirySummary.nearestExpiresAt ? (
+                {expirySummary.nearestExpiresAt ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <ExpiryBadge
                       expiresAt={expirySummary.nearestExpiresAt}
                       quantity={
@@ -222,8 +227,8 @@ export function ProductMobileCards({
                       }
                       onlyWhenUrgent
                     />
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex items-center gap-2 border-t border-border/70 px-3.5 py-2.5">
