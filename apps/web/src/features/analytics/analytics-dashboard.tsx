@@ -383,8 +383,8 @@ export function AnalyticsDashboard() {
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
                         <span>
                           {t("channels.ordersShare", {
-                            orders: ch.ordersCount,
-                            share: ch.sharePct,
+                            orders: formatNumber(ch.ordersCount, locale),
+                            share: formatNumber(ch.sharePct, locale),
                           })}
                         </span>
                         <span>
@@ -394,7 +394,7 @@ export function AnalyticsDashboard() {
                               data.currency,
                               locale,
                             ),
-                            coverage: ch.costCoveragePct,
+                            coverage: formatNumber(ch.costCoveragePct, locale),
                           })}
                         </span>
                       </div>

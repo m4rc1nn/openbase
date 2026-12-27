@@ -72,6 +72,7 @@ export interface VariantOffersListProps {
   readonly variant: ProductVariant;
   readonly listings: readonly ProductListing[];
   readonly isLoading?: boolean;
+  readonly emptyLabel?: string;
 }
 
 export function VariantOffersList({
@@ -79,6 +80,7 @@ export function VariantOffersList({
   variant,
   listings,
   isLoading = false,
+  emptyLabel,
 }: VariantOffersListProps) {
   const t = useTranslations("products.detail");
   const tProducts = useTranslations("products");
@@ -118,7 +120,9 @@ export function VariantOffersList({
   return (
     <>
       {listings.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t("noListings")}</p>
+        <p className="text-xs text-muted-foreground">
+          {emptyLabel ?? t("noListings")}
+        </p>
       ) : (
         <div className="space-y-2">
           {listings.map((listing) => {

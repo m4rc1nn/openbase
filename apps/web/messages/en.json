@@ -2137,6 +2137,7 @@
     "fieldEanPlaceholder": "e.g. 5901234567890",
     "offersHeading": "Linked marketplace offers",
     "offersDescription": "Offers linked to this set receive its automatically calculated availability.",
+    "emptyOffers": "No marketplace offers connected to this set yet.",
     "connectOffer": "Connect offer",
     "saveAllChanges": "Save changes",
     "savingAllChanges": "Saving…",
@@ -2365,7 +2366,7 @@
       "profitCoverageNote": "Purchase cost filled for {coverage}% of sold units · Excludes fees & shipping.",
       "storageValue": "Storage value (cost)",
       "storageRetailSubtitle": "Retail value: {retail}",
-      "plannedSubtitle": "Planned incoming: {amount} ({count} drafts)"
+      "plannedSubtitle": "Planned incoming: {amount} ({count, plural, one {# draft} other {# drafts}})"
     },
     "trend": {
       "title": "Daily sales & profit trend",

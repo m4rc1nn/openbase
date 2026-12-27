@@ -47,7 +47,7 @@ import {
   isSafeDomainDetail,
   sanitizeDiagnosticText,
 } from "@/lib/api/human-errors";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatPercent } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OFFER_PUBLICATION_STATUSES } from "./filters";
 import { OfferMobileCards } from "./offer-mobile-cards";
@@ -136,23 +136,25 @@ export function MarketplaceOffersTable({
         cell: ({ row }) => {
           const offer = row.original;
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
+            <div className="flex min-w-0 max-w-[195px] items-center gap-2 xl:max-w-[215px] 2xl:max-w-sm">
               <EntityThumbnail
                 src={offer.imageUrl}
                 alt={offer.name}
                 size="sm"
               />
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="truncate text-sm font-medium text-foreground">
                   {offer.name}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                  <span className="font-medium">{offer.integrationName}</span>
-                  <span translate="no" className="font-mono">
+                <div className="flex min-w-0 items-center gap-x-2 truncate text-xs text-muted-foreground">
+                  <span className="truncate font-medium">
+                    {offer.integrationName}
+                  </span>
+                  <span translate="no" className="shrink-0 font-mono">
                     #{offer.externalOfferId}
                   </span>
                   {offer.externalSku ? (
-                    <span translate="no" className="font-mono">
+                    <span translate="no" className="truncate font-mono">
                       SKU: {offer.externalSku}
                     </span>
                   ) : null}
@@ -206,7 +208,7 @@ export function MarketplaceOffersTable({
           }
 
           return (
-            <div className="min-w-0 max-w-xs space-y-0.5">
+            <div className="min-w-0 max-w-[155px] space-y-0.5 xl:max-w-[170px] 2xl:max-w-xs">
               <Link
                 href={
                   linked.kind === ProductVariantKind.BUNDLE
@@ -217,12 +219,12 @@ export function MarketplaceOffersTable({
               >
                 {linked.productName}
               </Link>
-              <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <span translate="no" className="font-mono">
+              <div className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground">
+                <span translate="no" className="truncate font-mono">
                   {linked.sku}
                 </span>
                 {linked.lastSyncedStock !== null ? (
-                  <span className="tabular-nums">
+                  <span className="shrink-0 tabular-nums">
                     {t("table.syncedStock", {
                       stock: linked.lastSyncedStock,
                     })}
@@ -231,7 +233,7 @@ export function MarketplaceOffersTable({
                 {linked.maxPublishedStock !== null ? (
                   <Badge
                     variant="outline"
-                    className="px-1.5 py-0 text-[11px] tabular-nums"
+                    className="shrink-0 px-1.5 py-0 text-[11px] tabular-nums"
                   >
                     {t("stockCap.badge", { max: linked.maxPublishedStock })}
                   </Badge>
@@ -253,7 +255,9 @@ export function MarketplaceOffersTable({
       }),
       columnHelper.accessor("availableStock", {
         header: () => (
-          <span className="block text-right">{t("columns.stock")}</span>
+          <span className="ml-auto block max-w-16 text-right leading-tight whitespace-normal">
+            {t("columns.stock")}
+          </span>
         ),
         cell: ({ getValue }) => (
           <div className="text-right font-medium tabular-nums">
@@ -304,7 +308,7 @@ export function MarketplaceOffersTable({
                     locale,
                   )}${
                     margin.marginPercent !== null
-                      ? ` (${margin.marginPercent.toFixed(1)}%)`
+                      ? ` (${formatPercent(margin.marginPercent, locale)})`
                       : ""
                   }`}
                 </div>

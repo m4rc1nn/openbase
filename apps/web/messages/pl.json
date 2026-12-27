@@ -2137,6 +2137,7 @@
     "fieldEanPlaceholder": "np. 5901234567890",
     "offersHeading": "Powiązane oferty",
     "offersDescription": "Oferty powiązane z tym zestawem otrzymują automatycznie wyliczoną dostępność.",
+    "emptyOffers": "Brak ofert powiązanych z tym zestawem.",
     "connectOffer": "Powiąż ofertę",
     "saveAllChanges": "Zapisz zmiany",
     "savingAllChanges": "Zapisywanie…",
@@ -2365,7 +2366,7 @@
       "profitCoverageNote": "Cena zakupu uzupełniona dla {coverage}% sprzedanych sztuk · Bez prowizji i wysyłki.",
       "storageValue": "Wartość magazynu (zakup)",
       "storageRetailSubtitle": "Wartość detaliczna: {retail}",
-      "plannedSubtitle": "Planowane dostawy: {amount} ({count} szkiców)"
+      "plannedSubtitle": "Planowane dostawy: {amount} ({count, plural, one {# szkic} few {# szkice} many {# szkiców} other {# szkicu}})"
     },
     "trend": {
       "title": "Dzienny trend sprzedaży i zysku",

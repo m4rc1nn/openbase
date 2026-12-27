@@ -512,7 +512,7 @@ function SetEditorBody({
 
       <div
         className={cn(
-          "flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4",
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3",
           componentsDraft.length === 0
             ? "border-dashed bg-muted/20"
             : analysis.isOutOfStock
@@ -733,6 +733,7 @@ function SetEditorBody({
             productId={product.id}
             variant={primaryVariant}
             listings={primaryVariantListings}
+            emptyLabel={t("emptyOffers")}
           />
         </CardContent>
       </Card>

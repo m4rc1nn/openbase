@@ -111,7 +111,7 @@ export function ProductsTable({
               : fallbackMaxBundles;
 
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
+            <div className="flex min-w-0 max-w-[230px] items-center gap-2.5 xl:max-w-[280px] 2xl:max-w-md">
               <EntityThumbnail
                 src={product.imageUrl ?? primary?.imageUrl}
                 alt={product.name}

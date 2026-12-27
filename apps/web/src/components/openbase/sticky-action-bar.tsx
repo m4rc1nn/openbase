@@ -28,7 +28,7 @@ export function StickyActionBar({
       role="region"
       aria-label={ariaLabel}
       className={cn(
-        "sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2.5 rounded-xl border bg-card/95 px-3.5 py-2.5 shadow-md backdrop-blur supports-[backdrop-filter]:bg-card/85 sm:bottom-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3",
+        "sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-2.5 shadow-md sm:bottom-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3",
         className,
       )}
     >
@@ -37,7 +37,7 @@ export function StickyActionBar({
         {statusNotice}
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex w-full flex-wrap items-center gap-2 *:flex-1 sm:w-auto sm:justify-end sm:*:flex-none">
         {secondaryActions}
         {primaryActions}
       </div>

@@ -273,7 +273,11 @@ function IntegrationFormInner({
             onValueChange={handleProviderChange}
           >
             <SelectTrigger id="integration-provider" className="w-full">
-              <SelectValue />
+              <SelectValue>
+                {selectedManifest
+                  ? selectedManifest.displayName
+                  : t("form.providers.CUSTOM")}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {providers.map((manifest) => (

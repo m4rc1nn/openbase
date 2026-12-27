@@ -57,13 +57,16 @@ export function AnalyticsVariantsCard({
 
   return (
     <Card className="gap-0 pb-0">
-      <CardHeader className="space-y-3 pb-0">
-        <div>
+      <CardHeader className="flex min-w-0 flex-col gap-3 pb-0">
+        <div className="min-w-0">
           <CardTitle className="text-base">{t("title")}</CardTitle>
-          <CardDescription>{t("subtitle")}</CardDescription>
+          <CardDescription className="break-words">
+            {t("subtitle")}
+          </CardDescription>
         </div>
 
         <UnderlineTabBar
+          className="min-w-0"
           ariaLabel={t("viewToggleAria")}
           items={[
             {
