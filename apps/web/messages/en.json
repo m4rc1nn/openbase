@@ -817,7 +817,8 @@
       "customCredentialsJson": "Credentials JSON",
       "customConfigJson": "Config JSON",
       "customCredentialsPlaceholder": "Leave blank to keep existing credentials",
-      "nameDefaultPlaceholder": "My Integration"
+      "nameDefaultPlaceholder": "My Integration",
+      "authModeAriaLabel": "Authentication method"
     },
     "validation": {
       "required": "This field is required.",
@@ -1843,7 +1844,8 @@
       "teamMemberBody": "Ask your OpenBase administrator to generate a one-time password reset link from Settings -> Users.",
       "adminHeading": "Administrators",
       "adminBody": "Run the host recovery command on your OpenBase server to set a new password or generate a one-time reset link:",
-      "close": "Close"
+      "close": "Close",
+      "copyCommand": "Copy command"
     },
     "reset": {
       "title": "Set Your Password",

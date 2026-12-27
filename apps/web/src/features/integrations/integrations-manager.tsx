@@ -258,6 +258,7 @@ export function IntegrationsManager() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button
             type="button"

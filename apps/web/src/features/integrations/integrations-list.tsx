@@ -317,7 +317,7 @@ export function IntegrationsList({
                         {t(`types.${integration.type}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell translate="no" className="font-mono text-xs">
+                    <TableCell translate="no" className="text-sm">
                       {manifest?.displayName ?? integration.provider}
                     </TableCell>
                     <TableCell>

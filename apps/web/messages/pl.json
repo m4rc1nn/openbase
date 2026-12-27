@@ -817,7 +817,8 @@
       "customCredentialsJson": "Dane logowania (JSON)",
       "customConfigJson": "Ustawienia dodatkowe (JSON)",
       "customCredentialsPlaceholder": "Pozostaw puste, aby zachować obecne dane",
-      "nameDefaultPlaceholder": "Moja integracja"
+      "nameDefaultPlaceholder": "Moja integracja",
+      "authModeAriaLabel": "Metoda logowania"
     },
     "validation": {
       "required": "To pole jest wymagane.",
@@ -1843,7 +1844,8 @@
       "teamMemberBody": "Poproś administratora OpenBase o wygenerowanie jednorazowego linku resetu hasła w Ustawienia -> Użytkownicy.",
       "adminHeading": "Administratorzy",
       "adminBody": "Uruchom polecenie odzyskiwania na serwerze OpenBase, aby ustawić nowe hasło lub wygenerować jednorazowy link:",
-      "close": "Zamknij"
+      "close": "Zamknij",
+      "copyCommand": "Kopiuj polecenie"
     },
     "reset": {
       "title": "Ustaw nowe hasło",

@@ -17,6 +17,7 @@ import { SegmentedControl } from "@/components/openbase/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -253,286 +254,289 @@ function IntegrationFormInner({
   const [advancedOpen, setAdvancedOpen] = useState(hasNonDefaultAdvancedValue);
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4">
-      <div className="space-y-1.5">
-        <label
-          htmlFor="integration-provider"
-          className="text-xs font-medium text-foreground"
-        >
-          {t("form.providerLabel")}
-        </label>
-        <Select
-          value={state.providerId}
-          disabled={isEditMode}
-          onValueChange={handleProviderChange}
-        >
-          <SelectTrigger id="integration-provider" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {providers.map((manifest) => (
-              <SelectItem key={manifest.id} value={manifest.id}>
-                {manifest.displayName} ({t(`types.${manifest.type}`)})
-              </SelectItem>
-            ))}
-            <SelectItem value={CUSTOM_PROVIDER_ID}>
-              {t("form.providers.CUSTOM")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      {!selectedManifest ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="integration-custom-provider"
-              className="text-xs font-medium text-foreground"
-            >
-              {t("form.customProviderLabel")} *
-            </label>
-            <Input
-              id="integration-custom-provider"
-              value={state.customProvider}
-              disabled={isEditMode}
-              placeholder="SHOPIFY"
-              onChange={(e) =>
-                setState((prev) => ({
-                  ...prev,
-                  customProvider: e.target.value,
-                }))
-              }
-            />
-            {fieldErrors["customProvider"] ? (
-              <p role="alert" className="text-xs text-destructive">
-                {fieldErrors["customProvider"]}
-              </p>
-            ) : null}
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="integration-type"
-              className="text-xs font-medium text-foreground"
-            >
-              {t("form.typeLabel")}
-            </label>
-            <Select
-              value={state.type}
-              disabled={isEditMode}
-              onValueChange={(nextType) => {
-                if (nextType === null) return;
-                const resolved = INTEGRATION_TYPE_BY_VALUE[nextType];
-                if (resolved) {
-                  setState((prev) => ({
-                    ...prev,
-                    type: resolved,
-                  }));
-                }
-              }}
-            >
-              <SelectTrigger id="integration-type" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={IntegrationType.MARKETPLACE}>
-                  {t("types.MARKETPLACE")}
-                </SelectItem>
-                <SelectItem value={IntegrationType.COURIER}>
-                  {t("types.COURIER")}
-                </SelectItem>
-                <SelectItem value={IntegrationType.INVOICE}>
-                  {t("types.INVOICE")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="space-y-1.5">
-        <label
-          htmlFor="integration-name"
-          className="text-xs font-medium text-foreground"
-        >
-          {t("form.nameLabel")} *
-        </label>
-        <Input
-          id="integration-name"
-          value={state.name}
-          placeholder={
-            selectedManifest?.displayName ?? t("form.nameDefaultPlaceholder")
-          }
-          aria-invalid={Boolean(fieldErrors["name"])}
-          onChange={(e) =>
-            setState((prev) => ({ ...prev, name: e.target.value }))
-          }
-        />
-        {fieldErrors["name"] ? (
-          <p role="alert" className="text-xs text-destructive">
-            {fieldErrors["name"]}
-          </p>
-        ) : null}
-      </div>
-
-      {isEditMode ? (
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <DialogBody className="space-y-4">
         <div className="space-y-1.5">
           <label
-            htmlFor="integration-status"
+            htmlFor="integration-provider"
             className="text-xs font-medium text-foreground"
           >
-            {t("form.statusLabel")}
+            {t("form.providerLabel")}
           </label>
           <Select
-            value={state.status}
-            onValueChange={(nextStatus) => {
-              if (nextStatus === null) return;
-              const resolved = INTEGRATION_STATUS_BY_VALUE[nextStatus];
-              if (resolved) {
-                setState((prev) => ({
-                  ...prev,
-                  status: resolved,
-                }));
-              }
-            }}
+            value={state.providerId}
+            disabled={isEditMode}
+            onValueChange={handleProviderChange}
           >
-            <SelectTrigger id="integration-status" className="w-full">
+            <SelectTrigger id="integration-provider" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={IntegrationStatus.ACTIVE}>
-                {t("status.ACTIVE")}
-              </SelectItem>
-              <SelectItem value={IntegrationStatus.INACTIVE}>
-                {t("status.INACTIVE")}
-              </SelectItem>
-              <SelectItem value={IntegrationStatus.ERROR}>
-                {t("status.ERROR")}
+              {providers.map((manifest) => (
+                <SelectItem key={manifest.id} value={manifest.id}>
+                  {manifest.displayName} ({t(`types.${manifest.type}`)})
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM_PROVIDER_ID}>
+                {t("form.providers.CUSTOM")}
               </SelectItem>
             </SelectContent>
           </Select>
         </div>
-      ) : null}
 
-      {supportsOAuth && supportsManual ? (
-        <SegmentedControl
-          ariaLabel={t("form.providerLabel")}
-          fullWidth
-          value={state.authMode}
-          onChange={(nextMode) =>
-            setState((prev) => ({ ...prev, authMode: nextMode }))
-          }
-          options={[
-            { value: "oauth2", label: t("form.authModes.oauth2") },
-            { value: "manual", label: t("form.authModes.manual") },
-          ]}
-        />
-      ) : null}
+        {!selectedManifest ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="integration-custom-provider"
+                className="text-xs font-medium text-foreground"
+              >
+                {t("form.customProviderLabel")} *
+              </label>
+              <Input
+                id="integration-custom-provider"
+                value={state.customProvider}
+                disabled={isEditMode}
+                placeholder="SHOPIFY"
+                onChange={(e) =>
+                  setState((prev) => ({
+                    ...prev,
+                    customProvider: e.target.value,
+                  }))
+                }
+              />
+              {fieldErrors["customProvider"] ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {fieldErrors["customProvider"]}
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="integration-type"
+                className="text-xs font-medium text-foreground"
+              >
+                {t("form.typeLabel")}
+              </label>
+              <Select
+                value={state.type}
+                disabled={isEditMode}
+                onValueChange={(nextType) => {
+                  if (nextType === null) return;
+                  const resolved = INTEGRATION_TYPE_BY_VALUE[nextType];
+                  if (resolved) {
+                    setState((prev) => ({
+                      ...prev,
+                      type: resolved,
+                    }));
+                  }
+                }}
+              >
+                <SelectTrigger id="integration-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={IntegrationType.MARKETPLACE}>
+                    {t("types.MARKETPLACE")}
+                  </SelectItem>
+                  <SelectItem value={IntegrationType.COURIER}>
+                    {t("types.COURIER")}
+                  </SelectItem>
+                  <SelectItem value={IntegrationType.INVOICE}>
+                    {t("types.INVOICE")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        ) : null}
 
-      <Separator />
-
-      {selectedManifest ? (
-        <div className="space-y-3">
-          {basicFields.map((field) => (
-            <DeclarativeFieldRenderer
-              key={field.key}
-              field={field}
-              value={state.fieldValues[field.key]}
-              error={fieldErrors[field.key]}
-              isEditMode={isEditMode}
-              availableIntegrations={availableIntegrations}
-              onChange={handleFieldChange}
-            />
-          ))}
-          {advancedFields.length > 0 ? (
-            <details
-              open={advancedOpen || hasAdvancedError}
-              onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-              className="rounded-lg border bg-muted/20 px-3 py-2.5"
-            >
-              <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
-                {t("form.advancedSettings")}
-              </summary>
-              <div className="mt-3 space-y-3">
-                {advancedFields.map((field) => (
-                  <DeclarativeFieldRenderer
-                    key={field.key}
-                    field={field}
-                    value={state.fieldValues[field.key]}
-                    error={fieldErrors[field.key]}
-                    isEditMode={isEditMode}
-                    availableIntegrations={availableIntegrations}
-                    onChange={handleFieldChange}
-                  />
-                ))}
-              </div>
-            </details>
+        <div className="space-y-1.5">
+          <label
+            htmlFor="integration-name"
+            className="text-xs font-medium text-foreground"
+          >
+            {t("form.nameLabel")} *
+          </label>
+          <Input
+            id="integration-name"
+            value={state.name}
+            placeholder={
+              selectedManifest?.displayName ?? t("form.nameDefaultPlaceholder")
+            }
+            aria-invalid={Boolean(fieldErrors["name"])}
+            onChange={(e) =>
+              setState((prev) => ({ ...prev, name: e.target.value }))
+            }
+          />
+          {fieldErrors["name"] ? (
+            <p role="alert" className="text-xs text-destructive">
+              {fieldErrors["name"]}
+            </p>
           ) : null}
         </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="integration-custom-credentials"
-              className="text-xs font-medium text-foreground"
-            >
-              {t("form.customCredentialsJson")}
-              {isEditMode ? "" : " *"}
-            </label>
-            <Textarea
-              id="integration-custom-credentials"
-              value={state.customCredentialsJson}
-              placeholder={
-                isEditMode
-                  ? t("form.customCredentialsPlaceholder")
-                  : '{"apiKey": "..."}'
-              }
-              rows={4}
-              className="font-mono text-xs"
-              onChange={(e) =>
-                setState((prev) => ({
-                  ...prev,
-                  customCredentialsJson: e.target.value,
-                }))
-              }
-            />
-            {fieldErrors["customCredentialsJson"] ? (
-              <p role="alert" className="text-xs text-destructive">
-                {fieldErrors["customCredentialsJson"]}
-              </p>
-            ) : null}
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="integration-custom-config"
-              className="text-xs font-medium text-foreground"
-            >
-              {t("form.customConfigJson")}
-            </label>
-            <Textarea
-              id="integration-custom-config"
-              value={state.customConfigJson}
-              rows={3}
-              className="font-mono text-xs"
-              onChange={(e) =>
-                setState((prev) => ({
-                  ...prev,
-                  customConfigJson: e.target.value,
-                }))
-              }
-            />
-            {fieldErrors["customConfigJson"] ? (
-              <p role="alert" className="text-xs text-destructive">
-                {fieldErrors["customConfigJson"]}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      )}
 
-      {startOAuthMutation.error ? (
-        <ProblemAlert error={startOAuthMutation.error} />
-      ) : null}
-      {error ? <ProblemAlert error={error} /> : null}
+        {isEditMode ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="integration-status"
+              className="text-xs font-medium text-foreground"
+            >
+              {t("form.statusLabel")}
+            </label>
+            <Select
+              value={state.status}
+              onValueChange={(nextStatus) => {
+                if (nextStatus === null) return;
+                const resolved = INTEGRATION_STATUS_BY_VALUE[nextStatus];
+                if (resolved) {
+                  setState((prev) => ({
+                    ...prev,
+                    status: resolved,
+                  }));
+                }
+              }}
+            >
+              <SelectTrigger id="integration-status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={IntegrationStatus.ACTIVE}>
+                  {t("status.ACTIVE")}
+                </SelectItem>
+                <SelectItem value={IntegrationStatus.INACTIVE}>
+                  {t("status.INACTIVE")}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
+        {supportsOAuth && supportsManual ? (
+          <SegmentedControl
+            ariaLabel={t("form.authModeAriaLabel")}
+            fullWidth
+            value={state.authMode}
+            onChange={(nextMode) =>
+              setState((prev) => ({ ...prev, authMode: nextMode }))
+            }
+            options={[
+              { value: "oauth2", label: t("form.authModes.oauth2") },
+              { value: "manual", label: t("form.authModes.manual") },
+            ]}
+          />
+        ) : null}
+
+        <Separator />
+
+        {selectedManifest ? (
+          <div className="space-y-3">
+            {basicFields.map((field) => (
+              <DeclarativeFieldRenderer
+                key={field.key}
+                field={field}
+                value={state.fieldValues[field.key]}
+                error={fieldErrors[field.key]}
+                isEditMode={isEditMode}
+                availableIntegrations={availableIntegrations}
+                onChange={handleFieldChange}
+              />
+            ))}
+            {advancedFields.length > 0 ? (
+              <details
+                open={advancedOpen || hasAdvancedError}
+                onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+                className="rounded-lg border bg-muted/20 px-3 py-2.5"
+              >
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+                  {t("form.advancedSettings")}
+                </summary>
+                <div className="mt-3 space-y-3">
+                  {advancedFields.map((field) => (
+                    <DeclarativeFieldRenderer
+                      key={field.key}
+                      field={field}
+                      value={state.fieldValues[field.key]}
+                      error={fieldErrors[field.key]}
+                      isEditMode={isEditMode}
+                      availableIntegrations={availableIntegrations}
+                      onChange={handleFieldChange}
+                    />
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="integration-custom-credentials"
+                className="text-xs font-medium text-foreground"
+              >
+                {t("form.customCredentialsJson")}
+                {isEditMode ? "" : " *"}
+              </label>
+              <Textarea
+                id="integration-custom-credentials"
+                value={state.customCredentialsJson}
+                placeholder={
+                  isEditMode
+                    ? t("form.customCredentialsPlaceholder")
+                    : '{"apiKey": "..."}'
+                }
+                rows={4}
+                className="font-mono text-xs"
+                onChange={(e) =>
+                  setState((prev) => ({
+                    ...prev,
+                    customCredentialsJson: e.target.value,
+                  }))
+                }
+              />
+              {fieldErrors["customCredentialsJson"] ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {fieldErrors["customCredentialsJson"]}
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="integration-custom-config"
+                className="text-xs font-medium text-foreground"
+              >
+                {t("form.customConfigJson")}
+              </label>
+              <Textarea
+                id="integration-custom-config"
+                value={state.customConfigJson}
+                rows={3}
+                className="font-mono text-xs"
+                onChange={(e) =>
+                  setState((prev) => ({
+                    ...prev,
+                    customConfigJson: e.target.value,
+                  }))
+                }
+              />
+              {fieldErrors["customConfigJson"] ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {fieldErrors["customConfigJson"]}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        )}
+
+        {startOAuthMutation.error ? (
+          <ProblemAlert error={startOAuthMutation.error} />
+        ) : null}
+        {error ? <ProblemAlert error={error} /> : null}
+      </DialogBody>
 
       <DialogFooter className="gap-2">
         <Button type="button" variant="outline" onClick={onClose}>
@@ -593,7 +597,7 @@ export function IntegrationFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent layout="sticky" className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {integration

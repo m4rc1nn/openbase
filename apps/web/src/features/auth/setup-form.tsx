@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/openbase/password-input";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { completeSetup } from "@/lib/api/auth";
 
@@ -21,7 +22,6 @@ export function SetupForm() {
   const t = useTranslations("auth");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
@@ -95,44 +95,20 @@ export function SetupForm() {
             >
               {t("fields.password")}
             </label>
-            <div className="relative">
-              <Input
-                id="setup-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={12}
-                maxLength={128}
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                }}
-                placeholder={t("fields.newPasswordPlaceholder")}
-                disabled={submitting}
-                className="pr-10"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="absolute right-1 top-1/2 size-7 -translate-y-1/2 p-0"
-                onClick={() => {
-                  setShowPassword((prev) => !prev);
-                }}
-                aria-label={
-                  showPassword
-                    ? t("fields.hidePassword")
-                    : t("fields.showPassword")
-                }
-              >
-                {showPassword ? (
-                  <EyeOff aria-hidden="true" className="size-4" />
-                ) : (
-                  <Eye aria-hidden="true" className="size-4" />
-                )}
-              </Button>
-            </div>
+            <PasswordInput
+              id="setup-password"
+              name="password"
+              required
+              minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+              }}
+              placeholder={t("fields.newPasswordPlaceholder")}
+              disabled={submitting}
+            />
             <p className="text-xs text-muted-foreground">
               {t("fields.passwordHint")}
             </p>

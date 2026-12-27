@@ -6,6 +6,7 @@ import {
   type ProviderField,
 } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
+import { PasswordInput } from "@/components/openbase/password-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -192,11 +193,24 @@ export function DeclarativeFieldRenderer({
         <legend className="px-1 text-xs font-medium text-foreground">
           {fieldLabel}
         </legend>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-12 gap-2.5">
           {ADDRESS_INPUTS.map((addrField) => {
             const addrInputId = `${inputId}-${addrField.key}`;
+            const colSpan =
+              addrField.key === "street"
+                ? "col-span-12 sm:col-span-6"
+                : addrField.key === "buildingNumber" ||
+                    addrField.key === "apartmentNumber"
+                  ? "col-span-6 sm:col-span-3"
+                  : addrField.key === "postalCode"
+                    ? "col-span-5 sm:col-span-4"
+                    : addrField.key === "city"
+                      ? "col-span-7 sm:col-span-5"
+                      : addrField.key === "countryCode"
+                        ? "col-span-12 sm:col-span-3"
+                        : "col-span-12 sm:col-span-6";
             return (
-              <div key={addrField.key} className="space-y-1">
+              <div key={addrField.key} className={`space-y-1 ${colSpan}`}>
                 <label
                   htmlFor={addrInputId}
                   className="text-xs text-muted-foreground"
@@ -397,19 +411,28 @@ export function DeclarativeFieldRenderer({
         {fieldLabel}
         {isRequired ? " *" : ""}
       </label>
-      <Input
-        id={inputId}
-        type={isPassword ? "password" : "text"}
-        value={stringVal}
-        placeholder={
-          isEditMode && isPassword
-            ? t("form.passwordKeepPlaceholder")
-            : field.placeholder
-        }
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
-        onChange={(e) => onChange(field.key, e.target.value)}
-      />
+      {isPassword ? (
+        <PasswordInput
+          id={inputId}
+          value={stringVal}
+          placeholder={
+            isEditMode ? t("form.passwordKeepPlaceholder") : field.placeholder
+          }
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(field.key, e.target.value)}
+        />
+      ) : (
+        <Input
+          id={inputId}
+          type="text"
+          value={stringVal}
+          placeholder={field.placeholder}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(field.key, e.target.value)}
+        />
+      )}
       {fieldDescription ? (
         <p className="text-xs text-muted-foreground">{fieldDescription}</p>
       ) : null}

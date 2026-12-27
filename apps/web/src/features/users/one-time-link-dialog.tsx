@@ -56,7 +56,7 @@ export function OneTimeLinkDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Link2 aria-hidden="true" className="size-4 text-primary" />
@@ -87,7 +87,6 @@ export function OneTimeLinkDialog({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               className="shrink-0"
               onClick={() => {
                 void handleCopy();

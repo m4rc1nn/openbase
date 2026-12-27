@@ -125,6 +125,7 @@ export function UsersWorkspace() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button
             type="button"
@@ -215,7 +216,7 @@ export function UsersWorkspace() {
                           ) : null}
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="text-xs tabular-nums text-muted-foreground">
                         {member.lastLoginAt
                           ? formatTimestamp(member.lastLoginAt, locale)
                           : t("neverLoggedIn")}
@@ -261,7 +262,7 @@ export function UsersWorkspace() {
                                 }
                           }
                           groups={
-                            !isDisabled
+                            !isDisabled && !isSelf
                               ? [
                                   {
                                     id: "destructive",
