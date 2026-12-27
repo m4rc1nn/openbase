@@ -641,7 +641,7 @@ export function VariantOfferPickerDialog({
 }: VariantOfferPickerDialogProps) {
   return (
     <Dialog open={open && Boolean(variant)} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         {open && variant ? (
           <VariantOfferPickerBody
             key={variant.id}

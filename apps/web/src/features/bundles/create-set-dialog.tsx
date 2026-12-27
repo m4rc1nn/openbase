@@ -259,7 +259,7 @@ function CreateSetDialogBody({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="col-span-2 space-y-1">
               <label
                 htmlFor="set-price"
@@ -345,7 +345,7 @@ export function CreateSetDialog({
 }: CreateSetDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
         {open ? (
           <CreateSetDialogBody
             key={offer?.id ?? "new-set"}

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useState,
   useSyncExternalStore,
   useTransition,
@@ -54,6 +55,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { HealthIndicator } from "@/components/openbase/health-indicator";
@@ -148,6 +150,16 @@ function SidebarNavMenuItem({
   );
 }
 
+function MobileSidebarAutoClose({ pathname }: { readonly pathname: string }) {
+  const { setOpenMobile } = useSidebar();
+
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [pathname, setOpenMobile]);
+
+  return null;
+}
+
 export interface AppShellProps {
   readonly children: ReactNode;
 }
@@ -235,6 +247,7 @@ export function AppShell({ children }: AppShellProps) {
       <a href="#main-content" className="skip-link">
         {tCommon("skipToMainContent")}
       </a>
+      <MobileSidebarAutoClose pathname={pathname} />
 
       <Sidebar collapsible="icon">
         <SidebarHeader className="flex h-14 flex-row items-center border-b border-sidebar-border px-3 py-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
@@ -341,7 +354,7 @@ export function AppShell({ children }: AppShellProps) {
                   <DropdownMenuContent
                     side="top"
                     align="start"
-                    className="w-64"
+                    className="w-64 max-w-[calc(100vw-2rem)]"
                   >
                     <DropdownMenuGroup>
                       <DropdownMenuLabel className="font-normal">
@@ -499,7 +512,7 @@ export function AppShell({ children }: AppShellProps) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="w-full max-w-none flex-1 px-6 py-6 outline-none md:px-9 md:py-8"
+          className="w-full min-w-0 max-w-none flex-1 px-3.5 py-4 outline-none sm:px-6 sm:py-6 md:px-9 md:py-8"
         >
           {children}
         </main>

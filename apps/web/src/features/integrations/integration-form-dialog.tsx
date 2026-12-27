@@ -222,7 +222,7 @@ function IntegrationFormInner({
           disabled={isEditMode}
           onValueChange={handleProviderChange}
         >
-          <SelectTrigger id="integration-provider">
+          <SelectTrigger id="integration-provider" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -286,7 +286,7 @@ function IntegrationFormInner({
                 }
               }}
             >
-              <SelectTrigger id="integration-type">
+              <SelectTrigger id="integration-type" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -349,7 +349,7 @@ function IntegrationFormInner({
               }
             }}
           >
-            <SelectTrigger id="integration-status">
+            <SelectTrigger id="integration-status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -530,7 +530,7 @@ export function IntegrationFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {integration ? t("form.editTitle") : t("form.createTitle")}

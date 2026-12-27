@@ -161,9 +161,9 @@ export function DataTableToolbar({
     <div className={cn("space-y-3", className)}>
       {pills || actions ? (
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 flex-1">{pills}</div>
+          <div className="min-w-0 w-full sm:w-auto sm:flex-1">{pills}</div>
           {actions ? (
-            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+            <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
               {actions}
             </div>
           ) : null}
@@ -172,7 +172,7 @@ export function DataTableToolbar({
 
       <div className="flex flex-wrap items-center gap-2">
         {onSearchChange ? (
-          <div className="relative min-w-56 flex-1 sm:max-w-sm">
+          <div className="relative min-w-0 w-full sm:min-w-56 sm:max-w-sm sm:flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -245,9 +245,9 @@ export function DataTableToolbar({
             <PopoverContent
               align="start"
               sideOffset={8}
-              className="w-[min(420px,calc(100vw-2rem))] overflow-hidden p-0"
+              className="flex max-h-[min(80dvh,var(--available-height))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
             >
-              <div className="flex items-center justify-between border-b px-4 py-3">
+              <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
                 <span className="text-sm font-semibold text-foreground">
                   {resolvedFilterLabel}
                 </span>
@@ -262,9 +262,11 @@ export function DataTableToolbar({
                 ) : null}
               </div>
 
-              <div className="space-y-4 p-4">{filterPanel}</div>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+                {filterPanel}
+              </div>
 
-              <div className="flex items-center justify-between border-t bg-muted/30 px-4 py-2.5">
+              <div className="flex shrink-0 items-center justify-between border-t bg-muted/30 px-4 py-2.5">
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {filterPanelActiveCount > 0
                     ? t("activeFiltersCount", { count: filterPanelActiveCount })

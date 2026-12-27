@@ -36,7 +36,7 @@ function getUtilityHeaderClass(columnId: string): string {
     return "h-11 w-9 min-w-9 max-w-9 px-1 text-xs font-medium text-muted-foreground";
   }
   if (columnId === "actions") {
-    return "sticky right-0 h-11 w-px whitespace-nowrap bg-inherit px-3 text-right text-xs font-medium text-muted-foreground";
+    return "xl:sticky xl:right-0 h-11 w-px whitespace-nowrap bg-inherit px-3 text-right text-xs font-medium text-muted-foreground";
   }
   return "h-11 px-4 text-xs font-medium text-muted-foreground";
 }
@@ -49,7 +49,7 @@ function getUtilityCellClass(columnId: string): string {
     return "w-9 min-w-9 max-w-9 px-1 py-3.5";
   }
   if (columnId === "actions") {
-    return "sticky right-0 w-px whitespace-nowrap bg-inherit px-3 py-3.5 text-right";
+    return "xl:sticky xl:right-0 w-px whitespace-nowrap bg-inherit px-3 py-3.5 text-right";
   }
   return "px-4 py-3.5";
 }
@@ -79,7 +79,7 @@ export function DataTable<TData>({
         role: "region",
         "aria-labelledby": captionId,
         className: cn(
-          "rounded-xl border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          "min-w-0 max-w-full rounded-xl border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           className,
         ),
       }}

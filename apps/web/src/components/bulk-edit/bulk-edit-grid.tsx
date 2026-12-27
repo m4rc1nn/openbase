@@ -141,8 +141,8 @@ export function BulkEditGrid<TRow, TDraft>({
       {onSearchChange || hasPasteableField ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[color-mix(in_oklab,var(--card),var(--muted)_25%)] px-4 py-2.5">
           {onSearchChange ? (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative w-64 sm:w-80">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+              <div className="relative min-w-0 w-full sm:w-80">
                 <Search
                   aria-hidden="true"
                   className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"

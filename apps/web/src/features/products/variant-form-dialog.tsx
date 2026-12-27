@@ -53,7 +53,7 @@ function VariantFormDialogBody({
   };
 
   return (
-    <div className="max-h-[82vh] space-y-4 overflow-y-auto overscroll-contain pr-1">
+    <div className="space-y-4">
       <DialogHeader>
         <DialogTitle>{t("createTitle")}</DialogTitle>
         <DialogDescription>

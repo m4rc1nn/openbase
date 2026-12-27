@@ -432,7 +432,7 @@ function PairOfferBody({
           <div
             role="group"
             aria-label={tBundles("pageTitle")}
-            className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
+            className="flex flex-wrap rounded-md border border-border bg-muted/40 p-0.5"
           >
             {(
               [
@@ -494,7 +494,7 @@ function PairOfferBody({
             <Button
               type="button"
               variant="secondary"
-              className="mr-auto gap-1.5"
+              className="gap-1.5 sm:mr-auto"
               onClick={() => onOpenCreateSet(singleOffer)}
             >
               <Layers aria-hidden="true" className="size-3.5" />
@@ -617,7 +617,7 @@ export function PairOfferDialog({
         open={targetOffers.length > 0 && !setFromOffer}
         onOpenChange={(open) => !open && onClose()}
       >
-        <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
           {targetOffers.length > 0 && !setFromOffer ? (
             <PairOfferBody
               key={targetKey}
