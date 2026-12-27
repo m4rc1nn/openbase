@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
+import { StorageVariantMobileCards } from "./storage-variant-mobile-cards";
 
 const columnHelper = createColumnHelper<StorageVariantRow>();
 
@@ -346,16 +347,28 @@ export function StorageVariantsTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("variantsTable.caption")}
-        captionId="storage-variants-table-caption"
-        expandedRowId={expandedVariantId}
-        getRowId={(row) => row.id}
-        getExpandedPanelId={(rowId) => `storage-variant-details-${rowId}`}
-        onRowClick={(row) => onToggleExpand(row.id)}
-        renderExpandedRow={renderExpandedRow}
-      />
+      <div className="md:hidden">
+        <StorageVariantMobileCards
+          variants={variants}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          onAdjustStock={onAdjustStock}
+          onConnectOffer={onConnectOffer}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("variantsTable.caption")}
+          captionId="storage-variants-table-caption"
+          expandedRowId={expandedVariantId}
+          getRowId={(row) => row.id}
+          getExpandedPanelId={(rowId) => `storage-variant-details-${rowId}`}
+          onRowClick={(row) => onToggleExpand(row.id)}
+          renderExpandedRow={renderExpandedRow}
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={variants.length}

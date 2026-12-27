@@ -239,18 +239,19 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
       { wrapper },
     );
 
-    expect(screen.getByText("Allegro Main")).toBeDefined();
-    expect(screen.getByText("2 variants")).toBeDefined();
-    expect(screen.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: /price/i })).toBeNull();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Allegro Main")).toBeDefined();
+    expect(table.getByText("2 variants")).toBeDefined();
+    expect(table.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
+    expect(table.queryByRole("columnheader", { name: /price/i })).toBeNull();
 
     // Product title is plain text (not a competing anchor over the clickable row)
     expect(
-      screen.queryByRole("link", { name: "Nike Dri-FIT T-Shirt" }),
+      table.queryByRole("link", { name: "Nike Dri-FIT T-Shirt" }),
     ).toBeNull();
 
     // Clicking the product row toggles inline expansion
-    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
+    const productRow = table.getByText("Nike Dri-FIT T-Shirt").closest("tr");
     expect(productRow).toBeTruthy();
     if (productRow) {
       fireEvent.click(productRow);
@@ -259,7 +260,7 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
     expect(onToggleExpand).toHaveBeenCalledWith("prod-1");
 
     // Expand chevron button also calls onToggleExpand cleanly (once)
-    const expandBtn = screen.getByRole("button", {
+    const expandBtn = table.getByRole("button", {
       name: "Expand variants for Nike Dri-FIT T-Shirt",
     });
     fireEvent.click(expandBtn);
@@ -267,12 +268,12 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
 
     // Checkbox click never triggers row expansion
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Select row Nike Dri-FIT T-Shirt" }),
+      table.getByRole("checkbox", { name: "Select row Nike Dri-FIT T-Shirt" }),
     );
     expect(onToggleExpand).toHaveBeenCalledTimes(2);
 
     // Explicit right-edge Edit link navigates to /products/prod-1 without triggering expand
-    const editLink = screen.getByRole("link", {
+    const editLink = table.getByRole("link", {
       name: "Open product details for Nike Dri-FIT T-Shirt",
     });
     expect(editLink.getAttribute("href")).toBe("/products/prod-1");
@@ -399,10 +400,16 @@ describe("ProductExpandedRow (2-level variant summary)", () => {
     );
 
     // Deduplicated across variants in ProductsTable (2 distinct sets, not 3)
-    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
-    expect(productRow).toBeTruthy();
-    if (productRow) {
-      expect(within(productRow).getByText("In 2 sets")).toBeDefined();
+    const firstTable = screen.getAllByRole("table")[0];
+    expect(firstTable).toBeTruthy();
+    if (firstTable) {
+      const productRow = within(firstTable)
+        .getByText("Nike Dri-FIT T-Shirt")
+        .closest("tr");
+      expect(productRow).toBeTruthy();
+      if (productRow) {
+        expect(within(productRow).getByText("In 2 sets")).toBeDefined();
+      }
     }
 
     // Variant set badge links straight to the Sets tab in ProductEditor
@@ -457,13 +464,14 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
       { wrapper },
     );
 
-    expect(screen.getByText("Nike Dri-FIT T-Shirt · Black / M")).toBeDefined();
-    expect(screen.getByText("Low stock (below 10)")).toBeDefined();
-    expect(screen.getByText("+25 planned")).toBeDefined();
-    expect(screen.getByText("18 sold")).toBeDefined();
-    expect(screen.queryByText("~10 d. left")).toBeNull();
-    expect(screen.queryByText(/PLN/)).toBeNull();
-    expect(screen.getByText("6 avail.")).toBeDefined();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Nike Dri-FIT T-Shirt · Black / M")).toBeDefined();
+    expect(table.getByText("Low stock (below 10)")).toBeDefined();
+    expect(table.getByText("+25 planned")).toBeDefined();
+    expect(table.getByText("18 sold")).toBeDefined();
+    expect(table.queryByText("~10 d. left")).toBeNull();
+    expect(table.queryByText(/PLN/)).toBeNull();
+    expect(table.getByText("6 avail.")).toBeDefined();
   });
 
   it("preserves explicit expiryStatus when clearing nearExpiryOnly in buildProductsUrl", () => {

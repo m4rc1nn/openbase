@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -366,18 +366,19 @@ describe("product sets UI", () => {
       />,
     );
 
-    expect(screen.getByText("Breakfast Gift Set")).toBeTruthy();
-    expect(screen.getByText("SET-GIFT")).toBeTruthy();
-    expect(screen.getByText("1x")).toBeTruthy();
-    expect(screen.getByText("Mug")).toBeTruthy();
-    expect(screen.getByText("2x")).toBeTruthy();
-    expect(screen.getByText("Spoon")).toBeTruthy();
-    expect(screen.getByText("3").getAttribute("title")).toBe(
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Breakfast Gift Set")).toBeTruthy();
+    expect(table.getByText("SET-GIFT")).toBeTruthy();
+    expect(table.getByText("1x")).toBeTruthy();
+    expect(table.getByText("Mug")).toBeTruthy();
+    expect(table.getByText("2x")).toBeTruthy();
+    expect(table.getByText("Spoon")).toBeTruthy();
+    expect(table.getByText("3").getAttribute("title")).toBe(
       "Limited by: Spoon (7 pcs)",
     );
-    expect(screen.queryByText(/Limited by:/)).toBeNull();
+    expect(table.queryByText(/Limited by:/)).toBeNull();
 
-    const editLink = screen.getByRole("link", {
+    const editLink = table.getByRole("link", {
       name: "Edit set Breakfast Gift Set",
     });
     expect(editLink.getAttribute("href")).toBe(`/sets/${sampleSetProduct.id}`);

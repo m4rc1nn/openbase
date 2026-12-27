@@ -32,6 +32,7 @@ import {
 } from "@/lib/formatters";
 import { prefetchDeliveryDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
+import { DeliveryMobileCards } from "./delivery-mobile-cards";
 
 const columnHelper = createColumnHelper<DeliverySummary>();
 
@@ -318,14 +319,25 @@ export function DeliveriesTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("table.caption")}
-        captionId="deliveries-table-caption"
-        onRowClick={(delivery) =>
-          router.push(`/deliveries/${encodeURIComponent(delivery.id)}`)
-        }
-      />
+      <div className="md:hidden">
+        <DeliveryMobileCards
+          deliveries={deliveries}
+          canWriteInventory={canWriteInventory}
+          canReceiveDeliveries={canReceiveDeliveries}
+          onDelete={onDelete}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("table.caption")}
+          captionId="deliveries-table-caption"
+          onRowClick={(delivery) =>
+            router.push(`/deliveries/${encodeURIComponent(delivery.id)}`)
+          }
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={deliveries.length}

@@ -30,6 +30,7 @@ import { prefetchProductDetail } from "@/lib/prefetch";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductStock } from "./price-summary";
+import { ProductMobileCards } from "./product-mobile-cards";
 
 const columnHelper = createColumnHelper<ProductSummary>();
 
@@ -298,16 +299,29 @@ export function ProductsTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("table.caption")}
-        captionId="products-table-caption"
-        expandedRowId={expandedProductId}
-        getRowId={(row) => row.id}
-        getExpandedPanelId={(rowId) => `product-variants-${rowId}`}
-        onRowClick={(product) => onToggleExpand(product.id)}
-        renderExpandedRow={renderExpandedRow}
-      />
+      <div className="md:hidden">
+        <ProductMobileCards
+          products={products}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          expandedProductId={expandedProductId}
+          onToggleExpand={onToggleExpand}
+          renderExpandedRow={renderExpandedRow}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("table.caption")}
+          captionId="products-table-caption"
+          expandedRowId={expandedProductId}
+          getRowId={(row) => row.id}
+          getExpandedPanelId={(rowId) => `product-variants-${rowId}`}
+          onRowClick={(product) => onToggleExpand(product.id)}
+          renderExpandedRow={renderExpandedRow}
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={products.length}

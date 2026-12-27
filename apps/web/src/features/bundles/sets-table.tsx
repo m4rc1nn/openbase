@@ -34,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { analyzeBundleAvailability } from "./bundle-stock-badge";
+import { SetMobileCards } from "./set-mobile-cards";
 
 interface SetVariantRow {
   readonly id: string;
@@ -370,15 +371,27 @@ export function SetsTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("tableCaption")}
-        captionId="sets-table-caption"
-        getRowId={(row) => row.id}
-        onRowClick={(row) =>
-          router.push(buildSetHref(row.product, row.variant))
-        }
-      />
+      <div className="md:hidden">
+        <SetMobileCards
+          sets={sets}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          onToggleArchive={onToggleArchive}
+          onDelete={onDelete}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("tableCaption")}
+          captionId="sets-table-caption"
+          getRowId={(row) => row.id}
+          onRowClick={(row) =>
+            router.push(buildSetHref(row.product, row.variant))
+          }
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={sets.length}

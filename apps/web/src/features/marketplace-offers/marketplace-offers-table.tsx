@@ -50,6 +50,7 @@ import {
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OFFER_PUBLICATION_STATUSES } from "./filters";
+import { OfferMobileCards } from "./offer-mobile-cards";
 
 type KnownPublicationStatus = (typeof OFFER_PUBLICATION_STATUSES)[number];
 
@@ -529,16 +530,33 @@ export function MarketplaceOffersTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("table.caption")}
-        captionId="marketplace-offers-table-caption"
-        expandedRowId={expandedOfferId}
-        getRowId={(row) => row.id}
-        getExpandedPanelId={(rowId) => `offer-expanded-${rowId}`}
-        onRowClick={(offer) => onOpenDetail(offer.id)}
-        renderExpandedRow={renderExpandedRow}
-      />
+      <div className="md:hidden">
+        <OfferMobileCards
+          offers={offers}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          onPairOffer={onPairOffer}
+          onRequestUnpair={onRequestUnpair}
+          onSyncListingStock={onSyncListingStock}
+          onSetStockCap={onSetStockCap}
+          onToggleSyncStock={onToggleSyncStock}
+          isSyncingStock={isSyncingStock}
+          isTogglingSyncStock={isTogglingSyncStock}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("table.caption")}
+          captionId="marketplace-offers-table-caption"
+          expandedRowId={expandedOfferId}
+          getRowId={(row) => row.id}
+          getExpandedPanelId={(rowId) => `offer-expanded-${rowId}`}
+          onRowClick={(offer) => onOpenDetail(offer.id)}
+          renderExpandedRow={renderExpandedRow}
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={offers.length}
