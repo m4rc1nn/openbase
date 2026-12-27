@@ -60,7 +60,6 @@ const variant: ProductVariant = {
   totalReserved: 0,
   totalUnreserved: 0,
   totalSellable: 0,
-  safetyStock: 0,
   plannedIncomingQuantity: 0,
   sold30d: 0,
   nearExpiryQuantity: 0,

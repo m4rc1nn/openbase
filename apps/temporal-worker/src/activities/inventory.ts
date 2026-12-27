@@ -268,7 +268,6 @@ export async function syncListingStock(
       .select({
         onHand: inventoryLevels.onHand,
         reserved: inventoryLevels.reserved,
-        safetyStock: inventoryLevels.safetyStock,
       })
       .from(inventoryLevels)
       .where(
@@ -279,8 +278,7 @@ export async function syncListingStock(
       );
 
     totalSellable = levelRows.reduce(
-      (sum, lvl) =>
-        sum + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+      (sum, lvl) => sum + computeSellableStock(lvl.onHand, lvl.reserved),
       0,
     );
   }

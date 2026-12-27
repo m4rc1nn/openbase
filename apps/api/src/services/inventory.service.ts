@@ -194,7 +194,7 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
       }
       if (query.hasLowStock) {
         conditions.push(
-          sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0`,
+          sql`(${inventoryLevels.onHand} - ${inventoryLevels.reserved}) <= 0`,
         );
       }
       if (query.hasShortage) {
@@ -269,13 +269,8 @@ export function createDrizzleInventoryService(db: DbClient): InventoryService {
           row.level.onHand,
           row.level.reserved,
         ),
-        safetyStock: row.level.safetyStock,
         minStockAlert: row.level.minStockAlert ?? null,
-        sellable: computeSellableStock(
-          row.level.onHand,
-          row.level.reserved,
-          row.level.safetyStock,
-        ),
+        sellable: computeSellableStock(row.level.onHand, row.level.reserved),
         stockVersion: row.level.stockVersion,
         aggregateRevision: row.revision ?? 0,
         updatedAt: row.level.updatedAt.toISOString(),

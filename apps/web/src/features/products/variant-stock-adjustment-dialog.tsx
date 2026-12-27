@@ -72,9 +72,6 @@ function VariantStockAdjustmentBody({
   >(InventoryMovementType.RECEIPT);
   const [delta, setDelta] = useState("1");
   const [quantity, setQuantity] = useState(() => String(variant.totalOnHand));
-  const [safetyStockOverride, setSafetyStockOverride] = useState<string | null>(
-    null,
-  );
   const [minStockAlertOverride, setMinStockAlertOverride] = useState<
     string | null
   >(null);
@@ -96,9 +93,6 @@ function VariantStockAdjustmentBody({
   const displayOnHand = effectiveLevel?.onHand ?? variant.totalOnHand;
   const displayReserved = effectiveLevel?.reserved ?? variant.totalReserved;
   const displaySellable = effectiveLevel?.sellable ?? variant.totalSellable;
-  const safetyStock =
-    safetyStockOverride ??
-    String(effectiveLevel?.safetyStock ?? variant.safetyStock);
   const resolvedMinStockAlert =
     effectiveLevel !== null
       ? effectiveLevel.minStockAlert
@@ -111,8 +105,6 @@ function VariantStockAdjustmentBody({
 
   const parsedDelta = Number.parseInt(delta, 10);
   const parsedQuantity = Number.parseInt(quantity, 10);
-  const parsedSafetyStock =
-    safetyStock.trim().length > 0 ? Number.parseInt(safetyStock, 10) : 0;
   const trimmedMinStockAlert = minStockAlert.trim();
   const parsedMinStockAlert =
     trimmedMinStockAlert.length > 0
@@ -148,10 +140,6 @@ function VariantStockAdjustmentBody({
             mode: "SET",
             variantId: variant.id,
             quantity: Number.isFinite(parsedQuantity) ? parsedQuantity : 0,
-            safetyStock:
-              Number.isFinite(parsedSafetyStock) && parsedSafetyStock >= 0
-                ? parsedSafetyStock
-                : 0,
             minStockAlert:
               parsedMinStockAlert !== null &&
               Number.isFinite(parsedMinStockAlert) &&
@@ -331,48 +319,26 @@ function VariantStockAdjustmentBody({
               className="tabular-nums"
             />
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="variant-adjust-safety-stock"
-                className="text-xs font-medium"
-              >
-                {t("safetyStockLabel")}
-              </label>
-              <Input
-                id="variant-adjust-safety-stock"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                value={safetyStock}
-                onChange={(e) => setSafetyStockOverride(e.target.value)}
-                className="tabular-nums"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {t("safetyStockHint")}
-              </p>
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="variant-adjust-min-alert"
-                className="text-xs font-medium"
-              >
-                {t("minStockAlertLabel")}
-              </label>
-              <Input
-                id="variant-adjust-min-alert"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                placeholder="—"
-                value={minStockAlert}
-                onChange={(e) => setMinStockAlertOverride(e.target.value)}
-                className="tabular-nums"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {t("minStockAlertHint")}
-              </p>
-            </div>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="variant-adjust-min-alert"
+              className="text-xs font-medium"
+            >
+              {t("minStockAlertLabel")}
+            </label>
+            <Input
+              id="variant-adjust-min-alert"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              placeholder="—"
+              value={minStockAlert}
+              onChange={(e) => setMinStockAlertOverride(e.target.value)}
+              className="tabular-nums"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {t("minStockAlertHint")}
+            </p>
           </div>
         </div>
       )}

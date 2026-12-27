@@ -106,7 +106,6 @@ export function BulkEditWorkspace() {
           vatRate: t("fields.vatRate"),
           purchasePriceGross: t("fields.purchasePrice"),
           stock: t("columnStock"),
-          safetyStock: t("fields.safetyStock"),
           minStockAlert: t("fields.minStockAlert"),
           wasStock: (qty) => t("wasStock", { count: qty }),
         },
@@ -401,7 +400,6 @@ export function BulkEditWorkspace() {
                   fieldId === "priceGross" ||
                   fieldId === "purchasePriceGross" ||
                   fieldId === "stockQuantity" ||
-                  fieldId === "safetyStock" ||
                   fieldId === "minStockAlert"
                 ) {
                   state.updateVariantField(target.variantId, fieldId, val);

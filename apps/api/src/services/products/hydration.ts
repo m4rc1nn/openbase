@@ -311,7 +311,6 @@ export async function hydrateProductSummaries(
               variantId: inventoryLevels.variantId,
               onHand: inventoryLevels.onHand,
               reserved: inventoryLevels.reserved,
-              safetyStock: inventoryLevels.safetyStock,
               minStockAlert: inventoryLevels.minStockAlert,
             })
             .from(inventoryLevels)
@@ -411,7 +410,6 @@ export async function hydrateProductSummaries(
       reserved: number;
       unreserved: number;
       sellable: number;
-      safetyStock: number;
       minStockAlert: number | null;
     }
   >();
@@ -422,18 +420,12 @@ export async function hydrateProductSummaries(
       reserved: 0,
       unreserved: 0,
       sellable: 0,
-      safetyStock: 0,
       minStockAlert: null,
     };
     cur.onHand += lvl.onHand;
     cur.reserved += lvl.reserved;
     cur.unreserved += computeUnreservedStock(lvl.onHand, lvl.reserved);
-    cur.sellable += computeSellableStock(
-      lvl.onHand,
-      lvl.reserved,
-      lvl.safetyStock,
-    );
-    cur.safetyStock += lvl.safetyStock;
+    cur.sellable += computeSellableStock(lvl.onHand, lvl.reserved);
     if (lvl.minStockAlert !== null && lvl.minStockAlert !== undefined) {
       cur.minStockAlert = lvl.minStockAlert;
     }
@@ -477,7 +469,6 @@ export async function hydrateProductSummaries(
             variantId: inventoryLevels.variantId,
             onHand: inventoryLevels.onHand,
             reserved: inventoryLevels.reserved,
-            safetyStock: inventoryLevels.safetyStock,
           })
           .from(inventoryLevels)
           .where(
@@ -493,7 +484,7 @@ export async function hydrateProductSummaries(
     const prev = componentSellableMap.get(lvl.variantId) ?? 0;
     componentSellableMap.set(
       lvl.variantId,
-      prev + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+      prev + computeSellableStock(lvl.onHand, lvl.reserved),
     );
   }
 
@@ -679,7 +670,6 @@ export async function hydrateProductSummaries(
     const metrics = operationalMetricsMap.get(v.id);
     const sold7d = metrics?.sold7d ?? 0;
     const sold30d = metrics?.sold30d ?? 0;
-    const safetyStock = isBundle ? 0 : (standardTotals?.safetyStock ?? 0);
     const minStockAlert = isBundle
       ? null
       : (standardTotals?.minStockAlert ?? null);
@@ -709,7 +699,6 @@ export async function hydrateProductSummaries(
       totalReserved,
       totalUnreserved,
       totalSellable,
-      safetyStock,
       minStockAlert,
       isBelowMinStock,
       plannedIncomingQuantity: metrics?.plannedIncomingQuantity ?? 0,

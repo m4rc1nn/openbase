@@ -277,7 +277,6 @@ export const ProductVariantSchema = Type.Object(
     totalReserved: Type.Integer(),
     totalUnreserved: Type.Integer(),
     totalSellable: Type.Integer(),
-    safetyStock: Type.Integer({ minimum: 0 }),
     minStockAlert: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),
@@ -637,9 +636,6 @@ export const BulkEditProductPreviewRowSchema = Type.Object(
     stockOnHand: Type.Union([Type.Integer(), Type.Null()]),
     stockReserved: Type.Union([Type.Integer(), Type.Null()]),
     stockVersion: Type.Union([Type.Integer(), Type.Null()]),
-    safetyStock: Type.Optional(
-      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
-    ),
     minStockAlert: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),
@@ -709,9 +705,6 @@ export const BulkEditProductRowInputSchema = Type.Object(
     priceGross: Type.Optional(Type.Number({ minimum: 0 })),
     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
     stockQuantity: Type.Optional(
-      Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
-    ),
-    safetyStock: Type.Optional(
       Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
     ),
     minStockAlert: Type.Optional(
@@ -797,9 +790,6 @@ export const BulkEditProductLatestValuesSchema = Type.Object(
     updatedAt: Type.String({ format: "date-time" }),
     stockOnHand: Type.Union([Type.Integer(), Type.Null()]),
     stockVersion: Type.Union([Type.Integer(), Type.Null()]),
-    safetyStock: Type.Optional(
-      Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
-    ),
     minStockAlert: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),

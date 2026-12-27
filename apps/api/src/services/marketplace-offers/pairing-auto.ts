@@ -283,7 +283,6 @@ export async function autoPairMarketplaceOffersInTx(
         variantId: createdVariant.id,
         onHand: initialStock,
         reserved: 0,
-        safetyStock: 0,
         stockVersion: initialRevision,
         updatedAt: now,
       })

@@ -62,7 +62,6 @@ export function hashStockAdjustmentRequest(
           variantId: input.variantId,
           quantity: input.quantity,
           expectedStockVersion: input.expectedStockVersion,
-          safetyStock: input.safetyStock ?? null,
           ...(input.minStockAlert !== undefined
             ? { minStockAlert: input.minStockAlert }
             : {}),

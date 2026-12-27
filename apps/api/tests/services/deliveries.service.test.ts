@@ -194,7 +194,6 @@ describe("deliveries service rules", () => {
                           variantId: VARIANT_ID_1,
                           onHand: 4,
                           reserved: 0,
-                          safetyStock: 0,
                           stockVersion: 2,
                         },
                       ];
@@ -547,7 +546,6 @@ describe("deliveries service rules", () => {
                             variantId: VARIANT_ID_1,
                             onHand: currentOnHand,
                             reserved: 0,
-                            safetyStock: 0,
                             stockVersion: 3,
                           },
                         ];
@@ -605,7 +603,6 @@ describe("deliveries service rules", () => {
                     variantId: VARIANT_ID_1,
                     onHand: currentOnHand,
                     reserved: 0,
-                    safetyStock: 0,
                     stockVersion: Number(vals.stockVersion),
                   },
                 ];
@@ -694,7 +691,6 @@ describe("deliveries service rules", () => {
                           variantId: VARIANT_ID_1,
                           onHand: 0,
                           reserved: 0,
-                          safetyStock: 0,
                           stockVersion: 0,
                         },
                       ];

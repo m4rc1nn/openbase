@@ -96,15 +96,15 @@ export async function listStorageVariantsOperation(
 
   if (query.stockStatus === ProductStockStatus.IN_STOCK) {
     conditions.push(
-      sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) > 0`,
+      sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved}) > 0`,
     );
   } else if (query.stockStatus === ProductStockStatus.LOW_STOCK) {
     conditions.push(
-      sql`(${inventoryLevels.id} IS NULL OR (${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0)`,
+      sql`(${inventoryLevels.id} IS NULL OR (${inventoryLevels.onHand} - ${inventoryLevels.reserved}) <= 0)`,
     );
   } else if (query.stockStatus === ProductStockStatus.BELOW_MIN_ALERT) {
     conditions.push(
-      sql`${inventoryLevels.id} IS NOT NULL AND ${inventoryLevels.minStockAlert} IS NOT NULL AND GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) < ${inventoryLevels.minStockAlert}`,
+      sql`${inventoryLevels.id} IS NOT NULL AND ${inventoryLevels.minStockAlert} IS NOT NULL AND GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved}) < ${inventoryLevels.minStockAlert}`,
     );
   } else if (query.stockStatus === ProductStockStatus.OUT_OF_STOCK) {
     conditions.push(
@@ -188,7 +188,7 @@ export async function listStorageVariantsOperation(
   }
 
   const baseConditions = [...conditions];
-  const sellableExprSql = sql<number>`GREATEST(0, COALESCE(${inventoryLevels.onHand}, 0) - COALESCE(${inventoryLevels.reserved}, 0) - COALESCE(${inventoryLevels.safetyStock}, 0))`;
+  const sellableExprSql = sql<number>`GREATEST(0, COALESCE(${inventoryLevels.onHand}, 0) - COALESCE(${inventoryLevels.reserved}, 0))`;
 
   if (query.cursor) {
     if (query.sort === StorageVariantSort.SELLABLE_ASC) {
@@ -264,7 +264,6 @@ export async function listStorageVariantsOperation(
         productImageUrl: products.imageUrl,
         onHand: inventoryLevels.onHand,
         reserved: inventoryLevels.reserved,
-        safetyStock: inventoryLevels.safetyStock,
         minStockAlert: inventoryLevels.minStockAlert,
         revision: variantInventoryRevisions.revision,
       })
@@ -474,7 +473,7 @@ export async function listStorageVariantsOperation(
           isNull(products.deletedAt),
           isNull(productVariants.deletedAt),
           isNotNull(inventoryLevels.minStockAlert),
-          sql`GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) < ${inventoryLevels.minStockAlert}`,
+          sql`GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved}) < ${inventoryLevels.minStockAlert}`,
         ),
       ),
   ]);
@@ -525,9 +524,8 @@ export async function listStorageVariantsOperation(
     const v = row.variant;
     const onHand = row.onHand ?? 0;
     const reserved = row.reserved ?? 0;
-    const safetyStock = row.safetyStock ?? 0;
     const minStockAlert = row.minStockAlert ?? null;
-    const sellable = computeSellableStock(onHand, reserved, safetyStock);
+    const sellable = computeSellableStock(onHand, reserved);
     const expiry = expiryMap.get(v.id);
     const metrics = metricsMap.get(v.id);
     const sold7d = metrics?.sold7d ?? 0;
@@ -557,7 +555,6 @@ export async function listStorageVariantsOperation(
       totalReserved: reserved,
       totalUnreserved: computeUnreservedStock(onHand, reserved),
       totalSellable: sellable,
-      safetyStock,
       minStockAlert,
       isBelowMinStock: minStockAlert !== null && sellable < minStockAlert,
       plannedIncomingQuantity: metrics?.plannedIncomingQuantity ?? 0,
@@ -592,7 +589,6 @@ export async function listStorageVariantsOperation(
               sellable: computeSellableStock(
                 lastRow.onHand ?? 0,
                 lastRow.reserved ?? 0,
-                lastRow.safetyStock ?? 0,
               ),
               id: lastRow.variant.id,
             }),

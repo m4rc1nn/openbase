@@ -235,7 +235,6 @@ export async function persistImportedOfferInTx(
         variantId,
         onHand: 0,
         reserved: 0,
-        safetyStock: 0,
         stockVersion: 0,
       })
       .onConflictDoNothing();
@@ -402,7 +401,6 @@ export async function reconcileImportRunStock(
         .select({
           onHand: inventoryLevels.onHand,
           reserved: inventoryLevels.reserved,
-          safetyStock: inventoryLevels.safetyStock,
         })
         .from(inventoryLevels)
         .where(
@@ -413,8 +411,7 @@ export async function reconcileImportRunStock(
         );
 
       const currentSellable = levels.reduce(
-        (sum, lvl) =>
-          sum + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+        (sum, lvl) => sum + computeSellableStock(lvl.onHand, lvl.reserved),
         0,
       );
 

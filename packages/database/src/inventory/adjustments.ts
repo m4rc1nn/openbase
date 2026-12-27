@@ -133,7 +133,6 @@ export async function applyStockAdjustmentInTx(
       variantId: input.variantId,
       onHand: 0,
       reserved: 0,
-      safetyStock: 0,
       stockVersion: 0,
     })
     .onConflictDoNothing();
@@ -207,7 +206,6 @@ export async function applyStockAdjustmentInTx(
   }
 
   let deltaOnHand: number;
-  let newSafetyStock = level.safetyStock;
   let newMinStockAlert = level.minStockAlert;
   let movementType: InventoryMovementType = InventoryMovementType.ADJUSTMENT;
 
@@ -219,9 +217,6 @@ export async function applyStockAdjustmentInTx(
       );
     }
     deltaOnHand = input.quantity - level.onHand;
-    if (input.safetyStock !== undefined) {
-      newSafetyStock = input.safetyStock;
-    }
     if (input.minStockAlert !== undefined) {
       newMinStockAlert = input.minStockAlert;
     }
@@ -255,7 +250,6 @@ export async function applyStockAdjustmentInTx(
     .update(inventoryLevels)
     .set({
       onHand: newOnHand,
-      safetyStock: newSafetyStock,
       minStockAlert: newMinStockAlert,
       stockVersion: newStockVersion,
       updatedAt: now,

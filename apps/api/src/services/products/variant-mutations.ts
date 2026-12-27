@@ -153,7 +153,6 @@ export async function createVariantOperation(
         variantId: createdVariant.id,
         onHand: 0,
         reserved: 0,
-        safetyStock: 0,
         stockVersion: 0,
       });
 

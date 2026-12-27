@@ -123,7 +123,6 @@ export async function computeBundleSellableInTx(
       variantId: inventoryLevels.variantId,
       onHand: inventoryLevels.onHand,
       reserved: inventoryLevels.reserved,
-      safetyStock: inventoryLevels.safetyStock,
     })
     .from(inventoryLevels)
     .where(
@@ -138,7 +137,7 @@ export async function computeBundleSellableInTx(
     const prev = sellableByVariant.get(lvl.variantId) ?? 0;
     sellableByVariant.set(
       lvl.variantId,
-      prev + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+      prev + computeSellableStock(lvl.onHand, lvl.reserved),
     );
   }
 

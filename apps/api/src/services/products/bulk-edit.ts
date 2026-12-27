@@ -173,7 +173,6 @@ export async function previewBulkEditProductsOperation(
       onHand: number;
       reserved: number;
       stockVersion: number;
-      safetyStock: number;
       minStockAlert: number | null;
     }
   >();
@@ -185,7 +184,6 @@ export async function previewBulkEditProductsOperation(
         onHand: inventoryLevels.onHand,
         reserved: inventoryLevels.reserved,
         stockVersion: inventoryLevels.stockVersion,
-        safetyStock: inventoryLevels.safetyStock,
         minStockAlert: inventoryLevels.minStockAlert,
       })
       .from(inventoryLevels)
@@ -249,7 +247,6 @@ export async function previewBulkEditProductsOperation(
       stockOnHand: canReadStock ? (level?.onHand ?? 0) : null,
       stockReserved: canReadStock ? (level?.reserved ?? 0) : null,
       stockVersion: canReadStock ? (level?.stockVersion ?? 0) : null,
-      safetyStock: canReadStock ? (level?.safetyStock ?? 0) : null,
       minStockAlert: canReadStock ? (level?.minStockAlert ?? null) : null,
     };
   });
@@ -298,10 +295,7 @@ export async function bulkEditProductsOperation(
       r.currency !== undefined,
   );
   const hasStockEdit = variantInputs.some(
-    (r) =>
-      r.stockQuantity !== undefined ||
-      r.safetyStock !== undefined ||
-      r.minStockAlert !== undefined,
+    (r) => r.stockQuantity !== undefined || r.minStockAlert !== undefined,
   );
   const hasPurchaseCostEdit = variantInputs.some(
     (r) => r.purchasePriceGross !== undefined,
@@ -334,14 +328,12 @@ export async function bulkEditProductsOperation(
     hasStockEdit &&
     variantInputs.some(
       (r) =>
-        (r.stockQuantity !== undefined ||
-          r.safetyStock !== undefined ||
-          r.minStockAlert !== undefined) &&
+        (r.stockQuantity !== undefined || r.minStockAlert !== undefined) &&
         r.expectedStockVersion === undefined,
     )
   ) {
     throw new UnprocessableEntityError(
-      "expectedStockVersion is required when editing stock, safety stock, or minimum stock alert.",
+      "expectedStockVersion is required when editing stock or minimum stock alert.",
     );
   }
 

@@ -204,6 +204,13 @@
       "when": 1798302736700,
       "tag": "0028_migrate_variant_sku_generated",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798401600000,
+      "tag": "0029_drop_safety_stock",
+      "breakpoints": true
     }
   ]
 }

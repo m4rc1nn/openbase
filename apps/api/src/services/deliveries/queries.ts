@@ -435,7 +435,6 @@ export async function prefillVariantsOperation(
       currency: productVariants.currency,
       onHand: inventoryLevels.onHand,
       reserved: inventoryLevels.reserved,
-      safetyStock: inventoryLevels.safetyStock,
     })
     .from(productVariants)
     .innerJoin(
@@ -467,7 +466,6 @@ export async function prefillVariantsOperation(
   const data: DeliveryPrefillVariant[] = rows.map((row) => {
     const onHand = row.onHand ?? 0;
     const reserved = row.reserved ?? 0;
-    const safetyStock = row.safetyStock ?? 0;
     return {
       variantId: row.variantId,
       productId: row.productId,
@@ -478,7 +476,7 @@ export async function prefillVariantsOperation(
       imageUrl: row.variantImageUrl ?? row.productImageUrl ?? null,
       onHand,
       reserved,
-      sellable: computeSellableStock(onHand, reserved, safetyStock),
+      sellable: computeSellableStock(onHand, reserved),
       purchasePriceGross: row.purchasePriceGross,
       currency: row.currency,
     };

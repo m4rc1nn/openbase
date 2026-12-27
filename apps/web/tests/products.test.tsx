@@ -51,7 +51,6 @@ function makeVariant(overrides: Partial<ProductVariant> = {}): ProductVariant {
     totalReserved: 5,
     totalUnreserved: 20,
     totalSellable: 18,
-    safetyStock: 0,
     plannedIncomingQuantity: 0,
     sold30d: 0,
     nearExpiryQuantity: 0,
@@ -101,7 +100,7 @@ function makeProduct(overrides: Partial<ProductSummary> = {}): ProductSummary {
 }
 
 describe("Product price and stock aggregation helpers", () => {
-  it("sums per-variant sellable respecting safetyStock instead of onHand - reserved", () => {
+  it("sums per-variant sellable instead of onHand - reserved", () => {
     const product = makeProduct();
     const stock = summarizeProductStock(product.variants);
     expect(stock).toEqual({

@@ -112,7 +112,6 @@ export type ErrorFieldKey =
   | "status"
   | "reason"
   | "role"
-  | "safetyStock"
   | "minStockAlert"
   | "maxPublishedStock"
   | "weightKg"
@@ -295,7 +294,6 @@ const FIELD_KEY_MAP: Readonly<Record<string, ErrorFieldKey>> = {
   status: "status",
   reason: "reason",
   role: "role",
-  safetyStock: "safetyStock",
   minStockAlert: "minStockAlert",
   maxPublishedStock: "maxPublishedStock",
   weightKg: "weightKg",

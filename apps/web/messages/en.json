@@ -1109,7 +1109,6 @@
         "variantName": "Variant name",
         "vatRate": "VAT (%)",
         "purchasePrice": "Purchase price",
-        "safetyStock": "Safety stock",
         "minStockAlert": "Min stock alert"
       },
       "columns": {
@@ -1132,7 +1131,6 @@
         "vatInvalid": "VAT must be between 0 and 100.",
         "purchasePriceInvalid": "Purchase price must be 0 or greater.",
         "stockInvalid": "Stock must be a non-negative integer.",
-        "safetyStockInvalid": "Safety stock must be a non-negative integer.",
         "minStockAlertInvalid": "Min stock alert must be a non-negative integer."
       }
     },
@@ -1960,8 +1958,6 @@
       "reason": "Reason",
       "submit": "Apply Adjustment",
       "submitting": "Applying…",
-      "safetyStockLabel": "Safety stock",
-      "safetyStockHint": "Held back from marketplace sync.",
       "minStockAlertLabel": "Min stock alert",
       "minStockAlertHint": "Alert only; does not block sales.",
       "movementTypes": {
@@ -2615,7 +2611,6 @@
       "status": "Status",
       "reason": "Reason",
       "role": "Role",
-      "safetyStock": "Safety stock",
       "minStockAlert": "Minimum stock alert",
       "maxPublishedStock": "Max published stock",
       "weightKg": "Weight (kg)",

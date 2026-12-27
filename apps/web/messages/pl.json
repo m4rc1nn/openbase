@@ -1109,7 +1109,6 @@
         "variantName": "Nazwa wariantu",
         "vatRate": "VAT (%)",
         "purchasePrice": "Cena zakupu",
-        "safetyStock": "Zapas bezpieczeństwa",
         "minStockAlert": "Alert min. stanu"
       },
       "columns": {
@@ -1132,7 +1131,6 @@
         "vatInvalid": "Stawka VAT musi wynosić od 0 do 100.",
         "purchasePriceInvalid": "Cena zakupu musi wynosić co najmniej 0.",
         "stockInvalid": "Stan musi być liczbą całkowitą >= 0.",
-        "safetyStockInvalid": "Zapas bezpieczeństwa musi być liczbą całkowitą >= 0.",
         "minStockAlertInvalid": "Alert min. stanu musi być liczbą całkowitą >= 0."
       }
     },
@@ -1960,8 +1958,6 @@
       "reason": "Powód",
       "submit": "Zastosuj korektę",
       "submitting": "Zapisywanie…",
-      "safetyStockLabel": "Zapas bezpieczeństwa",
-      "safetyStockHint": "Rezerwowane przed wysyłką na marketplace.",
       "minStockAlertLabel": "Alert min. stanu",
       "minStockAlertHint": "Tylko alert; nie blokuje sprzedaży.",
       "movementTypes": {
@@ -2615,7 +2611,6 @@
       "status": "Status",
       "reason": "Powód",
       "role": "Rola",
-      "safetyStock": "Zapas bezpieczeństwa",
       "minStockAlert": "Minimalny stan alarmowy",
       "maxPublishedStock": "Maks. stan publikowany",
       "weightKg": "Waga (kg)",

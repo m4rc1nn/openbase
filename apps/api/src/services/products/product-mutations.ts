@@ -160,7 +160,6 @@ export async function createProductOperation(
           variantId: createdVariant.id,
           onHand: 0,
           reserved: 0,
-          safetyStock: 0,
           stockVersion: 0,
         });
 
@@ -375,7 +374,6 @@ export async function duplicateProductOperation(
             variantId: createdVariant.id,
             onHand: 0,
             reserved: 0,
-            safetyStock: 0,
             stockVersion: 0,
           });
 

@@ -65,13 +65,11 @@ describe("database bundles schema & calculation", () => {
                   variantId: "comp-mug",
                   onHand: 10,
                   reserved: 2,
-                  safetyStock: 0,
                 },
                 {
                   variantId: "comp-spoon",
                   onHand: 7,
                   reserved: 0,
-                  safetyStock: 0,
                 },
               ];
             }

@@ -263,7 +263,6 @@ export async function reserveOrderInventoryInTx(
         variantId,
         onHand: 0,
         reserved: 0,
-        safetyStock: 0,
         stockVersion: 0,
       })
       .onConflictDoNothing();
@@ -395,11 +394,7 @@ export async function reserveOrderInventoryInTx(
 
     if (currentReservedQty < targetQuantity) {
       const needed = targetQuantity - currentReservedQty;
-      const sellable = computeSellableStock(
-        lvl.onHand,
-        lvl.reserved,
-        lvl.safetyStock,
-      );
+      const sellable = computeSellableStock(lvl.onHand, lvl.reserved);
       const shortage = Math.max(0, needed - sellable);
 
       if (shortage > 0) {

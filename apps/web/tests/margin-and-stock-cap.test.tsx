@@ -398,7 +398,6 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
       totalReserved: 0,
       totalUnreserved: 15,
       totalSellable: 15,
-      safetyStock: 0,
       plannedIncomingQuantity: 0,
       sold30d: 0,
       listingsCount: 1,

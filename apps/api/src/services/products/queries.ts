@@ -128,7 +128,7 @@ export async function listProductsOperation(
     const bundleSellableSql = sql`COALESCE((
       SELECT MIN(
         FLOOR(
-          GREATEST(0, COALESCE(comp_il.on_hand - comp_il.reserved - comp_il.safety_stock, 0))
+          GREATEST(0, COALESCE(comp_il.on_hand - comp_il.reserved, 0))
           / pbc.quantity
         )
       )
@@ -148,13 +148,13 @@ export async function listProductsOperation(
     let bundleStockPred: SQL;
 
     if (effectiveStockStatus === ProductStockStatus.IN_STOCK) {
-      standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) > 0`;
+      standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved}) > 0`;
       bundleStockPred = sql`${bundleSellableSql} > 0`;
     } else if (effectiveStockStatus === ProductStockStatus.LOW_STOCK) {
-      standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) <= 0`;
+      standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND (${inventoryLevels.onHand} - ${inventoryLevels.reserved}) <= 0`;
       bundleStockPred = sql`${bundleSellableSql} <= 0`;
     } else if (effectiveStockStatus === ProductStockStatus.BELOW_MIN_ALERT) {
-      standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND ${inventoryLevels.minStockAlert} IS NOT NULL AND GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) < ${inventoryLevels.minStockAlert}`;
+      standardStockPred = sql`${inventoryLevels.id} IS NOT NULL AND ${inventoryLevels.minStockAlert} IS NOT NULL AND GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved}) < ${inventoryLevels.minStockAlert}`;
       bundleStockPred = sql`FALSE`;
     } else if (effectiveStockStatus === ProductStockStatus.PLANNED_INCOMING) {
       const plannedVariantIds = db
@@ -394,7 +394,7 @@ export async function listProductsOperation(
           isNull(products.deletedAt),
           isNull(productVariants.deletedAt),
           isNotNull(inventoryLevels.minStockAlert),
-          sql`GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved} - ${inventoryLevels.safetyStock}) < ${inventoryLevels.minStockAlert}`,
+          sql`GREATEST(0, ${inventoryLevels.onHand} - ${inventoryLevels.reserved}) < ${inventoryLevels.minStockAlert}`,
         ),
       ),
   ]);

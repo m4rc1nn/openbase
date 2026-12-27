@@ -200,7 +200,6 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
             variantId: inventoryLevels.variantId,
             onHand: inventoryLevels.onHand,
             reserved: inventoryLevels.reserved,
-            safetyStock: inventoryLevels.safetyStock,
             minStockAlert: inventoryLevels.minStockAlert,
           })
           .from(inventoryLevels)
@@ -668,9 +667,8 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
         const level = levelByVariantId.get(variant.id);
         const onHand = level?.onHand ?? 0;
         const reserved = level?.reserved ?? 0;
-        const safetyStock = level?.safetyStock ?? 0;
         const minStockAlert = level?.minStockAlert ?? null;
-        const sellable = computeSellableStock(onHand, reserved, safetyStock);
+        const sellable = computeSellableStock(onHand, reserved);
         const sold30d = sold30dByVariantId.get(variant.id) ?? 0;
         const daysOfStockLeft = computeDaysOfStockLeft(sellable, sold30d);
         const plannedIncomingQuantity =
@@ -745,7 +743,6 @@ export function createDrizzleAnalyticsService(db: DbClient): AnalyticsService {
           const sellable = computeSellableStock(
             level?.onHand ?? 0,
             level?.reserved ?? 0,
-            level?.safetyStock ?? 0,
           );
           const sold30d = sold30dByVariantId.get(agg.variantId) ?? 0;
           return {
