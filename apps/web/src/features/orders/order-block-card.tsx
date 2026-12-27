@@ -391,7 +391,7 @@ export function OrderBlockCard({
               <div
                 title={t("detail.margin.disclaimer")}
                 className={cn(
-                  "mt-1 text-right text-[11px] font-medium whitespace-nowrap tabular-nums",
+                  "mt-1 text-right text-[11px] font-medium tabular-nums",
                   getMarginToneClass(
                     order.estimatedMargin.estimatedProfit,
                     order.estimatedMargin.marginPercent,

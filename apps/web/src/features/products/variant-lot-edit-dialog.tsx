@@ -295,7 +295,7 @@ function DeliveryLotEditBody({
         <label htmlFor="lot-edit-qty" className="text-xs font-medium">
           {t("quantityLabel")}
         </label>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
             variant="outline"
@@ -346,7 +346,7 @@ function DeliveryLotEditBody({
         <label htmlFor="lot-edit-expiry" className="text-xs font-medium">
           {t("expiryLabel")}
         </label>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Input
             id="lot-edit-expiry"
             type="date"
@@ -476,7 +476,7 @@ function LegacyLotEditBody({
         <label htmlFor="legacy-lot-expiry" className="text-xs font-medium">
           {t("expiryLabel")}
         </label>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Input
             id="legacy-lot-expiry"
             type="date"

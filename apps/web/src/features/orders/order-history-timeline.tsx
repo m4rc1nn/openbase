@@ -94,14 +94,14 @@ export function OrderHistoryTimeline({
                   {tOrders("detail.technicalDetails")}
                 </summary>
                 <div className="mt-1 space-y-0.5 pl-2 text-xs">
-                  <p className="font-mono">
+                  <p className="break-all font-mono">
                     {tOrders("detail.actorLine", {
                       actorType: entry.actorType,
                       actorId: entry.actorId,
                     })}
                   </p>
                   {entry.correlationId ? (
-                    <p className="font-mono">
+                    <p className="break-all font-mono">
                       {tOrders("detail.correlationLine", {
                         correlationId: entry.correlationId,
                       })}

@@ -156,7 +156,7 @@ export function ChangePasswordForm({
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" className="flex-1" disabled={submitting}>
               {submitting
                 ? t("changePassword.submitting")

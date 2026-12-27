@@ -112,7 +112,7 @@ export function OrderShippingPanel({
                 </Badge>
               ) : null}
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="break-all text-xs text-muted-foreground">
               {order.customerEmail}
             </div>
             {order.customerPhone ? (
@@ -141,7 +141,7 @@ export function OrderShippingPanel({
               ))}
             </address>
             {order.pickupPointId ? (
-              <p className="flex items-center gap-1.5 pt-1 text-xs text-foreground">
+              <p className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-foreground">
                 <MapPin
                   aria-hidden="true"
                   className="size-3.5 shrink-0 text-muted-foreground"
@@ -209,7 +209,10 @@ export function OrderShippingPanel({
                     tone={mapShipmentStatusTone(shipment.status)}
                   />
                 </div>
-                <p translate="no" className="font-mono text-sm text-foreground">
+                <p
+                  translate="no"
+                  className="break-all font-mono text-sm text-foreground"
+                >
                   {tOrders("detail.trackingLabel", {
                     trackingNumber:
                       shipment.trackingNumber === "PENDING"

@@ -107,7 +107,7 @@ export function PackingWorkspace({
             </div>
             <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <CopyableId value={order.externalOrderId} />
-              <span>{order.customerEmail}</span>
+              <span className="break-all">{order.customerEmail}</span>
               {deliveryMethod ? (
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                   <Truck aria-hidden="true" className="size-3.5" />
@@ -162,11 +162,13 @@ export function PackingWorkspace({
               aria-hidden="true"
               className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
             />
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold">
                 {tOrders("detail.buyerMessageHeading")}
               </p>
-              <p className="mt-0.5 whitespace-pre-wrap">{buyerMessage}</p>
+              <p className="mt-0.5 whitespace-pre-wrap break-words">
+                {buyerMessage}
+              </p>
             </div>
           </div>
         ) : null}
@@ -194,7 +196,7 @@ export function PackingWorkspace({
                         : "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
                   }
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <EntityThumbnail
                         src={item.imageUrl}

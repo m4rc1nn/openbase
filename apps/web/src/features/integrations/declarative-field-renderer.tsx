@@ -167,7 +167,11 @@ export function DeclarativeFieldRenderer({
             }
           }}
         >
-          <SelectTrigger id={inputId} aria-invalid={Boolean(error)}>
+          <SelectTrigger
+            id={inputId}
+            aria-invalid={Boolean(error)}
+            className="w-full"
+          >
             <SelectValue placeholder="Select marketplace integration" />
           </SelectTrigger>
           <SelectContent>
@@ -212,7 +216,11 @@ export function DeclarativeFieldRenderer({
             }
           }}
         >
-          <SelectTrigger id={inputId} aria-invalid={Boolean(error)}>
+          <SelectTrigger
+            id={inputId}
+            aria-invalid={Boolean(error)}
+            className="w-full"
+          >
             <SelectValue placeholder={field.placeholder ?? "Select option"} />
           </SelectTrigger>
           <SelectContent>

@@ -433,7 +433,7 @@ function SetEditorBody({
                   tone={mapProductStatusTone(product.status)}
                 />
               </div>
-              <p className="font-mono text-xs text-muted-foreground">
+              <p className="break-all font-mono text-xs text-muted-foreground">
                 {primaryVariant.sku}
               </p>
             </div>
@@ -627,7 +627,7 @@ function SetEditorBody({
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+        <Card className="min-w-0 lg:col-span-7">
           <CardHeader>
             <CardTitle>{t("editorHeading")}</CardTitle>
             <CardDescription>{t("editorDescription")}</CardDescription>
@@ -643,7 +643,7 @@ function SetEditorBody({
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-5">
+        <Card className="min-w-0 lg:col-span-5">
           <CardHeader>
             <CardTitle>{t("detailsHeading")}</CardTitle>
             <CardDescription>{t("detailsDescription")}</CardDescription>
@@ -695,7 +695,7 @@ function SetEditorBody({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="col-span-2 space-y-1.5">
                 <label
                   htmlFor="set-editor-price"

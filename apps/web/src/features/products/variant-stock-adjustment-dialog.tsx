@@ -218,7 +218,7 @@ function VariantStockAdjustmentBody({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/40 p-2.5 text-center text-xs">
+      <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-2 text-center text-[11px] min-[400px]:grid-cols-3 sm:p-2.5 sm:text-xs">
         <div>
           <div className="text-muted-foreground">
             {tProducts("columns.onHand")}
@@ -337,7 +337,7 @@ function VariantStockAdjustmentBody({
               className="tabular-nums"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label
                 htmlFor="variant-adjust-safety-stock"

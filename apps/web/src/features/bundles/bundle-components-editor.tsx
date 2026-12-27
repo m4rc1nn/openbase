@@ -293,7 +293,7 @@ export function BundleComponentsEditor({
                   isZeroStockRow && "border-destructive/40 bg-destructive/5",
                 )}
               >
-                <div className="flex min-w-[240px] flex-1 items-center gap-3">
+                <div className="flex min-w-0 basis-full items-center gap-3 sm:min-w-[240px] sm:basis-auto sm:flex-1">
                   <EntityThumbnail
                     src={item.imageUrl}
                     alt={item.productName}

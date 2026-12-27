@@ -319,9 +319,9 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
             {tOverview("workspacesHeading")}
           </h2>
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {canReadOrders ? (
-              <Card className="justify-between">
+              <Card className="min-w-0 justify-between">
                 <CardHeader className="space-y-3">
                   <div className="flex items-center gap-3">
                     <span
@@ -366,7 +366,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
                     href="/orders?statusGroup=TO_SHIP"
                     className={cn(
                       buttonVariants({ variant: "default" }),
-                      "w-full justify-center gap-2",
+                      "h-auto min-h-9 w-full whitespace-normal justify-center gap-2 py-2 text-center",
                     )}
                   >
                     <span>{tOverview("openOrders")}</span>
@@ -377,7 +377,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
             ) : null}
 
             {canReadOrders ? (
-              <Card className="justify-between">
+              <Card className="min-w-0 justify-between">
                 <CardHeader className="space-y-3">
                   <div className="flex items-center gap-3">
                     <span
@@ -414,7 +414,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
                     href="/packing"
                     className={cn(
                       buttonVariants({ variant: "outline" }),
-                      "w-full justify-center gap-2 bg-card",
+                      "h-auto min-h-9 w-full whitespace-normal justify-center gap-2 bg-card py-2 text-center",
                     )}
                   >
                     <span>{tOverview("startPacking")}</span>
@@ -424,7 +424,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
               </Card>
             ) : null}
 
-            <Card className="justify-between">
+            <Card className="min-w-0 justify-between sm:col-span-2 xl:col-span-1">
               <CardHeader className="space-y-3">
                 <div className="flex items-center gap-3">
                   <span
@@ -470,7 +470,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
                             >
                               {item.count}
                             </span>
-                            <span className="truncate font-medium text-foreground group-hover:text-primary">
+                            <span className="min-w-0 font-medium leading-snug text-foreground group-hover:text-primary">
                               {item.label}
                             </span>
                           </span>
@@ -500,7 +500,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
           >
             {tOverview("catalogSectionHeading")}
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {catalogItems.map((item) => {
               const accent = getCatalogTileAccent(item.key);
               const Icon = accent.icon;
@@ -546,7 +546,7 @@ export function DailyOverview({ scopes, catalogItems }: DailyOverviewProps) {
       ) : null}
 
       <details className="rounded-xl border bg-card px-5 py-3.5 shadow-xs">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-foreground">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 text-sm font-medium text-foreground">
           <span className="flex items-center gap-2">
             <ChevronRight
               aria-hidden="true"

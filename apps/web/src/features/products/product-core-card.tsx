@@ -70,15 +70,15 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
   return (
     <Card>
       <CardHeader className="py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex w-full min-w-0 flex-1 items-center gap-3 sm:w-auto">
             <EntityThumbnail
               src={activeDraft.imageUrl || product.variants[0]?.imageUrl}
               alt={activeDraft.name || product.name}
               size="md"
             />
-            <div className="min-w-0">
-              <CardTitle className="truncate text-base">
+            <div className="min-w-0 flex-1">
+              <CardTitle className="break-words text-base">
                 {product.name}
               </CardTitle>
               <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

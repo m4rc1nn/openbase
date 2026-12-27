@@ -276,7 +276,7 @@ export function DeliveryItemsEditor({
     <div className="space-y-4">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[240px] flex-1">
+          <div className="relative min-w-0 w-full sm:min-w-[240px] sm:flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -469,14 +469,14 @@ export function DeliveryItemsEditor({
             <span className="font-medium text-foreground">
               {t("bulkHelpers.label")}:
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Input
                 type="date"
                 value={bulkExpiry}
                 disabled={disabled}
                 onChange={(event) => setBulkExpiry(event.target.value)}
                 aria-label={t("bulkHelpers.expiryPlaceholder")}
-                className="h-8 w-40 bg-background text-xs"
+                className="h-8 w-full min-w-0 bg-background text-xs sm:w-40"
               />
               <Button
                 type="button"

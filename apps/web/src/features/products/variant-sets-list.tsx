@@ -68,7 +68,7 @@ export function VariantSetsList({
               key={bundle.variantId}
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm"
             >
-              <div className="flex min-w-[220px] flex-1 items-center gap-3">
+              <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
                 <SetThumbnail
                   images={bundle.componentImageUrls ?? []}
                   fallbackSrc={bundle.imageUrl}
@@ -98,7 +98,7 @@ export function VariantSetsList({
                 </div>
               </div>
 
-              <div className="ml-auto flex shrink-0 items-center gap-2 text-xs tabular-nums">
+              <div className="ml-auto flex max-w-full flex-wrap items-center gap-2 text-xs tabular-nums">
                 <Badge variant="outline" className="whitespace-nowrap">
                   {t("qtyPerSet", { count: bundle.quantity })}
                 </Badge>

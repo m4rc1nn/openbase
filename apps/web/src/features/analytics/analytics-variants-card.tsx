@@ -60,7 +60,7 @@ export function AnalyticsVariantsCard({
         <div
           role="group"
           aria-label={t("viewToggleAria")}
-          className="inline-flex h-8 items-center rounded-lg border border-border bg-muted/40 p-0.5"
+          className="flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5"
         >
           <Button
             type="button"
