@@ -286,15 +286,7 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
       { wrapper: createTestWrapper({ locale: "pl" }) },
     );
 
-    // No top-level underline status tabs; all status filters live inside the Filters popover
-    expect(screen.queryByRole("button", { name: /^wysłane/i })).toBeNull();
-    expect(
-      screen.queryByRole("combobox", { name: /status zamówienia/i }),
-    ).toBeNull();
-
-    // Open Filters popover
-    fireEvent.click(screen.getByRole("button", { name: /^filtry/i }));
-
+    // Status tabs are directly visible in UnderlineTabBar
     const statusGroup = screen.getByRole("group", {
       name: /widoki listy zamówień/i,
     });
@@ -315,6 +307,9 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
       { status: null, statusGroup: OrderStatusGroup.DISPATCHED },
       "push",
     );
+
+    // Open Filters popover for secondary filters (date range, payment)
+    fireEvent.click(screen.getByRole("button", { name: /^filtry/i }));
 
     expect(screen.getByLabelText(/^od$/i)).toBeDefined();
     expect(screen.getByLabelText(/^do$/i)).toBeDefined();
@@ -992,8 +987,8 @@ describe("OrdersBlockList and view toggle", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(screen.getAllByText("Anna Kowalska")).toHaveLength(2);
-    expect(screen.getAllByText("@anna_k92")).toHaveLength(2);
+    expect(screen.getAllByText("Anna Kowalska")).toHaveLength(1);
+    expect(screen.getAllByText("@anna_k92")).toHaveLength(1);
     expect(screen.getByText("Allegro PL")).toBeDefined();
     expect(screen.getByText("No shipment yet")).toBeDefined();
     expect(screen.getByText("Address & notes")).toBeDefined();
@@ -1009,9 +1004,9 @@ describe("OrdersBlockList and view toggle", () => {
     expect(screen.getByText("Allegro One Box")).toBeDefined();
     expect(screen.queryByText(/Ref:/)).toBeNull();
     expect(
-      screen.queryByText(/0d90da50-f3f5-11f1-b824-356a0a55628e/),
-    ).toBeNull();
-    expect(screen.queryByText(/Ship by:/)).toBeNull();
+      screen.getByText("0d90da50-f3f5-11f1-b824-356a0a55628e"),
+    ).toBeDefined();
+    expect(screen.getByText(/Ship by:/)).toBeDefined();
     expect(screen.queryByRole("link", { name: /^pack$/i })).toBeNull();
     expect(
       screen.queryByRole("button", { name: /actions for order/i }),

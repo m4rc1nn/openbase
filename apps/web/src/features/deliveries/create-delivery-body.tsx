@@ -1,11 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DeliveryStatus } from "@openbase/contracts";
 import {
-  ArrowLeft,
   CheckCircle2,
   ClipboardList,
   Info,
@@ -186,56 +184,50 @@ export function CreateDeliveryBody() {
       }}
       className="space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <Link
-            href="/deliveries"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" />
-            <span>{t("backToDeliveries")}</span>
-          </Link>
-          <PageHeader
-            title={t("newDeliveryTitle")}
-            description={t("newDeliveryDescription")}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={createMutation.isPending}
-            onClick={() => void submitDelivery(DeliveryStatus.DRAFT)}
-          >
-            {createMutation.isPending &&
-            pendingAction === DeliveryStatus.DRAFT ? (
-              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-            ) : (
-              <ClipboardList aria-hidden="true" className="size-4" />
-            )}
-            <span>
+      <PageHeader
+        title={t("newDeliveryTitle")}
+        description={t("newDeliveryDescription")}
+        backHref="/deliveries"
+        backLabel={t("backToDeliveries")}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={createMutation.isPending}
+              onClick={() => void submitDelivery(DeliveryStatus.DRAFT)}
+            >
               {createMutation.isPending &&
-              pendingAction === DeliveryStatus.DRAFT
-                ? t("savingDraft")
-                : t("saveDraft")}
-            </span>
-          </Button>
-          <Button type="submit" disabled={createMutation.isPending}>
-            {createMutation.isPending &&
-            pendingAction === DeliveryStatus.RECEIVED ? (
-              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-            ) : (
-              <CheckCircle2 aria-hidden="true" className="size-4" />
-            )}
-            <span>
+              pendingAction === DeliveryStatus.DRAFT ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <ClipboardList aria-hidden="true" className="size-3.5" />
+              )}
+              <span>
+                {createMutation.isPending &&
+                pendingAction === DeliveryStatus.DRAFT
+                  ? t("savingDraft")
+                  : t("saveDraft")}
+              </span>
+            </Button>
+            <Button type="submit" size="sm" disabled={createMutation.isPending}>
               {createMutation.isPending &&
-              pendingAction === DeliveryStatus.RECEIVED
-                ? t("savingCreate")
-                : t("saveCreate")}
-            </span>
-          </Button>
-        </div>
-      </div>
+              pendingAction === DeliveryStatus.RECEIVED ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 aria-hidden="true" className="size-3.5" />
+              )}
+              <span>
+                {createMutation.isPending &&
+                pendingAction === DeliveryStatus.RECEIVED
+                  ? t("savingCreate")
+                  : t("saveCreate")}
+              </span>
+            </Button>
+          </>
+        }
+      />
 
       {validationError ? (
         <div
@@ -331,7 +323,7 @@ export function CreateDeliveryBody() {
 
             <div className="min-w-0 space-y-1">
               <label htmlFor="delivery-date" className="text-xs font-medium">
-                {t("receivedAtLabel")}
+                {t("deliveryDateLabel")}
               </label>
               <Input
                 id="delivery-date"
@@ -339,7 +331,14 @@ export function CreateDeliveryBody() {
                 value={dateInput}
                 disabled={createMutation.isPending}
                 onChange={(event) => setDateInput(event.target.value)}
+                aria-describedby="delivery-date-hint"
               />
+              <p
+                id="delivery-date-hint"
+                className="text-[11px] text-muted-foreground"
+              >
+                {t("deliveryDateHint")}
+              </p>
             </div>
 
             <div className="space-y-1">

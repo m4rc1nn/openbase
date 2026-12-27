@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   extractOrderOperationalSignals,
@@ -96,7 +102,16 @@ export function PackingQueue({
   const [activeSearchTerm, setActiveSearchTerm] = useState<string | undefined>(
     undefined,
   );
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
   const [lookupNotFoundQuery, setLookupNotFoundQuery] = useState<string | null>(
     null,
   );
@@ -185,11 +200,34 @@ export function PackingQueue({
   };
 
   const handleClearLookup = () => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+    }
     setLookupInput("");
     setActiveSearchTerm(undefined);
     setLookupNotFoundQuery(null);
     setLookupNoticeOrder(null);
     setLookupError(null);
+  };
+
+  const handleLookupChange = (nextValue: string) => {
+    setLookupInput(nextValue);
+    setLookupNotFoundQuery(null);
+    setLookupNoticeOrder(null);
+    setLookupError(null);
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+    }
+    const trimmed = nextValue.trim();
+    if (trimmed.length === 0) {
+      setActiveSearchTerm(undefined);
+      return;
+    }
+    debounceRef.current = setTimeout(() => {
+      if (!isUuidString(trimmed)) {
+        setActiveSearchTerm(trimmed);
+      }
+    }, 300);
   };
 
   return (
@@ -240,15 +278,27 @@ export function PackingQueue({
                   name="orderLookup"
                   type="search"
                   value={lookupInput}
-                  onChange={(event) => setLookupInput(event.target.value)}
+                  onChange={(event) => handleLookupChange(event.target.value)}
                   placeholder={tPacking("queue.lookupPlaceholder")}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="search"
-                  className="pl-8"
+                  className={lookupInput.length > 0 ? "pr-8 pl-8" : "pl-8"}
                 />
+                {lookupInput.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={tPacking("queue.lookupReset")}
+                    onClick={handleClearLookup}
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </Button>
+                ) : null}
               </div>
               <Button type="submit" size="sm" disabled={isLookingUp}>
                 {tPacking("queue.lookupButton")}

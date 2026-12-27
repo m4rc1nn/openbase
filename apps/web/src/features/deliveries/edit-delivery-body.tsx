@@ -22,6 +22,10 @@ import {
   QueryLoadingCard,
   QueryNoticeCard,
 } from "@/components/openbase/query-state-cards";
+import {
+  StatusBadge,
+  mapDeliveryStatusTone,
+} from "@/components/openbase/status-badge";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -360,120 +364,109 @@ function EditDeliveryBody({
       }}
       className="space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <Link
-            href="/deliveries"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" />
-            <span>{t("backToDeliveries")}</span>
-          </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <PageHeader
-              title={
-                isDraft
-                  ? isReceiveMode
-                    ? t("receiveDraftTitle", { number: delivery.number })
-                    : t("editDraftTitle", { number: delivery.number })
-                  : t("editDeliveryTitle", { number: delivery.number })
-              }
-              description={
-                isDraft
-                  ? isReceiveMode
-                    ? t("receiveDraftDescription")
-                    : t("editDraftDescription")
-                  : t("editDeliveryDescription")
-              }
+      <PageHeader
+        title={
+          isDraft
+            ? isReceiveMode
+              ? t("receiveDraftTitle", { number: delivery.number })
+              : t("editDraftTitle", { number: delivery.number })
+            : t("editDeliveryTitle", { number: delivery.number })
+        }
+        description={
+          isDraft
+            ? isReceiveMode
+              ? t("receiveDraftDescription")
+              : t("editDraftDescription")
+            : t("editDeliveryDescription")
+        }
+        backHref="/deliveries"
+        backLabel={t("backToDeliveries")}
+        actions={
+          <>
+            <StatusBadge
+              label={isDraft ? t("status.DRAFT") : t("status.RECEIVED")}
+              tone={mapDeliveryStatusTone(
+                isDraft ? DeliveryStatus.DRAFT : DeliveryStatus.RECEIVED,
+              )}
             />
-            <Badge
-              variant="outline"
-              className={cn(
-                "px-2 py-0.5 text-xs font-medium",
-                isDraft
-                  ? "border-blue-500/35 bg-blue-500/10 text-blue-700 dark:text-blue-300"
-                  : "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              )}
-            >
-              {isDraft ? t("status.DRAFT") : t("status.RECEIVED")}
-            </Badge>
-          </div>
-        </div>
+            {canWriteInventory ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canDelete || isBusy}
+                title={!canDelete ? t("deleteDisabledConsumed") : undefined}
+                onClick={() => {
+                  deleteMutation.reset();
+                  setConfirmDeleteOpen(true);
+                }}
+              >
+                <Trash2 aria-hidden="true" className="size-3.5" />
+                <span>{isDraft ? t("deleteDraft") : t("deleteDelivery")}</span>
+              </Button>
+            ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {canWriteInventory ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canDelete || isBusy}
-              title={!canDelete ? t("deleteDisabledConsumed") : undefined}
-              onClick={() => {
-                deleteMutation.reset();
-                setConfirmDeleteOpen(true);
-              }}
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-              <span>{isDraft ? t("deleteDraft") : t("deleteDelivery")}</span>
-            </Button>
-          ) : null}
-
-          {isDraft ? (
-            <>
-              {canWriteInventory ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!isDirty || isBusy}
-                  onClick={() => void handleSave()}
-                >
-                  {updateMutation.isPending ? (
-                    <Loader2
-                      aria-hidden="true"
-                      className="size-4 animate-spin"
-                    />
-                  ) : (
-                    <Save aria-hidden="true" className="size-4" />
-                  )}
-                  <span>
-                    {updateMutation.isPending
-                      ? t("savingDraft")
-                      : t("saveDraftEdit")}
-                  </span>
-                </Button>
-              ) : null}
-              {canReceiveDeliveries ? (
-                <Button type="submit" disabled={isBusy}>
-                  {receiveMutation.isPending ? (
-                    <Loader2
-                      aria-hidden="true"
-                      className="size-4 animate-spin"
-                    />
-                  ) : (
-                    <CheckCircle2 aria-hidden="true" className="size-4" />
-                  )}
-                  <span>
-                    {receiveMutation.isPending
-                      ? t("receivingIntoStorage")
-                      : t("receiveIntoStorage")}
-                  </span>
-                </Button>
-              ) : null}
-            </>
-          ) : (
-            <Button type="submit" disabled={!isDirty || isBusy}>
-              {updateMutation.isPending ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <Save aria-hidden="true" className="size-4" />
-              )}
-              <span>
-                {updateMutation.isPending ? t("savingEdit") : t("saveEdit")}
-              </span>
-            </Button>
-          )}
-        </div>
-      </div>
+            {isDraft ? (
+              <>
+                {canWriteInventory ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!isDirty || isBusy}
+                    onClick={() => void handleSave()}
+                  >
+                    {updateMutation.isPending ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="size-3.5 animate-spin"
+                      />
+                    ) : (
+                      <Save aria-hidden="true" className="size-3.5" />
+                    )}
+                    <span>
+                      {updateMutation.isPending
+                        ? t("savingDraft")
+                        : t("saveDraftEdit")}
+                    </span>
+                  </Button>
+                ) : null}
+                {canReceiveDeliveries ? (
+                  <Button type="submit" size="sm" disabled={isBusy}>
+                    {receiveMutation.isPending ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="size-3.5 animate-spin"
+                      />
+                    ) : (
+                      <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                    )}
+                    <span>
+                      {receiveMutation.isPending
+                        ? t("receivingIntoStorage")
+                        : t("receiveIntoStorage")}
+                    </span>
+                  </Button>
+                ) : null}
+              </>
+            ) : (
+              <Button type="submit" size="sm" disabled={!isDirty || isBusy}>
+                {updateMutation.isPending ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin"
+                  />
+                ) : (
+                  <Save aria-hidden="true" className="size-3.5" />
+                )}
+                <span>
+                  {updateMutation.isPending ? t("savingEdit") : t("saveEdit")}
+                </span>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {isDirty ? (
         <div className="text-xs text-muted-foreground">

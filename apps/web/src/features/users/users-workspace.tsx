@@ -23,6 +23,7 @@ import {
   QueryErrorCard,
   QueryLoadingCard,
 } from "@/components/openbase/query-state-cards";
+import { StatusBadge } from "@/components/openbase/status-badge";
 import { useToast } from "@/components/openbase/toast-provider";
 import { useAuth } from "@/components/layout/auth-context";
 import { useHumanError } from "@/lib/api/use-human-error";
@@ -194,11 +195,14 @@ export function UsersWorkspace() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={isDisabled ? "secondary" : "default"}>
-                            {isDisabled
-                              ? t("statuses.disabled")
-                              : t("statuses.active")}
-                          </Badge>
+                          <StatusBadge
+                            label={
+                              isDisabled
+                                ? t("statuses.disabled")
+                                : t("statuses.active")
+                            }
+                            tone={isDisabled ? "neutral" : "success"}
+                          />
                           {!member.hasPassword && !isDisabled ? (
                             <Badge variant="outline">
                               {t("statuses.pendingInvite")}

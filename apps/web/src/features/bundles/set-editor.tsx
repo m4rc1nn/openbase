@@ -23,6 +23,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
+import { PageHeader } from "@/components/openbase/page-header";
 import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import {
@@ -405,99 +406,91 @@ function SetEditorBody({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 space-y-2">
-          <Link
-            href="/sets"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" />
-            <span>{t("backToSets")}</span>
-          </Link>
-
-          <div className="flex items-center gap-3">
-            <SetThumbnail
-              images={componentsDraft.map((c) => c.imageUrl)}
-              fallbackSrc={product.imageUrl ?? primaryVariant.imageUrl}
-              alt={product.name}
-              size="md"
+      <PageHeader
+        title={product.name}
+        description={primaryVariant.sku}
+        backHref="/sets"
+        backLabel={t("backToSets")}
+        actions={
+          <>
+            <BundleBadge componentCount={componentsDraft.length} />
+            <StatusBadge
+              label={tProducts(`status.${product.status}`)}
+              tone={mapProductStatusTone(product.status)}
             />
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
-                  {product.name}
-                </h1>
-                <BundleBadge componentCount={componentsDraft.length} />
-                <StatusBadge
-                  label={tProducts(`status.${product.status}`)}
-                  tone={mapProductStatusTone(product.status)}
-                />
-              </div>
-              <p className="break-all font-mono text-xs text-muted-foreground">
-                {primaryVariant.sku}
-              </p>
-            </div>
-          </div>
-        </div>
+            {isDirty ? (
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                {t("unsavedChangesHint")}
+              </span>
+            ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {isDirty ? (
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
-              {t("unsavedChangesHint")}
-            </span>
-          ) : null}
+            <Button
+              type="button"
+              size="sm"
+              disabled={
+                isSaving ||
+                !isDirty ||
+                !isPriceValid ||
+                !normalizedName ||
+                !normalizedSku ||
+                componentsDraft.length === 0
+              }
+              onClick={() => void handleSaveAll()}
+            >
+              <Save aria-hidden="true" className="size-3.5" />
+              <span>
+                {isSaving ? t("savingAllChanges") : t("saveAllChanges")}
+              </span>
+            </Button>
 
-          <Button
-            type="button"
-            disabled={
-              isSaving ||
-              !isDirty ||
-              !isPriceValid ||
-              !normalizedName ||
-              !normalizedSku ||
-              componentsDraft.length === 0
-            }
-            onClick={() => void handleSaveAll()}
-          >
-            <Save aria-hidden="true" className="size-4" />
-            <span>
-              {isSaving ? t("savingAllChanges") : t("saveAllChanges")}
-            </span>
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                bulkStatusMutation.reset();
+                setConfirmArchiveOpen(true);
+              }}
+            >
+              {isArchived ? (
+                <ArchiveRestore aria-hidden="true" className="size-3.5" />
+              ) : (
+                <Archive aria-hidden="true" className="size-3.5" />
+              )}
+              <span>{isArchived ? t("restoreSet") : t("archiveSet")}</span>
+            </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              bulkStatusMutation.reset();
-              setConfirmArchiveOpen(true);
-            }}
-          >
-            {isArchived ? (
-              <ArchiveRestore aria-hidden="true" className="size-4" />
-            ) : (
-              <Archive aria-hidden="true" className="size-4" />
-            )}
-            <span>{isArchived ? t("restoreSet") : t("archiveSet")}</span>
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!canDelete}
+              title={!canDelete ? t("deleteSetBlockedLinked") : undefined}
+              className={cn(
+                canDelete && "text-destructive hover:text-destructive",
+              )}
+              onClick={() => {
+                deleteProductMutation.reset();
+                setConfirmDeleteOpen(true);
+              }}
+            >
+              <Trash2 aria-hidden="true" className="size-3.5" />
+              <span>{t("deleteSet")}</span>
+            </Button>
+          </>
+        }
+      />
 
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!canDelete}
-            title={!canDelete ? t("deleteSetBlockedLinked") : undefined}
-            className={cn(
-              canDelete && "text-destructive hover:text-destructive",
-            )}
-            onClick={() => {
-              deleteProductMutation.reset();
-              setConfirmDeleteOpen(true);
-            }}
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-            <span>{t("deleteSet")}</span>
-          </Button>
-        </div>
+      <div className="flex items-center gap-3">
+        <SetThumbnail
+          images={componentsDraft.map((c) => c.imageUrl)}
+          fallbackSrc={product.imageUrl ?? primaryVariant.imageUrl}
+          alt={product.name}
+          size="md"
+        />
+        <span className="text-xs text-muted-foreground">
+          {t("editorDescription")}
+        </span>
       </div>
 
       {bundleVariants.length > 1 ? (
@@ -772,6 +765,7 @@ function SetEditorBody({
 
       <ConfirmActionDialog
         open={confirmArchiveOpen}
+        tone="default"
         title={isArchived ? t("restoreConfirmTitle") : t("archiveConfirmTitle")}
         description={
           isArchived

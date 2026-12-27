@@ -10,8 +10,9 @@ import type {
 import { AlertTriangle, PackagePlus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -51,45 +52,39 @@ export function AnalyticsVariantsCard({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+      <CardHeader className="space-y-3 pb-0">
         <div>
           <CardTitle className="text-base">{t("title")}</CardTitle>
           <CardDescription>{t("subtitle")}</CardDescription>
         </div>
 
-        <div
-          role="group"
-          aria-label={t("viewToggleAria")}
-          className="flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5"
-        >
-          <Button
-            type="button"
-            variant={view === "top" ? "secondary" : "ghost"}
-            size="xs"
-            aria-pressed={view === "top"}
-            onClick={() => setView("top")}
-          >
-            {t("tabs.top")} ({topVariants.length})
-          </Button>
-          <Button
-            type="button"
-            variant={view === "restock" ? "secondary" : "ghost"}
-            size="xs"
-            aria-pressed={view === "restock"}
-            onClick={() => setView("restock")}
-          >
-            {t("tabs.restock")} ({restockSoon.length})
-          </Button>
-          <Button
-            type="button"
-            variant={view === "slow" ? "secondary" : "ghost"}
-            size="xs"
-            aria-pressed={view === "slow"}
-            onClick={() => setView("slow")}
-          >
-            {t("tabs.slow")} ({slowStock.length})
-          </Button>
-        </div>
+        <UnderlineTabBar
+          ariaLabel={t("viewToggleAria")}
+          items={[
+            {
+              id: "top",
+              label: t("tabs.top"),
+              count: topVariants.length,
+              active: view === "top",
+              onSelect: () => setView("top"),
+            },
+            {
+              id: "restock",
+              label: t("tabs.restock"),
+              count: restockSoon.length,
+              tone: restockSoon.length > 0 ? "warning" : "default",
+              active: view === "restock",
+              onSelect: () => setView("restock"),
+            },
+            {
+              id: "slow",
+              label: t("tabs.slow"),
+              count: slowStock.length,
+              active: view === "slow",
+              onSelect: () => setView("slow"),
+            },
+          ]}
+        />
       </CardHeader>
 
       <CardContent className="p-0">

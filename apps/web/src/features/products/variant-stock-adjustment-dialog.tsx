@@ -415,6 +415,28 @@ function VariantStockAdjustmentBody({
         <label htmlFor="variant-adjust-reason" className="text-xs font-medium">
           {t("reason")}
         </label>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              "inventoryCount",
+              "stockCorrection",
+              "damaged",
+              "customerReturn",
+            ] as const
+          ).map((presetKey) => {
+            const label = t(`presets.${presetKey}`);
+            return (
+              <button
+                key={presetKey}
+                type="button"
+                onClick={() => setReason(label)}
+                className="rounded-md border bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
         <Input
           id="variant-adjust-reason"
           autoComplete="off"

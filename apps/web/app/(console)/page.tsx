@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import {
-  filterNavGroupsByScopes,
-  type NavItem,
-} from "@/components/layout/navigation";
 import { DailyOverview } from "@/components/openbase/daily-overview";
 import { PageHeader } from "@/components/openbase/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { getServerAuthState } from "@/lib/auth/server-session";
+import { cn } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -20,18 +20,32 @@ export default async function OverviewPage() {
     getTranslations("overview"),
     getServerAuthState(),
   ]);
-  const visibleGroups = filterNavGroupsByScopes(auth.user?.scopes);
-  const catalogItems: readonly NavItem[] =
-    visibleGroups.find((group) => group.key === "catalog")?.items ?? [];
+  const canReadAnalytics = Boolean(
+    auth.user?.scopes.includes("analytics:read"),
+  );
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6">
       <PageHeader
         title={tOverview("heading")}
         description={tOverview("subtitle")}
+        actions={
+          canReadAnalytics ? (
+            <Link
+              href="/analytics"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "bg-card",
+              )}
+            >
+              <BarChart3 aria-hidden="true" className="size-3.5" />
+              <span>{tOverview("openAnalytics")}</span>
+            </Link>
+          ) : undefined
+        }
       />
 
-      <DailyOverview scopes={auth.user?.scopes} catalogItems={catalogItems} />
+      <DailyOverview scopes={auth.user?.scopes} />
     </div>
   );
 }

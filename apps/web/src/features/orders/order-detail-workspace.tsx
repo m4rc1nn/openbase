@@ -10,8 +10,6 @@ import {
 } from "@openbase/contracts";
 import {
   Clock,
-  Download,
-  ExternalLink,
   MessageSquare,
   PackageCheck,
   Printer,
@@ -32,7 +30,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiProblemError } from "@/lib/api/errors";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
-import { toSafeExternalUrl } from "@/lib/safe-url";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { resolveSafeOrdersReturnHref } from "./filters";
 import { OrderHistoryTimeline } from "./order-history-timeline";
@@ -257,61 +254,28 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
             />
 
             <div className="flex flex-wrap items-center gap-2">
-              {isPackable ? (
+              {shipment?.hasLabel ? (
+                <a
+                  href={getShipmentLabelUrl(order.id, "inline")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({
+                    variant: "default",
+                    size: "sm",
+                  })}
+                >
+                  <Printer aria-hidden="true" className="size-3.5" />
+                  <span>{tOrders("detail.openToPrintLabel")}</span>
+                </a>
+              ) : isPackable ? (
                 <Link
                   href={`/packing?orderId=${encodeURIComponent(order.id)}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                  className={buttonVariants({ variant: "default", size: "sm" })}
                 >
                   <PackageCheck aria-hidden="true" className="size-3.5" />
                   <span>{tOrders("table.goToPacking")}</span>
                 </Link>
               ) : null}
-              {shipment?.hasLabel ? (
-                <>
-                  <a
-                    href={getShipmentLabelUrl(order.id, "inline")}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
-                  >
-                    <Printer aria-hidden="true" className="size-3.5" />
-                    <span>{tOrders("detail.openToPrintLabel")}</span>
-                  </a>
-                  <a
-                    href={getShipmentLabelUrl(order.id, "attachment")}
-                    download
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    <Download aria-hidden="true" className="size-3.5" />
-                    <span>
-                      {tOrders("detail.downloadLabel")}
-                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
-                    </span>
-                  </a>
-                </>
-              ) : null}
-              {(() => {
-                const safeTrackingUrl = toSafeExternalUrl(
-                  shipment?.trackingUrl,
-                );
-                return safeTrackingUrl ? (
-                  <a
-                    href={safeTrackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({ variant: "ghost", size: "sm" })}
-                  >
-                    <span>{tOrders("detail.trackAction")}</span>
-                    <ExternalLink aria-hidden="true" className="size-3.5" />
-                  </a>
-                ) : null;
-              })()}
             </div>
           </div>
         </CardContent>

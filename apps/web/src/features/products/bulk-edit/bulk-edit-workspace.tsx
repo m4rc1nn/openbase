@@ -171,6 +171,25 @@ export function BulkEditWorkspace() {
         count: state.totalDirtyCount,
       })}
       confirmSubmitLabel={t("confirmSubmit")}
+      confirmChildren={
+        state.hasStockEdits ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="bulk-edit-stock-reason"
+              className="block text-xs font-medium text-foreground"
+            >
+              {t("stockReasonLabel")}
+            </label>
+            <Input
+              id="bulk-edit-stock-reason"
+              value={state.stockReason}
+              onChange={(e) => state.setStockReason(e.target.value)}
+              placeholder={t("stockReasonPlaceholder")}
+              className="h-9 text-sm"
+            />
+          </div>
+        ) : undefined
+      }
       onConfirmSave={() => state.saveMutation.mutate()}
     >
       <UnderlineTabBar
@@ -391,24 +410,6 @@ export function BulkEditWorkspace() {
             }}
             emptyMessage={tBulk("noMatchingItems")}
           />
-
-          {state.hasStockEdits ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-              <label
-                htmlFor="bulk-edit-stock-reason"
-                className="text-xs font-medium text-foreground"
-              >
-                {t("stockReasonLabel")}
-              </label>
-              <Input
-                id="bulk-edit-stock-reason"
-                value={state.stockReason}
-                onChange={(e) => state.setStockReason(e.target.value)}
-                placeholder={t("stockReasonPlaceholder")}
-                className="h-9 max-w-md flex-1 text-sm"
-              />
-            </div>
-          ) : null}
         </>
       )}
     </BulkEditShell>

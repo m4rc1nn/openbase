@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
   extractOrderOperationalSignals,
   OrderStatus,
@@ -15,8 +14,6 @@ import {
   FileText,
   MapPin,
   Package,
-  PackageCheck,
-  Printer,
   Truck,
   User,
   XCircle,
@@ -65,8 +62,6 @@ export function OrderShippingPanel({
   const tOrders = useTranslations("orders");
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const cancelMutation = useCancelOrderShipmentMutation();
-  const isPackable =
-    order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
   const canCancelShipment =
     Boolean(shipment) &&
     shipment?.status !== "CANCELLED" &&
@@ -224,36 +219,20 @@ export function OrderShippingPanel({
 
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 {shipment.hasLabel ? (
-                  <>
-                    <a
-                      href={getShipmentLabelUrl(order.id, "inline")}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonVariants({
-                        variant: "default",
-                        size: "sm",
-                      })}
-                    >
-                      <Printer aria-hidden="true" className="size-3.5" />
-                      <span>{tOrders("detail.openToPrintLabel")}</span>
-                    </a>
-                    <a
-                      href={getShipmentLabelUrl(order.id, "attachment")}
-                      download
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      <Download aria-hidden="true" className="size-3.5" />
-                      <span>
-                        {tOrders("detail.downloadLabel")}
-                        {shipment.labelFormat
-                          ? ` (${shipment.labelFormat})`
-                          : ""}
-                      </span>
-                    </a>
-                  </>
+                  <a
+                    href={getShipmentLabelUrl(order.id, "attachment")}
+                    download
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    <Download aria-hidden="true" className="size-3.5" />
+                    <span>
+                      {tOrders("detail.downloadLabel")}
+                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
+                    </span>
+                  </a>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {shipment.status === "CANCELLED"
@@ -283,8 +262,9 @@ export function OrderShippingPanel({
                 {canCancelShipment ? (
                   <Button
                     type="button"
-                    variant="destructive"
+                    variant="outline"
                     size="sm"
+                    className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => {
                       cancelMutation.reset();
                       setCancelDialogOpen(true);
@@ -318,20 +298,9 @@ export function OrderShippingPanel({
               />
             </>
           ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                {tOrders("detail.noShipmentYet")}
-              </p>
-              {isPackable ? (
-                <Link
-                  href={`/packing?orderId=${encodeURIComponent(order.id)}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <PackageCheck aria-hidden="true" className="size-3.5" />
-                  <span>{tOrders("table.goToPacking")}</span>
-                </Link>
-              ) : null}
-            </div>
+            <p className="text-sm text-muted-foreground">
+              {tOrders("detail.noShipmentYet")}
+            </p>
           )}
         </CardContent>
       </Card>

@@ -23,6 +23,10 @@ import { useFeatureFlags } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
+import {
+  StatusBadge,
+  mapOfferSyncStatusTone,
+} from "@/components/openbase/status-badge";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -185,35 +189,31 @@ export function VariantOffersList({
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                       {listing.offerPublicationStatus ? (
-                        <Badge
-                          variant={
-                            listing.offerPublicationStatus === "ACTIVE"
-                              ? "secondary"
-                              : "outline"
+                        <StatusBadge
+                          label={
+                            publicationStatusKey
+                              ? tProducts(publicationStatusKey)
+                              : listing.offerPublicationStatus
                           }
-                        >
-                          {publicationStatusKey
-                            ? tProducts(publicationStatusKey)
-                            : listing.offerPublicationStatus}
-                        </Badge>
+                          tone={
+                            listing.offerPublicationStatus === "ACTIVE"
+                              ? "success"
+                              : "neutral"
+                          }
+                        />
                       ) : null}
-                      <Badge
-                        variant={
-                          syncStatus === OfferSyncStatus.FAILED
-                            ? "destructive"
-                            : syncStatus === OfferSyncStatus.SYNCED
-                              ? "secondary"
-                              : "outline"
+                      <StatusBadge
+                        label={
+                          syncStatus === OfferSyncStatus.SYNCED
+                            ? t("syncSynced")
+                            : syncStatus === OfferSyncStatus.FAILED
+                              ? t("syncFailed")
+                              : syncStatus === OfferSyncStatus.DISABLED
+                                ? t("syncDisabled")
+                                : t("syncPending")
                         }
-                      >
-                        {syncStatus === OfferSyncStatus.SYNCED
-                          ? t("syncSynced")
-                          : syncStatus === OfferSyncStatus.FAILED
-                            ? t("syncFailed")
-                            : syncStatus === OfferSyncStatus.DISABLED
-                              ? t("syncDisabled")
-                              : t("syncPending")}
-                      </Badge>
+                        tone={mapOfferSyncStatusTone(syncStatus)}
+                      />
                       <span>
                         {listing.lastSyncedStock !== null
                           ? `${tProducts("columns.sellable")}: ${listing.lastSyncedStock}`

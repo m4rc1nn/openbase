@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -74,6 +75,7 @@ export function OrdersTable({
 }: OrdersTableProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
+  const router = useRouter();
   const { user, features } = useAuth();
   const canViewMargin =
     features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
@@ -449,6 +451,13 @@ export function OrdersTable({
         caption={t("table.caption")}
         captionId="orders-table-caption"
         getRowId={(row) => row.id}
+        onRowClick={(order) =>
+          router.push(
+            getDetailHref
+              ? getDetailHref(order)
+              : `/orders/${encodeURIComponent(order.id)}`,
+          )
+        }
       />
 
       <DataTablePagination

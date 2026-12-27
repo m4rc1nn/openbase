@@ -143,14 +143,14 @@ export function ShipmentDispatchForm({
             >
               <SelectValue>
                 {selectedCourier
-                  ? `${selectedCourier.name} (${selectedCourier.provider})`
+                  ? selectedCourier.name
                   : t("courierPlaceholder")}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {activeCouriers.map((courier) => (
                 <SelectItem key={courier.id} value={courier.id}>
-                  {courier.name} ({courier.provider})
+                  {courier.name}
                 </SelectItem>
               ))}
             </SelectContent>

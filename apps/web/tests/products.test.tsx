@@ -8,6 +8,12 @@ import {
 } from "@openbase/contracts";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
+}));
 import {
   buildProductsUrl,
   countActiveProductFilters,
@@ -278,8 +284,8 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
   });
 });
 
-describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", () => {
-  it("expands a single variant row on click without making the stock cell trigger Adjust Stock", () => {
+describe("ProductExpandedRow (2-level variant summary)", () => {
+  it("navigates to variant editor on row click without nesting a 3rd table or triggering Adjust Stock", () => {
     const onDeleteVariant = vi.fn();
     const onAdjustStock = vi.fn();
     const onConnectOffer = vi.fn();
@@ -300,29 +306,12 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(screen.getByText(/SKU: NIKE-BLK-M/)).toBeDefined();
     expect(screen.getByText("Black / L")).toBeDefined();
 
-    // Clicking stock count expands the variant row rather than opening Adjust Stock
-    const stockValue = screen.getByText("25");
-    fireEvent.click(stockValue);
+    // Clicking stock count navigates to variant editor rather than opening Adjust Stock
+    mockPush.mockClear();
+    fireEvent.click(screen.getByText("25"));
     expect(onAdjustStock).not.toHaveBeenCalled();
-    expect(screen.getByRole("tab", { name: "Stock & History" })).toBeDefined();
-    expect(screen.getByRole("tab", { name: "Parameters" })).toBeDefined();
-
-    // Expanding second variant collapses the first (single expanded sibling at Level-3)
-    const secondRow = screen.getByText("Black / L").closest("tr");
-    expect(secondRow).toBeTruthy();
-    if (secondRow) {
-      fireEvent.click(secondRow);
-    }
-    expect(
-      screen.getByRole("button", {
-        name: "Collapse details for variant NIKE-BLK-L",
-      }),
-    ).toBeDefined();
-    expect(
-      screen.getByRole("button", {
-        name: "Expand details for variant NIKE-BLK-M",
-      }),
-    ).toBeDefined();
+    expect(mockPush).toHaveBeenCalledWith("/products/prod-1?variantId=var-1");
+    expect(screen.queryByRole("tab", { name: "Stock & History" })).toBeNull();
 
     // Expanded product header does not render Add variant or Product details controls
     expect(screen.queryByRole("button", { name: /add variant/i })).toBeNull();
@@ -350,7 +339,7 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(onConnectOffer).toHaveBeenCalledWith(product, product.variants[0]);
   });
 
-  it("shows deduplicated set badges on ProductsTable and renders the Sets tab inside ProductExpandedRow", () => {
+  it("shows deduplicated set badges on ProductsTable and deep-links variant set badge to the Sets tab", () => {
     const sharedSet = {
       productId: "01950000-0000-7000-8000-000000000901",
       variantId: "01950000-0000-7000-8000-000000000902",
@@ -417,21 +406,10 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
       expect(within(productRow).getByText("In 2 set(s)")).toBeDefined();
     }
 
-    // Clicking the variant badge expands that variant directly to the Sets tab
-    fireEvent.click(screen.getByRole("button", { name: "In 2 set(s)" }));
-    expect(screen.getByRole("tab", { name: "Sets (2)" })).toBeDefined();
-    expect(screen.getByText("Gift Box Set")).toBeDefined();
-    expect(screen.getByText("SET-GIFT-01")).toBeDefined();
-    expect(screen.getByText("2 pcs / set")).toBeDefined();
-    expect(screen.getByText("Up to 5 sets")).toBeDefined();
-    expect(screen.getByText("3-Pack Bundle")).toBeDefined();
-    expect(screen.getByText("Up to 3 sets")).toBeDefined();
-
-    const giftEditLink = screen.getByRole("link", {
-      name: "Edit set Gift Box Set",
-    });
-    expect(giftEditLink.getAttribute("href")).toBe(
-      `/sets/${sharedSet.productId}?variantId=${sharedSet.variantId}`,
+    // Variant set badge links straight to the Sets tab in ProductEditor
+    const setBadgeLink = screen.getByRole("link", { name: "In 2 set(s)" });
+    expect(setBadgeLink.getAttribute("href")).toBe(
+      "/products/prod-1?variantId=var-1&tab=sets",
     );
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
-import type { OrderSummary } from "@openbase/contracts";
+import type { OrderStatus, OrderSummary } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
 import { DataTablePagination } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,10 @@ export interface OrdersBlockListProps {
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
   readonly getDetailHref?: (order: OrderSummary) => string;
+  readonly onRequestStatusTransition?: (
+    order: OrderSummary,
+    nextStatus: OrderStatus,
+  ) => void;
 }
 
 export function OrdersBlockList({
@@ -28,6 +32,7 @@ export function OrdersBlockList({
   isFetchingNextPage,
   onLoadMore,
   getDetailHref,
+  onRequestStatusTransition,
 }: OrdersBlockListProps) {
   const t = useTranslations("orders");
 
@@ -93,6 +98,7 @@ export function OrdersBlockList({
             isSelected={Boolean(rowSelection[order.id])}
             onToggleSelect={(checked) => handleToggleOne(order.id, checked)}
             detailHref={getDetailHref?.(order)}
+            onRequestStatusTransition={onRequestStatusTransition}
           />
         ))}
       </div>

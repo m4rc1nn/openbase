@@ -1,6 +1,4 @@
 import {
-  IntegrationStatus,
-  IntegrationType,
   OfferLinkFilter,
   OfferSyncStatus,
   type MarketplaceOfferSummary,
@@ -89,7 +87,6 @@ describe("Marketplace Offers URL filters", () => {
 describe("MarketplaceOffersToolbar", () => {
   it("renders compact filter pills with inline counts and triggers filter changes", () => {
     const onFilterChange = vi.fn();
-    const onTriggerSync = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
     render(
@@ -103,31 +100,13 @@ describe("MarketplaceOffersToolbar", () => {
           syncFailed: 1,
         }}
         marketplaceIntegrations={[]}
-        activeSyncIntegration={{
-          id: "int-1",
-          accountId: "acc-1",
-          name: "Allegro Sandbox",
-          type: IntegrationType.MARKETPLACE,
-          provider: "ALLEGRO",
-          status: IntegrationStatus.ACTIVE,
-          config: {},
-          createdAt: "2026-11-28T12:00:00.000Z",
-          updatedAt: "2026-11-28T12:00:00.000Z",
-        }}
-        isSyncRunning={false}
-        isTriggeringSync={false}
         onFilterChange={onFilterChange}
         onClearFilters={vi.fn()}
-        onTriggerSync={onTriggerSync}
-        onOpenAutoPairAll={vi.fn()}
       />,
       { wrapper },
     );
 
-    // No top-level pairing underline tabs; pairing & sync filters live inside the Filters popover
-    expect(screen.queryByRole("button", { name: /sync errors/i })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
+    // Pairing & sync tabs are directly visible in UnderlineTabBar
     fireEvent.click(screen.getByRole("button", { name: /sync errors/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
       {
@@ -136,9 +115,6 @@ describe("MarketplaceOffersToolbar", () => {
       },
       "push",
     );
-
-    fireEvent.click(screen.getByRole("button", { name: /fetch offers/i }));
-    expect(onTriggerSync).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -235,10 +235,10 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
     expect(screen.queryByText(/MAIN/)).toBeNull();
 
     // Default tab is Details & Parameters with persistent variant identity header
-    const detailsTab = screen.getByRole("tab", {
+    const detailsTab = screen.getByRole("button", {
       name: "Details & Parameters",
     });
-    expect(detailsTab.getAttribute("aria-selected")).toBe("true");
+    expect(detailsTab.getAttribute("aria-pressed")).toBe("true");
     const paramsToggle = screen.getByRole("button", {
       name: /Optional Parameters/i,
     });
@@ -249,13 +249,15 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
     expect(screen.getByDisplayValue("Black")).toBeTruthy();
 
     // Switch to Stock & History tab -> syncs URL param ?tab=stock
-    fireEvent.click(screen.getByRole("tab", { name: "Stock & History" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stock & History" }));
     expect(mockReplace).toHaveBeenCalledWith("/products/prod-1?tab=stock", {
       scroll: false,
     });
 
     // Switch to Connected Offers tab -> active variant displays only its own offer
-    fireEvent.click(screen.getByRole("tab", { name: "Connected Offers (1)" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Connected Offers (1)" }),
+    );
     expect(mockReplace).toHaveBeenCalledWith("/products/prod-1?tab=offers", {
       scroll: false,
     });

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { OrderSafetyBanners } from "@/components/orders/order-safety-banners";
+import { openPrintablePickingSheet } from "@/lib/print-picking-list";
 import { countTotalOrderUnits } from "./packing-state";
 
 export interface PackingWorkspaceProps {
@@ -137,10 +138,49 @@ export function PackingWorkspace({
               type="button"
               variant="outline"
               size="sm"
+              disabled={items.length === 0}
               onClick={() => {
-                if (typeof window !== "undefined") {
-                  window.print();
-                }
+                openPrintablePickingSheet({
+                  title: `${tOrders("batch.pickingListTitle")} — ${order.externalOrderId}`,
+                  subtitle: [
+                    order.customerName,
+                    deliveryMethod,
+                    order.pickupPointId,
+                  ]
+                    .filter((part): part is string => Boolean(part))
+                    .join(" · "),
+                  columns: [
+                    { header: tOrders("csv.product") },
+                    { header: "SKU" },
+                    { header: "EAN" },
+                    {
+                      header: tOrders("csv.totalUnits"),
+                      align: "right",
+                      bold: true,
+                    },
+                  ],
+                  rows: items.flatMap((item) => {
+                    const snapshot =
+                      item.bundleSnapshot ??
+                      parseOrderItemBundleSnapshot(item.metadata);
+                    if (snapshot && snapshot.components.length > 0) {
+                      return snapshot.components.map((comp) => [
+                        `${item.name} — ${comp.productName || comp.name}`,
+                        comp.sku,
+                        comp.ean ?? "—",
+                        String(comp.quantityPerSet * item.quantity),
+                      ]);
+                    }
+                    return [
+                      [
+                        item.name,
+                        item.sku,
+                        item.ean ?? "—",
+                        String(item.quantity),
+                      ],
+                    ];
+                  }),
+                });
               }}
             >
               <Printer aria-hidden="true" className="size-3.5" />
@@ -346,6 +386,8 @@ export function PackingWorkspace({
               </p>
               <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={!canMarkPacked || isMarkingPacked}
                 onClick={onMarkAsPacked}
               >

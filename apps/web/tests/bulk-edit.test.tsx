@@ -613,19 +613,20 @@ describe("BulkEditWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "In stock" }));
     fireEvent.click(screen.getByRole("button", { name: "Price (gross)" }));
 
-    // Edit stock -> stock reason input appears
+    // Edit stock -> stock reason input appears inside confirmation dialog
     const stockInput = await screen.findByLabelText(
       "Apple iPhone 17 Pro In stock",
     );
     fireEvent.change(stockInput, { target: { value: "25" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes \(1\)/i }));
     const reasonInput = await screen.findByLabelText(
       /Stock adjustment reason/i,
     );
     fireEvent.change(reasonInput, { target: { value: "Cycle count" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
 
-    // Remove Stock (MAIN) -> stock reason disappears and Save returns to 0 dirty
+    // Remove Stock (MAIN) -> Save returns to 0 dirty
     fireEvent.click(screen.getByRole("button", { name: "In stock" }));
-    expect(screen.queryByLabelText(/Stock adjustment reason/i)).toBeNull();
     expect(
       (
         screen.getByRole("button", {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,13 +12,21 @@ import {
   type Address,
   type OrderSummary,
 } from "@openbase/contracts";
-import { ArrowUpRight, FileText, MapPin, MessageSquare } from "lucide-react";
+import { OrderStatus } from "@openbase/contracts";
+import {
+  ArrowUpRight,
+  Clock,
+  FileText,
+  MapPin,
+  MessageSquare,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
   isKnownShipmentStatus,
+  mapOrderStatusTone,
   mapPaymentStatusTone,
   mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
@@ -25,10 +34,11 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getMarginToneClass } from "@/features/products/margin";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { computeOrderPricingBreakdown } from "./order-items-table";
+import { OrderRowActions } from "./order-row-actions";
 
 function formatAddressLine(address: Address): string | null {
   const streetPart = [
@@ -54,6 +64,10 @@ export interface OrderBlockCardProps {
   readonly isSelected: boolean;
   readonly onToggleSelect: (checked: boolean) => void;
   readonly detailHref?: string;
+  readonly onRequestStatusTransition?: (
+    order: OrderSummary,
+    nextStatus: OrderStatus,
+  ) => void;
 }
 
 export function OrderBlockCard({
@@ -62,6 +76,7 @@ export function OrderBlockCard({
   isSelected,
   onToggleSelect,
   detailHref,
+  onRequestStatusTransition,
 }: OrderBlockCardProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
@@ -77,6 +92,17 @@ export function OrderBlockCard({
   const hasMessage = order.hasBuyerMessage ?? signals.hasBuyerMessage;
   const buyerMessage = order.buyerMessage ?? signals.buyerMessage;
   const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;
+  const dispatchDeadline = order.dispatchDeadline ?? signals.dispatchDeadline;
+  const showDeadline =
+    Boolean(dispatchDeadline) &&
+    (order.status === OrderStatus.NEW ||
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.PACKED);
+  const [renderedAtMs] = useState(() => Date.now());
+  const isOverdue =
+    showDeadline &&
+    dispatchDeadline !== null &&
+    Date.parse(dispatchDeadline) < renderedAtMs;
   const conflict = parseOrderMarketplaceConflict(order.metadata);
   const compensationFailure = parseOrderCompensationFailure(order.metadata);
   const cod = resolveCodAmountDue(order);
@@ -139,10 +165,37 @@ export function OrderBlockCard({
           {buyerHandle ? (
             <span className="text-xs text-muted-foreground">{buyerHandle}</span>
           ) : null}
+          <span
+            translate="no"
+            className="font-mono text-xs text-muted-foreground"
+          >
+            {order.externalOrderId}
+          </span>
           {integrationName ? (
             <Badge variant="secondary" className="px-2 py-0 text-xs">
               {integrationName}
             </Badge>
+          ) : null}
+          <StatusBadge
+            label={t(`status.${order.status}`)}
+            tone={mapOrderStatusTone(order.status)}
+          />
+          {showDeadline && dispatchDeadline ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs tabular-nums",
+                isOverdue
+                  ? "bg-red-500/10 font-semibold text-red-700 dark:text-red-300"
+                  : "bg-amber-500/10 font-medium text-amber-800 dark:text-amber-300",
+              )}
+            >
+              <Clock aria-hidden="true" className="size-3 shrink-0" />
+              <span>
+                {t("table.dispatchBy", {
+                  timestamp: formatTimestamp(dispatchDeadline, locale),
+                })}
+              </span>
+            </span>
           ) : null}
           {cod.isCod && cod.status === "RESOLVED" ? (
             <StatusBadge
@@ -188,22 +241,31 @@ export function OrderBlockCard({
           )}
         </div>
 
-        <Link
-          href={resolvedDetailHref}
-          onMouseEnter={detailHoverHandlers.onMouseEnter}
-          onMouseLeave={detailHoverHandlers.onMouseLeave}
-          onFocus={detailHoverHandlers.onFocus}
-          aria-label={t("table.openDetailsAria", {
-            externalOrderId: order.externalOrderId,
-          })}
-          className={cn(
-            buttonVariants({ variant: "outline", size: "sm" }),
-            "h-9 shrink-0 gap-1.5 px-3.5 focus-visible:ring-1",
-          )}
-        >
-          <span>{t("table.detailsShort")}</span>
-          <ArrowUpRight aria-hidden="true" className="size-3.5" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            href={resolvedDetailHref}
+            onMouseEnter={detailHoverHandlers.onMouseEnter}
+            onMouseLeave={detailHoverHandlers.onMouseLeave}
+            onFocus={detailHoverHandlers.onFocus}
+            aria-label={t("table.openDetailsAria", {
+              externalOrderId: order.externalOrderId,
+            })}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "h-8 shrink-0 gap-1.5 px-3 focus-visible:ring-1",
+            )}
+          >
+            <span>{t("table.detailsShort")}</span>
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
+          </Link>
+          {onRequestStatusTransition ? (
+            <OrderRowActions
+              order={order}
+              detailHref={resolvedDetailHref}
+              onRequestStatusTransition={onRequestStatusTransition}
+            />
+          ) : null}
+        </div>
       </div>
 
       {/* 3-column body */}
@@ -442,16 +504,6 @@ export function OrderBlockCard({
         <div className="min-w-0 space-y-2 lg:col-span-4 lg:border-l lg:border-border/70 lg:pl-4">
           <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
             {t("blocks.addressNotesHeading")}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-sm font-semibold text-foreground">
-              {order.customerName}
-            </span>
-            {buyerHandle ? (
-              <span className="text-xs text-muted-foreground">
-                {buyerHandle}
-              </span>
-            ) : null}
           </div>
           {addressLine || customerPhone ? (
             <div className="space-y-0.5">

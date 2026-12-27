@@ -18,6 +18,7 @@ import {
   FilterOptionButton,
   type TablePageSizeSetting,
 } from "@/components/data-table";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
 import { useHumanError } from "@/lib/api/use-human-error";
@@ -181,12 +182,8 @@ export function OrdersToolbar({
   }, []);
 
   const hasDateFilter = Boolean(filters.createdFrom || filters.createdTo);
-  const hasStatusFilter = Boolean(filters.status || filters.statusGroup);
-  const statusChipLabel = filters.status
-    ? t(`status.${filters.status}`)
-    : activeTabId && activeTabId !== "all"
-      ? t(`toolbar.tabs.${activeTabId}`)
-      : null;
+  const hasStatusFilter = Boolean(filters.status);
+  const statusChipLabel = filters.status ? t(`status.${filters.status}`) : null;
   const panelFilterCount =
     (hasStatusFilter ? 1 : 0) +
     (filters.paymentStatus ? 1 : 0) +
@@ -268,43 +265,28 @@ export function OrdersToolbar({
         searchAriaLabel={t("toolbar.searchAriaLabel")}
         activeFilterCount={activeFilterCount}
         onClearFilters={onClearFilters}
+        pills={
+          <UnderlineTabBar
+            ariaLabel={t("toolbar.taskTabsAria")}
+            items={TASK_TABS.map((tab) => ({
+              id: tab.id,
+              label: t(`toolbar.tabs.${tab.id}`),
+              count: counts?.[tab.countKey],
+              active: activeTabId === tab.id,
+              onSelect: () =>
+                onFilterChange(
+                  { status: null, statusGroup: tab.group },
+                  "push",
+                ),
+            }))}
+          />
+        }
         actions={actions}
         filterPanelActiveCount={panelFilterCount}
         activeFilterChips={activeFilterChips}
         filterPanel={
           <div className="space-y-4">
             <div className="space-y-2">
-              <span className="block text-xs font-semibold text-foreground">
-                {t("table.columns.status")}
-              </span>
-              <div
-                role="group"
-                aria-label={t("toolbar.taskTabsAria")}
-                className="flex flex-wrap gap-1.5"
-              >
-                {TASK_TABS.map((tab) => {
-                  const count = counts?.[tab.countKey];
-                  const baseLabel = t(`toolbar.tabs.${tab.id}`);
-                  const label =
-                    count !== undefined ? `${baseLabel} (${count})` : baseLabel;
-                  return (
-                    <FilterOptionButton
-                      key={tab.id}
-                      label={label}
-                      selected={activeTabId === tab.id}
-                      onClick={() =>
-                        onFilterChange(
-                          { status: null, statusGroup: tab.group },
-                          "push",
-                        )
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2 border-t pt-3.5">
               <span className="block text-xs font-semibold text-foreground">
                 {t("toolbar.dateRangeLabel")}
               </span>

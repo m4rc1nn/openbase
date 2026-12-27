@@ -566,6 +566,21 @@ export function MarketplaceOffersWorkspace() {
               )}
               <span>{syncBusy ? t("fetching") : t("fetchButton")}</span>
             </Button>
+            {summary.unlinked > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setAutoPairMode({
+                    open: true,
+                    defaultCreateMissing: false,
+                  })
+                }
+              >
+                <Wand2 aria-hidden="true" className="size-3.5" />
+                <span>{t("autoPairButton")}</span>
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -744,21 +759,7 @@ export function MarketplaceOffersWorkspace() {
             isSyncingStock={syncListingsMutation.isPending}
             isTogglingSyncStock={updateListingMutation.isPending}
             expandedOfferId={expandedOfferId}
-            renderExpandedRow={(offer) => (
-              <OfferExpandedRow
-                offer={offer}
-                onPair={setPairingOffer}
-                onSyncStock={handleSyncSingleListing}
-                onSetStockCap={setStockCapOffer}
-                onToggleSyncStock={handleToggleSyncStock}
-                isSyncingStock={syncListingsMutation.isPending}
-                isTogglingSyncStock={updateListingMutation.isPending}
-                onUnpair={(target) => {
-                  unpairMutation.reset();
-                  setPendingUnpair({ kind: "single", offer: target });
-                }}
-              />
-            )}
+            renderExpandedRow={(offer) => <OfferExpandedRow offer={offer} />}
           />
         </div>
       )}
@@ -798,28 +799,6 @@ export function MarketplaceOffersWorkspace() {
               type="button"
               size="sm"
               variant="outline"
-              disabled={selectedUnlinkedOffers.length === 0}
-              title={
-                selectedUnlinkedOffers.length === 0
-                  ? t("bulk.noUnlinkedSelected")
-                  : undefined
-              }
-              onClick={() =>
-                setAutoPairMode({
-                  open: true,
-                  selectedOfferIds: selectedUnlinkedOffers.map((o) => o.id),
-                  defaultCreateMissing: false,
-                })
-              }
-            >
-              <Wand2 aria-hidden="true" className="size-3.5" />
-              <span>{t("bulk.autoPairSelected")}</span>
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
               disabled={
                 selectedLinkedOffers.length === 0 || isPreparingBulkEdit
               }
@@ -834,25 +813,6 @@ export function MarketplaceOffersWorkspace() {
               )}
               <span>{t("bulk.editSelected")}</span>
             </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={
-                selectedSyncableListings.length === 0 ||
-                syncListingsMutation.isPending
-              }
-              title={
-                selectedSyncableListings.length === 0
-                  ? t("bulk.noSyncableSelected")
-                  : undefined
-              }
-              onClick={handleSyncSelectedListings}
-            >
-              <RefreshCw aria-hidden="true" className="size-3.5" />
-              <span>{t("bulk.syncStockSelected")}</span>
-            </Button>
           </>
         }
         operationGroups={[
@@ -860,6 +820,29 @@ export function MarketplaceOffersWorkspace() {
             id: "pairing",
             label: t("bulk.groupPairing"),
             items: [
+              {
+                id: "auto-pair-selected",
+                label: t("bulk.autoPairSelected"),
+                icon: <Wand2 aria-hidden="true" className="size-4" />,
+                disabled: selectedUnlinkedOffers.length === 0,
+                disabledReason: t("bulk.noUnlinkedSelected"),
+                onSelect: () =>
+                  setAutoPairMode({
+                    open: true,
+                    selectedOfferIds: selectedUnlinkedOffers.map((o) => o.id),
+                    defaultCreateMissing: false,
+                  }),
+              },
+              {
+                id: "sync-stock-selected",
+                label: t("bulk.syncStockSelected"),
+                icon: <RefreshCw aria-hidden="true" className="size-4" />,
+                disabled:
+                  selectedSyncableListings.length === 0 ||
+                  syncListingsMutation.isPending,
+                disabledReason: t("bulk.noSyncableSelected"),
+                onSelect: handleSyncSelectedListings,
+              },
               {
                 id: "create-products",
                 label: t("bulk.createProductsSelected"),

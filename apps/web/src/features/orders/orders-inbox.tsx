@@ -441,6 +441,7 @@ export function OrdersInbox({
               void ordersQuery.fetchNextPage();
             }}
             getDetailHref={getDetailHref}
+            onRequestStatusTransition={handleRequestSingleTransition}
           />
         </div>
       ) : (

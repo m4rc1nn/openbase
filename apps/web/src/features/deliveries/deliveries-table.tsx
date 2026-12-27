@@ -18,6 +18,10 @@ import {
   DataTableRowActions,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import {
+  StatusBadge,
+  mapDeliveryStatusTone,
+} from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -76,17 +80,12 @@ export function DeliveriesTable({
                 >
                   {delivery.number}
                 </span>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "px-1.5 py-0 text-[11px] font-medium",
-                    isDraft
-                      ? "border-blue-500/35 bg-blue-500/10 text-blue-700 dark:text-blue-300"
-                      : "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                <StatusBadge
+                  label={isDraft ? t("status.DRAFT") : t("status.RECEIVED")}
+                  tone={mapDeliveryStatusTone(
+                    isDraft ? DeliveryStatus.DRAFT : DeliveryStatus.RECEIVED,
                   )}
-                >
-                  {isDraft ? t("status.DRAFT") : t("status.RECEIVED")}
-                </Badge>
+                />
               </div>
               {delivery.externalDocumentNumber ? (
                 <div

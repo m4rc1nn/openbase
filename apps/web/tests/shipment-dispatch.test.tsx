@@ -99,7 +99,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
+    expect(await screen.findByText("InPost ShipX")).toBeDefined();
     expect(screen.queryByText(/inpost disabled/i)).toBeNull();
     expect(screen.queryByText("Allegro Store (ALLEGRO)")).toBeNull();
     expect(
@@ -193,7 +193,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    await screen.findByText("InPost ShipX (INPOST)");
+    await screen.findByText("InPost ShipX");
 
     const confirmSoundSpy = vi
       .spyOn(soundModule, "playPackingConfirmSound")
@@ -297,7 +297,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    await screen.findByText("InPost ShipX (INPOST)");
+    await screen.findByText("InPost ShipX");
     fireEvent.click(
       screen.getByRole("button", { name: /create \/ get shipping label/i }),
     );
@@ -589,7 +589,7 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("WzA Konto A (ALLEGRO_WZA)")).toBeDefined();
+    expect(await screen.findByText("WzA Konto A")).toBeDefined();
     expect(
       screen.getByText(/linked to sales channel: allegro konto a/i),
     ).toBeDefined();
@@ -598,12 +598,12 @@ describe("ShipmentDispatchPanel", () => {
     const allegroOptionTexts = allegroOptions.map(
       (opt) => opt.textContent ?? "",
     );
-    expect(
-      allegroOptionTexts.some((t) => t.includes("WzA Konto A (ALLEGRO_WZA)")),
-    ).toBe(true);
-    expect(
-      allegroOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
-    ).toBe(true);
+    expect(allegroOptionTexts.some((t) => t.includes("WzA Konto A"))).toBe(
+      true,
+    );
+    expect(allegroOptionTexts.some((t) => t.includes("InPost ShipX"))).toBe(
+      true,
+    );
     expect(allegroOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
     unmount();
 
@@ -619,15 +619,15 @@ describe("ShipmentDispatchPanel", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(await screen.findByText("InPost ShipX (INPOST)")).toBeDefined();
+    expect(await screen.findByText("InPost ShipX")).toBeDefined();
     fireEvent.click(screen.getByRole("combobox", { name: /courier/i }));
     const shopifyOptions = await screen.findAllByRole("option");
     const shopifyOptionTexts = shopifyOptions.map(
       (opt) => opt.textContent ?? "",
     );
-    expect(
-      shopifyOptionTexts.some((t) => t.includes("InPost ShipX (INPOST)")),
-    ).toBe(true);
+    expect(shopifyOptionTexts.some((t) => t.includes("InPost ShipX"))).toBe(
+      true,
+    );
     expect(shopifyOptionTexts.some((t) => /wza konto a/i.test(t))).toBe(false);
     expect(shopifyOptionTexts.some((t) => /wza konto b/i.test(t))).toBe(false);
   });

@@ -47,6 +47,7 @@ export interface BulkEditShellProps {
   readonly confirmTitle: string;
   readonly confirmDescription: string;
   readonly confirmSubmitLabel: string;
+  readonly confirmChildren?: ReactNode;
   readonly onConfirmSave: () => void;
   readonly children: ReactNode;
 }
@@ -75,6 +76,7 @@ export function BulkEditShell({
   confirmTitle,
   confirmDescription,
   confirmSubmitLabel,
+  confirmChildren,
   onConfirmSave,
   children,
 }: BulkEditShellProps) {
@@ -152,7 +154,9 @@ export function BulkEditShell({
             isPending={isSaving}
             error={saveError}
             onConfirm={onConfirmSave}
-          />
+          >
+            {confirmChildren}
+          </ConfirmActionDialog>
         </>
       )}
     </div>

@@ -335,11 +335,8 @@ export function IntegrationsList({
                             >
                               {t("list.authReconnectRequired")}
                             </Badge>
-                          ) : integration.config["hasRefreshToken"] === true ? (
-                            <Badge variant="secondary" className="text-[11px]">
-                              {t("list.authAutoRefresh")}
-                            </Badge>
-                          ) : (
+                          ) : integration.config["hasRefreshToken"] ===
+                            true ? null : (
                             <Badge variant="outline" className="text-[11px]">
                               {t("list.authManual")}
                             </Badge>

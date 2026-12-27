@@ -13,6 +13,7 @@ import {
 } from "@openbase/contracts";
 import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { PageHeader } from "@/components/openbase/page-header";
 import {
   ProblemAlert,
   TechnicalDetailsDisclosure,
@@ -254,12 +255,21 @@ export function IntegrationsManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" onClick={handleOpenCreate} disabled={!canCreate}>
-          <Plus aria-hidden="true" className="size-4" />
-          <span>{t("actions.addIntegration")}</span>
-        </Button>
-      </div>
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageSubtitle")}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleOpenCreate}
+            disabled={!canCreate}
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>{t("actions.addIntegration")}</span>
+          </Button>
+        }
+      />
 
       {effectiveSyncJob ? (
         syncStatus?.status === OrderSyncRunStatus.FAILED ? (

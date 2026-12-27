@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -9,29 +10,19 @@ import {
 } from "@tanstack/react-table";
 import {
   ProductVariantKind,
-  type ProductListing,
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
-import { Layers, Plus } from "lucide-react";
+import { Layers } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { DataTable, createExpandColumn } from "@/components/data-table";
+import { DataTable } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useProductDetail } from "./use-products-queries";
 import { ExpiryBadge } from "./expiry-badge";
-import { VariantLotsList } from "./variant-lots-list";
-import { VariantMovementsSection } from "./variant-movements-section";
-import { VariantOffersList } from "./variant-offers-list";
-import { VariantParametersList } from "./variant-parameters-list";
 import { VariantRowActions } from "./variant-row-actions";
-import { VariantSetsList } from "./variant-sets-list";
-import { VariantStockCounters } from "./variant-stock-counters";
 
 const columnHelper = createColumnHelper<ProductVariant>();
-
-type VariantDetailTab = "offers" | "stock" | "sets" | "parameters";
 
 export interface ProductExpandedRowProps {
   readonly product: ProductSummary;
@@ -58,11 +49,7 @@ export function ProductExpandedRow({
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
   const tBundles = useTranslations("bundles");
-
-  const [expandedVariantId, setExpandedVariantId] = useState<string | null>(
-    null,
-  );
-  const [activeTab, setActiveTab] = useState<VariantDetailTab>("offers");
+  const router = useRouter();
 
   const detailQuery = useProductDetail(product.id);
   const variants = useMemo(
@@ -72,37 +59,11 @@ export function ProductExpandedRow({
       ),
     [detailQuery.data?.product.variants, product.variants],
   );
-  const listingsByVariant = useMemo(() => {
-    const map = new Map<string, ProductListing[]>();
-    for (const listing of detailQuery.data?.listings ?? []) {
-      const existing = map.get(listing.variantId);
-      if (existing) {
-        existing.push(listing);
-      } else {
-        map.set(listing.variantId, [listing]);
-      }
-    }
-    return map;
-  }, [detailQuery.data?.listings]);
-
-  const toggleVariantExpand = (variantId: string) => {
-    setExpandedVariantId((prev) => (prev === variantId ? null : variantId));
-  };
 
   const isLastVariant = variants.length <= 1;
 
   const columns = useMemo(
     () => [
-      createExpandColumn<ProductVariant>({
-        headerLabel: tExpanded("expandVariantColumn"),
-        isRowExpanded: (variant) => expandedVariantId === variant.id,
-        onToggleExpand: (variant) => toggleVariantExpand(variant.id),
-        getControlsId: (variant) => `variant-details-${variant.id}`,
-        getAriaLabel: (variant, expanded) =>
-          expanded
-            ? tExpanded("collapseVariantAria", { sku: variant.sku })
-            : tExpanded("expandVariantAria", { sku: variant.sku }),
-      }),
       columnHelper.accessor("name", {
         header: tExpanded("columns.variant"),
         cell: ({ row }) => {
@@ -126,13 +87,9 @@ export function ProductExpandedRow({
                   {variant.ean ? ` · EAN: ${variant.ean}` : ""}
                 </div>
                 {(variant.usedInBundlesCount ?? 0) > 0 ? (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setExpandedVariantId(variant.id);
-                      setActiveTab("sets");
-                    }}
+                  <Link
+                    href={`/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}&tab=sets`}
+                    onClick={(event) => event.stopPropagation()}
                     className="mt-1 inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-800 transition-colors hover:bg-violet-500/20 dark:text-violet-200"
                   >
                     <Layers aria-hidden="true" className="size-2.5" />
@@ -141,7 +98,7 @@ export function ProductExpandedRow({
                         count: variant.usedInBundlesCount ?? 0,
                       })}
                     </span>
-                  </button>
+                  </Link>
                 ) : null}
                 {variant.nearestExpiresAt ? (
                   <div className="mt-1">
@@ -222,7 +179,6 @@ export function ProductExpandedRow({
       }),
     ],
     [
-      expandedVariantId,
       isLastVariant,
       onAdjustStock,
       onConnectOffer,
@@ -242,7 +198,7 @@ export function ProductExpandedRow({
   });
 
   return (
-    <div className="space-y-4 p-4 md:p-5 text-sm">
+    <div className="space-y-3 p-4 text-sm md:p-5">
       <div className="text-xs font-semibold text-muted-foreground">
         {t("variants")} ({variants.length})
       </div>
@@ -252,157 +208,11 @@ export function ProductExpandedRow({
         caption={tExpanded("tableCaption", { name: product.name })}
         captionId={`product-variants-caption-${product.id}`}
         getRowId={(variant) => variant.id}
-        expandedRowId={expandedVariantId}
-        getExpandedPanelId={(variantId) => `variant-details-${variantId}`}
-        onRowClick={(variant) => toggleVariantExpand(variant.id)}
-        renderExpandedRow={(variant) => {
-          const variantListings = listingsByVariant.get(variant.id) ?? [];
-
-          return (
-            <div className="space-y-3 px-4 py-3.5 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
-                <div
-                  role="tablist"
-                  aria-label={tExpanded("variantDetailTabsAria")}
-                  className="flex flex-wrap items-center gap-1"
-                >
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "offers" ? "secondary" : "ghost"}
-                    aria-selected={activeTab === "offers"}
-                    onClick={() => setActiveTab("offers")}
-                  >
-                    {tExpanded("tabs.offers", {
-                      count: variantListings.length,
-                    })}
-                  </Button>
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "stock" ? "secondary" : "ghost"}
-                    aria-selected={activeTab === "stock"}
-                    onClick={() => setActiveTab("stock")}
-                  >
-                    {tExpanded("tabs.stock")}
-                  </Button>
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "sets" ? "secondary" : "ghost"}
-                    aria-selected={activeTab === "sets"}
-                    onClick={() => setActiveTab("sets")}
-                  >
-                    {tExpanded("tabs.sets", {
-                      count:
-                        variant.usedInBundles?.length ??
-                        variant.usedInBundlesCount,
-                    })}
-                  </Button>
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "parameters" ? "secondary" : "ghost"}
-                    aria-selected={activeTab === "parameters"}
-                    onClick={() => setActiveTab("parameters")}
-                  >
-                    {tExpanded("tabs.parameters")}
-                  </Button>
-                </div>
-              </div>
-
-              {activeTab === "offers" ? (
-                <div role="tabpanel" className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">
-                      {tExpanded("offersDrawerTitle", { sku: variant.sku })}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onConnectOffer(product, variant)}
-                    >
-                      <Plus aria-hidden="true" className="size-3.5" />
-                      <span>{tExpanded("connectOffer")}</span>
-                    </Button>
-                  </div>
-                  <VariantOffersList
-                    productId={product.id}
-                    variant={variant}
-                    listings={variantListings}
-                    isLoading={detailQuery.isLoading}
-                  />
-                </div>
-              ) : activeTab === "stock" ? (
-                <div role="tabpanel" className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">
-                      {t("stockHeading")} —{" "}
-                      <span translate="no" className="font-mono">
-                        {variant.sku}
-                      </span>
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onAdjustStock(product, variant)}
-                    >
-                      <span>{t("adjustStock")}</span>
-                    </Button>
-                  </div>
-                  <VariantStockCounters variant={variant} />
-                  <div className="border-t pt-3">
-                    <VariantLotsList
-                      variantId={variant.id}
-                      variantSku={variant.sku}
-                      plannedIncomingQuantity={variant.plannedIncomingQuantity}
-                    />
-                  </div>
-                  <div className="border-t pt-3">
-                    <VariantMovementsSection
-                      variantId={variant.id}
-                      limit={10}
-                    />
-                  </div>
-                </div>
-              ) : activeTab === "sets" ? (
-                <div role="tabpanel">
-                  <VariantSetsList
-                    variant={variant}
-                    isLoading={
-                      detailQuery.isLoading &&
-                      variant.usedInBundles === undefined
-                    }
-                  />
-                </div>
-              ) : (
-                <div role="tabpanel" className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">
-                      {tExpanded("tabs.parameters")}
-                    </span>
-                    <Link
-                      href={`/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`}
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      <span>{t("editVariantHeading")}</span>
-                    </Link>
-                  </div>
-                  <VariantParametersList attributes={variant.attributes} />
-                </div>
-              )}
-            </div>
-          );
-        }}
+        onRowClick={(variant) =>
+          router.push(
+            `/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`,
+          )
+        }
       />
     </div>
   );

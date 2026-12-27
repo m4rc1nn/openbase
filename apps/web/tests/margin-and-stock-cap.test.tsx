@@ -314,9 +314,8 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
     );
   });
 
-  it("disables Sync stock now and renders Enable stock sync button in OfferExpandedRow when syncStockEnabled is false", () => {
+  it("renders stock cap diagnostic info in OfferExpandedRow without duplicating row action buttons", () => {
     const Wrapper = createTestWrapper();
-    const onToggleSyncStock = vi.fn();
     const offer: MarketplaceOfferSummary = {
       id: "offer-1",
       accountId: "acc-1",
@@ -358,27 +357,18 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
           user={null}
           features={{ offerMaxStock: true, purchaseCost: false }}
         >
-          <OfferExpandedRow
-            offer={offer}
-            onPair={vi.fn()}
-            onSyncStock={vi.fn()}
-            onUnpair={vi.fn()}
-            onToggleSyncStock={onToggleSyncStock}
-          />
+          <OfferExpandedRow offer={offer} />
         </AuthProvider>
       </Wrapper>,
     );
 
-    const syncNowButton = screen.getByRole("button", {
-      name: /Sync stock now/i,
-    }) as HTMLButtonElement;
-    expect(syncNowButton.disabled).toBe(true);
-
-    const enableButton = screen.getByRole("button", {
-      name: /Enable stock sync/i,
-    });
-    fireEvent.click(enableButton);
-    expect(onToggleSyncStock).toHaveBeenCalledWith(offer);
+    expect(screen.getByText("Limit: max 5")).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: /Sync stock now/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Enable stock sync/i }),
+    ).toBeNull();
   });
 
   it("disables Sync stock and calls updateProductListing when toggling sync in VariantOffersList", async () => {

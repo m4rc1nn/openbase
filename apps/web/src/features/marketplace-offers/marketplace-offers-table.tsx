@@ -16,7 +16,6 @@ import {
 } from "@openbase/contracts";
 import {
   ExternalLink,
-  Eye,
   Link2,
   Package,
   RefreshCw,
@@ -207,7 +206,11 @@ export function MarketplaceOffersTable({
           return (
             <div className="min-w-0 max-w-xs space-y-0.5">
               <Link
-                href={`/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`}
+                href={
+                  linked.kind === ProductVariantKind.BUNDLE
+                    ? `/sets/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                    : `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                }
                 className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {linked.productName}
@@ -454,18 +457,14 @@ export function MarketplaceOffersTable({
                   id: "inspect",
                   items: [
                     {
-                      id: "details",
-                      label: t("actions.viewDetails"),
-                      icon: <Eye aria-hidden="true" className="size-4" />,
-                      onSelect: () => onOpenDetail(offer.id),
-                    },
-                    {
                       id: "open-product",
                       label: t("actions.viewLinkedProduct"),
                       icon: <Package aria-hidden="true" className="size-4" />,
                       hidden: !linked,
                       href: linked
-                        ? `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                        ? linked.kind === ProductVariantKind.BUNDLE
+                          ? `/sets/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                          : `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
                         : undefined,
                     },
                   ],

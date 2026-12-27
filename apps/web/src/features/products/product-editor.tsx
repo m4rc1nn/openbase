@@ -12,10 +12,10 @@ import {
 import {
   Archive,
   ArchiveRestore,
-  ArrowLeft,
   Copy,
   Layers,
   Link2,
+  MoreHorizontal,
   PackagePlus,
   Plus,
   SlidersHorizontal,
@@ -25,6 +25,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { PageHeader } from "@/components/openbase/page-header";
 import {
   QueryErrorCard,
   QueryLoadingCard,
@@ -34,13 +35,21 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { useToast } from "@/components/openbase/toast-provider";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import { useHumanError } from "@/lib/api/use-human-error";
 import { formatMoney } from "@/lib/formatters";
-import { prefetchVariantStockTab, useHoverIntent } from "@/lib/prefetch";
+import { prefetchVariantStockTab } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
 import { ProductCoreCard } from "./product-core-card";
@@ -101,6 +110,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const [addVariantOpen, setAddVariantOpen] = useState(false);
   const [offerPickerOpen, setOfferPickerOpen] = useState(false);
   const [adjustStockOpen, setAdjustStockOpen] = useState(false);
+  const [pendingArchiveProduct, setPendingArchiveProduct] = useState(false);
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState(false);
   const [pendingDeleteVariant, setPendingDeleteVariant] =
     useState<ProductVariant | null>(null);
@@ -178,12 +188,6 @@ export function ProductEditor({ productId }: ProductEditorProps) {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  const stockTabHoverHandlers = useHoverIntent(
-    activeTab !== "stock" && activeVariant
-      ? () => prefetchVariantStockTab(queryClient, activeVariant.id)
-      : undefined,
-  );
-
   if (detailQuery.isLoading || isBundleProduct) {
     return <QueryLoadingCard loadingLabel={t("variants")} />;
   }
@@ -237,6 +241,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
       { productIds: [product.id], status: nextStatus },
       {
         onSuccess: () => {
+          setPendingArchiveProduct(false);
           toast.success(
             nextStatus === ProductStatus.ARCHIVED
               ? tProducts("toasts.archivedSingleTitle")
@@ -255,65 +260,71 @@ export function ProductEditor({ productId }: ProductEditorProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/products"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" />
-            <span>{tProducts("pageTitle")}</span>
-          </Link>
-          <StatusBadge
-            label={tProducts(`status.${product.status}`)}
-            tone={mapProductStatusTone(product.status)}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={duplicateMutation.isPending}
-            onClick={handleDuplicate}
-          >
-            <Copy aria-hidden="true" className="size-3.5" />
-            <span>{tProducts("actions.duplicate")}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={bulkStatusMutation.isPending}
-            onClick={handleToggleArchive}
-          >
-            {isArchived ? (
-              <ArchiveRestore aria-hidden="true" className="size-3.5" />
-            ) : (
-              <Archive aria-hidden="true" className="size-3.5" />
-            )}
-            <span>
-              {isArchived
-                ? tProducts("actions.restore")
-                : tProducts("actions.archive")}
-            </span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              deleteProductMutation.reset();
-              setPendingDeleteProduct(true);
-            }}
-            className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 aria-hidden="true" className="size-3.5" />
-            <span>{tProducts("actions.delete")}</span>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title={product.name}
+        backHref="/products"
+        backLabel={tProducts("pageTitle")}
+        actions={
+          <>
+            <StatusBadge
+              label={tProducts(`status.${product.status}`)}
+              tone={mapProductStatusTone(product.status)}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={tProducts("columns.status")}
+                  />
+                }
+              >
+                <MoreHorizontal aria-hidden="true" className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <DropdownMenuItem
+                  disabled={duplicateMutation.isPending}
+                  onClick={handleDuplicate}
+                >
+                  <Copy aria-hidden="true" className="size-4" />
+                  <span>{tProducts("actions.duplicate")}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={bulkStatusMutation.isPending}
+                  onClick={() => {
+                    bulkStatusMutation.reset();
+                    setPendingArchiveProduct(true);
+                  }}
+                >
+                  {isArchived ? (
+                    <ArchiveRestore aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Archive aria-hidden="true" className="size-4" />
+                  )}
+                  <span>
+                    {isArchived
+                      ? tProducts("actions.restore")
+                      : tProducts("actions.archive")}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => {
+                    deleteProductMutation.reset();
+                    setPendingDeleteProduct(true);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" className="size-4" />
+                  <span>{tProducts("actions.delete")}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
 
       <ProductCoreCard product={product} />
 
@@ -473,77 +484,78 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                     </div>
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={Boolean(deleteVariantDisabledReason)}
-                    title={deleteVariantDisabledReason}
-                    onClick={() => {
-                      deleteVariantMutation.reset();
-                      setPendingDeleteVariant(activeVariant);
-                    }}
-                    className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
-                  >
-                    <Trash2 aria-hidden="true" className="size-3.5" />
-                    <span>{tExpanded("deleteVariant")}</span>
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={tExpanded("deleteVariant")}
+                        />
+                      }
+                    >
+                      <MoreHorizontal aria-hidden="true" className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="min-w-44">
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={Boolean(deleteVariantDisabledReason)}
+                        onClick={() => {
+                          deleteVariantMutation.reset();
+                          setPendingDeleteVariant(activeVariant);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                        <span>{tExpanded("deleteVariant")}</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
 
-                <div
-                  role="tablist"
-                  aria-label={t("workspaceTabsAria")}
-                  className="flex flex-wrap items-center gap-1.5"
-                >
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "details" ? "default" : "outline"}
-                    aria-selected={activeTab === "details"}
-                    onClick={() => updateUrlState({ tab: "details" })}
-                  >
-                    {t("tabs.details")}
-                  </Button>
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "stock" ? "default" : "outline"}
-                    aria-selected={activeTab === "stock"}
-                    onClick={() => updateUrlState({ tab: "stock" })}
-                    {...stockTabHoverHandlers}
-                  >
-                    {t("tabs.stock")}
-                  </Button>
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "offers" ? "default" : "outline"}
-                    aria-selected={activeTab === "offers"}
-                    onClick={() => updateUrlState({ tab: "offers" })}
-                  >
-                    {t("tabs.offers", {
-                      count: activeVariantListings.length,
-                    })}
-                  </Button>
-                  <Button
-                    type="button"
-                    role="tab"
-                    size="sm"
-                    variant={activeTab === "sets" ? "default" : "outline"}
-                    aria-selected={activeTab === "sets"}
-                    onClick={() => updateUrlState({ tab: "sets" })}
-                  >
-                    {t("tabs.sets", {
-                      count:
-                        activeVariant.usedInBundles?.length ??
-                        activeVariant.usedInBundlesCount ??
-                        0,
-                    })}
-                  </Button>
-                </div>
+                <UnderlineTabBar
+                  ariaLabel={t("workspaceTabsAria")}
+                  items={[
+                    {
+                      id: "details",
+                      label: t("tabs.details"),
+                      active: activeTab === "details",
+                      onSelect: () => updateUrlState({ tab: "details" }),
+                    },
+                    {
+                      id: "stock",
+                      label: t("tabs.stock"),
+                      active: activeTab === "stock",
+                      onSelect: () => updateUrlState({ tab: "stock" }),
+                      onPrefetch: activeVariant
+                        ? () =>
+                            prefetchVariantStockTab(
+                              queryClient,
+                              activeVariant.id,
+                            )
+                        : undefined,
+                    },
+                    {
+                      id: "offers",
+                      label: t("tabs.offers", {
+                        count: activeVariantListings.length,
+                      }),
+                      active: activeTab === "offers",
+                      onSelect: () => updateUrlState({ tab: "offers" }),
+                    },
+                    {
+                      id: "sets",
+                      label: t("tabs.sets", {
+                        count:
+                          activeVariant.usedInBundles?.length ??
+                          activeVariant.usedInBundlesCount ??
+                          0,
+                      }),
+                      active: activeTab === "sets",
+                      onSelect: () => updateUrlState({ tab: "sets" }),
+                    },
+                  ]}
+                />
               </CardHeader>
 
               <CardContent className="pt-5">
@@ -744,6 +756,32 @@ export function ProductEditor({ productId }: ProductEditorProps) {
             },
           });
         }}
+      />
+
+      <ConfirmActionDialog
+        open={pendingArchiveProduct}
+        tone="default"
+        title={
+          isArchived
+            ? tProducts("bulkConfirm.restoreTitle", { count: 1 })
+            : tProducts("bulkConfirm.archiveTitle", { count: 1 })
+        }
+        description={
+          isArchived
+            ? tProducts("bulkConfirm.restoreDescription", { count: 1 })
+            : tProducts("bulkConfirm.archiveDescription", { count: 1 })
+        }
+        confirmLabel={
+          isArchived
+            ? tProducts("actions.restore")
+            : tProducts("actions.archive")
+        }
+        pendingLabel={tProducts("bulkConfirm.pending")}
+        errorTitle={tProducts("bulkConfirm.errorTitle")}
+        isPending={bulkStatusMutation.isPending}
+        error={bulkStatusMutation.error}
+        onOpenChange={setPendingArchiveProduct}
+        onConfirm={handleToggleArchive}
       />
 
       <ConfirmActionDialog
