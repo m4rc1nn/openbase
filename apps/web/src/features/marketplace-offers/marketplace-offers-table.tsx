@@ -147,20 +147,13 @@ export function MarketplaceOffersTable({
                   {offer.name}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                  <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
-                    {offer.integrationName}
-                  </Badge>
+                  <span className="font-medium">{offer.integrationName}</span>
                   <span translate="no" className="font-mono">
                     #{offer.externalOfferId}
                   </span>
                   {offer.externalSku ? (
                     <span translate="no" className="font-mono">
                       SKU: {offer.externalSku}
-                    </span>
-                  ) : null}
-                  {offer.ean ? (
-                    <span translate="no" className="font-mono">
-                      EAN: {offer.ean}
                     </span>
                   ) : null}
                 </div>
@@ -177,21 +170,24 @@ export function MarketplaceOffersTable({
           const linked = offer.linkedVariant;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge
-                label={linked ? t("filterLinked") : t("filterUnlinked")}
-                tone={mapOfferLinkStatusTone(linked ? "LINKED" : "UNLINKED")}
-              />
               {linked ? (
                 <StatusBadge
                   label={t(`syncStatus.${linked.syncStatus}`)}
                   tone={mapOfferSyncStatusTone(linked.syncStatus)}
                 />
+              ) : (
+                <StatusBadge
+                  label={t("filterUnlinked")}
+                  tone={mapOfferLinkStatusTone("UNLINKED")}
+                />
+              )}
+              {offer.publicationStatus !== "ACTIVE" ? (
+                <Badge variant="outline" className="text-[11px]">
+                  {isKnownPublicationStatus(offer.publicationStatus)
+                    ? t(`publicationStatus.${offer.publicationStatus}`)
+                    : offer.publicationStatus}
+                </Badge>
               ) : null}
-              <Badge variant="outline" className="text-[11px]">
-                {isKnownPublicationStatus(offer.publicationStatus)
-                  ? t(`publicationStatus.${offer.publicationStatus}`)
-                  : offer.publicationStatus}
-              </Badge>
             </div>
           );
         },

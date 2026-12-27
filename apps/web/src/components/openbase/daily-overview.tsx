@@ -10,10 +10,12 @@ import {
   CheckCircle2,
   ChevronRight,
   PackageCheck,
+  RefreshCw,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -25,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listMarketplaceOffers } from "@/lib/api/marketplace-offers";
 import { listOrders } from "@/lib/api/orders";
 import { listProducts } from "@/lib/api/products";
+import { formatNumber } from "@/lib/formatters";
 import { ProductVariantKind } from "@openbase/contracts";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
@@ -60,6 +63,8 @@ function isDueTodayOrEarlier(
 
 export function DailyOverview({ scopes }: DailyOverviewProps) {
   const tOverview = useTranslations("overview");
+  const tCommon = useTranslations("common");
+  const locale = useLocale();
   const canReadOrders = hasScope(scopes, "orders:read");
   const canReadProducts = hasScope(scopes, "products:read");
 
@@ -197,6 +202,23 @@ export function DailyOverview({ scopes }: DailyOverviewProps) {
     (canReadOrders && ordersSummaryQuery.isPending) ||
     (canReadProducts &&
       (productsSummaryQuery.isPending || offersSummaryQuery.isPending));
+  const attentionError =
+    (canReadOrders ? ordersSummaryQuery.error : null) ??
+    (canReadProducts
+      ? (productsSummaryQuery.error ?? offersSummaryQuery.error)
+      : null);
+
+  const handleRetryAll = () => {
+    if (canReadOrders && ordersSummaryQuery.error) {
+      void ordersSummaryQuery.refetch();
+    }
+    if (canReadProducts && productsSummaryQuery.error) {
+      void productsSummaryQuery.refetch();
+    }
+    if (canReadProducts && offersSummaryQuery.error) {
+      void offersSummaryQuery.refetch();
+    }
+  };
 
   return (
     <section aria-labelledby="priority-heading" className="space-y-4">
@@ -222,27 +244,49 @@ export function DailyOverview({ scopes }: DailyOverviewProps) {
 
               {ordersSummaryQuery.isPending ? (
                 <Skeleton className="h-9 w-24 rounded-md" />
+              ) : ordersSummaryQuery.error ? (
+                <ProblemAlert
+                  error={ordersSummaryQuery.error}
+                  operationKind="read"
+                  showIcon
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => void ordersSummaryQuery.refetch()}
+                    >
+                      <RefreshCw aria-hidden="true" className="size-3" />
+                      <span>{tCommon("retry")}</span>
+                    </Button>
+                  }
+                />
               ) : (
                 <div className="flex flex-wrap items-baseline gap-2.5">
                   <span className="text-3xl font-semibold tracking-tight text-foreground tabular-nums">
-                    {orderMetrics.toShipCount}
+                    {formatNumber(orderMetrics.toShipCount, locale)}
                   </span>
-                  {!orderMetrics.isTruncated &&
-                  orderMetrics.dueTodayCount > 0 ? (
+                  {orderMetrics.dueTodayCount > 0 ? (
                     <Badge
                       variant="secondary"
                       className="border border-amber-500/30 bg-amber-500/15 font-medium text-amber-800 tabular-nums dark:text-amber-200"
                     >
-                      {tOverview("dueToday", {
-                        count: orderMetrics.dueTodayCount,
-                      })}
+                      {orderMetrics.isTruncated
+                        ? tOverview("dueTodayAtLeast", {
+                            count: orderMetrics.dueTodayCount,
+                          })
+                        : tOverview("dueToday", {
+                            count: orderMetrics.dueTodayCount,
+                          })}
                     </Badge>
                   ) : null}
                 </div>
               )}
 
               <CardDescription className="tabular-nums">
-                {ordersSummaryQuery.isPending || orderMetrics.isTruncated
+                {ordersSummaryQuery.isPending ||
+                ordersSummaryQuery.error ||
+                orderMetrics.isTruncated
                   ? tOverview("readyToShipDescription")
                   : tOverview("packingBreakdown", {
                       awaitingLabel: orderMetrics.paidCount,
@@ -256,7 +300,7 @@ export function DailyOverview({ scopes }: DailyOverviewProps) {
                 href="/packing"
                 className={cn(
                   buttonVariants({ variant: "default" }),
-                  "h-auto min-h-9 flex-1 justify-center gap-2 py-2 text-center",
+                  "h-auto min-h-9 w-full justify-center gap-2 py-2 text-center sm:w-auto",
                 )}
               >
                 <span>{tOverview("startPacking")}</span>
@@ -266,7 +310,7 @@ export function DailyOverview({ scopes }: DailyOverviewProps) {
                 href="/orders?statusGroup=TO_SHIP"
                 className={cn(
                   buttonVariants({ variant: "outline" }),
-                  "h-auto min-h-9 flex-1 justify-center gap-2 bg-card py-2 text-center",
+                  "h-auto min-h-9 w-full justify-center gap-2 bg-card py-2 text-center sm:w-auto",
                 )}
               >
                 <span>{tOverview("openOrders")}</span>
@@ -301,6 +345,23 @@ export function DailyOverview({ scopes }: DailyOverviewProps) {
                 <Skeleton className="h-8 w-full rounded-md" />
                 <Skeleton className="h-8 w-full rounded-md" />
               </div>
+            ) : attentionError && attentionItems.length === 0 ? (
+              <ProblemAlert
+                error={attentionError}
+                operationKind="read"
+                showIcon
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={handleRetryAll}
+                  >
+                    <RefreshCw aria-hidden="true" className="size-3" />
+                    <span>{tCommon("retry")}</span>
+                  </Button>
+                }
+              />
             ) : attentionItems.length === 0 ? (
               <div className="flex items-center gap-2.5 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-sm text-emerald-800 dark:text-emerald-200">
                 <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
@@ -321,7 +382,7 @@ export function DailyOverview({ scopes }: DailyOverviewProps) {
                             item.pillClass,
                           )}
                         >
-                          {item.count}
+                          {formatNumber(item.count, locale)}
                         </span>
                         <span className="min-w-0 font-medium leading-snug text-foreground group-hover:text-primary">
                           {item.label}

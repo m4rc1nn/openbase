@@ -17,6 +17,7 @@ import {
 } from "@/components/openbase/entity-picker-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { SegmentedControl } from "@/components/openbase/segmented-control";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -425,41 +426,24 @@ function PairOfferBody({
           </span>
         </>
       }
-      description={t("description")}
-      contextStrip={
-        <div className="space-y-2">
-          {contextStrip}
-          <div
-            role="group"
-            aria-label={tBundles("pageTitle")}
-            className="flex flex-wrap rounded-md border border-border bg-muted/40 p-0.5"
-          >
-            {(
-              [
-                { value: "ALL", label: tBundles("pairFilterAll") },
-                {
-                  value: ProductVariantKind.STANDARD,
-                  label: tBundles("pairFilterProducts"),
-                },
-                {
-                  value: ProductVariantKind.BUNDLE,
-                  label: tBundles("pairFilterSets"),
-                },
-              ] as const
-            ).map((option) => (
-              <Button
-                key={option.value}
-                type="button"
-                size="xs"
-                variant={kindFilter === option.value ? "secondary" : "ghost"}
-                aria-pressed={kindFilter === option.value}
-                onClick={() => setKindFilter(option.value)}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
-        </div>
+      contextStrip={contextStrip}
+      filters={
+        <SegmentedControl
+          ariaLabel={tBundles("pageTitle")}
+          value={kindFilter}
+          onChange={setKindFilter}
+          options={[
+            { value: "ALL", label: tBundles("pairFilterAll") },
+            {
+              value: ProductVariantKind.STANDARD,
+              label: tBundles("pairFilterProducts"),
+            },
+            {
+              value: ProductVariantKind.BUNDLE,
+              label: tBundles("pairFilterSets"),
+            },
+          ]}
+        />
       }
       searchValue={search}
       onSearchChange={setSearch}
@@ -493,7 +477,8 @@ function PairOfferBody({
           {singleOffer && !singleOffer.linkedVariant && onOpenCreateSet ? (
             <Button
               type="button"
-              variant="secondary"
+              variant="ghost"
+              size="sm"
               className="gap-1.5 sm:mr-auto"
               onClick={() => onOpenCreateSet(singleOffer)}
             >

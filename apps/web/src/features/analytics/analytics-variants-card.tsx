@@ -28,7 +28,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatMoney } from "@/lib/formatters";
+import {
+  formatLocalDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 type VariantViewMode = "top" | "restock" | "slow";
@@ -51,7 +56,7 @@ export function AnalyticsVariantsCard({
   const [view, setView] = useState<VariantViewMode>("top");
 
   return (
-    <Card>
+    <Card className="gap-0 pb-0">
       <CardHeader className="space-y-3 pb-0">
         <div>
           <CardTitle className="text-base">{t("title")}</CardTitle>
@@ -114,7 +119,7 @@ export function AnalyticsVariantsCard({
                 <TableBody>
                   {topVariants.map((item) => (
                     <TableRow key={item.variantId}>
-                      <TableCell>
+                      <TableCell className="max-w-72 whitespace-normal sm:max-w-96">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <EntityThumbnail
                             src={item.imageUrl}
@@ -124,7 +129,7 @@ export function AnalyticsVariantsCard({
                           <div className="min-w-0">
                             <Link
                               href={`/products/${encodeURIComponent(item.productId)}?variantId=${encodeURIComponent(item.variantId)}`}
-                              className="block truncate text-sm font-medium text-foreground hover:underline"
+                              className="line-clamp-2 text-sm font-medium text-foreground hover:underline"
                             >
                               {item.productName} · {item.variantName}
                             </Link>
@@ -138,7 +143,7 @@ export function AnalyticsVariantsCard({
                         </div>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {item.unitsSold}
+                        {formatNumber(item.unitsSold, locale)}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {formatMoney(item.grossRevenue, currency, locale)}
@@ -153,12 +158,12 @@ export function AnalyticsVariantsCard({
                         </div>
                         {item.marginPct !== null ? (
                           <div className="text-[11px] text-muted-foreground">
-                            {item.marginPct}%
+                            {formatPercent(item.marginPct, locale)}
                           </div>
                         ) : null}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        <div>{item.totalSellable}</div>
+                        <div>{formatNumber(item.totalSellable, locale)}</div>
                         {item.plannedIncomingQuantity > 0 ? (
                           <Badge
                             variant="outline"
@@ -202,7 +207,7 @@ export function AnalyticsVariantsCard({
                 <TableBody>
                   {restockSoon.map((item) => (
                     <TableRow key={item.variantId}>
-                      <TableCell>
+                      <TableCell className="max-w-72 whitespace-normal sm:max-w-96">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <EntityThumbnail
                             src={item.imageUrl}
@@ -212,7 +217,7 @@ export function AnalyticsVariantsCard({
                           <div className="min-w-0">
                             <Link
                               href={`/products/${encodeURIComponent(item.productId)}?variantId=${encodeURIComponent(item.variantId)}`}
-                              className="block truncate text-sm font-medium text-foreground hover:underline"
+                              className="line-clamp-2 text-sm font-medium text-foreground hover:underline"
                             >
                               {item.productName} · {item.variantName}
                             </Link>
@@ -226,46 +231,52 @@ export function AnalyticsVariantsCard({
                         </div>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        <div
-                          className={cn(
-                            "font-semibold",
-                            item.totalSellable <= 0
-                              ? "text-destructive"
-                              : item.isBelowMinStock
-                                ? "text-amber-700 dark:text-amber-300"
-                                : "text-foreground",
-                          )}
-                        >
-                          {item.totalSellable}
-                        </div>
-                        {item.isBelowMinStock ? (
-                          <div className="inline-flex items-center justify-end gap-1 text-[11px] font-medium whitespace-nowrap text-amber-700 dark:text-amber-300">
-                            <AlertTriangle
-                              aria-hidden="true"
-                              className="size-3 shrink-0"
-                            />
-                            <span>
-                              {t("minLabel", {
-                                min: item.minStockAlert ?? 0,
-                              })}
-                            </span>
-                          </div>
-                        ) : null}
-                        {item.plannedIncomingQuantity > 0 ? (
-                          <Badge
-                            variant="outline"
-                            className="border-blue-500/35 bg-blue-500/10 px-1.5 py-0 text-[10px] text-blue-700 dark:text-blue-300"
+                        <div className="flex flex-col items-end gap-0.5">
+                          <div
+                            className={cn(
+                              "font-semibold",
+                              item.totalSellable <= 0
+                                ? "text-destructive"
+                                : item.isBelowMinStock
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "text-foreground",
+                            )}
                           >
-                            +{item.plannedIncomingQuantity}
-                          </Badge>
-                        ) : null}
+                            {formatNumber(item.totalSellable, locale)}
+                          </div>
+                          {item.isBelowMinStock ? (
+                            <div className="inline-flex items-center justify-end gap-1 text-[11px] font-medium whitespace-nowrap text-amber-700 dark:text-amber-300">
+                              <AlertTriangle
+                                aria-hidden="true"
+                                className="size-3 shrink-0"
+                              />
+                              <span>
+                                {t("minLabel", {
+                                  min: item.minStockAlert ?? 0,
+                                })}
+                              </span>
+                            </div>
+                          ) : null}
+                          {item.plannedIncomingQuantity > 0 ? (
+                            <Badge
+                              variant="outline"
+                              className="border-blue-500/35 bg-blue-500/10 px-1.5 py-0 text-[10px] text-blue-700 dark:text-blue-300"
+                            >
+                              +
+                              {formatNumber(
+                                item.plannedIncomingQuantity,
+                                locale,
+                              )}
+                            </Badge>
+                          ) : null}
+                        </div>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {item.sold30d}
+                        {formatNumber(item.sold30d, locale)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {item.daysOfStockLeft !== null
-                          ? `~${item.daysOfStockLeft} d.`
+                          ? t("daysLeftApprox", { days: item.daysOfStockLeft })
                           : "—"}
                       </TableCell>
                       <TableCell className="text-right">
@@ -311,7 +322,7 @@ export function AnalyticsVariantsCard({
               <TableBody>
                 {slowStock.map((item) => (
                   <TableRow key={item.variantId}>
-                    <TableCell>
+                    <TableCell className="max-w-72 whitespace-normal sm:max-w-96">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <EntityThumbnail
                           src={item.imageUrl}
@@ -321,7 +332,7 @@ export function AnalyticsVariantsCard({
                         <div className="min-w-0">
                           <Link
                             href={`/products/${encodeURIComponent(item.productId)}?variantId=${encodeURIComponent(item.variantId)}`}
-                            className="block truncate text-sm font-medium text-foreground hover:underline"
+                            className="line-clamp-2 text-sm font-medium text-foreground hover:underline"
                           >
                             {item.productName} · {item.variantName}
                           </Link>
@@ -335,7 +346,7 @@ export function AnalyticsVariantsCard({
                       </div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {item.totalOnHand}
+                      {formatNumber(item.totalOnHand, locale)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {item.stockCostValue !== null ? (
@@ -346,7 +357,7 @@ export function AnalyticsVariantsCard({
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                       {item.nearestExpiresAt
-                        ? item.nearestExpiresAt.slice(0, 10)
+                        ? formatLocalDate(item.nearestExpiresAt, locale)
                         : "—"}
                     </TableCell>
                   </TableRow>

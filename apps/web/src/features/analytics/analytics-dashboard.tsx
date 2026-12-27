@@ -29,8 +29,9 @@ import { useIntegrationsListQuery } from "@/features/integrations/use-integratio
 import { getAnalyticsOverview } from "@/lib/api/analytics";
 import { isApiProblemError } from "@/lib/api/errors";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatNumber, formatPercent } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 import { AnalyticsTrendChart } from "./analytics-trend-chart";
 import { AnalyticsVariantsCard } from "./analytics-variants-card";
 
@@ -40,10 +41,22 @@ const PERIOD_OPTIONS: readonly AnalyticsPeriod[] = [
   AnalyticsPeriod.LAST_90_DAYS,
 ];
 
-function formatDeltaBadge(delta: number | null): string | null {
+function formatDeltaBadge(
+  delta: number | null,
+  locale: string,
+): { readonly label: string; readonly className: string } | null {
   if (delta === null) return null;
   const sign = delta > 0 ? "+" : "";
-  return `${sign}${delta}%`;
+  const className =
+    delta > 0
+      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      : delta < 0
+        ? "border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300"
+        : "";
+  return {
+    label: `${sign}${formatPercent(delta, locale)}`,
+    className,
+  };
 }
 
 export function AnalyticsDashboard() {
@@ -99,10 +112,10 @@ export function AnalyticsDashboard() {
       analyticsQuery.error.status === 403);
 
   const revenueDelta = data
-    ? formatDeltaBadge(data.kpis.grossRevenueDeltaPct)
+    ? formatDeltaBadge(data.kpis.grossRevenueDeltaPct, locale)
     : null;
   const ordersDelta = data
-    ? formatDeltaBadge(data.kpis.ordersCountDeltaPct)
+    ? formatDeltaBadge(data.kpis.ordersCountDeltaPct, locale)
     : null;
 
   return (
@@ -116,6 +129,7 @@ export function AnalyticsDashboard() {
               ariaLabel={t("periodAria")}
               value={period}
               onChange={setPeriod}
+              className="min-h-9 sm:min-h-9"
               options={PERIOD_OPTIONS.map((option) => ({
                 value: option,
                 label: t(`periods.${option}`),
@@ -131,7 +145,7 @@ export function AnalyticsDashboard() {
                   )
                 }
               >
-                <SelectTrigger className="h-8 w-full text-xs sm:w-44">
+                <SelectTrigger className="h-9 w-full text-xs sm:w-44">
                   <SelectValue>{selectedChannelName}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -212,9 +226,12 @@ export function AnalyticsDashboard() {
                   {revenueDelta ? (
                     <Badge
                       variant="outline"
-                      className="text-[11px] font-medium tabular-nums"
+                      className={cn(
+                        "text-[11px] font-medium tabular-nums",
+                        revenueDelta.className,
+                      )}
                     >
-                      {revenueDelta}
+                      {revenueDelta.label}
                     </Badge>
                   ) : null}
                 </CardTitle>
@@ -234,13 +251,16 @@ export function AnalyticsDashboard() {
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.ordersAndAov")}</CardDescription>
                 <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
-                  <span>{data.kpis.ordersCount}</span>
+                  <span>{formatNumber(data.kpis.ordersCount, locale)}</span>
                   {ordersDelta ? (
                     <Badge
                       variant="outline"
-                      className="text-[11px] font-medium tabular-nums"
+                      className={cn(
+                        "text-[11px] font-medium tabular-nums",
+                        ordersDelta.className,
+                      )}
                     >
-                      {ordersDelta}
+                      {ordersDelta.label}
                     </Badge>
                   ) : null}
                 </CardTitle>
@@ -252,7 +272,7 @@ export function AnalyticsDashboard() {
                     data.currency,
                     locale,
                   ),
-                  units: data.kpis.unitsSold,
+                  units: formatNumber(data.kpis.unitsSold, locale),
                 })}
               </CardContent>
             </Card>
@@ -273,14 +293,14 @@ export function AnalyticsDashboard() {
                       variant="secondary"
                       className="text-[11px] font-medium tabular-nums"
                     >
-                      {data.kpis.estimatedMarginPct}%
+                      {formatPercent(data.kpis.estimatedMarginPct, locale)}
                     </Badge>
                   ) : null}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {t("kpis.profitCoverageNote", {
-                  coverage: data.kpis.costCoveragePct,
+                  coverage: formatNumber(data.kpis.costCoveragePct, locale),
                 })}
               </CardContent>
             </Card>

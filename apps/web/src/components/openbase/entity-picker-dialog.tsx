@@ -164,7 +164,7 @@ export function EntityPickerDialogShell({
       <div
         ref={listRef}
         data-testid="entity-picker-scroll-list"
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+        className="min-h-48 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
       >
         {isInitialLoading && itemCount === 0 ? (
           <div

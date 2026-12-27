@@ -3,7 +3,6 @@
 import Link from "next/link";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import {
-  OfferSyncStatus,
   ProductVariantKind,
   type MarketplaceOfferSummary,
 } from "@openbase/contracts";
@@ -135,7 +134,7 @@ export function OfferMobileCards({
                   : "border-border",
               )}
             >
-              <div className="flex items-start gap-2.5 border-b border-border/70 bg-muted/25 px-3.5 py-3">
+              <div className="flex items-start gap-2.5 p-3">
                 <Checkbox
                   checked={isSelected}
                   onCheckedChange={(checked) =>
@@ -157,29 +156,38 @@ export function OfferMobileCards({
                     {offer.name}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge
-                      variant="secondary"
-                      className="px-1.5 py-0 text-[10px]"
-                    >
+                    <span className="text-[11px] font-medium text-muted-foreground">
                       {offer.integrationName}
-                    </Badge>
-                    <StatusBadge
-                      label={linked ? t("filterLinked") : t("filterUnlinked")}
-                      tone={mapOfferLinkStatusTone(
-                        linked ? "LINKED" : "UNLINKED",
-                      )}
-                    />
-                    {linked?.syncStatus === OfferSyncStatus.FAILED ? (
+                    </span>
+                    {linked ? (
                       <StatusBadge
-                        label={t("syncStatus.FAILED")}
-                        tone={mapOfferSyncStatusTone(OfferSyncStatus.FAILED)}
+                        label={t(`syncStatus.${linked.syncStatus}`)}
+                        tone={mapOfferSyncStatusTone(linked.syncStatus)}
                       />
+                    ) : (
+                      <StatusBadge
+                        label={t("filterUnlinked")}
+                        tone={mapOfferLinkStatusTone("UNLINKED")}
+                      />
+                    )}
+                    {isArchived ? (
+                      <Badge
+                        variant="outline"
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {offer.publicationStatus}
+                      </Badge>
                     ) : null}
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-2.5 px-3.5 py-3 text-xs tabular-nums">
+              <div className="space-y-2 border-t border-border/60 px-3 py-2.5 text-xs tabular-nums">
+                {linked?.lastSyncError ? (
+                  <p className="break-words rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+                    {linked.lastSyncError}
+                  </p>
+                ) : null}
                 <div
                   translate="no"
                   className="break-all font-mono text-[11px] text-muted-foreground"

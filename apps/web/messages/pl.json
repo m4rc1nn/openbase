@@ -163,7 +163,8 @@
     "apiNotRespondingHint": "Upewnij się, że usługa jest uruchomiona i spróbuj ponownie.",
     "belowMinStockVariants": "Warianty poniżej stanu minimalnego",
     "analyticsShortcutTitle": "Podsumowanie sprzedaży, marży i zatowarowania",
-    "openAnalytics": "Otwórz statystyki"
+    "openAnalytics": "Otwórz statystyki",
+    "dueTodayAtLeast": "Co najmniej {count} na dziś"
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -2405,7 +2406,8 @@
         "onHand": "Na stanie",
         "stockValue": "Wartość zakupu",
         "expiry": "Ważność"
-      }
+      },
+      "daysLeftApprox": "~{days} dni"
     },
     "csv": {
       "date": "Data",

@@ -791,7 +791,7 @@ export function MarketplaceOffersWorkspace() {
               <Link2 aria-hidden="true" className="size-3.5" />
               <span>
                 {t("bulk.pairSelected", {
-                  count: selectedPairableOffers.length,
+                  count: selectedUnlinkedOffers.length,
                 })}
               </span>
             </Button>

@@ -163,7 +163,8 @@
     "apiNotRespondingHint": "Verify that the service is running and try again.",
     "belowMinStockVariants": "Variants below minimum stock",
     "analyticsShortcutTitle": "Overview of sales, margin, and restocking",
-    "openAnalytics": "Open Analytics"
+    "openAnalytics": "Open Analytics",
+    "dueTodayAtLeast": "At least {count} due today"
   },
   "orders": {
     "pageTitle": "Orders",
@@ -2405,7 +2406,8 @@
         "onHand": "On hand",
         "stockValue": "Cost value",
         "expiry": "Expiry"
-      }
+      },
+      "daysLeftApprox": "~{days} d"
     },
     "csv": {
       "date": "Date",
