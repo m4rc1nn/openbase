@@ -203,9 +203,7 @@ describe("VariantStockAdjustmentDialog optional expiry date", () => {
       </Wrapper>,
     );
 
-    const quantityInput = await screen.findByLabelText(
-      "Exact on-hand quantity",
-    );
+    const quantityInput = await screen.findByLabelText("New stock level");
     // Initial quantity equals onHand (10) -> expiry input hidden
     expect(screen.queryByLabelText("Expiry date (optional)")).toBeNull();
 
@@ -321,9 +319,7 @@ describe("VariantLotsList and ProductMovementsTable expiry presentation", () => 
       </Wrapper>,
     );
 
-    expect(
-      await screen.findByText("Inherited opening stock (migrated)"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Opening stock")).toBeTruthy();
     expect(
       screen.getByText(/not a verified supplier delivery date/i),
     ).toBeTruthy();

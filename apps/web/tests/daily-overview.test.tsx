@@ -108,11 +108,11 @@ describe("DailyOverview", () => {
     );
 
     expect(await screen.findByText("1 due today")).toBeDefined();
-    expect(screen.getByText("1 awaiting label · 1 packed")).toBeDefined();
+    expect(screen.getByText("1 to pack · 1 packed")).toBeDefined();
     expect(screen.getByText("Unpaid orders")).toBeDefined();
     expect(screen.getByText("Unlinked marketplace offers")).toBeDefined();
     expect(screen.getByText("Products near expiry")).toBeDefined();
-    expect(await screen.findByText("All services operational")).toBeDefined();
+    expect(await screen.findByText("Everything is working")).toBeDefined();
 
     // No raw proxy endpoint leaked in operator-facing text
     expect(document.body.textContent).not.toContain("/api/proxy/health/ready");

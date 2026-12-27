@@ -601,11 +601,9 @@ describe("IntegrationsManager", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /^deactivate$/i }));
 
     expect(
-      await screen.findByText(/scheduled temporal synchronization workflows/i),
+      await screen.findByText(/scheduled automatic syncs for this connection/i),
     ).toBeDefined();
-    expect(
-      screen.getByText(/finish gracefully without abrupt cancellation/i),
-    ).toBeDefined();
+    expect(screen.getByText(/finish safely/i)).toBeDefined();
 
     // Cancel receives initial focus
     const cancelBtn = screen.getByRole("button", { name: /^cancel$/i });

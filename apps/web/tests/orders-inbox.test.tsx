@@ -917,7 +917,7 @@ describe("Stage 1 UI safety guards", () => {
     );
 
     expect(
-      screen.getByText(/inventory stock will not be restored automatically/i),
+      screen.getByText(/stock will not be restored automatically/i),
     ).toBeDefined();
   });
 });

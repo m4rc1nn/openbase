@@ -246,7 +246,7 @@ describe("PackingStation integration", () => {
 
     // Transition PAID -> PACKED directly and trigger confirmation chime
     const markPackedBtn = screen.getByRole("button", {
-      name: /mark order as packed/i,
+      name: /mark as packed/i,
     }) as HTMLButtonElement;
     expect(markPackedBtn.disabled).toBe(false);
     fireEvent.click(markPackedBtn);

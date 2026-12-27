@@ -1,7 +1,7 @@
 {
   "metadata": {
     "titleDefault": "Operations Overview | OpenBase",
-    "description": "Self-hosted multi-channel e-commerce order management and warehouse operations console.",
+    "description": "Manage multi-channel orders, packing, and stock levels in one place.",
     "overviewTitle": "Operations Overview",
     "ordersTitle": "Orders",
     "packingTitle": "Packing Station",
@@ -17,8 +17,8 @@
     "primaryNavigation": "Primary",
     "breadcrumbAria": "Current location",
     "toggleSidebar": "Toggle Sidebar",
-    "consoleSubtitle": "Operator Console",
-    "footerTagline": "Self-Hosted OMS & WMS",
+    "consoleSubtitle": "Order & Stock Console",
+    "footerTagline": "Orders & Stock",
     "operationsGroup": "Operations",
     "navGroups": {
       "overview": "Overview",
@@ -32,7 +32,10 @@
     "close": "Close",
     "openWorkspace": "Open workspace",
     "technicalDetails": "Technical details",
-    "correlationId": "Correlation ID: {id}"
+    "correlationId": "Correlation ID: {id}",
+    "sidebarTitle": "Navigation",
+    "sidebarDescription": "Main application menu.",
+    "signOutAllFallbackError": "Could not sign out all devices. Please try again."
   },
   "entityPicker": {
     "loading": "Loading results…",
@@ -48,7 +51,7 @@
   "nav": {
     "overview": {
       "label": "Overview",
-      "description": "Live API, PostgreSQL, and Temporal readiness."
+      "description": "Today’s orders, packing queue, and stock alerts."
     },
     "orders": {
       "label": "Orders",
@@ -72,11 +75,11 @@
     },
     "marketplaceOffers": {
       "label": "Offers",
-      "description": "Discover marketplace offers and pair them with catalog variants."
+      "description": "Fetch marketplace offers and link them to your products."
     },
     "integrations": {
       "label": "Integrations",
-      "description": "Marketplace, courier, and invoicing connector settings."
+      "description": "Connected sales channels, couriers, and invoicing."
     },
     "users": {
       "label": "Users",
@@ -100,31 +103,31 @@
     "pl": "Polski"
   },
   "health": {
-    "checkingApi": "Checking API",
-    "checkingApiTooltip": "Checking OpenBase API readiness…",
-    "apiUnreachable": "API Unreachable",
-    "apiUnreachableTooltip": "Cannot reach the OpenBase API via the BFF proxy.",
-    "systemReady": "System Ready",
-    "systemDegraded": "System Degraded",
-    "systemUnavailable": "System Unavailable",
-    "tooltipDetails": "PostgreSQL: {database} | Temporal: {temporal}"
+    "checkingApi": "Checking connection",
+    "checkingApiTooltip": "Checking connection to the server…",
+    "apiUnreachable": "No server connection",
+    "apiUnreachableTooltip": "Cannot reach the server. Check that the app is running.",
+    "systemReady": "Everything is working",
+    "systemDegraded": "Some features are slower",
+    "systemUnavailable": "Server unavailable",
+    "tooltipDetails": "Database: {database} | Background jobs: {temporal}"
   },
   "overview": {
     "heading": "Daily Overview",
     "subtitle": "Pending fulfillment tasks and operational alerts.",
-    "readinessHeading": "Technical status",
-    "readinessDescription": "Live status of OpenBase services",
+    "readinessHeading": "App status",
+    "readinessDescription": "Current availability of OpenBase services.",
     "lastChecked": "Last checked: {value}",
     "notYetChecked": "Not yet checked",
     "refreshStatus": "Refresh status",
     "workspacesHeading": "Operator Workspaces",
     "readyToShip": "Ready to Ship",
-    "readyToShipDescription": "Paid orders waiting for packing",
+    "readyToShipDescription": "Orders ready to pack or hand over to the courier.",
     "dueToday": "{count} due today",
-    "openOrders": "Open Orders",
-    "packingStation": "Packing Station",
+    "openOrders": "Orders list",
+    "packingStation": "Ready to ship",
     "packingStationDescriptionFallback": "Warehouse packing queue",
-    "packingBreakdown": "{awaitingLabel} awaiting label · {packed} packed",
+    "packingBreakdown": "{awaitingLabel} to pack · {packed} packed",
     "startPacking": "Start Packing",
     "needsAttention": "Needs Attention",
     "unpaidOrders": "Unpaid orders",
@@ -133,9 +136,9 @@
     "allCaughtUp": "All caught up — no pending alerts.",
     "catalogSectionHeading": "Catalog & Stock",
     "technicalChecking": "Checking...",
-    "allServicesOperational": "All services operational",
+    "allServicesOperational": "Everything is working",
     "services": {
-      "api": "API Service",
+      "api": "App server",
       "database": "Database",
       "temporal": "Background Jobs"
     },
@@ -149,14 +152,14 @@
       "unconfigured": "Unconfigured",
       "unknown": "Unknown"
     },
-    "apiHealthyDescription": "Core API and session proxy are responding normally.",
+    "apiHealthyDescription": "Application and sign-in are responding normally.",
     "latency": "Latency: {value}",
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Not reported",
-    "apiNotRespondingTitle": "OpenBase API is not responding",
-    "apiNotRespondingHint": "Verify that the API service is running and reachable.",
+    "apiNotRespondingTitle": "Application server is not responding",
+    "apiNotRespondingHint": "Verify that the service is running and try again.",
     "belowMinStockVariants": "Variants below minimum stock",
-    "analyticsShortcutTitle": "Sales, margin & restock overview",
+    "analyticsShortcutTitle": "Overview of sales, margin, and restocking",
     "openAnalytics": "Open Analytics"
   },
   "orders": {
@@ -179,7 +182,7 @@
       "PARTIALLY_REFUNDED": "Partially Refunded"
     },
     "toolbar": {
-      "searchPlaceholder": "Search customer, Allegro login, phone, product, or SKU…",
+      "searchPlaceholder": "Search customer, buyer login, phone, product, or SKU…",
       "searchAriaLabel": "Search orders",
       "clearSearchAriaLabel": "Clear search",
       "taskTabsAria": "Order list views",
@@ -274,7 +277,7 @@
       "changeStatus": "Change status",
       "markStatus": "Mark {status}",
       "moreActions": "More actions",
-      "conflictBadge": "Cancelled on marketplace",
+      "conflictBadge": "Status conflict",
       "compensationBadge": "Check courier",
       "codBlockedBadge": "Verify COD amount",
       "codAmountBadge": "COD: {amount}",
@@ -305,15 +308,15 @@
       "wzaProtocolFailedFallback": "Verify that the selected orders have active Ship with Allegro shipments."
     },
     "dialog": {
-      "titleSingle": "Transition order {orderLabel} to {status}?",
-      "titleSingleUnnamed": "Transition order to {status}?",
-      "titleBatch": "{count, plural, one {Transition # order to {status}?} other {Transition # orders to {status}?}}",
-      "descDestructiveSingle": "This will mark the order as {status}. Terminal statuses cannot be reversed.",
-      "descDestructiveBatch": "This will mark {count, plural, one {# selected order} other {# selected orders}} as {status}. Terminal statuses cannot be reversed.",
-      "descReturnedSingle": "This will mark the order as Returned (irreversible terminal status). Inventory stock will NOT be restored automatically — inspect physical returned items and adjust stock manually.",
+      "titleSingle": "Change order {orderLabel} status to {status}?",
+      "titleSingleUnnamed": "Change order status to {status}?",
+      "titleBatch": "{count, plural, one {Change # order status to {status}?} other {Change # orders status to {status}?}}",
+      "descDestructiveSingle": "This will mark the order as {status}. This change is final and cannot be undone.",
+      "descDestructiveBatch": "This will mark {count, plural, one {# selected order} other {# selected orders}} as {status}. This change is final and cannot be undone.",
+      "descReturnedSingle": "This will mark the order as Returned. This change is final. Stock will NOT be restored automatically — inspect returned items and adjust stock manually.",
       "descReturnedBatch": "This will mark {count, plural, one {# selected order} other {# selected orders}} as Returned. Inventory stock will NOT be restored automatically — inspect physical returned items and adjust stock manually.",
-      "descCancelledSingle": "This will permanently cancel the order and release active inventory reservations. Terminal statuses cannot be reversed.",
-      "descCancelledBatch": "This will cancel {count, plural, one {# selected order} other {# selected orders}} and release active inventory reservations. Terminal statuses cannot be reversed.",
+      "descCancelledSingle": "This will permanently cancel the order and release reserved stock. This change is final and cannot be undone.",
+      "descCancelledBatch": "This will cancel {count, plural, one {# selected order} other {# selected orders}} and release reserved stock. This change is final and cannot be undone.",
       "descStandardSingle": "This will update the order status to {status} and record a history entry.",
       "descStandardBatch": "This will update {count, plural, one {# selected order} other {# selected orders}} to {status} and record history entries.",
       "warningUnpaidTitle": "Warning: payment status is still Unpaid",
@@ -326,7 +329,7 @@
       "warningConflictDescription": "The buyer cancelled this order on the marketplace. Verify whether this parcel should be held before changing status.",
       "warningConflictAck": "I understand the cancellation warning and want to continue anyway",
       "reasonLabel": "Reason",
-      "reasonRecommended": "recommended for audit trail",
+      "reasonRecommended": "recommended for history",
       "reasonOptional": "optional",
       "reasonPlaceholderDestructive": "Explain why the order is being cancelled or returned…",
       "reasonPlaceholderStandard": "Optional operator note for status history…",
@@ -338,12 +341,12 @@
       "backToOrders": "Back to orders",
       "loadingWorkspace": "Loading order workspace…",
       "fallbackTitle": "Order Details",
-      "fallbackDescription": "Inspect line items, shipment label availability, and audit status history.",
+      "fallbackDescription": "Inspect order items, label availability, and status history.",
       "createdSubtitle": "Created {timestamp}",
       "updatedSubtitle": "Updated {timestamp}",
       "statusSectionLabel": "Order status and actions",
       "paymentBadge": "Payment: {status}",
-      "terminalNotice": "This order is in a terminal state and cannot be transitioned further.",
+      "terminalNotice": "This order is finalized and its status cannot be changed.",
       "notFoundTitle": "Order not found",
       "loadErrorTitle": "Unable to load order details",
       "shipmentHeading": "Shipment",
@@ -363,7 +366,7 @@
       "labelExternalOnly": "Label is only available in the system where the shipment was created.",
       "cancelShipmentAction": "Cancel shipment",
       "cancelShipmentDialogTitle": "Cancel shipment?",
-      "cancelShipmentDialogDescription": "This will cancel shipment ({trackingNumber}) with the carrier / Ship with Allegro. This action cannot be undone.",
+      "cancelShipmentDialogDescription": "This will cancel shipment ({trackingNumber}) with the carrier. This action cannot be undone.",
       "cancelShipmentConfirm": "Cancel shipment",
       "cancelShipmentPending": "Cancelling…",
       "cancelShipmentErrorTitle": "Failed to cancel shipment",
@@ -408,13 +411,13 @@
       "technicalDetails": "Technical details",
       "actorTypes": {
         "USER": "Operator",
-        "WORKFLOW": "Automated workflow",
+        "WORKFLOW": "Automatic action",
         "SYSTEM": "System",
         "WEBHOOK": "Marketplace sync",
         "API_KEY": "External integration"
       },
-      "lineItemsHeading": "Line Items ({count})",
-      "noLineItems": "No line items recorded for this order.",
+      "lineItemsHeading": "Order items ({count})",
+      "noLineItems": "No items recorded for this order.",
       "itemColumn": "Item",
       "skuColumn": "SKU",
       "qtyColumn": "Qty",
@@ -423,7 +426,7 @@
       "lineTotalColumn": "Line Total",
       "eanLine": "EAN: {ean}",
       "historyHeading": "Status History ({count})",
-      "noHistory": "No status transitions recorded yet.",
+      "noHistory": "No status changes recorded yet.",
       "actorLine": "Actor: {actorType} ({actorId})",
       "reasonLine": "Reason: {reason}",
       "correlationLine": "Correlation: {correlationId}",
@@ -448,7 +451,7 @@
       "marketplaceConflictTitle": "Warning: Buyer cancelled this order on the marketplace",
       "marketplaceConflictDescription": "This order is already {existingStatus}, while the marketplace reported cancellation. Do not hand over the parcel — review and cancel the order if not yet shipped.",
       "compensationFailureTitle": "Warning: Manual courier shipment check required",
-      "compensationFailureDescription": "Shipment ({shipmentId}) was created, but automatic cancellation after a downstream error failed. Check the courier portal to avoid duplicate labels.",
+      "compensationFailureDescription": "Shipment ({shipmentId}) was created, but automatic cancellation after a carrier or service error failed. Check the courier portal to avoid duplicate labels.",
       "codResolvedTitle": "Cash on Delivery (COD): {amount}",
       "codResolvedDescription": "Amount due on delivery accounts for shipping, discounts, and prior payments. Verify the COD amount on the label before carrier handover.",
       "codBlockedTitle": "Cash on Delivery (COD) label creation blocked",
@@ -528,7 +531,7 @@
     "toggleSound": "Toggle sound feedback",
     "queue": {
       "heading": "Packable Queue",
-      "subtitle": "Orders ready for packing (Paid) or courier dispatch (Packed).",
+      "subtitle": "Orders marked Ready to pack or Packed.",
       "lookupLabel": "Find order",
       "lookupPlaceholder": "Enter order number or customer name…",
       "lookupButton": "Find",
@@ -536,11 +539,11 @@
       "searching": "Looking up order…",
       "notFoundTitle": "Order not found",
       "notFoundDescription": "No order matched “{query}”. Check the order number.",
-      "notPackableNotice": "Order {externalOrderId} has status {status}. Only Paid or Packed orders can be packed and dispatched.",
+      "notPackableNotice": "Order {externalOrderId} has status {status}. Only Ready to pack or Packed orders can be packed and labeled.",
       "refresh": "Refresh queue",
       "loading": "Loading packable orders…",
       "emptyTitle": "No orders waiting to be packed",
-      "emptyDescription": "Orders with status Paid or Packed will appear here.",
+      "emptyDescription": "Orders with status Ready to pack or Packed will appear here.",
       "errorTitle": "Unable to load packing queue",
       "selectedBadge": "Selected",
       "stageToPack": "To pack",
@@ -556,12 +559,12 @@
       "orderErrorTitle": "Unable to load order details",
       "itemsSummary": "{items, plural, one {# item} other {# items}}, {units, plural, one {# unit} other {# units}}",
       "quantityBadge": "Qty: {quantity}",
-      "markPackedButton": "Mark order as Packed",
+      "markPackedButton": "Mark as packed (without label)",
       "markingPacked": "Marking as Packed…",
-      "markPackedHint": "Review the line items above and mark this order as Packed when ready for dispatch.",
+      "markPackedHint": "Check the items above and mark this order as packed. You can create a shipping label later.",
       "alreadyPackedHint": "Order is Packed and ready for courier shipment dispatch.",
       "alreadyDispatchedHint": "Order has been Dispatched.",
-      "noItems": "This order has no line items recorded.",
+      "noItems": "This order has no items recorded.",
       "printPickingList": "Print list"
     },
     "dispatch": {
@@ -602,7 +605,7 @@
       "packageTypeLabel": "Package type",
       "packageTypes": {
         "PACKAGE": "Package",
-        "DOX": "Envelope (DOX)",
+        "DOX": "Documents / envelope",
         "PALLET": "Pallet",
         "OTHER": "Other"
       },
@@ -635,13 +638,13 @@
       "printHint": "In your browser print dialog, select your thermal label printer, 100x150 mm (A6) paper size, and 100% scale.",
       "labelPending": "No label file attached to this shipment.",
       "idempotencyNote": "Duplicate protection active",
-      "packAndDispatchButton": "Pack & create label",
+      "packAndDispatchButton": "Pack and create label",
       "nextOrderButton": "Next order"
     }
   },
   "integrations": {
     "pageTitle": "Integrations",
-    "pageSubtitle": "Configure marketplace, courier, and invoicing connectors with AES-256-GCM encrypted credentials.",
+    "pageSubtitle": "Connected sales channels, couriers, and invoicing. Login credentials are stored encrypted.",
     "actions": {
       "addIntegration": "Add integration",
       "refresh": "Refresh",
@@ -660,7 +663,7 @@
     "syncCompletedNotice": "Order synchronization completed for “{name}”.",
     "syncCounters": "Fetched: {fetched} · Persisted: {persisted} · Pages: {pages}",
     "syncFailedTitle": "Order synchronization failed for “{name}”",
-    "syncFailedFallback": "The background synchronization workflow failed without a detailed error message.",
+    "syncFailedFallback": "Background sync failed. Try again or check the connection.",
     "syncErrorTitle": "Could not queue order synchronization",
     "types": {
       "MARKETPLACE": "Marketplace",
@@ -683,13 +686,13 @@
       "linkedTo": "Linked to: {name}",
       "parentInactive": "Parent inactive",
       "authAutoRefresh": "Auto-refresh",
-      "authManual": "Manual token",
+      "authManual": "Manual key",
       "authReconnectRequired": "Reconnect required",
       "emptyTitle": "No integrations configured yet",
       "emptyDescription": "Connect a marketplace (such as Allegro) or courier (such as InPost) to start synchronizing orders and dispatches.",
       "errorTitle": "Unable to load integrations",
       "permissionDeniedTitle": "Insufficient permissions to view integrations",
-      "permissionDeniedDescription": "Your current credentials lack the integrations:read permission required to list connectors.",
+      "permissionDeniedDescription": "You do not have permission to view connected accounts and couriers. Ask an administrator for access.",
       "columns": {
         "name": "Name",
         "type": "Type",
@@ -703,8 +706,8 @@
     "form": {
       "createTitle": "Add integration",
       "editTitle": "Edit integration: {name}",
-      "createDescription": "Credentials are encrypted server-side before storage and can never be read back in plaintext.",
-      "editDescription": "Update general settings and status, or explicitly opt in to rotate stored credentials.",
+      "createDescription": "Login credentials are encrypted before saving and are never shown again.",
+      "editDescription": "Update connection settings or replace saved credentials if needed.",
       "nameLabel": "Integration name",
       "namePlaceholder": "e.g. Main Allegro Store",
       "providerLabel": "Provider",
@@ -734,13 +737,13 @@
       "customConfigLabel": "Configuration JSON (optional)",
       "credentialsTitle": "Provider Credentials",
       "credentialRotationTitle": "Credential Rotation",
-      "credentialCreateNotice": "Credentials are encrypted at rest with AES-256-GCM and never returned by the API.",
+      "credentialCreateNotice": "Credentials are stored encrypted and are never returned after saving.",
       "credentialEditNotice": "Existing stored credentials are encrypted and never displayed here. Leave credential rotation disabled to preserve them.",
       "rotateCredentialsCheckbox": "Rotate stored encrypted credentials",
       "allegro": {
         "oauthTitle": "One-click Allegro authorization",
-        "oauthDescription": "Connect securely with your Allegro account. Access tokens refresh automatically in the background.",
-        "oauthUiDescription": "Enter your Allegro application Client ID and Client Secret below to authorize in your browser. Credentials are encrypted with AES-256-GCM.",
+        "oauthDescription": "Connect your Allegro account securely. Access renews automatically.",
+        "oauthUiDescription": "Enter your Allegro app Client ID and Client Secret below to sign in via your browser. Credentials are stored encrypted.",
         "clientId": "Client ID",
         "clientIdPlaceholder": "Allegro application Client ID",
         "clientSecret": "Client Secret",
@@ -759,7 +762,7 @@
       },
       "wza": {
         "linkedMarketplaceLabel": "Linked Allegro account (Marketplace)",
-        "linkedMarketplaceDescription": "Ship with Allegro automatically reuses OAuth2 authorization, environment, and default sender settings from your Allegro account.",
+        "linkedMarketplaceDescription": "Ship with Allegro automatically reuses authorization, environment, and default sender settings from the selected Allegro account.",
         "linkedMarketplacePlaceholder": "Select an active Allegro account",
         "marketplaceAlreadyHasWza": "{name} (already has an active WzA)",
         "noActiveMarketplace": "Connect an active Allegro (Marketplace) integration on this account first.",
@@ -774,16 +777,16 @@
         "codDescription": "The IBAN must match the bank account configured in your Allegro payout settings.",
         "codIbanLabel": "COD payout IBAN (optional)",
         "codOwnerNameLabel": "Account owner name (optional)",
-        "wzaCredentialsIdLabel": "Own carrier contract ID (credentialsId, optional)",
+        "wzaCredentialsIdLabel": "Own carrier contract ID (optional)",
         "wzaCredentialsIdPlaceholder": "Leave blank to use Allegro Standard contracts",
         "textOnLabelTemplateLabel": "Default text on label (optional)",
         "textOnLabelTemplatePlaceholder": "e.g. Order {{orderNumber}}",
         "additionalServicesLabel": "Default additional services (comma-separated, optional)",
-        "additionalServicesHint": "Additional service IDs (e.g. sendingAtPoint for InPost). Validated against order delivery options.",
+        "additionalServicesHint": "Additional service codes required by the carrier (validated against order delivery options).",
         "additionalPropertiesLabel": "Default shipment properties JSON (optional)",
         "additionalPropertiesHint": "Key-value string object for carrier properties (validated against order delivery options)."
       },
-      "baseUrlLabel": "API base URL override (optional)",
+      "baseUrlLabel": "Custom provider server URL (optional)",
       "baseUrlPlaceholder": "Leave blank to use the default provider endpoint",
       "webhookSecretLabel": "Webhook secret (optional)",
       "webhookSecretPlaceholder": "Leave blank if webhooks are not signed yet",
@@ -805,9 +808,9 @@
     },
     "deactivateDialog": {
       "title": "Deactivate integration?",
-      "description": "This will mark “{name}” as Inactive and enqueue workflow deactivation.",
-      "scheduledNote": "Scheduled Temporal synchronization workflows for this integration will be stopped.",
-      "inflightNote": "Any synchronization workflow currently in progress will finish gracefully without abrupt cancellation.",
+      "description": "This will mark “{name}” as Inactive and stop automatic synchronization.",
+      "scheduledNote": "Scheduled automatic syncs for this connection will stop.",
+      "inflightNote": "Any sync currently in progress will finish safely.",
       "cascadeTitle": "{count, plural, one {# dependent courier integration will also be deactivated:} other {# dependent courier integrations will also be deactivated:}}",
       "cascadeNote": "Their settings and credentials will be preserved. Reactivating this marketplace later will NOT automatically reactivate dependent couriers.",
       "errorTitle": "Failed to deactivate integration",
@@ -816,17 +819,17 @@
     },
     "oauthCallback": {
       "title": "Connecting Allegro",
-      "description": "Completing OAuth2 authorization and encrypting your credentials…",
+      "description": "Finishing connection and saving credentials…",
       "successDescription": "Allegro connected! Redirecting back to Integrations…",
       "failedTitle": "Allegro authorization failed",
-      "missingParamsError": "Missing authorization code or state from Allegro callback.",
+      "missingParamsError": "Missing required confirmation from Allegro. Please start connecting again.",
       "sessionExpiredError": "Your session expired while authorizing. Sign in again and restart the connection from Integrations.",
       "signInAgain": "Sign in again",
       "backToIntegrations": "Back to Integrations",
       "retry": "Retry",
       "connectedToastTitle": "Allegro connected",
       "reconnectedToastTitle": "Allegro reconnected",
-      "connectedToastDescription": "OAuth2 credentials encrypted and automatic token refresh enabled."
+      "connectedToastDescription": "Connection saved encrypted and automatic renewal is enabled."
     }
   },
   "products": {
@@ -902,14 +905,14 @@
     },
     "deleteConfirm": {
       "title": "Delete product?",
-      "description": "Product “{name}” will be soft-deleted. Products with active reservations or linked listings cannot be deleted and must be archived instead.",
+      "description": "Product “{name}” will be removed from your catalog. Products with active reservations or linked offers cannot be deleted — archive them instead.",
       "confirm": "Delete",
       "pending": "Deleting…",
       "errorTitle": "Failed to delete product"
     },
     "deleteVariantConfirm": {
       "title": "Delete variant?",
-      "description": "Variant “{name}” ({sku}) will be soft-deleted. The last remaining variant of a product and variants with active reservations or linked offers cannot be deleted.",
+      "description": "Variant “{name}” ({sku}) will be removed. The last remaining variant of a product and variants with active reservations or linked offers cannot be deleted.",
       "confirm": "Delete variant",
       "pending": "Deleting…",
       "errorTitle": "Failed to delete variant"
@@ -928,8 +931,8 @@
       "variantUpdatedTitle": "Variant updated",
       "variantDeletedTitle": "Variant deleted",
       "listingLinkedTitle": "Marketplace offer linked",
-      "listingSyncEnqueuedTitle": "Stock sync enqueued",
-      "listingSyncEnqueuedDescription": "Queued outbound stock sync for {count} listing(s).",
+      "listingSyncEnqueuedTitle": "Stock update started",
+      "listingSyncEnqueuedDescription": "Updating stock for {count} linked {count, plural, one {offer} other {offers}}.",
       "listingSyncFailedTitle": "Stock sync failed",
       "listingSyncEnabledTitle": "Stock synchronization enabled",
       "listingSyncEnabledDescription": "Stock synchronization to the marketplace has been queued.",
@@ -960,7 +963,7 @@
     },
     "bulkEdit": {
       "pageTitle": "Bulk Edit Products",
-      "pageSubtitle": "Edit core product details or sellable variants and local stock in a dynamic spreadsheet view.",
+      "pageSubtitle": "Edit shared product details or variants and stock in a spreadsheet view.",
       "backToProducts": "Back to Products",
       "modifiedCount": "{modified} of {total} row(s) modified",
       "revertAll": "Revert all",
@@ -978,7 +981,7 @@
       "serverValues": "Server: {price} {currency} · Stock: {stock}",
       "conflictServerValues": "Server: {sku} · {price} {currency} · Stock: {stock}",
       "coreConflictServerValues": "Server: {name} · {status}",
-      "acceptServer": "Apply server baseline",
+      "acceptServer": "Use saved values",
       "validationErrorFallback": "Validation failed",
       "rowSaved": "Saved",
       "rowDirty": "Modified",
@@ -1002,7 +1005,7 @@
       "columnSku": "SKU",
       "columnEan": "EAN",
       "columnPrice": "Price (gross)",
-      "columnStock": "Stock (MAIN)",
+      "columnStock": "In stock",
       "variantCountSubtitle": "{count, plural, one {# variant} other {# variants}}",
       "wasStock": "was {count}",
       "stockReasonLabel": "Stock adjustment reason (optional)",
@@ -1052,17 +1055,17 @@
       "product": "Product",
       "sku": "Primary SKU",
       "price": "Price (gross)",
-      "onHand": "On Hand",
+      "onHand": "In stock",
       "reserved": "Reserved",
-      "sellable": "Sellable",
+      "sellable": "Available",
       "listings": "Channels",
       "offers": "Offers",
       "status": "Status"
     },
     "form": {
       "title": "Create Product",
-      "description": "Create a product core with an initial sellable variant and optional opening stock.",
-      "coreSection": "Product core",
+      "description": "Create a product with an initial variant and optional opening stock.",
+      "coreSection": "Product details",
       "name": "Product name",
       "category": "Category (optional)",
       "descriptionLabel": "Description (optional)",
@@ -1084,7 +1087,7 @@
     },
     "variantForm": {
       "createTitle": "Add Variant",
-      "createDescription": "Add a sellable variant to “{productName}”.",
+      "createDescription": "Add a variant to “{productName}”.",
       "editTitle": "Edit Variant",
       "editDescription": "Update variant {sku} for “{productName}”.",
       "namePlaceholder": "e.g. Black / M",
@@ -1094,7 +1097,7 @@
       "estimatedMarginSummary": "Estimated profit: {profit} / unit · Margin: {margin}",
       "currencyLabel": "Currency",
       "vatRateLabel": "VAT (%)",
-      "initialStockHint": "Recorded as an OPENING_BALANCE movement on the variant.",
+      "initialStockHint": "Recorded as opening stock in movement history.",
       "createSubmit": "Add Variant",
       "creating": "Adding…"
     },
@@ -1158,15 +1161,15 @@
       "columns": {
         "variant": "Variant",
         "price": "Price",
-        "stock": "Stock (OH / Res / Sell)",
+        "stock": "In stock / Res. / Avail.",
         "offers": "Offers",
         "actions": "Actions"
       },
       "costMarginSubline": "Cost: {cost} · {margin}"
     },
     "detail": {
-      "productCoreSubtitle": "Product core container",
-      "hideProductCore": "Hide product metadata",
+      "productCoreSubtitle": "Shared product details",
+      "hideProductCore": "Hide product details",
       "variants": "Variants",
       "listings": "Connected Offers",
       "linkOffer": "Connect Marketplace Offer",
@@ -1181,7 +1184,7 @@
       "unlinkConfirmTitle": "Unlink marketplace offer?",
       "unlinkConfirmDescription": "Offer #{offerId} will be disconnected from this variant. Automatic stock synchronization for this offer will stop.",
       "editProduct": "Edit",
-      "editProductHeading": "Edit product metadata",
+      "editProductHeading": "Edit product details",
       "editVariantHeading": "Edit variant",
       "editVariantButton": "Edit variant {sku}",
       "save": "Save changes",
@@ -1270,7 +1273,7 @@
       "alreadyLinkedThisVariant": "This variant",
       "ineligibleSelectedNotice": "{count} selected offer(s) are already linked or inactive and will not be submitted.",
       "emptyTitle": "No offers fetched for this integration yet.",
-      "emptyHint": "Fetch offers from Allegro in Offers first.",
+      "emptyHint": "Fetch offers first in the Offers tab.",
       "allLinkedTitle": "All fetched offers are already linked.",
       "allLinkedHint": "Enable “Show already linked” to inspect existing links.",
       "showLinkedButton": "Show linked offers",
@@ -1281,8 +1284,8 @@
       "linkSelectedButton": "Link selected ({count})",
       "initSourceLabel": "Initialize local stock from one offer",
       "initSkipOption": "Do not initialize stock",
-      "channelStock": "Allegro stock: {count}",
-      "channelStockShort": "Allegro: {count}",
+      "channelStock": "Offer stock: {count}",
+      "channelStockShort": "Offer: {count}",
       "loadMore": "Load more offers",
       "publicationStatus": {
         "ACTIVE": "Active",
@@ -1300,7 +1303,7 @@
     },
     "expiry": {
       "expiryDateLabel": "Expiry date (optional)",
-      "expiryDateHint": "Optional. Sales deduct the soonest non-expired lot first (FEFO); manual reductions clear expired lots first.",
+      "expiryDateHint": "Optional. Sales deduct the shortest non-expired lot first; manual reductions clear expired lots first.",
       "clearExpiryAria": "Clear expiry date",
       "expiresBadge": "Exp. {date}",
       "expiredBadge": "Expired {date}",
@@ -1311,7 +1314,7 @@
       "catalogAlertClearFilter": "Show all products",
       "productAlertTitle": "Near-expiry or expired stock on this product",
       "productAlertDescription": "{quantity} pcs expire within 2 months or have already passed their expiry date.",
-      "lotsHeading": "Active delivery lots (FEFO)",
+      "lotsHeading": "Active delivery lots",
       "fefoOrderHint": "Sales deduct soonest non-expired lot first; manual reductions clear expired lots first",
       "noActiveLots": "No active stock lots.",
       "nextFefoBadge": "#1 · Next on dispatch",
@@ -1346,7 +1349,7 @@
         "save": "Save changes",
         "saving": "Saving…"
       },
-      "inheritedLotLabel": "Inherited opening stock (migrated)",
+      "inheritedLotLabel": "Opening stock",
       "inheritedLotHint": "Approximate timestamp from stock record ({date}); not a verified supplier delivery date.",
       "noExpiry": "No expiry date",
       "lotRemaining": "{remaining} / {initial} pcs",
@@ -1358,8 +1361,8 @@
       "description": "Limit the maximum stock quantity shown on offer “{offerTitle}” (#{offerId}).",
       "inputLabel": "Max visible quantity on offer",
       "inputPlaceholder": "No limit (sync full stock)",
-      "helper": "Offer will display at most this quantity (or real sellable stock if lower). Leave empty or click Remove limit to sync full stock.",
-      "helperWithRealStock": "Real sellable warehouse stock: {stock}. Offer will display at most this limit (or real stock if lower).",
+      "helper": "Offer will display at most this quantity (or available stock if lower). Leave empty or click Remove limit to sync full stock.",
+      "helperWithRealStock": "Available stock: {stock}. Offer will display at most this limit (or available stock if lower).",
       "validationMinOne": "Limit must be a whole number of at least 1, or leave empty to remove.",
       "removeLimit": "Remove limit",
       "save": "Save limit",
@@ -1378,7 +1381,7 @@
     "expiryFilter": {
       "label": "Expiry",
       "ALL": "All expiry dates",
-      "NEAR_EXPIRY": "Near expiry (<= 30 days)",
+      "NEAR_EXPIRY": "Near expiry (up to 30 days)",
       "EXPIRED": "Expired",
       "WITH_EXPIRY": "Has expiry date",
       "NO_EXPIRY": "No expiry date"
@@ -1484,7 +1487,7 @@
       "openOnMarketplace": "Open on marketplace",
       "unlinkOffer": "Unlink offer",
       "disabledNotLinked": "Link offer to a product first",
-      "disabledSyncOff": "Stock sync is disabled on this listing",
+      "disabledSyncOff": "Stock sync is disabled on this offer",
       "disabledArchived": "Archived offers cannot be paired or synced"
     },
     "bulk": {
@@ -1492,7 +1495,7 @@
       "editSelected": "Bulk edit",
       "autoPairSelected": "Auto-pair selected",
       "createProductsSelected": "Create products for unlinked",
-      "syncStockSelected": "Sync selected listings",
+      "syncStockSelected": "Sync selected offers",
       "pairSelected": "Pair selected ({count})",
       "unlinkSelected": "Unlink selected ({count})",
       "noUnlinkedSelected": "Select at least one unlinked offer",
@@ -1525,7 +1528,7 @@
         "maxStock": "Max published stock"
       },
       "validation": {
-        "maxStockInvalid": "Max stock must be an integer >= 1."
+        "maxStockInvalid": "Max stock must be a whole number (at least 1)."
       }
     },
     "detail": {
@@ -1538,7 +1541,7 @@
       "syncVersion": "Version",
       "lastSyncedAt": "Last synced",
       "notLinkedHint": "This offer is not linked to any OpenBase catalog variant yet.",
-      "rawPayloadLabel": "Raw marketplace payload"
+      "rawPayloadLabel": "Original offer details"
     },
     "syncProgress": {
       "startedTitle": "Offer sync started",
@@ -1548,7 +1551,7 @@
       "completedEmptyTitle": "Offer sync completed",
       "completedEmptyDescription": "Connected successfully, but 0 active offers were returned by this marketplace.",
       "failedTitle": "Offer sync failed",
-      "failedFallback": "Offer synchronization failed. Check integration credentials and worker logs.",
+      "failedFallback": "Could not fetch offers. Check your connection and sales channel credentials.",
       "pollErrorTitle": "Unable to check offer sync status",
       "counters": "Fetched: {fetched} · Processed: {processed} · Failed: {failed}",
       "status": {
@@ -1571,8 +1574,8 @@
       "pairedTitle": "Offer linked to product",
       "bulkPairedTitle": "Offers linked",
       "bulkPairedDescription": "Linked: {linked}, already linked: {alreadyLinked}, conflicts: {conflicts}, failed: {failed}.",
-      "stockSyncEnqueuedTitle": "Stock sync enqueued",
-      "stockSyncEnqueuedDescription": "Queued outbound stock sync for {count} selected listing(s).",
+      "stockSyncEnqueuedTitle": "Stock update started",
+      "stockSyncEnqueuedDescription": "Updating stock for {count} selected {count, plural, one {offer} other {offers}}.",
       "stockSyncFailedTitle": "Stock sync failed",
       "syncEnabledTitle": "Stock synchronization enabled",
       "syncEnabledDescription": "Stock synchronization to the marketplace has been queued.",
@@ -1616,11 +1619,11 @@
     },
     "autoPairDialog": {
       "title": "Auto-Pair Offers",
-      "description": "Match unlinked marketplace offers to OpenBase catalog variants using exact 1:1 rules.",
+      "description": "Match unlinked offers to products and variants using exact SKU or EAN.",
       "scopeSelected": "{count} selected",
       "scopeAllUnlinked": "All unlinked",
-      "matchBySku": "Match exact SKU (externalSku = variant.sku)",
-      "matchByEan": "Match exact 1:1 EAN",
+      "matchBySku": "Match exact SKU",
+      "matchByEan": "Match exact EAN",
       "createMissing": "Create new catalog products for unmatched offers",
       "initializeLocalStock": "Initialize local warehouse stock from each offer's available stock",
       "syncStock": "Enable automatic stock synchronization for paired offers",
@@ -1650,7 +1653,7 @@
     "clearSearch": "Clear search",
     "showingLoaded": "Showing {count, plural, one {# loaded record} other {# loaded records}}",
     "showingLoadedOfTotal": "Showing {loaded} loaded of {total} total",
-    "rowsPerPage": "Page size",
+    "rowsPerPage": "Per page",
     "showRows": "Show:",
     "showAll": "All",
     "showAllWithCount": "All ({count})",
@@ -1660,7 +1663,7 @@
     "loadAllCapNotice": "Loaded first {max} items. Narrow filters to view a smaller group.",
     "loadMore": "Load more",
     "loadingMore": "Loading…",
-    "endOfResults": "All matching records loaded",
+    "endOfResults": "All matching results are loaded.",
     "filteredEmptyTitle": "No matching records",
     "filteredEmptyDescription": "Adjust or clear the active filters to see matching records.",
     "exportSelectedCsv": "Export selected (CSV)"
@@ -1679,7 +1682,7 @@
     "gridRegionLabel": "Bulk edit table",
     "itemColumn": "Item",
     "rowActionsColumn": "Row actions",
-    "applyServerBaseline": "Apply server values",
+    "applyServerBaseline": "Use saved values",
     "rowSaved": "Saved",
     "revertRow": "Revert row",
     "revertRowAria": "Revert changes for {title}",
@@ -1731,18 +1734,18 @@
     },
     "forgot": {
       "title": "Reset your password",
-      "description": "Self-hosted OpenBase uses administrator-issued reset links and host CLI recovery without requiring email servers.",
+      "description": "To reset your password, ask an administrator for a one-time reset link.",
       "teamMemberHeading": "Managers and warehouse operators",
       "teamMemberBody": "Ask your OpenBase administrator to generate a one-time password reset link from Settings -> Users.",
-      "adminHeading": "Instance administrators",
+      "adminHeading": "Administrators",
       "adminBody": "Run the host recovery command on your OpenBase server to set a new password or generate a one-time reset link:",
       "close": "Close"
     },
     "reset": {
       "title": "Set Your Password",
       "subtitle": "Choose a new password for your OpenBase account.",
-      "tokenLabel": "Reset token",
-      "tokenPlaceholder": "Paste your one-time token",
+      "tokenLabel": "Reset code",
+      "tokenPlaceholder": "Paste the one-time code from your link",
       "submit": "Save Password",
       "submitting": "Saving password...",
       "successTitle": "Password updated",
@@ -1855,16 +1858,16 @@
   "inventory": {
     "adjustDialog": {
       "title": "Adjust Stock",
-      "description": "Apply a transactional SET or DELTA stock adjustment with an immutable ledger entry.",
+      "description": "Changes are logged in stock history and synced to linked offers.",
       "toastSuccessTitle": "Inventory stock updated",
-      "toastSuccessDescription": "New sellable stock: {sellable} pcs.",
-      "toastSuccessSyncDescription": "New sellable stock: {sellable} pcs (channel sync enqueued).",
+      "toastSuccessDescription": "Available stock: {sellable} pcs.",
+      "toastSuccessSyncDescription": "Available stock: {sellable} pcs (offer sync started).",
       "mode": "Mode",
-      "modeDelta": "Delta (+/-)",
-      "modeSet": "Set exact quantity",
+      "modeDelta": "Add or subtract units",
+      "modeSet": "Set exact stock",
       "movementType": "Movement type",
       "delta": "Quantity delta",
-      "quantity": "Exact on-hand quantity",
+      "quantity": "New stock level",
       "reason": "Reason",
       "submit": "Apply Adjustment",
       "submitting": "Applying…",
@@ -1876,6 +1879,12 @@
         "RECEIPT": "Delivery receipt",
         "ADJUSTMENT": "Manual stock correction",
         "RETURN": "Customer return"
+      },
+      "presets": {
+        "inventoryCount": "Inventory count",
+        "stockCorrection": "Stock correction",
+        "damaged": "Damaged",
+        "customerReturn": "Customer return"
       }
     }
   },
@@ -2198,8 +2207,8 @@
     "conflictDescription": "Reload the latest version before saving your changes.",
     "reloadButton": "Reload delivery",
     "saveDraft": "Save as planned (Draft)",
-    "savingDraft": "Saving draft…",
-    "saveDraftEdit": "Save draft",
+    "savingDraft": "Saving planned delivery…",
+    "saveDraftEdit": "Save planned delivery",
     "saveCreate": "Receive into storage",
     "savingCreate": "Receiving stock…",
     "receiveIntoStorage": "Receive into storage",
@@ -2219,7 +2228,10 @@
     "updateSuccessDescription": "Inventory lots and affected marketplace offers were updated.",
     "updateDraftSuccessDescription": "Planned delivery draft updated.",
     "saveErrorTitle": "Could not save delivery",
-    "noChangesNotice": "No changes to save."
+    "noChangesNotice": "No changes to save.",
+    "deliveryDateLabel": "Delivery date",
+    "deliveryDateHint": "Planned date when saving a draft, or receipt date when adding stock.",
+    "receivedDateLabel": "Received date"
   },
   "analytics": {
     "pageTitle": "Analytics",
@@ -2241,7 +2253,7 @@
       "ordersAndAov": "Orders & AOV",
       "aovSubtitle": "Avg: {aov} · {units} units",
       "estimatedProfit": "Est. product profit",
-      "profitCoverageNote": "Cost coverage: {coverage}% · Excludes marketplace fees and shipping.",
+      "profitCoverageNote": "Purchase cost filled for {coverage}% of sold units · Excludes fees & shipping.",
       "storageValue": "Storage value (cost)",
       "storageRetailSubtitle": "Retail value: {retail}",
       "plannedSubtitle": "Planned incoming: {amount} ({count} drafts)"
@@ -2262,7 +2274,7 @@
       "profitNote": "Est. profit: {profit} ({coverage}% cost)"
     },
     "variants": {
-      "title": "Variant performance & stock health",
+      "title": "Variant performance and stock overview",
       "subtitle": "Switch between best sellers, urgent restock priorities, and slow-moving stock.",
       "viewToggleAria": "Variant analytics view",
       "tabs": {
@@ -2272,7 +2284,7 @@
       },
       "emptyTop": "No variant sales in the selected period.",
       "emptyRestock": "No variants are below minimum stock or running low.",
-      "emptySlow": "No slow-moving stock with positive inventory found.",
+      "emptySlow": "No slow-moving stock currently available.",
       "minLabel": "Min {min}",
       "planDelivery": "Plan delivery",
       "columns": {
@@ -2288,6 +2300,12 @@
         "stockValue": "Cost value",
         "expiry": "Expiry"
       }
+    },
+    "csv": {
+      "date": "Date",
+      "orders": "Orders",
+      "grossRevenue": "Gross Revenue ({currency})",
+      "estimatedProfit": "Est. Gross Profit ({currency})"
     }
   },
   "errors": {

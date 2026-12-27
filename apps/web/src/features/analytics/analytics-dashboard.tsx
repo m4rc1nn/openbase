@@ -79,14 +79,14 @@ export function AnalyticsDashboard() {
   const handleExportCsv = () => {
     if (!data) return;
     const csv = serializeCsv(data.dailySeries, [
-      { header: "Date", accessor: (row) => row.date },
-      { header: "Orders", accessor: (row) => row.ordersCount },
+      { header: t("csv.date"), accessor: (row) => row.date },
+      { header: t("csv.orders"), accessor: (row) => row.ordersCount },
       {
-        header: `Gross Revenue (${data.currency})`,
+        header: t("csv.grossRevenue", { currency: data.currency }),
         accessor: (row) => row.grossRevenue,
       },
       {
-        header: `Est. Gross Profit (${data.currency})`,
+        header: t("csv.estimatedProfit", { currency: data.currency }),
         accessor: (row) => row.estimatedGrossProfit,
       },
     ]);

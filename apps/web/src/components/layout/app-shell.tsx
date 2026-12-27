@@ -226,7 +226,7 @@ export function AppShell({ children }: AppShellProps) {
         setSignOutAllError(
           err instanceof Error
             ? err
-            : new Error("Failed to sign out all devices."),
+            : new Error(tCommon("signOutAllFallbackError")),
         );
       } else {
         router.replace("/login");
