@@ -8,6 +8,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "@/lib/api";
 import { ProductEditor } from "@/features/products/product-editor";
+import { VariantFormDialog } from "@/features/products/variant-form-dialog";
 import { createTestWrapper } from "./test-utils";
 
 const mockReplace = vi.fn();
@@ -342,5 +343,94 @@ describe("ProductEditor (Product Core + Variant Workspace)", () => {
         }),
       );
     });
+  });
+
+  it("opens clean pre-filled duplicate variant modal with cleared EAN, stock 0, and unlocked live auto-SKU", async () => {
+    const sourceVariant = sampleDetail.product.variants[0];
+    expect(sourceVariant).toBeDefined();
+    if (!sourceVariant) return;
+
+    mockCreateProductVariant.mockResolvedValueOnce({
+      ...sourceVariant,
+      id: "var-dup",
+      name: "Black / XXL",
+      sku: "NIKE-DRI-FIT-T-SHIRT-BLACK-XXL",
+      ean: null,
+      totalOnHand: 0,
+      totalSellable: 0,
+    });
+
+    const onSaved = vi.fn();
+    const Wrapper = createTestWrapper({ locale: "en" });
+    render(
+      <Wrapper>
+        <VariantFormDialog
+          open
+          productId="prod-1"
+          productName="Nike Dri-FIT T-Shirt"
+          duplicateSource={sourceVariant}
+          existingSkus={sampleDetail.product.variants.map((v) => v.sku)}
+          onOpenChange={vi.fn()}
+          onSaved={onSaved}
+        />
+      </Wrapper>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Duplicate Variant" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/copied prices|skopiowano ceny/i)).toBeNull();
+
+    const nameInput = screen.getByLabelText("Variant name", {
+      selector: "#variant-dialog-name",
+    }) as HTMLInputElement;
+    const skuInput = screen.getByLabelText("SKU", {
+      selector: "#variant-dialog-sku",
+    }) as HTMLInputElement;
+    const eanInput = screen.getByLabelText("EAN (optional)", {
+      selector: "#variant-dialog-ean",
+    }) as HTMLInputElement;
+    const priceInput = screen.getByLabelText("Gross price", {
+      selector: "#variant-dialog-price",
+    }) as HTMLInputElement;
+    const stockInput = screen.getByLabelText(
+      "Initial stock (opening balance)",
+      { selector: "#variant-dialog-initial-stock" },
+    ) as HTMLInputElement;
+
+    // Pre-filled source metadata, reset unique/stock fields, unlocked auto-SKU
+    expect(nameInput.value).toBe(sourceVariant.name);
+    expect(priceInput.value).toBe(sourceVariant.priceGross);
+    expect(eanInput.value).toBe("");
+    expect(stockInput.value).toBe("0");
+    expect(skuInput.disabled).toBe(false);
+    expect(skuInput.readOnly).toBe(false);
+    expect(skuInput.value).toBe("NIKE-DRI-FIT-T-SHIRT-BLACK-M");
+
+    // Changing variant name live-updates unedited SKU
+    fireEvent.change(nameInput, { target: { value: "Black / XXL" } });
+    expect(skuInput.value).toBe("NIKE-DRI-FIT-T-SHIRT-BLACK-XXL");
+
+    // Manual override unlocks & stops live overwriting
+    fireEvent.change(skuInput, { target: { value: "CUSTOM-XXL-SKU" } });
+    fireEvent.change(nameInput, { target: { value: "Black / 3XL" } });
+    expect(skuInput.value).toBe("CUSTOM-XXL-SKU");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create Variant" }));
+
+    await waitFor(() => {
+      expect(mockCreateProductVariant).toHaveBeenCalledWith(
+        "prod-1",
+        expect.objectContaining({
+          name: "Black / 3XL",
+          sku: "CUSTOM-XXL-SKU",
+          ean: undefined,
+          initialStock: undefined,
+          priceGross: Number.parseFloat(sourceVariant.priceGross),
+          attributes: sourceVariant.attributes,
+        }),
+      );
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 });

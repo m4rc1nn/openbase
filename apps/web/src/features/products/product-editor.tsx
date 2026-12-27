@@ -108,6 +108,9 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const deleteVariantMutation = useDeleteVariantMutation(productId);
 
   const [addVariantOpen, setAddVariantOpen] = useState(false);
+  const [duplicateSource, setDuplicateSource] = useState<ProductVariant | null>(
+    null,
+  );
   const [offerPickerOpen, setOfferPickerOpen] = useState(false);
   const [adjustStockOpen, setAdjustStockOpen] = useState(false);
   const [pendingArchiveProduct, setPendingArchiveProduct] = useState(false);
@@ -498,6 +501,20 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                       <MoreHorizontal aria-hidden="true" className="size-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="min-w-44">
+                      {canWriteInventory ? (
+                        <>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setDuplicateSource(activeVariant);
+                              setAddVariantOpen(true);
+                            }}
+                          >
+                            <Copy aria-hidden="true" className="size-4" />
+                            <span>{tExpanded("duplicateVariant")}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      ) : null}
                       <DropdownMenuItem
                         variant="destructive"
                         disabled={Boolean(deleteVariantDisabledReason)}
@@ -698,7 +715,14 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         productId={product.id}
         productName={product.name}
         productImageUrl={product.imageUrl}
-        onOpenChange={setAddVariantOpen}
+        duplicateSource={duplicateSource}
+        existingSkus={product.variants.map((v) => v.sku)}
+        onOpenChange={(nextOpen) => {
+          setAddVariantOpen(nextOpen);
+          if (!nextOpen) {
+            setDuplicateSource(null);
+          }
+        }}
         onSaved={(created) =>
           updateUrlState({ variantId: created.id, tab: "details" })
         }

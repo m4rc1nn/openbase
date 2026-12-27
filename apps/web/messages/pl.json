@@ -1176,6 +1176,9 @@
     "variantForm": {
       "createTitle": "Dodaj wariant",
       "createDescription": "Dodaj nowy wariant sprzedażowy do produktu „{productName}”.",
+      "duplicateTitle": "Duplikuj wariant",
+      "duplicateDescription": "{productName} · {variantName}",
+      "duplicateSubmit": "Utwórz wariant",
       "editTitle": "Edytuj wariant",
       "editDescription": "Zaktualizuj wariant {sku} dla produktu „{productName}”.",
       "namePlaceholder": "np. Czarny / M",
@@ -1230,6 +1233,7 @@
       "addVariant": "Dodaj wariant",
       "openProductDetails": "Szczegóły produktu",
       "connectOffer": "Powiąż ofertę",
+      "duplicateVariant": "Duplikuj wariant",
       "connectOfferAria": "Powiąż ofertę z wariantem {sku}",
       "deleteVariant": "Usuń wariant",
       "deleteVariantAria": "Usuń wariant {sku}",

@@ -7,6 +7,7 @@ import type { StorageVariantRow } from "@openbase/contracts";
 import {
   AlertTriangle,
   ArrowUpRight,
+  Copy,
   Layers,
   Link2,
   MoreHorizontal,
@@ -35,6 +36,7 @@ export interface StorageVariantMobileCardsProps {
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
   readonly onAdjustStock: (row: StorageVariantRow) => void;
   readonly onConnectOffer: (row: StorageVariantRow) => void;
+  readonly onDuplicateVariant?: (row: StorageVariantRow) => void;
 }
 
 export function StorageVariantMobileCards({
@@ -43,6 +45,7 @@ export function StorageVariantMobileCards({
   onRowSelectionChange,
   onAdjustStock,
   onConnectOffer,
+  onDuplicateVariant,
 }: StorageVariantMobileCardsProps) {
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
@@ -306,6 +309,12 @@ export function StorageVariantMobileCards({
                     <MoreHorizontal aria-hidden="true" className="size-4" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-48">
+                    {canWriteInventory && onDuplicateVariant ? (
+                      <DropdownMenuItem onClick={() => onDuplicateVariant(v)}>
+                        <Copy aria-hidden="true" className="size-4" />
+                        <span>{t("expandedRow.duplicateVariant")}</span>
+                      </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onClick={() => onConnectOffer(v)}>
                       <Link2 aria-hidden="true" className="size-4" />
                       <span>{t("expandedRow.connectOffer")}</span>

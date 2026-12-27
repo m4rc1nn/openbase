@@ -1176,6 +1176,9 @@
     "variantForm": {
       "createTitle": "Add Variant",
       "createDescription": "Add a variant to “{productName}”.",
+      "duplicateTitle": "Duplicate Variant",
+      "duplicateDescription": "{productName} · {variantName}",
+      "duplicateSubmit": "Create Variant",
       "editTitle": "Edit Variant",
       "editDescription": "Update variant {sku} for “{productName}”.",
       "namePlaceholder": "e.g. Black / M",
@@ -1230,6 +1233,7 @@
       "addVariant": "Add Variant",
       "openProductDetails": "Product details",
       "connectOffer": "Connect offer",
+      "duplicateVariant": "Duplicate variant",
       "connectOfferAria": "Connect offer to variant {sku}",
       "deleteVariant": "Delete variant",
       "deleteVariantAria": "Delete variant {sku}",

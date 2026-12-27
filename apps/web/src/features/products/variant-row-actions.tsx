@@ -1,7 +1,7 @@
 "use client";
 
 import type { ProductVariant } from "@openbase/contracts";
-import { Link2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Copy, Link2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableRowActions } from "@/components/data-table";
 
@@ -11,6 +11,7 @@ export interface VariantRowActionsProps {
   readonly onAdjustStock: (variant: ProductVariant) => void;
   readonly onConnectOffer: (variant: ProductVariant) => void;
   readonly productId: string;
+  readonly onDuplicateVariant?: (variant: ProductVariant) => void;
   readonly onDeleteVariant: (variant: ProductVariant) => void;
 }
 
@@ -20,6 +21,7 @@ export function VariantRowActions({
   onAdjustStock,
   onConnectOffer,
   productId,
+  onDuplicateVariant,
   onDeleteVariant,
 }: VariantRowActionsProps) {
   const t = useTranslations("products.detail");
@@ -60,6 +62,16 @@ export function VariantRowActions({
         {
           id: "standard",
           items: [
+            ...(onDuplicateVariant
+              ? [
+                  {
+                    id: "duplicate-variant",
+                    label: tExpanded("duplicateVariant"),
+                    icon: <Copy aria-hidden="true" className="size-4" />,
+                    onSelect: () => onDuplicateVariant(variant),
+                  },
+                ]
+              : []),
             {
               id: "connect-offer",
               label: tExpanded("connectOffer"),

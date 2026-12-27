@@ -38,6 +38,11 @@ export interface ProductExpandedRowProps {
     product: ProductSummary,
     variant: ProductVariant,
   ) => void;
+  readonly onDuplicateVariant?: (
+    product: ProductSummary,
+    variant: ProductVariant,
+    existingSkus: readonly string[],
+  ) => void;
 }
 
 export function ProductExpandedRow({
@@ -45,6 +50,7 @@ export function ProductExpandedRow({
   onDeleteVariant,
   onAdjustStock,
   onConnectOffer,
+  onDuplicateVariant,
 }: ProductExpandedRowProps) {
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
@@ -173,6 +179,16 @@ export function ProductExpandedRow({
             onAdjustStock={(v) => onAdjustStock(product, v)}
             onConnectOffer={(v) => onConnectOffer(product, v)}
             productId={product.id}
+            onDuplicateVariant={
+              onDuplicateVariant
+                ? (v) =>
+                    onDuplicateVariant(
+                      product,
+                      v,
+                      variants.map((item) => item.sku),
+                    )
+                : undefined
+            }
             onDeleteVariant={(v) => onDeleteVariant(product, v)}
           />
         ),
@@ -183,9 +199,11 @@ export function ProductExpandedRow({
       onAdjustStock,
       onConnectOffer,
       onDeleteVariant,
+      onDuplicateVariant,
       product,
       tBundles,
       tExpanded,
+      variants,
     ],
   );
 

@@ -62,6 +62,7 @@ import {
   useInfiniteProducts,
   useInfiniteStorageVariants,
 } from "./use-products-queries";
+import { VariantFormDialog } from "./variant-form-dialog";
 import { VariantLotsList } from "./variant-lots-list";
 import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
@@ -78,6 +79,7 @@ type ActiveVariantAction = {
   readonly productName: string;
   readonly productImageUrl?: string | null;
   readonly variant: ProductVariant;
+  readonly existingSkus?: readonly string[];
 };
 
 export function ProductsCatalog() {
@@ -118,6 +120,8 @@ export function ProductsCatalog() {
   const [adjustingStock, setAdjustingStock] =
     useState<ActiveVariantAction | null>(null);
   const [connectingOffer, setConnectingOffer] =
+    useState<ActiveVariantAction | null>(null);
+  const [duplicatingVariant, setDuplicatingVariant] =
     useState<ActiveVariantAction | null>(null);
   const [pendingDeleteVariant, setPendingDeleteVariant] =
     useState<ActiveVariantAction | null>(null);
@@ -487,6 +491,20 @@ export function ProductsCatalog() {
                 variant: row,
               })
             }
+            onDuplicateVariant={
+              canWriteInventory
+                ? (row: StorageVariantRow) =>
+                    setDuplicatingVariant({
+                      productId: row.productId,
+                      productName: row.productName,
+                      productImageUrl: row.productImageUrl,
+                      variant: row,
+                      existingSkus: loadedVariants
+                        .filter((item) => item.productId === row.productId)
+                        .map((item) => item.sku),
+                    })
+                : undefined
+            }
             renderExpandedRow={(row) => (
               <div className="space-y-4 p-4 text-xs md:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -574,6 +592,18 @@ export function ProductsCatalog() {
                     productImageUrl: p.imageUrl,
                     variant: v,
                   })
+                }
+                onDuplicateVariant={
+                  canWriteInventory
+                    ? (p, v, existingSkus) =>
+                        setDuplicatingVariant({
+                          productId: p.id,
+                          productName: p.name,
+                          productImageUrl: p.imageUrl,
+                          variant: v,
+                          existingSkus,
+                        })
+                    : undefined
                 }
               />
             )}
@@ -692,6 +722,18 @@ export function ProductsCatalog() {
       />
 
       <ProductFormDialog open={createOpen} onOpenChange={setCreateOpen} />
+
+      <VariantFormDialog
+        open={Boolean(duplicatingVariant)}
+        productId={duplicatingVariant?.productId ?? ""}
+        productName={duplicatingVariant?.productName ?? ""}
+        productImageUrl={duplicatingVariant?.productImageUrl}
+        duplicateSource={duplicatingVariant?.variant ?? null}
+        existingSkus={duplicatingVariant?.existingSkus ?? []}
+        onOpenChange={(open) => {
+          if (!open) setDuplicatingVariant(null);
+        }}
+      />
 
       <VariantStockAdjustmentDialog
         productId={adjustingStock?.productId ?? ""}

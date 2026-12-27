@@ -35,6 +35,7 @@ export interface VariantFormFieldsProps {
   readonly productName: string;
   readonly productImageUrl?: string | null;
   readonly variant?: ProductVariant | null;
+  readonly duplicateSource?: ProductVariant | null;
   readonly existingSkus?: readonly string[];
   readonly isPending: boolean;
   readonly error: Error | null;
@@ -58,6 +59,7 @@ export function VariantFormFields({
   productName,
   productImageUrl,
   variant,
+  duplicateSource = null,
   existingSkus = [],
   isPending,
   error,
@@ -74,28 +76,33 @@ export function VariantFormFields({
   const locale = useLocale();
   const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
-  const [name, setName] = useState(variant?.name ?? "");
+  const source = mode === "edit" ? variant : duplicateSource;
+  const [name, setName] = useState(source?.name ?? "");
   const [sku, setSku] = useState(() =>
     mode === "create"
-      ? generateVariantSku(productName, variant?.name ?? "", existingSkus)
+      ? generateVariantSku(
+          productName,
+          duplicateSource?.name ?? "",
+          existingSkus,
+        )
       : (variant?.sku ?? ""),
   );
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(
     () => mode === "edit",
   );
-  const [ean, setEan] = useState(variant?.ean ?? "");
-  const [imageUrl, setImageUrl] = useState(variant?.imageUrl ?? "");
-  const [priceGross, setPriceGross] = useState(variant?.priceGross ?? "0.00");
+  const [ean, setEan] = useState(mode === "edit" ? (variant?.ean ?? "") : "");
+  const [imageUrl, setImageUrl] = useState(source?.imageUrl ?? "");
+  const [priceGross, setPriceGross] = useState(source?.priceGross ?? "0.00");
   const [purchasePriceGross, setPurchasePriceGross] = useState(
-    variant?.purchasePriceGross ?? "",
+    source?.purchasePriceGross ?? "",
   );
-  const [currency, setCurrency] = useState(variant?.currency ?? "PLN");
-  const [vatRate, setVatRate] = useState(variant?.vatRate ?? "");
+  const [currency, setCurrency] = useState(source?.currency ?? "PLN");
+  const [vatRate, setVatRate] = useState(source?.vatRate ?? "");
   const [initialStock, setInitialStock] = useState("0");
   const [initialStockExpiresAt, setInitialStockExpiresAt] = useState("");
   const [parameterRows, setParameterRows] = useState<
     VariantParameterEditorRow[]
-  >(() => parseVariantParameters(variant?.attributes));
+  >(() => parseVariantParameters(source?.attributes));
   const [showParamErrors, setShowParamErrors] = useState(false);
   const [isParametersOpen, setIsParametersOpen] = useState(false);
 
@@ -184,7 +191,13 @@ export function VariantFormFields({
       {error ? (
         <ProblemAlert
           error={error}
-          title={mode === "edit" ? t("editTitle") : t("createTitle")}
+          title={
+            mode === "edit"
+              ? t("editTitle")
+              : duplicateSource
+                ? t("duplicateTitle")
+                : t("createTitle")
+          }
         />
       ) : null}
 

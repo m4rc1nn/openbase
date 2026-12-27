@@ -12,6 +12,7 @@ import {
 import type { StorageVariantRow } from "@openbase/contracts";
 import {
   AlertTriangle,
+  Copy,
   Layers,
   Link2,
   PackagePlus,
@@ -51,6 +52,7 @@ export interface StorageVariantsTableProps {
   readonly onToggleExpand: (variantId: string) => void;
   readonly onAdjustStock: (row: StorageVariantRow) => void;
   readonly onConnectOffer: (row: StorageVariantRow) => void;
+  readonly onDuplicateVariant?: (row: StorageVariantRow) => void;
   readonly renderExpandedRow?: (row: StorageVariantRow) => ReactNode;
 }
 
@@ -68,6 +70,7 @@ export function StorageVariantsTable({
   onToggleExpand,
   onAdjustStock,
   onConnectOffer,
+  onDuplicateVariant,
   renderExpandedRow,
 }: StorageVariantsTableProps) {
   const t = useTranslations("products");
@@ -292,6 +295,16 @@ export function StorageVariantsTable({
                 {
                   id: "actions",
                   items: [
+                    ...(canWriteInventory && onDuplicateVariant
+                      ? [
+                          {
+                            id: "duplicate-variant",
+                            label: t("expandedRow.duplicateVariant"),
+                            icon: <Copy aria-hidden="true" className="size-4" />,
+                            onSelect: () => onDuplicateVariant(v),
+                          },
+                        ]
+                      : []),
                     {
                       id: "connect-offer",
                       label: t("expandedRow.connectOffer"),
@@ -326,6 +339,7 @@ export function StorageVariantsTable({
       expandedVariantId,
       onAdjustStock,
       onConnectOffer,
+      onDuplicateVariant,
       onToggleExpand,
       queryClient,
       t,
@@ -354,6 +368,7 @@ export function StorageVariantsTable({
           onRowSelectionChange={onRowSelectionChange}
           onAdjustStock={onAdjustStock}
           onConnectOffer={onConnectOffer}
+          onDuplicateVariant={onDuplicateVariant}
         />
       </div>
 
