@@ -1487,7 +1487,7 @@
       "soldCount": "{count} sold",
       "outOfStockLabel": "Out of stock",
       "daysLeft": "~{days} d. left",
-      "offersCount": "{count} offers",
+      "offersCount": "{count, plural, one {# offer} other {# offers}}",
       "planDeliveryAction": "Plan delivery",
       "columns": {
         "variant": "Variant",

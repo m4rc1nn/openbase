@@ -111,7 +111,7 @@ export function StorageVariantsTable({
           const setsCount = v.usedInBundlesCount;
 
           return (
-            <div className="flex min-w-0 max-w-[230px] items-center gap-2.5 xl:max-w-[260px] 2xl:max-w-sm">
+            <div className="flex min-w-0 max-w-[205px] items-center gap-2.5 xl:max-w-[225px] 2xl:max-w-sm">
               <EntityThumbnail
                 src={v.imageUrl ?? v.productImageUrl}
                 alt={displayTitle}

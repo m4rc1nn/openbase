@@ -1487,7 +1487,7 @@
       "soldCount": "{count} sprzed.",
       "outOfStockLabel": "Brak na stanie",
       "daysLeft": "~{days} dni zapasu",
-      "offersCount": "{count} ofert",
+      "offersCount": "{count, plural, one {# oferta} few {# oferty} many {# ofert} other {# oferty}}",
       "planDeliveryAction": "Zaplanuj dostawę",
       "columns": {
         "variant": "Wariant",
