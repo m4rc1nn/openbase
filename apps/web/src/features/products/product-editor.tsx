@@ -39,6 +39,7 @@ import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -117,9 +118,20 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState(false);
   const [pendingDeleteVariant, setPendingDeleteVariant] =
     useState<ProductVariant | null>(null);
+  const [variantFilter, setVariantFilter] = useState("");
+  const [variantFormDirty, setVariantFormDirty] = useState(false);
 
   const urlVariantId = searchParams.get("variantId");
   const activeTab = parseTabParam(searchParams.get("tab"));
+
+  useEffect(() => {
+    if (!variantFormDirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [variantFormDirty]);
 
   const product = detailQuery.data?.product;
   const standardVariants = useMemo(
@@ -129,6 +141,16 @@ export function ProductEditor({ productId }: ProductEditorProps) {
       ),
     [product?.variants],
   );
+  const filteredSidebarVariants = useMemo(() => {
+    const query = variantFilter.trim().toLowerCase();
+    if (!query) return standardVariants;
+    return standardVariants.filter(
+      (v) =>
+        v.name.toLowerCase().includes(query) ||
+        v.sku.toLowerCase().includes(query) ||
+        (v.ean?.toLowerCase().includes(query) ?? false),
+    );
+  }, [standardVariants, variantFilter]);
   const requestedVariant = useMemo(() => {
     if (!product || !urlVariantId) {
       return null;
@@ -181,6 +203,20 @@ export function ProductEditor({ productId }: ProductEditorProps) {
     readonly variantId?: string;
     readonly tab?: ActiveTab;
   }) => {
+    const isSwitchingAway =
+      (patch.variantId && patch.variantId !== activeVariant?.id) ||
+      (patch.tab && patch.tab !== activeTab);
+    if (
+      isSwitchingAway &&
+      activeTab === "details" &&
+      variantFormDirty &&
+      !window.confirm(t("unsavedVariantConfirm"))
+    ) {
+      return;
+    }
+    if (patch.variantId && patch.variantId !== activeVariant?.id) {
+      setVariantFormDirty(false);
+    }
     const next = new URLSearchParams(searchParams.toString());
     if (patch.variantId) {
       next.set("variantId", patch.variantId);
@@ -280,7 +316,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                     type="button"
                     variant="outline"
                     size="icon-sm"
-                    aria-label={tProducts("columns.status")}
+                    aria-label={t("productActionsAria")}
                   />
                 }
               >
@@ -332,8 +368,8 @@ export function ProductEditor({ productId }: ProductEditorProps) {
       <ProductCoreCard product={product} />
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="h-fit min-w-0 lg:col-span-4 xl:col-span-3">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+        <Card className="flex h-fit min-w-0 flex-col lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:col-span-4 xl:col-span-3">
+          <CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 pb-3">
             <CardTitle className="text-base">
               {t("variants")} ({standardVariants.length})
             </CardTitle>
@@ -347,8 +383,21 @@ export function ProductEditor({ productId }: ProductEditorProps) {
             </Button>
           </CardHeader>
 
-          <CardContent className="space-y-1.5">
-            {standardVariants.map((variant) => {
+          {standardVariants.length > 6 ? (
+            <div className="shrink-0 px-4 pb-2">
+              <Input
+                type="search"
+                value={variantFilter}
+                onChange={(e) => setVariantFilter(e.target.value)}
+                placeholder={t("filterVariantsPlaceholder")}
+                aria-label={t("filterVariantsPlaceholder")}
+                className="h-8 text-xs"
+              />
+            </div>
+          ) : null}
+
+          <CardContent className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
+            {filteredSidebarVariants.map((variant) => {
               const isSelected = activeVariant?.id === variant.id;
               return (
                 <button
@@ -494,7 +543,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={tExpanded("deleteVariant")}
+                          aria-label={t("variantActionsAria")}
                         />
                       }
                     >
@@ -589,11 +638,13 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                       idPrefix={`workspace-var-${activeVariant.id}`}
                       submitLabel={t("save")}
                       pendingLabel={t("saving")}
+                      onDirtyChange={setVariantFormDirty}
                       onSubmit={async (values) => {
                         await updateVariantMutation.mutateAsync({
                           variantId: activeVariant.id,
                           payload: values.updatePayload,
                         });
+                        setVariantFormDirty(false);
                         toast.success(tProducts("toasts.variantUpdatedTitle"));
                       }}
                     />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DeliveryStatus, type DeliveryDetail } from "@openbase/contracts";
@@ -9,12 +9,13 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  MoreHorizontal,
   RefreshCw,
   Save,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
@@ -26,6 +27,7 @@ import {
   StatusBadge,
   mapDeliveryStatusTone,
 } from "@/components/openbase/status-badge";
+import { StickyActionBar } from "@/components/openbase/sticky-action-bar";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,8 +39,15 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
+import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import {
   computeStockDeltaSummary,
@@ -49,6 +58,7 @@ import {
 } from "./delivery-editor-helpers";
 import {
   DeliveryItemsEditor,
+  computeDeliveryDraftTotal,
   parseOptionalPriceInput,
   type DeliveryLineDraft,
 } from "./delivery-items-editor";
@@ -130,6 +140,7 @@ function EditDeliveryBody({
   readonly onReload: () => void;
 }) {
   const t = useTranslations("deliveries");
+  const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -224,6 +235,21 @@ function EditDeliveryBody({
     supplierName,
     updateVariantPurchasePrices,
   ]);
+
+  const totalUnits = useMemo(
+    () => lines.reduce((sum, line) => sum + line.quantity, 0),
+    [lines],
+  );
+  const draftTotal = useMemo(() => computeDeliveryDraftTotal(lines), [lines]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
 
   const canDelete =
     canWriteInventory && (isDraft || delivery.consumedQuantity === 0);
@@ -355,12 +381,8 @@ function EditDeliveryBody({
   return (
     <form
       onSubmit={(event) => {
+        // Prevent implicit Enter in row inputs from posting live stock receipts.
         event.preventDefault();
-        if (isDraft && canReceiveDeliveries) {
-          void handleReceive();
-        } else {
-          void handleSave();
-        }
       }}
       className="space-y-4"
     >
@@ -379,6 +401,7 @@ function EditDeliveryBody({
               : t("editDraftDescription")
             : t("editDeliveryDescription")
         }
+        hideDescriptionOnMobile
         backHref="/deliveries"
         backLabel={t("backToDeliveries")}
         actions={
@@ -390,89 +413,40 @@ function EditDeliveryBody({
               )}
             />
             {canWriteInventory ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canDelete || isBusy}
-                title={!canDelete ? t("deleteDisabledConsumed") : undefined}
-                onClick={() => {
-                  deleteMutation.reset();
-                  setConfirmDeleteOpen(true);
-                }}
-              >
-                <Trash2 aria-hidden="true" className="size-3.5" />
-                <span>{isDraft ? t("deleteDraft") : t("deleteDelivery")}</span>
-              </Button>
-            ) : null}
-
-            {isDraft ? (
-              <>
-                {canWriteInventory ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!isDirty || isBusy}
-                    onClick={() => void handleSave()}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t("columns.actions")}
+                    />
+                  }
+                >
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={!canDelete || isBusy}
+                    title={!canDelete ? t("deleteDisabledConsumed") : undefined}
+                    onClick={() => {
+                      deleteMutation.reset();
+                      setConfirmDeleteOpen(true);
+                    }}
                   >
-                    {updateMutation.isPending ? (
-                      <Loader2
-                        aria-hidden="true"
-                        className="size-3.5 animate-spin"
-                      />
-                    ) : (
-                      <Save aria-hidden="true" className="size-3.5" />
-                    )}
+                    <Trash2 aria-hidden="true" className="size-4" />
                     <span>
-                      {updateMutation.isPending
-                        ? t("savingDraft")
-                        : t("saveDraftEdit")}
+                      {isDraft ? t("deleteDraft") : t("deleteDelivery")}
                     </span>
-                  </Button>
-                ) : null}
-                {canReceiveDeliveries ? (
-                  <Button type="submit" size="sm" disabled={isBusy}>
-                    {receiveMutation.isPending ? (
-                      <Loader2
-                        aria-hidden="true"
-                        className="size-3.5 animate-spin"
-                      />
-                    ) : (
-                      <CheckCircle2 aria-hidden="true" className="size-3.5" />
-                    )}
-                    <span>
-                      {receiveMutation.isPending
-                        ? t("receivingIntoStorage")
-                        : t("receiveIntoStorage")}
-                    </span>
-                  </Button>
-                ) : null}
-              </>
-            ) : (
-              <Button type="submit" size="sm" disabled={!isDirty || isBusy}>
-                {updateMutation.isPending ? (
-                  <Loader2
-                    aria-hidden="true"
-                    className="size-3.5 animate-spin"
-                  />
-                ) : (
-                  <Save aria-hidden="true" className="size-3.5" />
-                )}
-                <span>
-                  {updateMutation.isPending ? t("savingEdit") : t("saveEdit")}
-                </span>
-              </Button>
-            )}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </>
         }
       />
-
-      {isDirty ? (
-        <div className="text-xs text-muted-foreground">
-          {t("unsavedChangesHint")}
-        </div>
-      ) : null}
 
       {validationError ? (
         <div
@@ -573,7 +547,7 @@ function EditDeliveryBody({
 
       <Card>
         <CardContent className="space-y-3 pt-5">
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-1">
               <label
                 htmlFor="delivery-supplier"
@@ -663,21 +637,122 @@ function EditDeliveryBody({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="gap-0 pb-0">
         <CardHeader className="pb-3">
           <CardTitle className="text-base">{t("itemsCardTitle")}</CardTitle>
           <CardDescription>{t("itemsCardDescription")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           <DeliveryItemsEditor
             value={lines}
             onChange={setLines}
             isEditMode={!isDraft}
             isReceiveMode={isDraft}
             disabled={isBusy}
+            hideFooterSummary
           />
         </CardContent>
       </Card>
+
+      <StickyActionBar
+        ariaLabel={t("itemsCardTitle")}
+        summary={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium tabular-nums">
+            <span className="text-muted-foreground">
+              {t("summary.lines", { count: lines.length })}
+            </span>
+            <span className="text-foreground">
+              {t("summary.totalUnits", { count: totalUnits })}
+            </span>
+            {draftTotal ? (
+              <span className="text-sm font-semibold text-foreground">
+                {t("summary.totalCost", {
+                  amount: formatMoney(
+                    draftTotal.total,
+                    draftTotal.currency,
+                    locale,
+                  ),
+                })}
+              </span>
+            ) : null}
+          </div>
+        }
+        statusNotice={
+          validationError ? (
+            <span className="text-xs font-medium text-destructive">
+              {validationError}
+            </span>
+          ) : isDirty ? (
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              {t("unsavedChangesHint")}
+            </span>
+          ) : null
+        }
+        secondaryActions={
+          isDraft && canWriteInventory ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!isDirty || isBusy}
+              onClick={() => void handleSave()}
+            >
+              {updateMutation.isPending ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <Save aria-hidden="true" className="size-3.5" />
+              )}
+              <span>
+                {updateMutation.isPending
+                  ? t("savingDraft")
+                  : t("saveDraftEdit")}
+              </span>
+            </Button>
+          ) : null
+        }
+        primaryActions={
+          isDraft ? (
+            canReceiveDeliveries ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => void handleReceive()}
+              >
+                {receiveMutation.isPending ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin"
+                  />
+                ) : (
+                  <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                )}
+                <span>
+                  {receiveMutation.isPending
+                    ? t("receivingIntoStorage")
+                    : t("receiveIntoStorage")}
+                </span>
+              </Button>
+            ) : null
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!isDirty || isBusy}
+              onClick={() => void handleSave()}
+            >
+              {updateMutation.isPending ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <Save aria-hidden="true" className="size-3.5" />
+              )}
+              <span>
+                {updateMutation.isPending ? t("savingEdit") : t("saveEdit")}
+              </span>
+            </Button>
+          )
+        }
+      />
 
       <ConfirmActionDialog
         open={confirmDeleteOpen}

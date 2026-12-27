@@ -60,7 +60,7 @@ function VariantFormDialogBody({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <DialogHeader>
         <DialogTitle>
           {isDuplicate ? t("duplicateTitle") : t("createTitle")}
@@ -89,6 +89,7 @@ function VariantFormDialogBody({
         submitLabel={isDuplicate ? t("duplicateSubmit") : t("createSubmit")}
         pendingLabel={t("creating")}
         cancelLabel={tCommon("cancel")}
+        stickyDialogLayout
         onCancel={onClose}
         onSubmit={handleSubmit}
       />
@@ -108,7 +109,7 @@ export function VariantFormDialog({
 }: VariantFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent layout="sticky" className="sm:max-w-2xl">
         {open ? (
           <VariantFormDialogBody
             productId={productId}

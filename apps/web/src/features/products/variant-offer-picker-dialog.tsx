@@ -287,36 +287,33 @@ function VariantOfferPickerBody({
       : productName;
 
   const contextStrip = (
-    <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
-      <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs">
+      <div className="flex min-w-0 items-center gap-2">
         <EntityThumbnail
           src={variant.imageUrl ?? productImageUrl}
           alt={variant.name}
           size="sm"
         />
-        <div className="min-w-0">
-          <div
-            className="truncate font-medium text-foreground"
-            title={displayVariantTitle}
-          >
-            {displayVariantTitle}
-          </div>
-          <div
-            translate="no"
-            className="truncate font-mono text-[11px] text-muted-foreground"
-          >
-            SKU: {variant.sku}
-            {variant.ean ? ` · EAN: ${variant.ean}` : ""}
-          </div>
-        </div>
+        <span
+          className="truncate font-medium text-foreground"
+          title={displayVariantTitle}
+        >
+          {displayVariantTitle}
+        </span>
+        <span
+          translate="no"
+          className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline"
+        >
+          SKU: {variant.sku}
+        </span>
       </div>
-      <div className="shrink-0 text-right tabular-nums">
-        <div className="font-medium text-foreground">
+      <div className="flex shrink-0 items-center gap-2 tabular-nums">
+        <span className="font-medium text-foreground">
           {formatMoney(variant.priceGross, variant.currency, locale)}
-        </div>
-        <div className="text-[11px] text-muted-foreground">
+        </span>
+        <span className="text-[11px] text-muted-foreground">
           {tProducts("columns.sellable")}: {variant.totalSellable}
-        </div>
+        </span>
       </div>
     </div>
   );

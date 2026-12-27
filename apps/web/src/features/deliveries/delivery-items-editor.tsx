@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { PackageSearch, Plus, Search, X } from "lucide-react";
+import { Loader2, PackageSearch, Plus, Search, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   MAX_DELIVERY_ITEMS,
@@ -40,6 +40,7 @@ export interface DeliveryItemsEditorProps {
   readonly isEditMode?: boolean;
   readonly isReceiveMode?: boolean;
   readonly disabled?: boolean;
+  readonly hideFooterSummary?: boolean;
 }
 
 export function DeliveryItemsEditor({
@@ -48,6 +49,7 @@ export function DeliveryItemsEditor({
   isEditMode = false,
   isReceiveMode = false,
   disabled = false,
+  hideFooterSummary = false,
 }: DeliveryItemsEditorProps) {
   const t = useTranslations("deliveries");
   const tCommon = useTranslations("common");
@@ -271,12 +273,16 @@ export function DeliveryItemsEditor({
 
   const totalUnits = value.reduce((sum, line) => sum + line.quantity, 0);
   const draftTotal = useMemo(() => computeDeliveryDraftTotal(value), [value]);
+  const existingVariantIds = useMemo(
+    () => new Set(value.map((line) => line.variantId)),
+    [value],
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 w-full sm:min-w-[240px] sm:flex-1">
+    <div className={hideFooterSummary ? "space-y-3" : "space-y-4"}>
+      <div className={hideFooterSummary ? "space-y-2 px-5 pb-3" : "space-y-2"}>
+        <div className="flex flex-nowrap items-center gap-2">
+          <div className="relative min-w-0 flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -293,7 +299,7 @@ export function DeliveryItemsEditor({
               placeholder={t("addSearchPlaceholder")}
               aria-label={t("addSearchPlaceholder")}
               disabled={isLocked || isLookingUpBarcode}
-              className="bg-background pr-8 pl-9"
+              className="h-9 bg-background pr-8 pl-9"
             />
             {search ? (
               <button
@@ -313,11 +319,14 @@ export function DeliveryItemsEditor({
           <Button
             type="button"
             variant="outline"
+            size="sm"
+            className="h-9 shrink-0"
             disabled={isLocked}
+            aria-label={t("browseStorage")}
             onClick={() => setPickerOpen(true)}
           >
             <PackageSearch aria-hidden="true" className="size-4" />
-            <span>{t("browseStorage")}</span>
+            <span className="hidden sm:inline">{t("browseStorage")}</span>
           </Button>
         </div>
 
@@ -348,12 +357,15 @@ export function DeliveryItemsEditor({
                   </Button>
                 }
               />
+            ) : productsQuery.isPending ? (
+              <div className="flex items-center gap-2 px-1 py-2 text-xs text-muted-foreground">
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                <span>{tCommon("loading")}</span>
+              </div>
             ) : candidateProducts.length === 0 ? (
-              !productsQuery.isPending ? (
-                <p className="px-1 py-2 text-xs text-muted-foreground">
-                  {t("noMatchingProducts")}
-                </p>
-              ) : null
+              <p className="px-1 py-2 text-xs text-muted-foreground">
+                {t("noMatchingProducts")}
+              </p>
             ) : (
               <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                 {candidateProducts.map(({ product, variants }) => (
@@ -461,7 +473,13 @@ export function DeliveryItemsEditor({
       </div>
 
       {value.length >= 2 ? (
-        <details className="rounded-lg border bg-muted/20 px-3 py-2 text-xs">
+        <details
+          className={
+            hideFooterSummary
+              ? "mx-5 rounded-lg border bg-muted/20 px-3 py-2 text-xs"
+              : "rounded-lg border bg-muted/20 px-3 py-2 text-xs"
+          }
+        >
           <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
             {t("bulkHelpers.toggle")}
           </summary>
@@ -523,20 +541,32 @@ export function DeliveryItemsEditor({
       ) : null}
 
       {value.length === 0 ? (
-        <div className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+        <div
+          className={
+            hideFooterSummary
+              ? "border-t border-dashed px-5 py-10 text-center text-sm text-muted-foreground"
+              : "rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground"
+          }
+        >
           {t("emptyItems")}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
+        <div
+          className={
+            hideFooterSummary
+              ? "overflow-hidden border-t"
+              : "overflow-hidden rounded-lg border bg-card"
+          }
+        >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-sm">
+            <table className="w-full min-w-[680px] border-collapse text-sm">
               <thead>
-                <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
+                <tr className="sticky top-0 z-10 border-b bg-muted/60 text-left text-xs font-medium text-muted-foreground backdrop-blur">
                   <th className="px-4 py-2.5">{t("line.variant")}</th>
-                  <th className="px-3 py-2.5">{t("line.quantity")}</th>
-                  <th className="px-3 py-2.5">{t("line.expiryDate")}</th>
-                  <th className="px-3 py-2.5">{t("line.unitPrice")}</th>
-                  <th className="px-3 py-2.5 text-right">
+                  <th className="px-2.5 py-2.5">{t("line.quantity")}</th>
+                  <th className="px-2.5 py-2.5">{t("line.expiryDate")}</th>
+                  <th className="px-2.5 py-2.5">{t("line.unitPrice")}</th>
+                  <th className="px-2.5 py-2.5 text-right">
                     {t("line.subtotal")}
                   </th>
                   <th className="w-px px-3 py-2.5">
@@ -545,10 +575,11 @@ export function DeliveryItemsEditor({
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {value.map((line) => (
+                {value.map((line, index) => (
                   <DeliveryItemRow
                     key={line.localKey}
                     line={line}
+                    rowIndex={index}
                     isEditMode={isEditMode}
                     isReceiveMode={isReceiveMode}
                     disabled={disabled}
@@ -562,25 +593,27 @@ export function DeliveryItemsEditor({
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 px-4 py-2.5 text-xs font-medium tabular-nums">
-            <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
-              <span>{t("summary.lines", { count: value.length })}</span>
-              <span className="text-foreground">
-                {t("summary.totalUnits", { count: totalUnits })}
-              </span>
+          {hideFooterSummary ? null : (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 px-4 py-2.5 text-xs font-medium tabular-nums">
+              <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+                <span>{t("summary.lines", { count: value.length })}</span>
+                <span className="text-foreground">
+                  {t("summary.totalUnits", { count: totalUnits })}
+                </span>
+              </div>
+              {draftTotal ? (
+                <span className="text-sm font-semibold text-foreground">
+                  {t("summary.totalCost", {
+                    amount: formatMoney(
+                      draftTotal.total,
+                      draftTotal.currency,
+                      locale,
+                    ),
+                  })}
+                </span>
+              ) : null}
             </div>
-            {draftTotal ? (
-              <span className="text-sm font-semibold text-foreground">
-                {t("summary.totalCost", {
-                  amount: formatMoney(
-                    draftTotal.total,
-                    draftTotal.currency,
-                    locale,
-                  ),
-                })}
-              </span>
-            ) : null}
-          </div>
+          )}
         </div>
       )}
 
@@ -588,6 +621,7 @@ export function DeliveryItemsEditor({
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         remainingCapacity={Math.max(0, MAX_DELIVERY_ITEMS - value.length)}
+        existingVariantIds={existingVariantIds}
         onAddVariants={(entries) => {
           const toAdd = entries
             .slice(0, Math.max(0, MAX_DELIVERY_ITEMS - value.length))

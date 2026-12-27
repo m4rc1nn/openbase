@@ -37,7 +37,8 @@
     "sidebarDescription": "Menu główne aplikacji.",
     "signOutAllFallbackError": "Nie udało się wylogować ze wszystkich urządzeń. Spróbuj ponownie.",
     "showPassword": "Pokaż hasło",
-    "hidePassword": "Ukryj hasło"
+    "hidePassword": "Ukryj hasło",
+    "loading": "Ładowanie…"
   },
   "entityPicker": {
     "loading": "Ładowanie wyników…",
@@ -1054,7 +1055,7 @@
     },
     "bulkEdit": {
       "pageTitle": "Zbiorcza edycja produktów",
-      "pageSubtitle": "Edytuj dane główne produktów lub warianty i stany magazynowe w dynamicznym widoku arkusza.",
+      "pageSubtitle": "Edytuj zaznaczone produkty lub warianty w tabeli i zapisz wszystkie zmiany naraz.",
       "backToProducts": "Wróć do Produktów",
       "modifiedCount": "Zmodyfikowano {modified} z {total} wierszy",
       "revertAll": "Cofnij wszystko",
@@ -1317,7 +1318,11 @@
         "stock": "Stan i historia",
         "offers": "Powiązane oferty ({count})",
         "sets": "Zestawy ({count})"
-      }
+      },
+      "productActionsAria": "Akcje produktu",
+      "variantActionsAria": "Akcje wariantu",
+      "filterVariantsPlaceholder": "Filtruj warianty…",
+      "unsavedVariantConfirm": "Masz niezapisane zmiany w tym wariancie. Odrzucić je?"
     },
     "setsTab": {
       "heading": "Zestawy zawierające ten wariant",
@@ -1782,7 +1787,8 @@
     "revertRowAria": "Cofnij zmiany dla {title}",
     "selectionLimitTitle": "Zaznaczono zbyt wiele pozycji",
     "selectionLimitDescription": "Zaznacz maksymalnie {max} pozycji do jednorazowej edycji.",
-    "prepareErrorTitle": "Nie udało się otworzyć edytora zbiorczego"
+    "prepareErrorTitle": "Nie udało się otworzyć edytora zbiorczego",
+    "dirtySummary": "{count, plural, =0 {Brak niezapisanych zmian} one {Zmieniono # pozycję} few {Zmieniono # pozycje} many {Zmieniono # pozycji} other {Zmieniono # pozycji}}"
   },
   "auth": {
     "roles": {
@@ -1977,7 +1983,9 @@
         "stockCorrection": "Korekta stanu",
         "damaged": "Uszkodzenie",
         "customerReturn": "Zwrot od klienta"
-      }
+      },
+      "previewChange": "Na magazynie: {onHandBefore} → {onHandAfter} · Dostępne: {sellableBefore} → {sellableAfter}",
+      "belowReservedWarning": "Nowy stan jest niższy niż zarezerwowana ilość ({reserved}). Dostępny stan wyniesie 0."
     }
   },
   "bundles": {
@@ -2081,7 +2089,7 @@
     },
     "bulkEdit": {
       "pageTitle": "Zbiorcza edycja zestawów",
-      "pageSubtitle": "Edytuj nazwy zestawów, SKU, EAN oraz status w dynamicznym widoku arkusza.",
+      "pageSubtitle": "Edytuj zaznaczone zestawy w tabeli i zapisz wszystkie zmiany naraz.",
       "emptySelectionTitle": "Nie wybrano zestawów",
       "emptySelectionDescription": "Zaznacz jeden lub więcej zestawów, aby otworzyć je w edytorze zbiorczym.",
       "backToSets": "Wróć do Zestawów",
@@ -2137,7 +2145,8 @@
     "bottleneckBanner": "Dostępność ogranicza: {name} ({stock} szt. na stanie).",
     "pairFilterAll": "Wszystkie",
     "pairFilterProducts": "Produkty",
-    "pairFilterSets": "Zestawy"
+    "pairFilterSets": "Zestawy",
+    "actionsAria": "Akcje zestawu"
   },
   "deliveries": {
     "pageTitle": "Dostawy",
@@ -2239,7 +2248,9 @@
       "empty": "Brak aktywnych wariantów fizycznych pasujących do filtrów.",
       "addSelected": "Dodaj zaznaczone ({count})",
       "stockLabel": "Stan: {count}",
-      "loadErrorTitle": "Nie udało się załadować wariantów z magazynu"
+      "loadErrorTitle": "Nie udało się załadować wariantów z magazynu",
+      "alreadyInDelivery": "W dostawie",
+      "limitReached": "Osiągnięto limit pozycji w tej dostawie."
     },
     "addAllVariants": "Dodaj wszystkie warianty ({count})",
     "addVariant": "Dodaj",

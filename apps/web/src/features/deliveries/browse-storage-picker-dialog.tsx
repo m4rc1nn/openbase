@@ -15,6 +15,7 @@ import {
   useDebouncedValue,
 } from "@/components/openbase/entity-picker-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -25,6 +26,7 @@ export interface BrowseStoragePickerDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly remainingCapacity: number;
+  readonly existingVariantIds?: ReadonlySet<string>;
   readonly onAddVariants: (
     entries: readonly {
       readonly product: ProductSummary;
@@ -37,6 +39,7 @@ export function BrowseStoragePickerDialog({
   open,
   onOpenChange,
   remainingCapacity,
+  existingVariantIds,
   onAddVariants,
 }: BrowseStoragePickerDialogProps) {
   const t = useTranslations("deliveries");
@@ -144,23 +147,30 @@ export function BrowseStoragePickerDialog({
           errorTitle={t("picker.loadErrorTitle")}
           emptyState={t("picker.empty")}
           filters={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={!lowStockOnly ? "default" : "outline"}
-                onClick={() => setLowStockOnly(false)}
-              >
-                {t("picker.allStockFilter")}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={lowStockOnly ? "default" : "outline"}
-                onClick={() => setLowStockOnly(true)}
-              >
-                {t("picker.lowStockFilter")}
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={!lowStockOnly ? "default" : "outline"}
+                  onClick={() => setLowStockOnly(false)}
+                >
+                  {t("picker.allStockFilter")}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={lowStockOnly ? "default" : "outline"}
+                  onClick={() => setLowStockOnly(true)}
+                >
+                  {t("picker.lowStockFilter")}
+                </Button>
+              </div>
+              {remainingCapacity <= 0 ? (
+                <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                  {t("picker.limitReached")}
+                </span>
+              ) : null}
             </div>
           }
           footer={
@@ -219,6 +229,14 @@ export function BrowseStoragePickerDialog({
                       <span translate="no" className="font-mono">
                         {variant.ean}
                       </span>
+                    ) : null}
+                    {existingVariantIds?.has(variant.id) ? (
+                      <Badge
+                        variant="secondary"
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {t("picker.alreadyInDelivery")}
+                      </Badge>
                     ) : null}
                   </>
                 }

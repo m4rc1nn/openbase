@@ -29,6 +29,7 @@ export interface VariantParametersEditorProps {
   readonly showErrors: boolean;
   readonly onChange: (rows: VariantParameterEditorRow[]) => void;
   readonly idPrefix: string;
+  readonly hideHeading?: boolean;
 }
 
 export function VariantParametersEditor({
@@ -37,6 +38,7 @@ export function VariantParametersEditor({
   showErrors,
   onChange,
   idPrefix,
+  hideHeading = false,
 }: VariantParametersEditorProps) {
   const t = useTranslations("products.variantParameters");
 
@@ -94,9 +96,11 @@ export function VariantParametersEditor({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-foreground">
-            {t("heading")}
-          </div>
+          {hideHeading ? null : (
+            <div className="text-xs font-semibold text-foreground">
+              {t("heading")}
+            </div>
+          )}
           <p className="text-[11px] text-muted-foreground">{t("hint")}</p>
         </div>
         <Button
@@ -122,10 +126,10 @@ export function VariantParametersEditor({
         </p>
       ) : (
         <div className="space-y-2">
-          <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_2rem] gap-2 px-0.5 text-[11px] font-medium text-muted-foreground sm:grid">
-            <span>{t("columns.key")}</span>
+          <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_2rem] gap-2 px-0.5 text-[11px] font-medium text-muted-foreground sm:grid">
             <span>{t("columns.name")}</span>
             <span>{t("columns.value")}</span>
+            <span>{t("columns.key")}</span>
             <span className="sr-only">{t("removeAria")}</span>
           </div>
 
@@ -139,31 +143,15 @@ export function VariantParametersEditor({
             return (
               <div
                 key={row.id}
-                className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/15 p-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_2rem] sm:items-start sm:border-0 sm:bg-transparent sm:p-0"
+                className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/15 p-2.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_2rem] sm:items-start sm:border-0 sm:bg-transparent sm:p-0"
               >
                 <div className="space-y-1">
-                  <Input
-                    id={`${idPrefix}-param-key-${idx}`}
-                    aria-label={t("columns.key")}
-                    placeholder={t("placeholders.key")}
-                    value={row.key}
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={Boolean(keyError)}
-                    onChange={(e) => handleKeyChange(row.id, e.target.value)}
-                    className={cn(
-                      "h-8 font-mono text-xs",
-                      keyError && "border-destructive",
-                    )}
-                  />
-                  {keyError ? (
-                    <p className="text-[11px] text-destructive">
-                      {t(`errors.${keyError}`)}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1">
+                  <label
+                    htmlFor={`${idPrefix}-param-name-${idx}`}
+                    className="block text-[11px] font-medium text-muted-foreground sm:hidden"
+                  >
+                    {t("columns.name")}
+                  </label>
                   <Input
                     id={`${idPrefix}-param-name-${idx}`}
                     aria-label={t("columns.name")}
@@ -185,6 +173,12 @@ export function VariantParametersEditor({
                 </div>
 
                 <div className="space-y-1">
+                  <label
+                    htmlFor={`${idPrefix}-param-val-${idx}`}
+                    className="block text-[11px] font-medium text-muted-foreground sm:hidden"
+                  >
+                    {t("columns.value")}
+                  </label>
                   <Input
                     id={`${idPrefix}-param-val-${idx}`}
                     aria-label={t("columns.value")}
@@ -201,6 +195,34 @@ export function VariantParametersEditor({
                   {valueError ? (
                     <p className="text-[11px] text-destructive">
                       {t(`errors.${valueError}`)}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${idPrefix}-param-key-${idx}`}
+                    className="block text-[11px] font-medium text-muted-foreground sm:hidden"
+                  >
+                    {t("columns.key")}
+                  </label>
+                  <Input
+                    id={`${idPrefix}-param-key-${idx}`}
+                    aria-label={t("columns.key")}
+                    placeholder={t("placeholders.key")}
+                    value={row.key}
+                    spellCheck={false}
+                    autoComplete="off"
+                    aria-invalid={Boolean(keyError)}
+                    onChange={(e) => handleKeyChange(row.id, e.target.value)}
+                    className={cn(
+                      "h-8 font-mono text-xs text-muted-foreground",
+                      keyError && "border-destructive text-foreground",
+                    )}
+                  />
+                  {keyError ? (
+                    <p className="text-[11px] text-destructive">
+                      {t(`errors.${keyError}`)}
                     </p>
                   ) : null}
                 </div>

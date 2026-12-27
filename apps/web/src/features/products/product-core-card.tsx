@@ -110,8 +110,8 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
               />
             ) : null}
 
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-1 lg:col-span-2">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1">
                 <label htmlFor="page-prod-name" className="text-xs font-medium">
                   {tProducts("form.name")}
                 </label>
@@ -140,7 +140,7 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
                 />
               </div>
 
-              <div className="space-y-1 md:col-span-2">
+              <div className="space-y-1">
                 <label
                   htmlFor="page-prod-image"
                   className="text-xs font-medium"
@@ -159,7 +159,7 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
                 />
               </div>
 
-              <div className="space-y-1 md:col-span-2">
+              <div className="space-y-1">
                 <label htmlFor="page-prod-desc" className="text-xs font-medium">
                   {t("descriptionLabel")}
                 </label>

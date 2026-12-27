@@ -37,7 +37,8 @@
     "sidebarDescription": "Main application menu.",
     "signOutAllFallbackError": "Could not sign out all devices. Please try again.",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "loading": "Loading…"
   },
   "entityPicker": {
     "loading": "Loading results…",
@@ -1054,7 +1055,7 @@
     },
     "bulkEdit": {
       "pageTitle": "Bulk Edit Products",
-      "pageSubtitle": "Edit shared product details or variants and stock in a spreadsheet view.",
+      "pageSubtitle": "Edit selected products or variants in a table and save all changes at once.",
       "backToProducts": "Back to Products",
       "modifiedCount": "{modified} of {total} row(s) modified",
       "revertAll": "Revert all",
@@ -1196,7 +1197,7 @@
     },
     "variantParameters": {
       "heading": "Optional Parameters",
-      "hint": "Add arbitrary KEY -> NAME -> VALUE attributes tailored to this item (starts empty).",
+      "hint": "Add details like color, size, or material.",
       "addButton": "Add parameter",
       "empty": "No custom parameters added yet.",
       "removeAria": "Remove parameter",
@@ -1317,7 +1318,11 @@
         "stock": "Stock & History",
         "offers": "Connected Offers ({count})",
         "sets": "Sets ({count})"
-      }
+      },
+      "productActionsAria": "Product actions",
+      "variantActionsAria": "Variant actions",
+      "filterVariantsPlaceholder": "Filter variants…",
+      "unsavedVariantConfirm": "You have unsaved changes to this variant. Discard them?"
     },
     "setsTab": {
       "heading": "Sets containing this variant",
@@ -1782,7 +1787,8 @@
     "revertRowAria": "Revert changes for {title}",
     "selectionLimitTitle": "Too many items selected",
     "selectionLimitDescription": "Select up to {max} items for bulk editing at once.",
-    "prepareErrorTitle": "Could not open bulk editor"
+    "prepareErrorTitle": "Could not open bulk editor",
+    "dirtySummary": "{count, plural, =0 {No unsaved changes} one {# item changed} other {# items changed}}"
   },
   "auth": {
     "roles": {
@@ -1977,7 +1983,9 @@
         "stockCorrection": "Stock correction",
         "damaged": "Damaged",
         "customerReturn": "Customer return"
-      }
+      },
+      "previewChange": "On hand: {onHandBefore} → {onHandAfter} · Available: {sellableBefore} → {sellableAfter}",
+      "belowReservedWarning": "New stock is below reserved quantity ({reserved}). Available stock will be 0."
     }
   },
   "bundles": {
@@ -2081,7 +2089,7 @@
     },
     "bulkEdit": {
       "pageTitle": "Bulk Edit Sets",
-      "pageSubtitle": "Edit set names, SKUs, EANs, and status in a dynamic spreadsheet view.",
+      "pageSubtitle": "Edit selected sets in a table and save all changes at once.",
       "emptySelectionTitle": "No sets selected",
       "emptySelectionDescription": "Select one or more sets to open them in the bulk editor.",
       "backToSets": "Back to Sets",
@@ -2137,7 +2145,8 @@
     "bottleneckBanner": "Availability is limited by {name} ({stock} pcs left in stock).",
     "pairFilterAll": "All",
     "pairFilterProducts": "Products",
-    "pairFilterSets": "Sets"
+    "pairFilterSets": "Sets",
+    "actionsAria": "Set actions"
   },
   "deliveries": {
     "pageTitle": "Deliveries",
@@ -2239,7 +2248,9 @@
       "empty": "No active physical variants match your filters.",
       "addSelected": "Add selected ({count})",
       "stockLabel": "Stock: {count}",
-      "loadErrorTitle": "Could not load storage variants"
+      "loadErrorTitle": "Could not load storage variants",
+      "alreadyInDelivery": "In delivery",
+      "limitReached": "Item limit reached for this delivery."
     },
     "addAllVariants": "Add all variants ({count})",
     "addVariant": "Add",

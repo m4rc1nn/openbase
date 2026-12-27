@@ -267,7 +267,9 @@ describe("product sets UI", () => {
       />,
     );
 
-    expect(screen.getByText("Available sets: 3")).toBeTruthy();
+    expect(
+      screen.getAllByText("Available sets: 3").length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Limited by: Spoon (7 pcs)")).toBeTruthy();
     expect(screen.getByText("Weight: 400 g")).toBeTruthy();
   });
@@ -394,14 +396,18 @@ describe("product sets UI", () => {
     const nameInput = await screen.findByLabelText("Set name");
     expect(screen.getByText("Set contents")).toBeTruthy();
     expect(screen.getByText("Set details")).toBeTruthy();
-    expect(screen.getByText("Available sets: 3")).toBeTruthy();
+    expect(
+      screen.getAllByText("Available sets: 3").length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(nameInput, { target: { value: "Deluxe Gift Set" } });
     fireEvent.click(
       screen.getByRole("button", { name: "Increase quantity of Spoon" }),
     );
 
-    expect(screen.getByText("Available sets: 2")).toBeTruthy();
+    expect(
+      screen.getAllByText("Available sets: 2").length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 

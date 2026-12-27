@@ -488,12 +488,12 @@ describe("BulkEditWorkspace", () => {
     }) as HTMLButtonElement;
     expect(saveDisabledBtn.disabled).toBe(true);
 
-    // Re-enable Category -> original baseline restored, then edit both Name + Category and remove Category
+    // Re-enable Category -> unsaved draft is preserved when toggling visibility off and back on
     fireEvent.click(screen.getByRole("button", { name: "Category" }));
     const restoredCategory = await screen.findByLabelText(
       "Coffee Arabica Category",
     );
-    expect((restoredCategory as HTMLInputElement).value).toBe("Coffee");
+    expect((restoredCategory as HTMLInputElement).value).toBe("Beverages");
 
     fireEvent.change(screen.getByLabelText("Coffee Arabica Product name"), {
       target: { value: "Coffee Arabica Renamed" },
@@ -637,12 +637,12 @@ describe("BulkEditWorkspace", () => {
       ).disabled,
     ).toBe(true);
 
-    // Re-enable Stock (MAIN) -> baseline value 10 is restored
+    // Re-enable Stock (MAIN) -> unsaved draft 25 is preserved
     fireEvent.click(screen.getByRole("button", { name: "In stock" }));
     const restoredStock = await screen.findByLabelText(
       "Apple iPhone 17 Pro In stock",
     );
-    expect((restoredStock as HTMLInputElement).value).toBe("10");
+    expect((restoredStock as HTMLInputElement).value).toBe("25");
     fireEvent.click(screen.getByRole("button", { name: "In stock" }));
 
     // Enter invalid price + valid variantName, then remove Price (gross) -> validation clears and Save works

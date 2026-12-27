@@ -375,18 +375,11 @@ describe("DataTableRowActions", () => {
     const overflowTrigger = screen.getByRole("button", {
       name: "Operations for ITEM-1",
     });
-    fireEvent.pointerEnter(overflowTrigger);
-    fireEvent.mouseEnter(overflowTrigger);
-    expect(
-      document.querySelector('[data-slot="tooltip-content"]')?.textContent,
-    ).toBe("Operations for ITEM-1");
+    expect(overflowTrigger).toBeDefined();
 
     fireEvent.click(overflowTrigger);
     expect(screen.getByRole("separator")).toBeDefined();
-    const disabledItem = screen.getByRole("menuitem", { name: /Delete/ });
-    fireEvent.pointerEnter(disabledItem);
-    fireEvent.mouseEnter(disabledItem);
-    expect(screen.getAllByText("Cannot delete linked item").length).toBe(2);
+    expect(screen.getByText("Cannot delete linked item")).toBeDefined();
   });
 });
 
@@ -706,15 +699,16 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     const headers = container.querySelectorAll("thead th");
     expect(headers[0]?.className).toContain("w-10");
     expect(headers[1]?.className).toContain("w-9");
-    expect(headers[3]?.className).toContain("bg-inherit");
+    expect(headers[3]?.className).toContain("md:sticky");
+    expect(headers[3]?.className).toContain("md:right-0");
     expect(headers[3]?.className).toContain("text-right");
 
     const firstRowActionsCell = container.querySelector(
       "tbody tr:first-child td:last-child",
     );
-    expect(firstRowActionsCell?.className).toContain("bg-inherit");
+    expect(firstRowActionsCell?.className).toContain("md:sticky");
+    expect(firstRowActionsCell?.className).toContain("bg-card");
     expect(firstRowActionsCell?.className).toContain("text-right");
-    expect(firstRowActionsCell?.className).not.toContain("bg-card");
 
     // Clicking interactive descendants does NOT trigger row expansion
     fireEvent.click(

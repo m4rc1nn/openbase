@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { parseDecimalInput } from "@/lib/formatters";
 import { generateVariantSku } from "@/lib/sku-generator";
 import { useCreateProductMutation } from "./use-products-queries";
 
@@ -149,7 +150,7 @@ export function ProductFormDialog({
       category: category.trim() || undefined,
       description: description.trim() || undefined,
       variants: variants.map((v) => {
-        const parsedPrice = Number.parseFloat(v.priceGross);
+        const parsedPrice = parseDecimalInput(v.priceGross);
         const parsedStock = Number.parseInt(v.initialStock, 10);
         const trimmedCurrency = v.currency.trim().toUpperCase();
         const hasInitialStock = Number.isFinite(parsedStock) && parsedStock > 0;
@@ -158,7 +159,8 @@ export function ProductFormDialog({
           sku: v.sku.trim(),
           ean: v.ean.trim() || undefined,
           name: v.name.trim() || trimmedProductName,
-          priceGross: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+          priceGross:
+            parsedPrice !== null && parsedPrice >= 0 ? parsedPrice : 0,
           currency: /^[A-Z]{3}$/.test(trimmedCurrency)
             ? trimmedCurrency
             : "PLN",
@@ -264,7 +266,10 @@ export function ProductFormDialog({
               </div>
 
               {variants.map((variant, index) => (
-                <div key={variant.id} className="space-y-3 rounded-lg border p-3">
+                <div
+                  key={variant.id}
+                  className="space-y-3 rounded-lg border p-3"
+                >
                   {variants.length > 1 ? (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-muted-foreground">
@@ -327,8 +332,8 @@ export function ProductFormDialog({
                         <Button
                           type="button"
                           variant="outline"
-                          size="icon"
-                          className="h-10 w-10 shrink-0"
+                          size="icon-lg"
+                          className="shrink-0"
                           title={t("regenerateSku")}
                           aria-label={t("regenerateSku")}
                           onClick={() => handleRegenerateSku(variant.id)}
@@ -357,8 +362,8 @@ export function ProductFormDialog({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <div className="col-span-2 space-y-1">
+                    <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+                      <div className="space-y-1">
                         <label
                           className="text-xs font-medium"
                           htmlFor={`product-price-${index}`}
@@ -367,10 +372,9 @@ export function ProductFormDialog({
                         </label>
                         <Input
                           id={`product-price-${index}`}
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="0.01"
-                          min="0"
+                          placeholder="0.00"
                           required
                           value={variant.priceGross}
                           onChange={(e) =>

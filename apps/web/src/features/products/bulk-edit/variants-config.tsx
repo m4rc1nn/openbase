@@ -7,7 +7,11 @@ import {
   computeVariantMargin,
   getMarginToneClass,
 } from "@/features/products/margin";
-import { formatMoney } from "@/lib/formatters";
+import {
+  formatMoney,
+  formatPercent,
+  parseDecimalInput,
+} from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { BulkEditFieldDef } from "@/components/bulk-edit";
 
@@ -73,9 +77,9 @@ export function isVariantFieldDirty(
     const bStr = base[field].trim();
     if (aStr === "" && bStr === "") return false;
     if (aStr === "" || bStr === "") return true;
-    const a = Number(aStr);
-    const b = Number(bStr);
-    if (Number.isFinite(a) && Number.isFinite(b)) {
+    const a = parseDecimalInput(aStr);
+    const b = parseDecimalInput(bStr);
+    if (a !== null && b !== null) {
       return Math.abs(a - b) > 0.0001;
     }
   }
@@ -170,12 +174,8 @@ export function validateVariantDraft(
       }
     }
     if (!active || active.has("priceGross")) {
-      const parsedPrice = Number(draft.priceGross);
-      if (
-        draft.priceGross.trim().length === 0 ||
-        !Number.isFinite(parsedPrice) ||
-        parsedPrice < 0
-      ) {
+      const parsedPrice = parseDecimalInput(draft.priceGross);
+      if (parsedPrice === null || parsedPrice < 0) {
         errors.priceGross = "priceInvalid";
       }
     }
@@ -188,8 +188,8 @@ export function validateVariantDraft(
     if (!active || active.has("vatRate")) {
       const vatTrimmed = draft.vatRate.trim();
       if (vatTrimmed.length > 0) {
-        const parsedVat = Number(vatTrimmed);
-        if (!Number.isFinite(parsedVat) || parsedVat < 0 || parsedVat > 100) {
+        const parsedVat = parseDecimalInput(vatTrimmed);
+        if (parsedVat === null || parsedVat < 0 || parsedVat > 100) {
           errors.vatRate = "vatInvalid";
         }
       }
@@ -197,8 +197,8 @@ export function validateVariantDraft(
     if (purchaseCostEnabled && (!active || active.has("purchasePriceGross"))) {
       const purchaseTrimmed = draft.purchasePriceGross.trim();
       if (purchaseTrimmed.length > 0) {
-        const parsedPurchase = Number(purchaseTrimmed);
-        if (!Number.isFinite(parsedPurchase) || parsedPurchase < 0) {
+        const parsedPurchase = parseDecimalInput(purchaseTrimmed);
+        if (parsedPurchase === null || parsedPurchase < 0) {
           errors.purchasePriceGross = "purchasePriceInvalid";
         }
       }
@@ -433,10 +433,8 @@ export function createVariantFields({
         onPaste,
       }) => (
         <Input
-          type="number"
-          step="0.01"
-          min="0"
-          max="100"
+          type="text"
+          inputMode="decimal"
           value={draft.vatRate}
           disabled={!canEditCatalog}
           aria-label={`${row.productName} ${labels.vatRate}`}
@@ -474,9 +472,8 @@ export function createVariantFields({
         onPaste,
       }) => (
         <Input
-          type="number"
-          step="0.01"
-          min="0"
+          type="text"
+          inputMode="decimal"
           value={draft.priceGross}
           disabled={!canEditCatalog}
           aria-label={`${row.productName} ${labels.priceGross}`}
@@ -526,9 +523,8 @@ export function createVariantFields({
         return (
           <div className="space-y-1">
             <Input
-              type="number"
-              step="0.01"
-              min="0"
+              type="text"
+              inputMode="decimal"
               value={draft.purchasePriceGross}
               disabled={!canEditCatalog}
               aria-label={`${row.productName} ${labels.purchasePriceGross}`}
@@ -562,7 +558,7 @@ export function createVariantFields({
                   locale,
                 )}${
                   margin.marginPercent !== null
-                    ? ` · ${margin.marginPercent.toFixed(1)}%`
+                    ? ` · ${formatPercent(margin.marginPercent, locale)}`
                     : ""
                 }`}
               </p>

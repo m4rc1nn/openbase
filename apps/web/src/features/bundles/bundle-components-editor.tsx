@@ -61,6 +61,7 @@ export interface BundleComponentsEditorProps {
   readonly excludeVariantId?: string;
   readonly errorText?: string | null;
   readonly hideSummary?: boolean;
+  readonly collapsibleSearch?: boolean;
 }
 
 export function BundleComponentsEditor({
@@ -69,6 +70,7 @@ export function BundleComponentsEditor({
   excludeVariantId,
   errorText,
   hideSummary = false,
+  collapsibleSearch = false,
 }: BundleComponentsEditorProps) {
   const t = useTranslations("bundles");
   const tCommon = useTranslations("common");
@@ -77,14 +79,21 @@ export function BundleComponentsEditor({
   const isAtComponentLimit = value.length >= MAX_BUNDLE_COMPONENTS;
 
   const [search, setSearch] = useState("");
+  const [qtyDrafts, setQtyDrafts] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  const showCandidates = !collapsibleSearch || search.trim().length > 0;
 
-  const productsQuery = useInfiniteProducts({
-    status: ProductStatus.ACTIVE,
-    kind: ProductVariantKind.STANDARD,
-    search: debouncedSearch || undefined,
-    limit: 15,
-  });
+  const productsQuery = useInfiniteProducts(
+    {
+      status: ProductStatus.ACTIVE,
+      kind: ProductVariantKind.STANDARD,
+      search: debouncedSearch || undefined,
+      limit: 15,
+    },
+    showCandidates,
+  );
 
   const selectedIds = useMemo(
     () => new Set(value.map((item) => item.componentVariantId)),
@@ -177,15 +186,41 @@ export function BundleComponentsEditor({
     setSearch("");
   };
 
-  const handleQuantityChange = (variantId: string, raw: string) => {
-    const parsed = Math.max(1, Math.min(10_000, Math.floor(Number(raw) || 1)));
-    onChange(
-      value.map((item) =>
-        item.componentVariantId === variantId
-          ? { ...item, quantity: parsed }
-          : item,
-      ),
-    );
+  const handleQuantityDraftChange = (variantId: string, raw: string) => {
+    if (!/^\d*$/.test(raw)) return;
+    setQtyDrafts((prev) => ({ ...prev, [variantId]: raw }));
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      onChange(
+        value.map((item) =>
+          item.componentVariantId === variantId
+            ? { ...item, quantity: Math.min(10_000, parsed) }
+            : item,
+        ),
+      );
+    }
+  };
+
+  const handleQuantityBlur = (variantId: string) => {
+    const raw = qtyDrafts[variantId];
+    if (raw !== undefined) {
+      const parsed = Number.parseInt(raw, 10);
+      const clamped = Number.isFinite(parsed)
+        ? Math.max(1, Math.min(10_000, parsed))
+        : 1;
+      onChange(
+        value.map((item) =>
+          item.componentVariantId === variantId
+            ? { ...item, quantity: clamped }
+            : item,
+        ),
+      );
+      setQtyDrafts((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([key]) => key !== variantId),
+        ),
+      );
+    }
   };
 
   const handleStepQuantity = (variantId: string, delta: number) => {
@@ -361,20 +396,23 @@ export function BundleComponentsEditor({
                     <Minus aria-hidden="true" className="size-3.5" />
                   </Button>
                   <Input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    step={1}
+                    type="text"
+                    inputMode="numeric"
                     aria-label={t("qtyPerSetAria", {
                       name: item.productName,
                     })}
-                    value={item.quantity}
+                    value={
+                      qtyDrafts[item.componentVariantId] ??
+                      String(item.quantity)
+                    }
+                    onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) =>
-                      handleQuantityChange(
+                      handleQuantityDraftChange(
                         item.componentVariantId,
                         e.target.value,
                       )
                     }
+                    onBlur={() => handleQuantityBlur(item.componentVariantId)}
                     className="h-8 w-14 text-center tabular-nums"
                   />
                   <Button
@@ -436,7 +474,7 @@ export function BundleComponentsEditor({
           </p>
         ) : null}
 
-        {productsQuery.isLoading ? (
+        {!showCandidates ? null : productsQuery.isLoading ? (
           <p className="text-xs text-muted-foreground">
             {t("loadingProducts")}
           </p>

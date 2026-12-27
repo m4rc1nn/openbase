@@ -82,26 +82,6 @@ function isSetRowDirty(
   );
 }
 
-function resetSetDraftField(
-  draft: SetDraft,
-  row: BulkEditSetPreviewRow,
-  fieldId: string,
-): SetDraft {
-  const base = setRowToDraft(row);
-  switch (fieldId) {
-    case "name":
-      return { ...draft, name: base.name };
-    case "sku":
-      return { ...draft, sku: base.sku };
-    case "ean":
-      return { ...draft, ean: base.ean };
-    case "status":
-      return { ...draft, status: base.status };
-    default:
-      return draft;
-  }
-}
-
 function validateSetDraft(
   draft: SetDraft,
   activeFields?: readonly string[],
@@ -207,23 +187,10 @@ export function SetsBulkEditWorkspace() {
       const next = exists
         ? activeFields.filter((id) => id !== fieldId)
         : [...activeFields, fieldId];
+      // Preserve drafts when hiding a column so accidental clicks never lose work.
       setStoredFields("sets", next);
-      if (exists) {
-        setDrafts((prev) => {
-          const nextDrafts: Record<string, SetDraft> = {};
-          for (const [variantId, draft] of Object.entries(prev)) {
-            const base = rows.find((r) => r.variantId === variantId);
-            if (!base) continue;
-            const reset = resetSetDraftField(draft, base, fieldId);
-            if (isSetRowDirty(reset, base, next)) {
-              nextDrafts[variantId] = reset;
-            }
-          }
-          return nextDrafts;
-        });
-      }
     },
-    [activeFields, rows, setStoredFields],
+    [activeFields, setStoredFields],
   );
 
   const dirtyRows = useMemo(

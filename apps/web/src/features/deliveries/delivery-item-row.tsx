@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { CalendarPlus, Minus, Plus, Trash2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -15,6 +16,7 @@ import {
 
 export interface DeliveryItemRowProps {
   readonly line: DeliveryLineDraft;
+  readonly rowIndex?: number;
   readonly isEditMode: boolean;
   readonly isReceiveMode: boolean;
   readonly disabled: boolean;
@@ -27,8 +29,25 @@ export interface DeliveryItemRowProps {
   readonly onRemove: (line: DeliveryLineDraft) => void;
 }
 
+function focusNextDeliveryCell(
+  col: string,
+  rowIndex: number,
+  direction: 1 | -1,
+) {
+  const target = document.querySelector<HTMLElement>(
+    `[data-delivery-col="${col}"][data-delivery-row-idx="${rowIndex + direction}"]`,
+  );
+  if (target) {
+    target.focus();
+    if (target instanceof HTMLInputElement && target.type !== "date") {
+      target.select();
+    }
+  }
+}
+
 export function DeliveryItemRow({
   line,
+  rowIndex = 0,
   isEditMode,
   isReceiveMode,
   disabled,
@@ -39,6 +58,7 @@ export function DeliveryItemRow({
 }: DeliveryItemRowProps) {
   const t = useTranslations("deliveries");
   const locale = useLocale();
+  const [qtyDraft, setQtyDraft] = useState<string | null>(null);
 
   const minQty = Math.max(1, line.consumedQuantity);
   const isRemoveBlocked = line.consumedQuantity > 0;
@@ -140,21 +160,44 @@ export function DeliveryItemRow({
             </Button>
             <Input
               id={`delivery-line-qty-${line.localKey}`}
-              type="number"
-              min={minQty}
-              value={line.quantity}
+              type="text"
+              inputMode="numeric"
+              value={qtyDraft ?? String(line.quantity)}
               disabled={disabled}
+              data-delivery-col="qty"
+              data-delivery-row-idx={rowIndex}
               aria-label={t("line.quantityAria", {
                 name: displayLabel,
                 sku: line.sku,
               })}
+              onFocus={(event) => event.currentTarget.select()}
               onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10);
-                onUpdate(line.localKey, {
-                  quantity: Number.isFinite(parsed)
-                    ? Math.max(minQty, parsed)
-                    : minQty,
-                });
+                const raw = event.target.value;
+                if (!/^\d*$/.test(raw)) return;
+                setQtyDraft(raw);
+                const parsed = Number.parseInt(raw, 10);
+                if (Number.isFinite(parsed) && parsed >= minQty) {
+                  onUpdate(line.localKey, { quantity: parsed });
+                }
+              }}
+              onBlur={() => {
+                const parsed = Number.parseInt(qtyDraft ?? "", 10);
+                const clamped = Number.isFinite(parsed)
+                  ? Math.max(minQty, parsed)
+                  : minQty;
+                if (clamped !== line.quantity) {
+                  onUpdate(line.localKey, { quantity: clamped });
+                }
+                setQtyDraft(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === "ArrowDown") {
+                  event.preventDefault();
+                  focusNextDeliveryCell("qty", rowIndex, 1);
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  focusNextDeliveryCell("qty", rowIndex, -1);
+                }
               }}
               className="h-8 w-16 text-center text-sm tabular-nums"
             />
@@ -191,6 +234,8 @@ export function DeliveryItemRow({
             type="date"
             value={line.expiresAt}
             disabled={disabled}
+            data-delivery-col="expiry"
+            data-delivery-row-idx={rowIndex}
             placeholder={t("line.optionalExpiry")}
             aria-label={t("line.expiryAria", {
               name: displayLabel,
@@ -201,14 +246,20 @@ export function DeliveryItemRow({
                 expiresAt: event.target.value,
               })
             }
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                focusNextDeliveryCell("expiry", rowIndex, 1);
+              }
+            }}
             className="h-8 w-36 text-xs"
           />
           {line.expiresAt ? (
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="size-7 text-muted-foreground"
+              size="icon-xs"
+              className="text-muted-foreground"
               disabled={disabled}
               aria-label={t("line.clearExpiryAria", {
                 name: displayLabel,
@@ -229,16 +280,28 @@ export function DeliveryItemRow({
             inputMode="decimal"
             value={line.unitPurchasePriceGross}
             disabled={disabled}
+            data-delivery-col="price"
+            data-delivery-row-idx={rowIndex}
             aria-label={t("line.unitPriceAria", {
               name: displayLabel,
               sku: line.sku,
               currency: line.currency,
             })}
+            onFocus={(event) => event.currentTarget.select()}
             onChange={(event) =>
               onUpdate(line.localKey, {
                 unitPurchasePriceGross: event.target.value,
               })
             }
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === "ArrowDown") {
+                event.preventDefault();
+                focusNextDeliveryCell("price", rowIndex, 1);
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                focusNextDeliveryCell("price", rowIndex, -1);
+              }
+            }}
             placeholder="0.00"
             className={cn(
               "h-8 w-24 text-right text-xs tabular-nums",

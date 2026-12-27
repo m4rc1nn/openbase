@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -56,7 +57,7 @@ export function VariantLotEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent layout="sticky" className="sm:max-w-md">
         {lot ? (
           lot.deliveryId ? (
             <DeliveryLotLoader
@@ -170,6 +171,7 @@ function DeliveryLotEditBody({
 
   const minQuantity = Math.max(1, item.consumedQuantity);
   const [quantity, setQuantity] = useState(item.quantity);
+  const [qtyDraft, setQtyDraft] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState(item.expiresAt ?? "");
   const [unitPrice, setUnitPrice] = useState(item.unitPurchasePriceGross ?? "");
   const [updateVariantPurchasePrice, setUpdateVariantPurchasePrice] =
@@ -251,7 +253,10 @@ function DeliveryLotEditBody({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form
+      onSubmit={handleSubmit}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
       <DialogHeader>
         <DialogTitle>
           {t("deliveryTitle", { number: delivery.number })}
@@ -265,145 +270,161 @@ function DeliveryLotEditBody({
         </DialogDescription>
       </DialogHeader>
 
-      {item.consumedQuantity > 0 ? (
-        <Badge variant="secondary" className="tabular-nums">
-          {t("consumedInfo", {
-            consumed: item.consumedQuantity,
-            remaining: item.remainingQuantity,
-          })}
-        </Badge>
-      ) : null}
+      <DialogBody className="space-y-4">
+        {item.consumedQuantity > 0 ? (
+          <Badge variant="secondary" className="tabular-nums">
+            {t("consumedInfo", {
+              consumed: item.consumedQuantity,
+              remaining: item.remainingQuantity,
+            })}
+          </Badge>
+        ) : null}
 
-      {validationError ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {validationError}
-        </div>
-      ) : null}
-
-      {mutation.error ? (
-        <ProblemAlert
-          error={mutation.error}
-          showIcon
-          title={t("saveErrorTitle")}
-        />
-      ) : null}
-
-      <div className="space-y-1.5">
-        <label htmlFor="lot-edit-qty" className="text-xs font-medium">
-          {t("quantityLabel")}
-        </label>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-9"
-            disabled={quantity <= minQuantity}
-            aria-label={t("decreaseQtyAria")}
-            onClick={() =>
-              setQuantity((prev) => Math.max(minQuantity, prev - 1))
-            }
+        {validationError ? (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
           >
-            <Minus aria-hidden="true" className="size-3.5" />
-          </Button>
-          <Input
-            id="lot-edit-qty"
-            type="number"
-            min={minQuantity}
-            value={quantity}
-            onChange={(event) => {
-              const parsed = Number.parseInt(event.target.value, 10);
-              setQuantity(
-                Number.isFinite(parsed)
-                  ? Math.max(minQuantity, parsed)
-                  : minQuantity,
-              );
-            }}
-            className="w-24 text-center tabular-nums"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-9"
-            aria-label={t("increaseQtyAria")}
-            onClick={() => setQuantity((prev) => prev + 1)}
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-          </Button>
-          {item.consumedQuantity > 0 ? (
-            <span className="ml-2 text-xs text-muted-foreground tabular-nums">
-              {t("minConsumedHint", { min: minQuantity })}
-            </span>
-          ) : null}
-        </div>
-      </div>
+            {validationError}
+          </div>
+        ) : null}
 
-      <div className="space-y-1.5">
-        <label htmlFor="lot-edit-expiry" className="text-xs font-medium">
-          {t("expiryLabel")}
-        </label>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Input
-            id="lot-edit-expiry"
-            type="date"
-            value={expiresAt}
-            onChange={(event) => setExpiresAt(event.target.value)}
-            className="flex-1"
+        {mutation.error ? (
+          <ProblemAlert
+            error={mutation.error}
+            showIcon
+            title={t("saveErrorTitle")}
           />
-          {expiresAt ? (
+        ) : null}
+
+        <div className="space-y-1.5">
+          <label htmlFor="lot-edit-qty" className="text-xs font-medium">
+            {t("quantityLabel")}
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="icon"
-              aria-label={t("clearExpiryAria")}
-              onClick={() => setExpiresAt("")}
+              className="size-9"
+              disabled={quantity <= minQuantity}
+              aria-label={t("decreaseQtyAria")}
+              onClick={() =>
+                setQuantity((prev) => Math.max(minQuantity, prev - 1))
+              }
             >
-              <X aria-hidden="true" className="size-4" />
+              <Minus aria-hidden="true" className="size-3.5" />
             </Button>
-          ) : null}
+            <Input
+              id="lot-edit-qty"
+              type="text"
+              inputMode="numeric"
+              value={qtyDraft ?? String(quantity)}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => {
+                const raw = event.target.value;
+                if (!/^\d*$/.test(raw)) return;
+                setQtyDraft(raw);
+                const parsed = Number.parseInt(raw, 10);
+                if (Number.isFinite(parsed) && parsed >= minQuantity) {
+                  setQuantity(parsed);
+                }
+              }}
+              onBlur={() => {
+                const parsed = Number.parseInt(qtyDraft ?? "", 10);
+                setQuantity(
+                  Number.isFinite(parsed)
+                    ? Math.max(minQuantity, parsed)
+                    : minQuantity,
+                );
+                setQtyDraft(null);
+              }}
+              className="w-24 text-center tabular-nums"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="size-9"
+              aria-label={t("increaseQtyAria")}
+              onClick={() => setQuantity((prev) => prev + 1)}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+            </Button>
+            {item.consumedQuantity > 0 ? (
+              <span className="ml-2 text-xs text-muted-foreground tabular-nums">
+                {t("minConsumedHint", { min: minQuantity })}
+              </span>
+            ) : null}
+          </div>
         </div>
-      </div>
 
-      <div className="space-y-1.5">
-        <label htmlFor="lot-edit-price" className="text-xs font-medium">
-          {t("unitPriceLabel", { currency: item.currency })}
+        <div className="space-y-1.5">
+          <label htmlFor="lot-edit-expiry" className="text-xs font-medium">
+            {t("expiryLabel")}
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Input
+              id="lot-edit-expiry"
+              type="date"
+              value={expiresAt}
+              onChange={(event) => setExpiresAt(event.target.value)}
+              className="flex-1"
+            />
+            {expiresAt ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground"
+                aria-label={t("clearExpiryAria")}
+                onClick={() => setExpiresAt("")}
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="lot-edit-price" className="text-xs font-medium">
+            {t("unitPriceLabel", { currency: item.currency })}
+          </label>
+          <Input
+            id="lot-edit-price"
+            type="text"
+            inputMode="decimal"
+            value={unitPrice}
+            onChange={(event) => setUnitPrice(event.target.value)}
+            placeholder="0.00"
+            className="w-36 text-right tabular-nums"
+          />
+        </div>
+
+        <label className="flex cursor-pointer items-start gap-2 text-xs">
+          <Checkbox
+            checked={updateVariantPurchasePrice}
+            onCheckedChange={(checked) =>
+              setUpdateVariantPurchasePrice(checked === true)
+            }
+            className="mt-0.5"
+          />
+          <span className="text-muted-foreground">
+            {t("updateVariantPrice")}
+          </span>
         </label>
-        <Input
-          id="lot-edit-price"
-          type="text"
-          inputMode="decimal"
-          value={unitPrice}
-          onChange={(event) => setUnitPrice(event.target.value)}
-          placeholder="0.00"
-          className="w-36 text-right tabular-nums"
-        />
-      </div>
 
-      <label className="flex cursor-pointer items-start gap-2 text-xs">
-        <Checkbox
-          checked={updateVariantPurchasePrice}
-          onCheckedChange={(checked) =>
-            setUpdateVariantPurchasePrice(checked === true)
-          }
-          className="mt-0.5"
-        />
-        <span className="text-muted-foreground">{t("updateVariantPrice")}</span>
-      </label>
-
-      <div className="border-t pt-3">
-        <Link
-          href={`/deliveries/${encodeURIComponent(delivery.id)}`}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-          onClick={onClose}
-        >
-          <ExternalLink aria-hidden="true" className="size-3.5" />
-          <span>{t("openFullDelivery", { number: delivery.number })}</span>
-        </Link>
-      </div>
+        <div className="border-t pt-3">
+          <Link
+            href={`/deliveries/${encodeURIComponent(delivery.id)}`}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+            onClick={onClose}
+          >
+            <ExternalLink aria-hidden="true" className="size-3.5" />
+            <span>{t("openFullDelivery", { number: delivery.number })}</span>
+          </Link>
+        </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button
@@ -458,45 +479,51 @@ function LegacyLotEditBody({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form
+      onSubmit={handleSubmit}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
       <DialogHeader>
         <DialogTitle>{t("legacyTitle")}</DialogTitle>
         <DialogDescription>{t("legacyDescription")}</DialogDescription>
       </DialogHeader>
 
-      {mutation.error ? (
-        <ProblemAlert
-          error={mutation.error}
-          showIcon
-          title={t("saveErrorTitle")}
-        />
-      ) : null}
-
-      <div className="space-y-1.5">
-        <label htmlFor="legacy-lot-expiry" className="text-xs font-medium">
-          {t("expiryLabel")}
-        </label>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Input
-            id="legacy-lot-expiry"
-            type="date"
-            value={expiresAt}
-            onChange={(event) => setExpiresAt(event.target.value)}
-            className="flex-1"
+      <DialogBody className="space-y-4">
+        {mutation.error ? (
+          <ProblemAlert
+            error={mutation.error}
+            showIcon
+            title={t("saveErrorTitle")}
           />
-          {expiresAt ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("clearExpiryAria")}
-              onClick={() => setExpiresAt("")}
-            >
-              <X aria-hidden="true" className="size-4" />
-            </Button>
-          ) : null}
+        ) : null}
+
+        <div className="space-y-1.5">
+          <label htmlFor="legacy-lot-expiry" className="text-xs font-medium">
+            {t("expiryLabel")}
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Input
+              id="legacy-lot-expiry"
+              type="date"
+              value={expiresAt}
+              onChange={(event) => setExpiresAt(event.target.value)}
+              className="flex-1"
+            />
+            {expiresAt ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground"
+                aria-label={t("clearExpiryAria")}
+                onClick={() => setExpiresAt("")}
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button

@@ -15,7 +15,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
-  Layers,
+  MoreHorizontal,
   Plus,
   Save,
   Trash2,
@@ -34,6 +34,7 @@ import {
   StatusBadge,
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
+import { StickyActionBar } from "@/components/openbase/sticky-action-bar";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -44,6 +45,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import {
@@ -59,7 +67,7 @@ import {
 } from "@/features/products/margin";
 import { VariantOfferPickerDialog } from "@/features/products/variant-offer-picker-dialog";
 import { VariantOffersList } from "@/features/products/variant-offers-list";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatNumber, parseDecimalInput } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import {
   BundleComponentsEditor,
@@ -159,10 +167,7 @@ function SetEditorBody({
   );
 
   const trimmedPrice = priceGross.trim();
-  const parsedPrice =
-    trimmedPrice.length > 0
-      ? Number(trimmedPrice.replace(",", "."))
-      : Number.NaN;
+  const parsedPrice = parseDecimalInput(trimmedPrice) ?? Number.NaN;
   const isPriceValid =
     trimmedPrice.length > 0 && Number.isFinite(parsedPrice) && parsedPrice >= 0;
   const normalizedName = name.trim();
@@ -180,6 +185,15 @@ function SetEditorBody({
   const componentsChanged =
     currentComponentsSignature !== baseline.componentsSignature;
   const isDirty = productChanged || variantChanged || componentsChanged;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
 
   const analysis = useMemo(
     () => analyzeBundleAvailability(componentsDraft),
@@ -418,80 +432,51 @@ function SetEditorBody({
               label={tProducts(`status.${product.status}`)}
               tone={mapProductStatusTone(product.status)}
             />
-            {isDirty ? (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                {t("unsavedChangesHint")}
-              </span>
-            ) : null}
-
-            <Button
-              type="button"
-              size="sm"
-              disabled={
-                isSaving ||
-                !isDirty ||
-                !isPriceValid ||
-                !normalizedName ||
-                !normalizedSku ||
-                componentsDraft.length === 0
-              }
-              onClick={() => void handleSaveAll()}
-            >
-              <Save aria-hidden="true" className="size-3.5" />
-              <span>
-                {isSaving ? t("savingAllChanges") : t("saveAllChanges")}
-              </span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                bulkStatusMutation.reset();
-                setConfirmArchiveOpen(true);
-              }}
-            >
-              {isArchived ? (
-                <ArchiveRestore aria-hidden="true" className="size-3.5" />
-              ) : (
-                <Archive aria-hidden="true" className="size-3.5" />
-              )}
-              <span>{isArchived ? t("restoreSet") : t("archiveSet")}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canDelete}
-              title={!canDelete ? t("deleteSetBlockedLinked") : undefined}
-              className={cn(
-                canDelete && "text-destructive hover:text-destructive",
-              )}
-              onClick={() => {
-                deleteProductMutation.reset();
-                setConfirmDeleteOpen(true);
-              }}
-            >
-              <Trash2 aria-hidden="true" className="size-3.5" />
-              <span>{t("deleteSet")}</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={t("actionsAria")}
+                  />
+                }
+              >
+                <MoreHorizontal aria-hidden="true" className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <DropdownMenuItem
+                  onClick={() => {
+                    bulkStatusMutation.reset();
+                    setConfirmArchiveOpen(true);
+                  }}
+                >
+                  {isArchived ? (
+                    <ArchiveRestore aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Archive aria-hidden="true" className="size-4" />
+                  )}
+                  <span>{isArchived ? t("restoreSet") : t("archiveSet")}</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={!canDelete}
+                  title={!canDelete ? t("deleteSetBlockedLinked") : undefined}
+                  onClick={() => {
+                    deleteProductMutation.reset();
+                    setConfirmDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" className="size-4" />
+                  <span>{t("deleteSet")}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       />
-
-      <div className="flex items-center gap-3">
-        <SetThumbnail
-          images={componentsDraft.map((c) => c.imageUrl)}
-          fallbackSrc={product.imageUrl ?? primaryVariant.imageUrl}
-          alt={product.name}
-          size="md"
-        />
-        <span className="text-xs text-muted-foreground">
-          {t("editorDescription")}
-        </span>
-      </div>
 
       {bundleVariants.length > 1 ? (
         <div
@@ -536,16 +521,12 @@ function SetEditorBody({
         )}
       >
         <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-lg",
-              analysis.isOutOfStock
-                ? "bg-destructive/15 text-destructive"
-                : "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-            )}
-          >
-            <Layers aria-hidden="true" className="size-5" />
-          </div>
+          <SetThumbnail
+            images={componentsDraft.map((c) => c.imageUrl)}
+            fallbackSrc={product.imageUrl ?? primaryVariant.imageUrl}
+            alt={product.name}
+            size="md"
+          />
           <div>
             <p className="text-lg font-semibold text-foreground tabular-nums">
               {t("summaryAvailable", { count: analysis.sellable })}
@@ -605,7 +586,10 @@ function SetEditorBody({
                       totalPurchaseCost.currency,
                       locale,
                     )}`,
-                    percent: setMargin.marginPercent.toFixed(1),
+                    percent: formatNumber(setMargin.marginPercent, locale, {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    }),
                   })
                 : t("summaryMarginNoPct", {
                     profit: `${setMargin.profitPerUnit > 0 ? "+" : ""}${formatMoney(
@@ -688,8 +672,8 @@ function SetEditorBody({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="col-span-2 space-y-1.5">
+            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+              <div className="space-y-1.5">
                 <label
                   htmlFor="set-editor-price"
                   className="text-sm font-medium text-foreground"
@@ -795,6 +779,46 @@ function SetEditorBody({
         error={deleteProductMutation.error}
         onOpenChange={setConfirmDeleteOpen}
         onConfirm={handleConfirmDelete}
+      />
+
+      <StickyActionBar
+        ariaLabel={product.name}
+        summary={
+          <span className="text-xs font-medium text-foreground tabular-nums">
+            {t("summaryAvailable", { count: analysis.sellable })}
+          </span>
+        }
+        statusNotice={
+          validationError ? (
+            <span className="text-xs font-medium text-destructive">
+              {validationError}
+            </span>
+          ) : isDirty ? (
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              {t("unsavedChangesHint")}
+            </span>
+          ) : null
+        }
+        primaryActions={
+          <Button
+            type="button"
+            size="sm"
+            disabled={
+              isSaving ||
+              !isDirty ||
+              !isPriceValid ||
+              !normalizedName ||
+              !normalizedSku ||
+              componentsDraft.length === 0
+            }
+            onClick={() => void handleSaveAll()}
+          >
+            <Save aria-hidden="true" className="size-3.5" />
+            <span>
+              {isSaving ? t("savingAllChanges") : t("saveAllChanges")}
+            </span>
+          </Button>
+        }
       />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DeliveryStatus } from "@openbase/contracts";
 import {
@@ -10,10 +10,11 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { QueryNoticeCard } from "@/components/openbase/query-state-cards";
+import { StickyActionBar } from "@/components/openbase/sticky-action-bar";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,12 +26,14 @@ import {
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { formatMoney } from "@/lib/formatters";
 import {
   localDateTimeInputToIso,
   toLocalDateTimeInput,
 } from "./delivery-editor-helpers";
 import {
   DeliveryItemsEditor,
+  computeDeliveryDraftTotal,
   parseOptionalPriceInput,
   type DeliveryLineDraft,
 } from "./delivery-items-editor";
@@ -43,6 +46,7 @@ import {
 export function CreateDeliveryBody() {
   const t = useTranslations("deliveries");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -102,6 +106,25 @@ export function CreateDeliveryBody() {
   }, [prefillQuery.data]);
 
   const lines = draftLines ?? prefilledLines;
+  const totalUnits = useMemo(
+    () => lines.reduce((sum, line) => sum + line.quantity, 0),
+    [lines],
+  );
+  const draftTotal = useMemo(() => computeDeliveryDraftTotal(lines), [lines]);
+  const hasUnsavedChanges =
+    lines.length > 0 ||
+    supplierName.trim().length > 0 ||
+    externalDocumentNumber.trim().length > 0 ||
+    notes.trim().length > 0;
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   const submitDelivery = async (status: DeliveryStatus) => {
     setValidationError(null);
@@ -179,54 +202,17 @@ export function CreateDeliveryBody() {
   return (
     <form
       onSubmit={(event) => {
+        // Prevent implicit Enter in row inputs from posting live stock receipts.
         event.preventDefault();
-        void submitDelivery(DeliveryStatus.RECEIVED);
       }}
       className="space-y-4"
     >
       <PageHeader
         title={t("newDeliveryTitle")}
         description={t("newDeliveryDescription")}
+        hideDescriptionOnMobile
         backHref="/deliveries"
         backLabel={t("backToDeliveries")}
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={createMutation.isPending}
-              onClick={() => void submitDelivery(DeliveryStatus.DRAFT)}
-            >
-              {createMutation.isPending &&
-              pendingAction === DeliveryStatus.DRAFT ? (
-                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-              ) : (
-                <ClipboardList aria-hidden="true" className="size-3.5" />
-              )}
-              <span>
-                {createMutation.isPending &&
-                pendingAction === DeliveryStatus.DRAFT
-                  ? t("savingDraft")
-                  : t("saveDraft")}
-              </span>
-            </Button>
-            <Button type="submit" size="sm" disabled={createMutation.isPending}>
-              {createMutation.isPending &&
-              pendingAction === DeliveryStatus.RECEIVED ? (
-                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-              ) : (
-                <CheckCircle2 aria-hidden="true" className="size-3.5" />
-              )}
-              <span>
-                {createMutation.isPending &&
-                pendingAction === DeliveryStatus.RECEIVED
-                  ? t("savingCreate")
-                  : t("saveCreate")}
-              </span>
-            </Button>
-          </>
-        }
       />
 
       {validationError ? (
@@ -283,7 +269,7 @@ export function CreateDeliveryBody() {
 
       <Card>
         <CardContent className="space-y-3 pt-5">
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-1">
               <label
                 htmlFor="delivery-supplier"
@@ -368,19 +354,95 @@ export function CreateDeliveryBody() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="gap-0 pb-0">
         <CardHeader className="pb-3">
           <CardTitle className="text-base">{t("itemsCardTitle")}</CardTitle>
           <CardDescription>{t("itemsCardDescription")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           <DeliveryItemsEditor
             value={lines}
             onChange={setDraftLines}
             disabled={createMutation.isPending}
+            hideFooterSummary
           />
         </CardContent>
       </Card>
+
+      <StickyActionBar
+        ariaLabel={t("itemsCardTitle")}
+        summary={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium tabular-nums">
+            <span className="text-muted-foreground">
+              {t("summary.lines", { count: lines.length })}
+            </span>
+            <span className="text-foreground">
+              {t("summary.totalUnits", { count: totalUnits })}
+            </span>
+            {draftTotal ? (
+              <span className="text-sm font-semibold text-foreground">
+                {t("summary.totalCost", {
+                  amount: formatMoney(
+                    draftTotal.total,
+                    draftTotal.currency,
+                    locale,
+                  ),
+                })}
+              </span>
+            ) : null}
+          </div>
+        }
+        statusNotice={
+          validationError ? (
+            <span className="text-xs font-medium text-destructive">
+              {validationError}
+            </span>
+          ) : null
+        }
+        secondaryActions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={createMutation.isPending}
+            onClick={() => void submitDelivery(DeliveryStatus.DRAFT)}
+          >
+            {createMutation.isPending &&
+            pendingAction === DeliveryStatus.DRAFT ? (
+              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : (
+              <ClipboardList aria-hidden="true" className="size-3.5" />
+            )}
+            <span>
+              {createMutation.isPending &&
+              pendingAction === DeliveryStatus.DRAFT
+                ? t("savingDraft")
+                : t("saveDraft")}
+            </span>
+          </Button>
+        }
+        primaryActions={
+          <Button
+            type="button"
+            size="sm"
+            disabled={createMutation.isPending}
+            onClick={() => void submitDelivery(DeliveryStatus.RECEIVED)}
+          >
+            {createMutation.isPending &&
+            pendingAction === DeliveryStatus.RECEIVED ? (
+              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 aria-hidden="true" className="size-3.5" />
+            )}
+            <span>
+              {createMutation.isPending &&
+              pendingAction === DeliveryStatus.RECEIVED
+                ? t("savingCreate")
+                : t("saveCreate")}
+            </span>
+          </Button>
+        }
+      />
     </form>
   );
 }
