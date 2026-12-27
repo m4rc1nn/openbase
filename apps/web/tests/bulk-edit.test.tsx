@@ -618,7 +618,9 @@ describe("BulkEditWorkspace", () => {
       "Apple iPhone 17 Pro In stock",
     );
     fireEvent.change(stockInput, { target: { value: "25" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save changes \(1\)/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save changes \(1\)/i }),
+    );
     const reasonInput = await screen.findByLabelText(
       /Stock adjustment reason/i,
     );
