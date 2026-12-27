@@ -80,7 +80,7 @@ export function DataTableBulkBar({
       role="region"
       aria-label={regionLabel ?? t("bulkRegionLabel")}
       className={cn(
-        "sticky bottom-2 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/95 px-3 py-2 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85 sm:bottom-4 sm:gap-3 sm:px-4 sm:py-2.5",
+        "sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/95 px-3 py-2 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85 sm:bottom-4 sm:gap-3 sm:px-4 sm:py-2.5",
         className,
       )}
     >

@@ -193,7 +193,7 @@ export function StatusBadge({
     <Badge
       variant="outline"
       className={cn(
-        "gap-1.5 font-medium tabular-nums",
+        "gap-1.5 font-medium whitespace-nowrap tabular-nums",
         TONE_CLASSES[tone],
         className,
       )}
@@ -201,7 +201,7 @@ export function StatusBadge({
       {showDot ? (
         <span
           aria-hidden="true"
-          className={cn("size-1.5 rounded-full", DOT_CLASSES[tone])}
+          className={cn("size-1.5 shrink-0 rounded-full", DOT_CLASSES[tone])}
         />
       ) : null}
       <span>{label}</span>

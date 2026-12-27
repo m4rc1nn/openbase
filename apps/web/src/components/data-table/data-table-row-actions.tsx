@@ -52,10 +52,10 @@ export interface DataTableRowActionsProps {
 }
 
 const INLINE_ACTION_CLASS =
-  "h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
+  "h-9 w-9 sm:h-8 sm:w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
 
 const INLINE_LABELED_ACTION_CLASS =
-  "h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground sm:px-2.5";
+  "h-9 sm:h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground sm:px-2.5";
 
 interface InlineLinkActionProps extends ComponentPropsWithoutRef<typeof Link> {
   readonly accessibleLabel: string;
@@ -233,27 +233,20 @@ export function DataTableRowActions({
       {secondaryAction ? renderInlineAction(secondaryAction) : null}
       {visibleGroups.length > 0 ? (
         <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1"
-                      aria-label={ariaLabel}
-                    />
-                  }
-                >
-                  <MoreHorizontal aria-hidden="true" className="size-4" />
-                  <span className="sr-only">{ariaLabel}</span>
-                </DropdownMenuTrigger>
-              }
-            />
-            <TooltipContent>{ariaLabel}</TooltipContent>
-          </Tooltip>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 sm:h-8 sm:w-8"
+                aria-label={ariaLabel}
+              />
+            }
+          >
+            <MoreHorizontal aria-hidden="true" className="size-4" />
+            <span className="sr-only">{ariaLabel}</span>
+          </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
             className="min-w-48"
@@ -318,7 +311,7 @@ export function DataTableRowActions({
                       );
                     }
 
-                    const menuItem = (
+                    return (
                       <DropdownMenuItem
                         key={item.id}
                         variant={item.variant ?? "default"}
@@ -338,19 +331,6 @@ export function DataTableRowActions({
                         {content}
                       </DropdownMenuItem>
                     );
-
-                    if (item.disabled && item.disabledReason) {
-                      return (
-                        <Tooltip key={item.id}>
-                          <TooltipTrigger render={menuItem} />
-                          <TooltipContent side="left">
-                            {item.disabledReason}
-                          </TooltipContent>
-                        </Tooltip>
-                      );
-                    }
-
-                    return menuItem;
                   })}
                 </DropdownMenuGroup>
               </div>

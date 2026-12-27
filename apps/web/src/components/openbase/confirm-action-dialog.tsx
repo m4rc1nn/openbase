@@ -102,6 +102,11 @@ export function ConfirmActionDialog({
           <Button
             type="button"
             variant={isDestructive ? "destructive" : "default"}
+            className={
+              isDestructive
+                ? "bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:bg-destructive dark:text-white dark:hover:bg-destructive/90"
+                : undefined
+            }
             disabled={isPending || confirmDisabled}
             onClick={onConfirm}
           >

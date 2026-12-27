@@ -33,7 +33,7 @@ export function FilterChip({
       type="button"
       onClick={onRemove}
       aria-label={removeAriaLabel}
-      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 px-3 text-xs text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 px-2.5 text-xs text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="text-primary/75">{label}:</span>
       <span className="font-medium">{value}</span>
@@ -189,7 +189,7 @@ export function DataTableToolbar({
                   autoComplete="off"
                   spellCheck={false}
                   className={cn(
-                    "bg-card",
+                    "h-9 bg-card",
                     searchDraft.length > 0 ? "pr-8 pl-8" : "pl-8",
                   )}
                 />
@@ -217,7 +217,7 @@ export function DataTableToolbar({
                       variant="outline"
                       size="sm"
                       className={cn(
-                        "h-10 shrink-0 gap-2 bg-card px-3.5 text-sm font-medium",
+                        "h-9 shrink-0 gap-1.5 bg-card px-2.5 text-sm font-medium sm:gap-2 sm:px-3.5",
                         (filtersOpen || filterPanelActiveCount > 0) &&
                           "border-primary/50 bg-primary/8 text-primary hover:bg-primary/12",
                       )}
@@ -243,7 +243,7 @@ export function DataTableToolbar({
                   />
                 </PopoverTrigger>
                 <PopoverContent
-                  align="end"
+                  align="start"
                   sideOffset={8}
                   className="flex max-h-[min(80dvh,var(--available-height))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
                 >

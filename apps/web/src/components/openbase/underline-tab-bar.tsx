@@ -1,6 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 
@@ -78,7 +84,7 @@ export function getUnderlineTabClassName(
   hasCountHighlight = false,
 ): string {
   return cn(
-    "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3.5 py-3 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+    "relative inline-flex shrink-0 items-center gap-2 rounded-t-md px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors hover:bg-muted/40 after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
     getTabToneClasses(active, tone, hasCountHighlight),
   );
 }
@@ -95,9 +101,25 @@ function UnderlineTabButton<TId extends string = string>({
   const hoverHandlers = useHoverIntent(
     item.active ? undefined : item.onPrefetch,
   );
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!item.active) {
+      return;
+    }
+    const el = buttonRef.current;
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({
+        inline: "nearest",
+        block: "nearest",
+        behavior: "smooth",
+      });
+    }
+  }, [item.active]);
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       aria-pressed={item.active}
       onClick={item.onSelect}
@@ -133,22 +155,63 @@ export function UnderlineTabBar<TId extends string = string>({
   trailing,
   className,
 }: UnderlineTabBarProps<TId>) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+
+  const updateOverflow = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setOverflow({
+      left: el.scrollLeft > 4,
+      right: maxScroll - el.scrollLeft > 4,
+    });
+  }, []);
+
+  useEffect(() => {
+    updateOverflow();
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.addEventListener("scroll", updateOverflow, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === "function") {
+      observer = new ResizeObserver(updateOverflow);
+      observer.observe(el);
+    }
+    return () => {
+      el.removeEventListener("scroll", updateOverflow);
+      observer?.disconnect();
+    };
+  }, [items.length, updateOverflow]);
+
   return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className={cn(
-        "flex w-full max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-border/80",
-        className,
-      )}
-    >
-      {items.map((item) => (
-        <UnderlineTabButton key={item.id} item={item} />
-      ))}
-      {trailing ? (
-        <div className="ml-auto flex shrink-0 items-center pl-2">
-          {trailing}
-        </div>
+    <div className={cn("relative w-full max-w-full", className)}>
+      {overflow.left ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-background to-transparent"
+        />
+      ) : null}
+      <div
+        ref={scrollerRef}
+        role="group"
+        aria-label={ariaLabel}
+        className="flex w-full max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-border/80 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {items.map((item) => (
+          <UnderlineTabButton key={item.id} item={item} />
+        ))}
+        {trailing ? (
+          <div className="ml-auto flex shrink-0 items-center pl-2">
+            {trailing}
+          </div>
+        ) : null}
+      </div>
+      {overflow.right ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-background to-transparent"
+        />
       ) : null}
     </div>
   );

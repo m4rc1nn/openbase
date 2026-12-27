@@ -35,7 +35,9 @@
     "correlationId": "ID korelacji: {id}",
     "sidebarTitle": "Nawigacja",
     "sidebarDescription": "Menu główne aplikacji.",
-    "signOutAllFallbackError": "Nie udało się wylogować ze wszystkich urządzeń. Spróbuj ponownie."
+    "signOutAllFallbackError": "Nie udało się wylogować ze wszystkich urządzeń. Spróbuj ponownie.",
+    "showPassword": "Pokaż hasło",
+    "hidePassword": "Ukryj hasło"
   },
   "entityPicker": {
     "loading": "Ładowanie wyników…",

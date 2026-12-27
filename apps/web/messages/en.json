@@ -35,7 +35,9 @@
     "correlationId": "Correlation ID: {id}",
     "sidebarTitle": "Navigation",
     "sidebarDescription": "Main application menu.",
-    "signOutAllFallbackError": "Could not sign out all devices. Please try again."
+    "signOutAllFallbackError": "Could not sign out all devices. Please try again.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "entityPicker": {
     "loading": "Loading results…",

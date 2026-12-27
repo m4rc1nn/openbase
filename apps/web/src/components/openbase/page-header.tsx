@@ -24,18 +24,18 @@ export function PageHeader({
   const headerRow = (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:items-start",
+        "flex min-w-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-x-3",
         !(backHref && backLabel) && className,
       )}
     >
       <div className="min-w-0 space-y-1 sm:flex-1">
-        <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        <h1 className="text-balance text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
           {title}
         </h1>
         {description ? (
           <p
             className={cn(
-              "text-sm text-muted-foreground sm:text-base",
+              "text-sm text-muted-foreground",
               hideDescriptionOnMobile && "hidden sm:block",
             )}
           >

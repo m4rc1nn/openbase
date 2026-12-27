@@ -521,7 +521,7 @@ export function AppShell({ children }: AppShellProps) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="w-full min-w-0 max-w-none flex-1 px-3.5 py-4 outline-none sm:px-6 sm:py-6 md:px-9 md:py-8"
+          className="w-full min-w-0 max-w-none flex-1 px-3.5 py-4 outline-none sm:px-5 sm:py-5 lg:px-6 lg:py-5"
         >
           {children}
         </main>
