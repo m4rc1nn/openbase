@@ -794,7 +794,23 @@
       "submitErrorTitle": "Nie udało się zapisać integracji",
       "saving": "Zapisywanie…",
       "saveChanges": "Zapisz zmiany",
-      "createSubmit": "Utwórz integrację"
+      "createSubmit": "Utwórz integrację",
+      "authModes": {
+        "oauth2": "Połącz przez konto",
+        "manual": "Wpisz dane ręcznie"
+      },
+      "advancedSettings": "Ustawienia zaawansowane",
+      "connectProvider": "Połącz z {provider}",
+      "reconnectProvider": "Odnów połączenie z {provider}",
+      "passwordKeepPlaceholder": "Pozostaw puste, aby nie zmieniać",
+      "selectPlaceholder": "Wybierz opcję",
+      "selectMarketplacePlaceholder": "Wybierz połączone konto",
+      "noParentIntegration": "Najpierw dodaj aktywne połączenie {provider}.",
+      "stringListPlaceholder": "Jedna wartość w wierszu",
+      "customCredentialsJson": "Dane logowania (JSON)",
+      "customConfigJson": "Ustawienia dodatkowe (JSON)",
+      "customCredentialsPlaceholder": "Pozostaw puste, aby zachować obecne dane",
+      "nameDefaultPlaceholder": "Moja integracja"
     },
     "validation": {
       "required": "To pole jest wymagane.",
@@ -830,6 +846,79 @@
       "connectedToastTitle": "Połączono z Allegro",
       "reconnectedToastTitle": "Ponownie połączono z Allegro",
       "connectedToastDescription": "Połączenie zostało zapisane w zaszyfrowanej formie i będzie odnawiane automatycznie."
+    },
+    "fields": {
+      "sandbox": {
+        "label": "Tryb testowy (Sandbox)",
+        "description": "Używaj środowiska testowego zamiast prawdziwego sklepu."
+      },
+      "allegroSandbox": {
+        "label": "Użyj Allegro Sandbox",
+        "description": "Połącz z testowym środowiskiem Allegro."
+      },
+      "inpostSandbox": {
+        "label": "Użyj InPost Sandbox",
+        "description": "Połącz z testowym środowiskiem InPost."
+      },
+      "clientId": {
+        "label": "Client ID",
+        "description": "Opcjonalne, jeśli nie ustawiono globalnych danych aplikacji."
+      },
+      "clientSecret": {
+        "label": "Client Secret",
+        "description": "Opcjonalne, jeśli nie ustawiono globalnych danych aplikacji."
+      },
+      "accessToken": {
+        "label": "Klucz dostępu"
+      },
+      "refreshToken": {
+        "label": "Klucz odświeżania"
+      },
+      "webhookSecret": {
+        "label": "Klucz weryfikacji powiadomień"
+      },
+      "baseUrl": {
+        "label": "Własny adres serwera dostawcy"
+      },
+      "token": {
+        "label": "Klucz API InPost (ShipX)"
+      },
+      "organizationId": {
+        "label": "Numer organizacji InPost"
+      },
+      "parentIntegrationId": {
+        "label": "Powiązane konto Allegro"
+      },
+      "senderAddress": {
+        "label": "Adres nadawcy"
+      },
+      "defaultPickupAddress": {
+        "label": "Domyślny adres odbioru przesyłek"
+      },
+      "codIban": {
+        "label": "Numer konta do pobrań (IBAN)"
+      },
+      "codOwnerName": {
+        "label": "Właściciel konta do pobrań"
+      },
+      "wzaCredentialsId": {
+        "label": "ID własnej umowy kurierskiej"
+      },
+      "textOnLabelTemplate": {
+        "label": "Tekst referencyjny na etykiecie"
+      }
+    },
+    "addressFields": {
+      "name": "Imię i nazwisko",
+      "company": "Firma",
+      "street": "Ulica",
+      "buildingNumber": "Nr budynku",
+      "apartmentNumber": "Nr lokalu",
+      "postalCode": "Kod pocztowy",
+      "city": "Miasto",
+      "countryCode": "Kod kraju",
+      "phoneNumber": "Telefon",
+      "email": "E-mail"
     }
   },
   "products": {

@@ -794,7 +794,23 @@
       "submitErrorTitle": "Could not save integration",
       "saving": "Saving…",
       "saveChanges": "Save changes",
-      "createSubmit": "Create integration"
+      "createSubmit": "Create integration",
+      "authModes": {
+        "oauth2": "Connect account",
+        "manual": "Manual credentials"
+      },
+      "advancedSettings": "Advanced settings",
+      "connectProvider": "Connect {provider}",
+      "reconnectProvider": "Reconnect {provider}",
+      "passwordKeepPlaceholder": "Leave blank to keep existing value",
+      "selectPlaceholder": "Select option",
+      "selectMarketplacePlaceholder": "Select sales channel",
+      "noParentIntegration": "Add an active {provider} account first.",
+      "stringListPlaceholder": "One value per line",
+      "customCredentialsJson": "Credentials JSON",
+      "customConfigJson": "Config JSON",
+      "customCredentialsPlaceholder": "Leave blank to keep existing credentials",
+      "nameDefaultPlaceholder": "My Integration"
     },
     "validation": {
       "required": "This field is required.",
@@ -830,6 +846,79 @@
       "connectedToastTitle": "Allegro connected",
       "reconnectedToastTitle": "Allegro reconnected",
       "connectedToastDescription": "Connection saved encrypted and automatic renewal is enabled."
+    },
+    "fields": {
+      "sandbox": {
+        "label": "Test mode (Sandbox)",
+        "description": "Use the test environment instead of the live account."
+      },
+      "allegroSandbox": {
+        "label": "Use Allegro Sandbox",
+        "description": "Connect to the Allegro test environment."
+      },
+      "inpostSandbox": {
+        "label": "Use InPost Sandbox",
+        "description": "Connect to the InPost test environment."
+      },
+      "clientId": {
+        "label": "Client ID",
+        "description": "Optional override when server app credentials are not set."
+      },
+      "clientSecret": {
+        "label": "Client Secret",
+        "description": "Optional override when server app credentials are not set."
+      },
+      "accessToken": {
+        "label": "Access Token"
+      },
+      "refreshToken": {
+        "label": "Refresh Token"
+      },
+      "webhookSecret": {
+        "label": "Webhook verification secret"
+      },
+      "baseUrl": {
+        "label": "Custom provider server URL"
+      },
+      "token": {
+        "label": "ShipX API Token"
+      },
+      "organizationId": {
+        "label": "Organization ID"
+      },
+      "parentIntegrationId": {
+        "label": "Linked Allegro account"
+      },
+      "senderAddress": {
+        "label": "Sender address"
+      },
+      "defaultPickupAddress": {
+        "label": "Default courier pickup address"
+      },
+      "codIban": {
+        "label": "COD payout bank account (IBAN)"
+      },
+      "codOwnerName": {
+        "label": "COD account owner name"
+      },
+      "wzaCredentialsId": {
+        "label": "Own carrier contract ID"
+      },
+      "textOnLabelTemplate": {
+        "label": "Label reference template"
+      }
+    },
+    "addressFields": {
+      "name": "Contact name",
+      "company": "Company",
+      "street": "Street",
+      "buildingNumber": "Building no.",
+      "apartmentNumber": "Apartment no.",
+      "postalCode": "Postal code",
+      "city": "City",
+      "countryCode": "Country code",
+      "phoneNumber": "Phone",
+      "email": "Email"
     }
   },
   "products": {

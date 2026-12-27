@@ -76,6 +76,27 @@ const INTEGRATION_STATUS_BY_VALUE: Readonly<Record<string, IntegrationStatus>> =
     ERROR: IntegrationStatus.ERROR,
   };
 
+const ADVANCED_FIELD_KEYS = new Set<string>([
+  "sandbox",
+  "baseUrl",
+  "webhookSecret",
+  "wzaCredentialsId",
+  "textOnLabelTemplate",
+]);
+
+function isAdvancedField(
+  fieldKey: string,
+  authMode: ProviderAuthMode,
+): boolean {
+  if (ADVANCED_FIELD_KEYS.has(fieldKey)) {
+    return true;
+  }
+  return (
+    authMode === "oauth2" &&
+    (fieldKey === "clientId" || fieldKey === "clientSecret")
+  );
+}
+
 function IntegrationFormInner({
   integration,
   providers,
@@ -207,6 +228,28 @@ function IntegrationFormInner({
         isFieldVisibleForMode(field, state.authMode),
       )
     : [];
+  const basicFields = visibleFields.filter(
+    (field) => !isAdvancedField(field.key, state.authMode),
+  );
+  const advancedFields = visibleFields.filter((field) =>
+    isAdvancedField(field.key, state.authMode),
+  );
+  const hasAdvancedError = advancedFields.some((field) =>
+    Boolean(fieldErrors[field.key]),
+  );
+  const hasNonDefaultAdvancedValue =
+    isEditMode &&
+    advancedFields.some((field) => {
+      const val = state.fieldValues[field.key];
+      if (field.kind === "boolean") {
+        return val === true && field.defaultValue !== true;
+      }
+      if (typeof val === "string") {
+        return val.trim().length > 0;
+      }
+      return false;
+    });
+  const [advancedOpen, setAdvancedOpen] = useState(hasNonDefaultAdvancedValue);
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -315,7 +358,9 @@ function IntegrationFormInner({
         <Input
           id="integration-name"
           value={state.name}
-          placeholder={selectedManifest?.displayName ?? "My Integration"}
+          placeholder={
+            selectedManifest?.displayName ?? t("form.nameDefaultPlaceholder")
+          }
           aria-invalid={Boolean(fieldErrors["name"])}
           onChange={(e) =>
             setState((prev) => ({ ...prev, name: e.target.value }))
@@ -378,7 +423,7 @@ function IntegrationFormInner({
               setState((prev) => ({ ...prev, authMode: "oauth2" }))
             }
           >
-            OAuth2
+            {t("form.authModes.oauth2")}
           </Button>
           <Button
             type="button"
@@ -389,7 +434,7 @@ function IntegrationFormInner({
               setState((prev) => ({ ...prev, authMode: "manual" }))
             }
           >
-            Manual credentials
+            {t("form.authModes.manual")}
           </Button>
         </div>
       ) : null}
@@ -398,7 +443,7 @@ function IntegrationFormInner({
 
       {selectedManifest ? (
         <div className="space-y-3">
-          {visibleFields.map((field) => (
+          {basicFields.map((field) => (
             <DeclarativeFieldRenderer
               key={field.key}
               field={field}
@@ -409,6 +454,30 @@ function IntegrationFormInner({
               onChange={handleFieldChange}
             />
           ))}
+          {advancedFields.length > 0 ? (
+            <details
+              open={advancedOpen || hasAdvancedError}
+              onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+              className="rounded-lg border bg-muted/20 px-3 py-2.5"
+            >
+              <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+                {t("form.advancedSettings")}
+              </summary>
+              <div className="mt-3 space-y-3">
+                {advancedFields.map((field) => (
+                  <DeclarativeFieldRenderer
+                    key={field.key}
+                    field={field}
+                    value={state.fieldValues[field.key]}
+                    error={fieldErrors[field.key]}
+                    isEditMode={isEditMode}
+                    availableIntegrations={availableIntegrations}
+                    onChange={handleFieldChange}
+                  />
+                ))}
+              </div>
+            </details>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-3">
@@ -417,14 +486,15 @@ function IntegrationFormInner({
               htmlFor="integration-custom-credentials"
               className="text-xs font-medium text-foreground"
             >
-              Credentials JSON{isEditMode ? "" : " *"}
+              {t("form.customCredentialsJson")}
+              {isEditMode ? "" : " *"}
             </label>
             <Textarea
               id="integration-custom-credentials"
               value={state.customCredentialsJson}
               placeholder={
                 isEditMode
-                  ? "Leave blank to keep existing credentials"
+                  ? t("form.customCredentialsPlaceholder")
                   : '{"apiKey": "..."}'
               }
               rows={4}
@@ -447,7 +517,7 @@ function IntegrationFormInner({
               htmlFor="integration-custom-config"
               className="text-xs font-medium text-foreground"
             >
-              Config JSON
+              {t("form.customConfigJson")}
             </label>
             <Textarea
               id="integration-custom-config"
@@ -492,8 +562,12 @@ function IntegrationFormInner({
             )}
             <span>
               {isEditMode
-                ? `Reconnect ${selectedManifest.displayName}`
-                : `Connect ${selectedManifest.displayName}`}
+                ? t("form.reconnectProvider", {
+                    provider: selectedManifest.displayName,
+                  })
+                : t("form.connectProvider", {
+                    provider: selectedManifest.displayName,
+                  })}
             </span>
           </Button>
         ) : (
@@ -533,7 +607,9 @@ export function IntegrationFormDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {integration ? t("form.editTitle") : t("form.createTitle")}
+            {integration
+              ? t("form.editTitle", { name: integration.name })
+              : t("form.createTitle")}
           </DialogTitle>
           <DialogDescription>
             {integration

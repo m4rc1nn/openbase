@@ -5,6 +5,7 @@ import {
   type Integration,
   type ProviderField,
 } from "@openbase/contracts";
+import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,6 +21,59 @@ import {
   type AddressDraft,
   type FieldValue,
 } from "./declarative-form-state";
+
+type IntegrationFieldMessageKey =
+  | "fields.sandbox.label"
+  | "fields.sandbox.description"
+  | "fields.allegroSandbox.label"
+  | "fields.allegroSandbox.description"
+  | "fields.inpostSandbox.label"
+  | "fields.inpostSandbox.description"
+  | "fields.clientId.label"
+  | "fields.clientId.description"
+  | "fields.clientSecret.label"
+  | "fields.clientSecret.description"
+  | "fields.accessToken.label"
+  | "fields.refreshToken.label"
+  | "fields.webhookSecret.label"
+  | "fields.baseUrl.label"
+  | "fields.token.label"
+  | "fields.organizationId.label"
+  | "fields.parentIntegrationId.label"
+  | "fields.senderAddress.label"
+  | "fields.defaultPickupAddress.label"
+  | "fields.codIban.label"
+  | "fields.codOwnerName.label"
+  | "fields.wzaCredentialsId.label"
+  | "fields.textOnLabelTemplate.label";
+
+const KNOWN_FIELD_MESSAGE_KEYS: Readonly<
+  Record<string, IntegrationFieldMessageKey>
+> = {
+  "fields.sandbox.label": "fields.sandbox.label",
+  "fields.sandbox.description": "fields.sandbox.description",
+  "fields.allegroSandbox.label": "fields.allegroSandbox.label",
+  "fields.allegroSandbox.description": "fields.allegroSandbox.description",
+  "fields.inpostSandbox.label": "fields.inpostSandbox.label",
+  "fields.inpostSandbox.description": "fields.inpostSandbox.description",
+  "fields.clientId.label": "fields.clientId.label",
+  "fields.clientId.description": "fields.clientId.description",
+  "fields.clientSecret.label": "fields.clientSecret.label",
+  "fields.clientSecret.description": "fields.clientSecret.description",
+  "fields.accessToken.label": "fields.accessToken.label",
+  "fields.refreshToken.label": "fields.refreshToken.label",
+  "fields.webhookSecret.label": "fields.webhookSecret.label",
+  "fields.baseUrl.label": "fields.baseUrl.label",
+  "fields.token.label": "fields.token.label",
+  "fields.organizationId.label": "fields.organizationId.label",
+  "fields.parentIntegrationId.label": "fields.parentIntegrationId.label",
+  "fields.senderAddress.label": "fields.senderAddress.label",
+  "fields.defaultPickupAddress.label": "fields.defaultPickupAddress.label",
+  "fields.codIban.label": "fields.codIban.label",
+  "fields.codOwnerName.label": "fields.codOwnerName.label",
+  "fields.wzaCredentialsId.label": "fields.wzaCredentialsId.label",
+  "fields.textOnLabelTemplate.label": "fields.textOnLabelTemplate.label",
+};
 
 export interface DeclarativeFieldRendererProps {
   readonly field: ProviderField;
@@ -44,19 +98,37 @@ function asAddressDraft(value: FieldValue | undefined): AddressDraft {
 
 const ADDRESS_INPUTS: readonly {
   readonly key: keyof AddressDraft;
-  readonly label: string;
+  readonly labelKey:
+    | "addressFields.name"
+    | "addressFields.company"
+    | "addressFields.street"
+    | "addressFields.buildingNumber"
+    | "addressFields.apartmentNumber"
+    | "addressFields.postalCode"
+    | "addressFields.city"
+    | "addressFields.countryCode"
+    | "addressFields.phoneNumber"
+    | "addressFields.email";
   readonly placeholder?: string;
 }[] = [
-  { key: "name", label: "Contact name" },
-  { key: "company", label: "Company" },
-  { key: "street", label: "Street" },
-  { key: "buildingNumber", label: "Building no." },
-  { key: "apartmentNumber", label: "Apartment no." },
-  { key: "postalCode", label: "Postal code", placeholder: "00-001" },
-  { key: "city", label: "City" },
-  { key: "countryCode", label: "Country code", placeholder: "PL" },
-  { key: "phoneNumber", label: "Phone" },
-  { key: "email", label: "Email" },
+  { key: "name", labelKey: "addressFields.name" },
+  { key: "company", labelKey: "addressFields.company" },
+  { key: "street", labelKey: "addressFields.street" },
+  { key: "buildingNumber", labelKey: "addressFields.buildingNumber" },
+  { key: "apartmentNumber", labelKey: "addressFields.apartmentNumber" },
+  {
+    key: "postalCode",
+    labelKey: "addressFields.postalCode",
+    placeholder: "00-001",
+  },
+  { key: "city", labelKey: "addressFields.city" },
+  {
+    key: "countryCode",
+    labelKey: "addressFields.countryCode",
+    placeholder: "PL",
+  },
+  { key: "phoneNumber", labelKey: "addressFields.phoneNumber" },
+  { key: "email", labelKey: "addressFields.email" },
 ];
 
 export function DeclarativeFieldRenderer({
@@ -67,10 +139,23 @@ export function DeclarativeFieldRenderer({
   availableIntegrations,
   onChange,
 }: DeclarativeFieldRendererProps) {
+  const t = useTranslations("integrations");
   const inputId = `provider-field-${field.key}`;
   const errorId = `${inputId}-error`;
   const isRequired =
     Boolean(field.required) && !(isEditMode && field.target === "credentials");
+
+  const resolvedLabelKey = field.labelKey
+    ? KNOWN_FIELD_MESSAGE_KEYS[field.labelKey]
+    : undefined;
+  const fieldLabel = resolvedLabelKey ? t(resolvedLabelKey) : field.label;
+
+  const resolvedDescriptionKey = field.descriptionKey
+    ? KNOWN_FIELD_MESSAGE_KEYS[field.descriptionKey]
+    : undefined;
+  const fieldDescription = resolvedDescriptionKey
+    ? t(resolvedDescriptionKey)
+    : field.description;
 
   if (field.kind === "boolean") {
     return (
@@ -84,11 +169,11 @@ export function DeclarativeFieldRenderer({
             checked={value === true}
             onCheckedChange={(checked) => onChange(field.key, checked === true)}
           />
-          <span>{field.label}</span>
+          <span>{fieldLabel}</span>
         </label>
-        {field.description ? (
+        {fieldDescription ? (
           <p className="pl-6 text-xs text-muted-foreground">
-            {field.description}
+            {fieldDescription}
           </p>
         ) : null}
         {error ? (
@@ -105,7 +190,7 @@ export function DeclarativeFieldRenderer({
     return (
       <fieldset className="space-y-2 rounded-lg border p-3">
         <legend className="px-1 text-xs font-medium text-foreground">
-          {field.label}
+          {fieldLabel}
         </legend>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {ADDRESS_INPUTS.map((addrField) => {
@@ -116,7 +201,7 @@ export function DeclarativeFieldRenderer({
                   htmlFor={addrInputId}
                   className="text-xs text-muted-foreground"
                 >
-                  {addrField.label}
+                  {t(addrField.labelKey)}
                 </label>
                 <Input
                   id={addrInputId}
@@ -156,7 +241,7 @@ export function DeclarativeFieldRenderer({
           htmlFor={inputId}
           className="text-xs font-medium text-foreground"
         >
-          {field.label}
+          {fieldLabel}
           {isRequired ? " *" : ""}
         </label>
         <Select
@@ -172,20 +257,21 @@ export function DeclarativeFieldRenderer({
             aria-invalid={Boolean(error)}
             className="w-full"
           >
-            <SelectValue placeholder="Select marketplace integration" />
+            <SelectValue placeholder={t("form.selectMarketplacePlaceholder")} />
           </SelectTrigger>
           <SelectContent>
             {candidates.map((candidate) => (
               <SelectItem key={candidate.id} value={candidate.id}>
-                {candidate.name} ({candidate.provider})
+                {candidate.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {candidates.length === 0 ? (
           <p className="text-xs text-amber-700 dark:text-amber-300">
-            Create an active {parentProvider ?? "marketplace"} integration
-            first.
+            {t("form.noParentIntegration", {
+              provider: parentProvider ?? "marketplace",
+            })}
           </p>
         ) : null}
         {error ? (
@@ -205,7 +291,7 @@ export function DeclarativeFieldRenderer({
           htmlFor={inputId}
           className="text-xs font-medium text-foreground"
         >
-          {field.label}
+          {fieldLabel}
           {isRequired ? " *" : ""}
         </label>
         <Select
@@ -221,7 +307,9 @@ export function DeclarativeFieldRenderer({
             aria-invalid={Boolean(error)}
             className="w-full"
           >
-            <SelectValue placeholder={field.placeholder ?? "Select option"} />
+            <SelectValue
+              placeholder={field.placeholder ?? t("form.selectPlaceholder")}
+            />
           </SelectTrigger>
           <SelectContent>
             {(field.options ?? []).map((opt) => (
@@ -248,12 +336,12 @@ export function DeclarativeFieldRenderer({
           htmlFor={inputId}
           className="text-xs font-medium text-foreground"
         >
-          {field.label}
+          {fieldLabel}
         </label>
         <Textarea
           id={inputId}
           value={listText}
-          placeholder={field.placeholder ?? "One value per line"}
+          placeholder={field.placeholder ?? t("form.stringListPlaceholder")}
           rows={3}
           onChange={(e) =>
             onChange(
@@ -282,7 +370,7 @@ export function DeclarativeFieldRenderer({
           htmlFor={inputId}
           className="text-xs font-medium text-foreground"
         >
-          {field.label}
+          {fieldLabel}
         </label>
         <Textarea
           id={inputId}
@@ -306,7 +394,7 @@ export function DeclarativeFieldRenderer({
   return (
     <div className="space-y-1.5">
       <label htmlFor={inputId} className="text-xs font-medium text-foreground">
-        {field.label}
+        {fieldLabel}
         {isRequired ? " *" : ""}
       </label>
       <Input
@@ -315,15 +403,15 @@ export function DeclarativeFieldRenderer({
         value={stringVal}
         placeholder={
           isEditMode && isPassword
-            ? "Leave blank to keep existing value"
+            ? t("form.passwordKeepPlaceholder")
             : field.placeholder
         }
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
         onChange={(e) => onChange(field.key, e.target.value)}
       />
-      {field.description ? (
-        <p className="text-xs text-muted-foreground">{field.description}</p>
+      {fieldDescription ? (
+        <p className="text-xs text-muted-foreground">{fieldDescription}</p>
       ) : null}
       {error ? (
         <p id={errorId} role="alert" className="text-xs text-destructive">

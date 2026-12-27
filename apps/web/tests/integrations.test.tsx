@@ -417,6 +417,7 @@ describe("IntegrationsManager", () => {
     fireEvent.change(screen.getByLabelText(/shipx api token/i), {
       target: { value: "inpost-token-abc" },
     });
+    fireEvent.click(screen.getByText(/advanced settings/i));
     fireEvent.change(screen.getByLabelText(/webhook signing secret/i), {
       target: { value: "wh-sec-1" },
     });
@@ -497,6 +498,7 @@ describe("IntegrationsManager", () => {
     fireEvent.change(screen.getByLabelText(/integration name/i), {
       target: { value: "Main Allegro Renamed" },
     });
+    fireEvent.click(screen.getByText(/advanced settings/i));
     fireEvent.click(
       await screen.findByRole("checkbox", {
         name: /use allegro sandbox/i,
@@ -532,6 +534,7 @@ describe("IntegrationsManager", () => {
     fireEvent.change(accessTokenInput, {
       target: { value: "new-allegro-access-token" },
     });
+    fireEvent.click(screen.getByText(/advanced settings/i));
     fireEvent.change(screen.getByLabelText(/api base url override/i), {
       target: { value: "https://api.allegro.pl.allegrosandbox.pl" },
     });
@@ -768,6 +771,7 @@ describe("IntegrationsManager", () => {
     fireEvent.change(screen.getByLabelText(/access token/i), {
       target: { value: "allegro-token" },
     });
+    fireEvent.click(screen.getByText(/advanced settings/i));
     const baseUrlInput = screen.getByLabelText(/api base url override/i);
     fireEvent.change(baseUrlInput, {
       target: { value: "not-a-valid-url" },
@@ -967,7 +971,7 @@ describe("IntegrationsManager", () => {
     fireEvent.change(screen.getByLabelText(/organization id/i), {
       target: { value: "org-1" },
     });
-    fireEvent.change(screen.getByLabelText(/^street$/i), {
+    fireEvent.change(screen.getByLabelText(/^ulica$/i), {
       target: { value: "Prosta" },
     });
     fireEvent.click(
@@ -1023,6 +1027,97 @@ describe("IntegrationsManager", () => {
     ).toBeDefined();
     expect(
       screen.getByText(/will not automatically reactivate dependent couriers/i),
+    ).toBeDefined();
+  });
+
+  it("localizes declarative provider fields in Polish via labelKey/descriptionKey, falls back for unknown keys, and interpolates integration name in edit title", async () => {
+    const localizedProviders: readonly ProviderManifest[] = [
+      {
+        id: "INPOST",
+        displayName: "InPost Paczkomaty / Kurier",
+        type: IntegrationType.COURIER,
+        bindingMode: CourierBindingMode.INDEPENDENT,
+        inheritsParentCredentials: false,
+        maxActivePerParent: null,
+        auth: { modes: ["manual"] },
+        capabilities: { supportsLabelDownload: true },
+        fields: [
+          {
+            key: "token",
+            target: "credentials",
+            kind: "password",
+            label: "ShipX API Token",
+            labelKey: "fields.token.label",
+            required: true,
+            secret: true,
+          },
+          {
+            key: "sandbox",
+            target: "config",
+            kind: "boolean",
+            label: "Use InPost Sandbox",
+            labelKey: "fields.inpostSandbox.label",
+            description: "Connect to sandbox.",
+            descriptionKey: "fields.inpostSandbox.description",
+            defaultValue: false,
+          },
+          {
+            key: "customField",
+            target: "config",
+            kind: "text",
+            label: "Custom Partner Code",
+            labelKey: "fields.nonExistentKey.label",
+          },
+        ],
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v1/integrations/providers")) {
+        return new Response(JSON.stringify({ data: localizedProviders }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          data: [
+            makeIntegration({
+              id: INT_INPOST_ID,
+              name: "Mój InPost",
+              type: IntegrationType.COURIER,
+              provider: "INPOST",
+            }),
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    render(<IntegrationsManager />, {
+      wrapper: createTestWrapper({ locale: "pl" }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /edytuj mój inpost/i }),
+    );
+
+    expect(
+      await screen.findByText("Edytuj integrację: Mój InPost"),
+    ).toBeDefined();
+    expect(screen.getByLabelText(/klucz api inpost \(shipx\)/i)).toBeDefined();
+    expect(screen.getByLabelText(/custom partner code/i)).toBeDefined();
+
+    const advancedSummary = screen.getByText("Ustawienia zaawansowane");
+    const advancedDetails = advancedSummary.closest("details");
+    expect(advancedDetails?.hasAttribute("open")).toBe(false);
+    fireEvent.click(advancedSummary);
+    expect(
+      screen.getByRole("checkbox", { name: /użyj inpost sandbox/i }),
+    ).toBeDefined();
+    expect(
+      screen.getByText(/połącz z testowym środowiskiem inpost/i),
     ).toBeDefined();
   });
 });
