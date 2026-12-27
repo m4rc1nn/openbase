@@ -562,7 +562,7 @@ describe("OrderDetailWorkspace", () => {
 
     const consoleErrorSpy = vi
       .spyOn(console, "error")
-      .mockImplementation(() => { });
+      .mockImplementation(() => {});
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/integrations")) {
@@ -604,7 +604,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
     const Wrapper = createTestWrapper({ locale: "en" });
     const consoleErrorSpy = vi
       .spyOn(console, "error")
-      .mockImplementation(() => { });
+      .mockImplementation(() => {});
 
     const OriginalDateTimeFormat = Intl.DateTimeFormat;
     let currentTimeZone = "UTC";
@@ -990,7 +990,7 @@ describe("OrdersBlockList and view toggle", () => {
     expect(screen.getAllByText("Anna Kowalska")).toHaveLength(1);
     expect(screen.getAllByText("@anna_k92")).toHaveLength(1);
     expect(screen.getByText("Allegro PL")).toBeDefined();
-    expect(screen.getByText("No shipment yet")).toBeDefined();
+    expect(screen.queryByText("No shipment yet")).toBeNull();
     expect(screen.getByText("Address & notes")).toBeDefined();
     expect(screen.getByText("Chocolate Cream 300g")).toBeDefined();
     expect(screen.getByText("Vegan Bar 100g")).toBeDefined();

@@ -36,7 +36,7 @@ import {
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { getMarginToneClass } from "@/features/products/margin";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { formatMoney, formatNumber, formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OrderRowActions } from "./order-row-actions";
 
@@ -339,13 +339,17 @@ export function OrdersTable({
                         ? m.marginPercent !== null
                           ? t("table.marginLoss", {
                               amount: amountStr,
-                              percent: m.marginPercent.toFixed(0),
+                              percent: formatNumber(m.marginPercent, locale, {
+                                maximumFractionDigits: 0,
+                              }),
                             })
                           : t("table.marginLossNoPct", { amount: amountStr })
                         : m.marginPercent !== null
                           ? t("table.marginPositive", {
                               amount: amountStr,
-                              percent: m.marginPercent.toFixed(0),
+                              percent: formatNumber(m.marginPercent, locale, {
+                                maximumFractionDigits: 0,
+                              }),
                             })
                           : t("table.marginPositiveNoPct", {
                               amount: amountStr,

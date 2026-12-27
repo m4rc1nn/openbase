@@ -50,14 +50,44 @@ function formatAddressLines(
   ];
 }
 
+function formatCarrierName(carrier: string): string {
+  const normalized = carrier.trim().toUpperCase();
+  switch (normalized) {
+    case "INPOST":
+      return "InPost";
+    case "ALLEGRO":
+    case "ALLEGRO_WZA":
+      return "Allegro";
+    case "DPD":
+      return "DPD";
+    case "DHL":
+      return "DHL";
+    case "ORLEN":
+    case "ORLEN_PACZKA":
+      return "Orlen Paczka";
+    case "POCZTA_POLSKA":
+      return "Poczta Polska";
+    case "UPS":
+      return "UPS";
+    case "GLS":
+      return "GLS";
+    case "FEDEX":
+      return "FedEx";
+    default:
+      return carrier;
+  }
+}
+
 export interface OrderShippingPanelProps {
   readonly order: OrderSummary;
   readonly shipment: OrderShipmentSummary | null;
+  readonly layout?: "grid" | "stacked";
 }
 
 export function OrderShippingPanel({
   order,
   shipment,
+  layout = "grid",
 }: OrderShippingPanelProps) {
   const tOrders = useTranslations("orders");
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -86,8 +116,18 @@ export function OrderShippingPanel({
       )
     : null;
 
+  const displayTrackingNumber = shipment
+    ? shipment.trackingNumber === "PENDING"
+      ? tOrders("detail.pendingWaybill")
+      : shipment.trackingNumber
+    : "";
+
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div
+      className={
+        layout === "stacked" ? "space-y-4" : "grid gap-4 lg:grid-cols-2"
+      }
+    >
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
@@ -191,7 +231,7 @@ export function OrderShippingPanel({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-foreground">
-                    {shipment.carrier}
+                    {formatCarrierName(shipment.carrier)}
                   </span>
                   <StatusBadge
                     label={
@@ -209,10 +249,7 @@ export function OrderShippingPanel({
                   className="break-all font-mono text-sm text-foreground"
                 >
                   {tOrders("detail.trackingLabel", {
-                    trackingNumber:
-                      shipment.trackingNumber === "PENDING"
-                        ? tOrders("detail.pendingWaybill")
-                        : shipment.trackingNumber,
+                    trackingNumber: displayTrackingNumber,
                   })}
                 </p>
               </div>
@@ -280,7 +317,7 @@ export function OrderShippingPanel({
                 open={cancelDialogOpen}
                 title={tOrders("detail.cancelShipmentDialogTitle")}
                 description={tOrders("detail.cancelShipmentDialogDescription", {
-                  trackingNumber: shipment.trackingNumber,
+                  trackingNumber: displayTrackingNumber,
                 })}
                 confirmLabel={tOrders("detail.cancelShipmentConfirm")}
                 pendingLabel={tOrders("detail.cancelShipmentPending")}

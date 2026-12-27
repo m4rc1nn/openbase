@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -39,9 +40,8 @@ export interface StatusTransitionDialogProps {
   readonly onConfirm: (reason?: string) => void;
 }
 
-export function StatusTransitionDialog({
-  open,
-  onOpenChange,
+function StatusTransitionDialogBody({
+  onClose,
   targetStatus,
   orderCount,
   orderLabel,
@@ -49,7 +49,9 @@ export function StatusTransitionDialog({
   isPending,
   error,
   onConfirm,
-}: StatusTransitionDialogProps) {
+}: Omit<StatusTransitionDialogProps, "open" | "onOpenChange"> & {
+  readonly onClose: () => void;
+}) {
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const [reason, setReason] = useState("");
@@ -113,15 +115,6 @@ export function StatusTransitionDialog({
               })
             : tOrders("dialog.descStandardSingle", { status: statusLabel });
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) {
-      setReason("");
-      setAckNoShipment(false);
-      setAckConflict(false);
-    }
-    onOpenChange(nextOpen);
-  };
-
   const handleConfirm = () => {
     if (requiresAck) {
       return;
@@ -131,21 +124,21 @@ export function StatusTransitionDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {destructive || hasConflictWarning ? (
-              <AlertTriangle
-                aria-hidden="true"
-                className="size-4 shrink-0 text-destructive"
-              />
-            ) : null}
-            <span>{title}</span>
-          </DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          {destructive || hasConflictWarning ? (
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-4 shrink-0 text-destructive"
+            />
+          ) : null}
+          <span>{title}</span>
+        </DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
 
+      <DialogBody className="space-y-4">
         {hasConflictWarning ? (
           <div
             role="alert"
@@ -214,7 +207,7 @@ export function StatusTransitionDialog({
               <div>
                 <Link
                   href={`/packing?orderId=${encodeURIComponent(singleOrder.id)}`}
-                  onClick={() => handleOpenChange(false)}
+                  onClick={onClose}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
                   <PackageCheck aria-hidden="true" className="size-3.5" />
@@ -267,28 +260,66 @@ export function StatusTransitionDialog({
         </div>
 
         {error ? <ProblemAlert error={error} operationKind="write" /> : null}
+      </DialogBody>
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => handleOpenChange(false)}
-            disabled={isPending}
-            autoFocus={destructive}
-          >
-            {tCommon("cancel")}
-          </Button>
-          <Button
-            type="button"
-            variant={destructive ? "destructive" : "default"}
-            onClick={handleConfirm}
-            disabled={isPending || !targetStatus || requiresAck}
-          >
-            {isPending
-              ? tOrders("dialog.updating")
-              : tOrders("dialog.confirm", { status: statusLabel })}
-          </Button>
-        </DialogFooter>
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onClose}
+          disabled={isPending}
+          autoFocus={destructive}
+        >
+          {tCommon("cancel")}
+        </Button>
+        <Button
+          type="button"
+          variant={destructive ? "destructive" : "default"}
+          className={
+            destructive
+              ? "bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:bg-destructive dark:text-white dark:hover:bg-destructive/90"
+              : undefined
+          }
+          onClick={handleConfirm}
+          disabled={isPending || !targetStatus || requiresAck}
+        >
+          {isPending
+            ? tOrders("dialog.updating")
+            : tOrders("dialog.confirm", { status: statusLabel })}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+export function StatusTransitionDialog({
+  open,
+  onOpenChange,
+  targetStatus,
+  orderCount,
+  orderLabel,
+  targetOrders = [],
+  isPending,
+  error,
+  onConfirm,
+}: StatusTransitionDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent layout="sticky" className="sm:max-w-md">
+        {/* Mount body only when open so safety acknowledgements and reason reset reliably. */}
+        {open ? (
+          <StatusTransitionDialogBody
+            key={`${targetStatus ?? "none"}:${targetOrders.map((o) => o.id).join(",")}`}
+            targetStatus={targetStatus}
+            orderCount={orderCount}
+            orderLabel={orderLabel}
+            targetOrders={targetOrders}
+            isPending={isPending}
+            error={error}
+            onConfirm={onConfirm}
+            onClose={() => onOpenChange(false)}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

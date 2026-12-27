@@ -245,6 +245,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3.5">
             <OrderStatusActions
               order={order}
+              demotePrimary={Boolean(shipment?.hasLabel) || isPackable}
               onRequestStatusTransition={handleRequestTransition}
               emptyContent={
                 <p className="text-xs text-muted-foreground">
@@ -300,59 +301,69 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
         </Card>
       ) : null}
 
-      {/* Full Items Section */}
-      <section
-        aria-labelledby="order-detail-items-heading"
-        className="space-y-2.5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-5">
+          {/* Full Items Section */}
+          <section
+            aria-labelledby="order-detail-items-heading"
+            className="space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="order-detail-items-heading"
+                className="text-base font-semibold text-foreground"
+              >
+                {tOrders("detail.sections.items", { count: items.length })}
+              </h2>
+              <div className="text-sm tabular-nums text-muted-foreground">
+                {tOrders("table.itemsUnitsBadge", {
+                  items: items.length,
+                  units: totalUnits,
+                })}
+              </div>
+            </div>
+            <OrderItemsTable
+              currency={order.currency}
+              items={items}
+              order={order}
+            />
+          </section>
+
+          {/* Full Status History Section */}
+          <section
+            aria-labelledby="order-detail-history-heading"
+            className="space-y-2.5"
+          >
+            <h2
+              id="order-detail-history-heading"
+              className="text-base font-semibold text-foreground"
+            >
+              {tOrders("detail.sections.history", {
+                count: statusHistory.length,
+              })}
+            </h2>
+            <OrderHistoryTimeline statusHistory={statusHistory} />
+          </section>
+        </div>
+
+        {/* Sticky Customer, Delivery Address, Invoice & Shipment Sidebar */}
+        <section
+          aria-labelledby="order-detail-shipping-heading"
+          className="min-w-0 space-y-2.5 xl:sticky xl:top-[4.5rem] xl:self-start"
+        >
           <h2
-            id="order-detail-items-heading"
+            id="order-detail-shipping-heading"
             className="text-base font-semibold text-foreground"
           >
-            {tOrders("detail.sections.items", { count: items.length })}
+            {tOrders("detail.sections.deliveryAndInvoice")}
           </h2>
-          <div className="text-sm tabular-nums text-muted-foreground">
-            {tOrders("table.itemsUnitsBadge", {
-              items: items.length,
-              units: totalUnits,
-            })}
-          </div>
-        </div>
-        <OrderItemsTable
-          currency={order.currency}
-          items={items}
-          order={order}
-        />
-      </section>
-
-      {/* Full Customer, Delivery Address, Invoice & Shipment Section */}
-      <section
-        aria-labelledby="order-detail-shipping-heading"
-        className="space-y-2.5"
-      >
-        <h2
-          id="order-detail-shipping-heading"
-          className="text-base font-semibold text-foreground"
-        >
-          {tOrders("detail.sections.deliveryAndInvoice")}
-        </h2>
-        <OrderShippingPanel order={order} shipment={shipment} />
-      </section>
-
-      {/* Full Status History Section */}
-      <section
-        aria-labelledby="order-detail-history-heading"
-        className="space-y-2.5"
-      >
-        <h2
-          id="order-detail-history-heading"
-          className="text-base font-semibold text-foreground"
-        >
-          {tOrders("detail.sections.history", { count: statusHistory.length })}
-        </h2>
-        <OrderHistoryTimeline statusHistory={statusHistory} />
-      </section>
+          <OrderShippingPanel
+            order={order}
+            shipment={shipment}
+            layout="stacked"
+          />
+        </section>
+      </div>
 
       <StatusTransitionDialog
         open={Boolean(pendingTargetStatus)}

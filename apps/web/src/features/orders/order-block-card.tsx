@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,7 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getMarginToneClass } from "@/features/products/margin";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { formatMoney, formatNumber, formatTimestamp } from "@/lib/formatters";
 import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { computeOrderPricingBreakdown } from "./order-items-table";
@@ -98,7 +98,13 @@ export function OrderBlockCard({
     (order.status === OrderStatus.NEW ||
       order.status === OrderStatus.PAID ||
       order.status === OrderStatus.PACKED);
-  const [renderedAtMs] = useState(() => Date.now());
+  const [renderedAtMs, setRenderedAtMs] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setRenderedAtMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
   const isOverdue =
     showDeadline &&
     dispatchDeadline !== null &&
@@ -122,7 +128,9 @@ export function OrderBlockCard({
       typeof item.unitPriceGross === "string",
   );
   const breakdown =
-    items.length > 0 && pricedItems.length === items.length
+    items.length > 0 &&
+    items.length === (order.itemsCount ?? items.length) &&
+    pricedItems.length === items.length
       ? computeOrderPricingBreakdown({
           items: pricedItems,
           totalGross: order.totalGross,
@@ -234,11 +242,7 @@ export function OrderBlockCard({
               showDot={false}
               className="px-1.5 py-0 text-xs"
             />
-          ) : (
-            <span className="inline-flex items-center rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
-              {t("blocks.noShipmentYet")}
-            </span>
-          )}
+          ) : null}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -473,13 +477,17 @@ export function OrderBlockCard({
                       ? m.marginPercent !== null
                         ? t("table.marginLoss", {
                             amount: amountStr,
-                            percent: m.marginPercent.toFixed(0),
+                            percent: formatNumber(m.marginPercent, locale, {
+                              maximumFractionDigits: 0,
+                            }),
                           })
                         : t("table.marginLossNoPct", { amount: amountStr })
                       : m.marginPercent !== null
                         ? t("table.marginPositive", {
                             amount: amountStr,
-                            percent: m.marginPercent.toFixed(0),
+                            percent: formatNumber(m.marginPercent, locale, {
+                              maximumFractionDigits: 0,
+                            }),
                           })
                         : t("table.marginPositiveNoPct", { amount: amountStr });
                   return (

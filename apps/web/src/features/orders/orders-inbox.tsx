@@ -359,7 +359,9 @@ export function OrdersInbox({
     ) : null;
 
   return (
-    <div className={cn("space-y-6", selectedOrders.length > 0 && "pb-20")}>
+    <div
+      className={cn("space-y-5", selectedOrders.length > 0 && "pb-28 sm:pb-24")}
+    >
       {showHeader ? (
         <PageHeader
           title={tOrders("pageTitle")}

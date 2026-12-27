@@ -36,12 +36,14 @@ export interface OrderStatusActionsProps {
     order: OrderSummary,
     nextStatus: OrderStatus,
   ) => void;
+  readonly demotePrimary?: boolean;
   readonly emptyContent?: ReactNode;
 }
 
 export function OrderStatusActions({
   order,
   onRequestStatusTransition,
+  demotePrimary = false,
   emptyContent,
 }: OrderStatusActionsProps) {
   const t = useTranslations("orders");
@@ -65,7 +67,7 @@ export function OrderStatusActions({
           key={nextStatus}
           type="button"
           size="sm"
-          variant={index === 0 ? "default" : "outline"}
+          variant={!demotePrimary && index === 0 ? "default" : "outline"}
           onClick={() => onRequestStatusTransition(order, nextStatus)}
         >
           {t("table.markStatus", {

@@ -118,7 +118,14 @@ export function PackingQueue({
   const [lookupNoticeOrder, setLookupNoticeOrder] =
     useState<OrderSummary | null>(null);
   const [lookupError, setLookupError] = useState<Error | null>(null);
-  const [renderedAtMs] = useState(() => Date.now());
+  const [renderedAtMs, setRenderedAtMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setRenderedAtMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const queueQuery = usePackableOrdersQuery(activeSearchTerm);
 
@@ -160,13 +167,20 @@ export function PackingQueue({
         }
       }
 
+      setActiveSearchTerm(query);
+      const cachedMatch = queueQuery.orders.find(
+        (item) => item.externalOrderId.toLowerCase() === query.toLowerCase(),
+      );
+      if (cachedMatch) {
+        onSelectOrder(cachedMatch.id);
+        return;
+      }
+
       const [paidRes, packedRes] = await Promise.all([
         listOrders({ status: OrderStatus.PAID, search: query, limit: 20 }),
         listOrders({ status: OrderStatus.PACKED, search: query, limit: 20 }),
       ]);
       const matches = mergePackableOrders(paidRes.data, packedRes.data);
-
-      setActiveSearchTerm(query);
 
       if (matches.length === 0) {
         const anyStatusRes = await listOrders({ search: query, limit: 5 });
@@ -267,8 +281,8 @@ export function PackingQueue({
             >
               {tPacking("queue.lookupLabel")}
             </label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
                 <Search
                   aria-hidden="true"
                   className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -285,7 +299,9 @@ export function PackingQueue({
                   autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="search"
-                  className={lookupInput.length > 0 ? "pr-8 pl-8" : "pl-8"}
+                  className={
+                    lookupInput.length > 0 ? "h-9 pr-8 pl-8" : "h-9 pl-8"
+                  }
                 />
                 {lookupInput.length > 0 ? (
                   <Button
@@ -300,24 +316,17 @@ export function PackingQueue({
                   </Button>
                 ) : null}
               </div>
-              <Button type="submit" size="sm" disabled={isLookingUp}>
-                {tPacking("queue.lookupButton")}
+              <Button
+                type="submit"
+                size="icon"
+                className="size-9 shrink-0"
+                disabled={isLookingUp}
+                aria-label={tPacking("queue.lookupButton")}
+                title={tPacking("queue.lookupButton")}
+              >
+                <Search aria-hidden="true" className="size-4" />
               </Button>
             </div>
-            {(activeSearchTerm ||
-              lookupNotFoundQuery ||
-              lookupNoticeOrder ||
-              lookupError) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={handleClearLookup}
-              >
-                <X aria-hidden="true" className="size-3" />
-                <span>{tPacking("queue.lookupReset")}</span>
-              </Button>
-            )}
           </form>
         </search>
 
@@ -443,32 +452,22 @@ export function PackingQueue({
                         }
                       />
                     </div>
-                    {order.customerName ? (
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-                        {order.externalOrderId}
-                      </div>
-                    ) : null}
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span className="truncate">
-                        {order.primaryItem?.name ?? order.customerEmail}
+                        {order.primaryItem?.name ?? order.externalOrderId}
                       </span>
                       <span className="shrink-0 font-medium tabular-nums text-foreground">
                         {formatMoney(order.totalGross, order.currency, locale)}
                       </span>
                     </div>
-                    {deliveryMethod ? (
-                      <div className="mt-1 truncate text-xs text-muted-foreground">
-                        {deliveryMethod}
-                      </div>
-                    ) : null}
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       {dispatchDeadline ? (
                         <Badge
                           variant="outline"
                           className={
                             isOverdue
-                              ? "gap-1 border-red-500/40 bg-red-500/10 px-1.5 py-0 text-xs text-red-700 dark:text-red-300"
-                              : "gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-xs text-amber-800 dark:text-amber-300"
+                              ? "gap-1 border-red-500/40 bg-red-500/10 px-1.5 py-0 text-[11px] text-red-700 dark:text-red-300"
+                              : "gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-800 dark:text-amber-300"
                           }
                         >
                           <Clock aria-hidden="true" className="size-3" />
@@ -476,11 +475,23 @@ export function PackingQueue({
                             {formatTimestamp(dispatchDeadline, locale)}
                           </span>
                         </Badge>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          {formatTimestamp(
+                            order.externalCreatedAt ?? order.createdAt,
+                            locale,
+                          )}
+                        </span>
+                      )}
+                      {deliveryMethod ? (
+                        <span className="max-w-36 truncate text-[11px] text-muted-foreground">
+                          {deliveryMethod}
+                        </span>
                       ) : null}
                       {cod.isCod && cod.status === "RESOLVED" ? (
                         <Badge
                           variant="outline"
-                          className="border-amber-500/40 bg-amber-500/15 px-1.5 py-0 text-xs text-amber-900 dark:text-amber-200"
+                          className="border-amber-500/40 bg-amber-500/15 px-1.5 py-0 text-[11px] text-amber-900 dark:text-amber-200"
                         >
                           {tOrders("table.codAmountBadge", {
                             amount: formatMoney(
@@ -494,36 +505,25 @@ export function PackingQueue({
                       {hasInvoice ? (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-blue-500/30 bg-blue-500/10 px-1.5 py-0 text-xs text-blue-700 dark:text-blue-300"
+                          aria-label={tOrders("table.invoiceBadge")}
+                          title={tOrders("table.invoiceBadge")}
+                          className="gap-1 border-blue-500/30 bg-blue-500/10 px-1.5 py-0 text-[11px] text-blue-700 dark:text-blue-300"
                         >
                           <FileText aria-hidden="true" className="size-3" />
-                          <span>{tOrders("table.invoiceBadge")}</span>
                         </Badge>
                       ) : null}
                       {hasMessage ? (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-amber-500/40 bg-amber-500/15 px-1.5 py-0 text-xs text-amber-900 dark:text-amber-200"
+                          aria-label={tOrders("table.buyerMessageBadge")}
+                          title={tOrders("table.buyerMessageBadge")}
+                          className="gap-1 border-amber-500/40 bg-amber-500/15 px-1.5 py-0 text-[11px] text-amber-900 dark:text-amber-200"
                         >
                           <MessageSquare
                             aria-hidden="true"
                             className="size-3"
                           />
-                          <span>{tOrders("table.buyerMessageBadge")}</span>
                         </Badge>
-                      ) : null}
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                      <span>
-                        {formatTimestamp(
-                          order.externalCreatedAt ?? order.createdAt,
-                          locale,
-                        )}
-                      </span>
-                      {isSelected ? (
-                        <span className="font-medium text-primary">
-                          {tPacking("queue.selectedBadge")}
-                        </span>
                       ) : null}
                     </div>
                   </PackingQueueItemButton>

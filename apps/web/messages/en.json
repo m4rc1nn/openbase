@@ -466,7 +466,8 @@
         "AMOUNT_DISCREPANCY": "Order total does not match marketplace payment settlement.",
         "ZERO_OR_NEGATIVE_OUTSTANDING": "Calculated COD amount due on delivery is 0.00 or less after subtracting prior payments. Verify payment status.",
         "INVALID_AMOUNT": "COD settlement amount data is invalid or malformed."
-      }
+      },
+      "compensationFailureDescriptionPlain": "Automatic shipment cancellation did not complete. Check the courier panel before creating a new label."
     },
     "csv": {
       "orderId": "Order Number",
@@ -568,7 +569,8 @@
       "alreadyPackedHint": "Order is Packed and ready for courier shipment dispatch.",
       "alreadyDispatchedHint": "Order has been Dispatched.",
       "noItems": "This order has no items recorded.",
-      "printPickingList": "Print list"
+      "printPickingList": "Print list",
+      "packedAuditReason": "Packed at packing station"
     },
     "dispatch": {
       "heading": "Shipping Label & Handover",
@@ -642,7 +644,8 @@
       "labelPending": "No label file attached to this shipment.",
       "idempotencyNote": "Duplicate protection active",
       "packAndDispatchButton": "Pack and create label",
-      "nextOrderButton": "Next order"
+      "nextOrderButton": "Next order",
+      "deliveryServiceFallback": "Carrier delivery service"
     }
   },
   "integrations": {

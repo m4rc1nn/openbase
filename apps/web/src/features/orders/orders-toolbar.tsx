@@ -10,7 +10,7 @@ import {
   type OrderTabCounts,
 } from "@openbase/contracts";
 import { AlertCircle } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   DataTableToolbar,
   FilterChip,
@@ -20,6 +20,7 @@ import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
 import { useHumanError } from "@/lib/api/use-human-error";
+import { formatLocalDate } from "@/lib/formatters";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
@@ -123,6 +124,7 @@ export function OrdersToolbar({
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
+  const locale = useLocale();
   const { presentError } = useHumanError();
 
   const isIntegrationsForbidden =
@@ -190,7 +192,7 @@ export function OrdersToolbar({
   );
   const dateChipLabel = matchingPreset
     ? t(`toolbar.datePresets.${matchingPreset.id}`)
-    : `${filters.createdFrom ?? "…"} – ${filters.createdTo ?? "…"}`;
+    : `${filters.createdFrom ? formatLocalDate(`${filters.createdFrom}T12:00:00`, locale) : "…"} – ${filters.createdTo ? formatLocalDate(`${filters.createdTo}T12:00:00`, locale) : "…"}`;
 
   const activeFilterChips =
     panelFilterCount > 0 ? (

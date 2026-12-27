@@ -7,7 +7,6 @@ import {
   DataTablePagination,
   type TablePageSizeSetting,
 } from "@/components/data-table";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { OrderBlockCard } from "./order-block-card";
 
@@ -85,15 +84,6 @@ export function OrdersBlockList({
           />
           <span>{t("blocks.selectAllVisible", { count: orders.length })}</span>
         </label>
-
-        {selectedCount > 0 ? (
-          <Badge
-            variant="secondary"
-            className="px-2 py-0.5 text-xs tabular-nums"
-          >
-            {t("batch.selectedCount", { count: selectedCount })}
-          </Badge>
-        ) : null}
       </div>
 
       <div className="space-y-4">

@@ -466,7 +466,8 @@
         "AMOUNT_DISCREPANCY": "Suma zamówienia różni się od rozliczenia płatności z platformy sprzedaży.",
         "ZERO_OR_NEGATIVE_OUTSTANDING": "Wyliczona kwota pozostała do pobrania wynosi 0,00 lub mniej po odjęciu wpłat. Sprawdź status płatności.",
         "INVALID_AMOUNT": "Dane kwoty pobrania są nieprawidłowe lub uszkodzone."
-      }
+      },
+      "compensationFailureDescriptionPlain": "Automatyczne anulowanie przesyłki nie powiodło się. Sprawdź panel przewoźnika przed utworzeniem nowej etykiety."
     },
     "csv": {
       "orderId": "Numer zamówienia",
@@ -568,7 +569,8 @@
       "alreadyPackedHint": "Zamówienie jest spakowane i gotowe do nadania przesyłki.",
       "alreadyDispatchedHint": "Zamówienie zostało już wysłane.",
       "noItems": "To zamówienie nie ma zapisanych pozycji.",
-      "printPickingList": "Drukuj listę"
+      "printPickingList": "Drukuj listę",
+      "packedAuditReason": "Spakowane na stanowisku pakowania"
     },
     "dispatch": {
       "heading": "Etykieta i przesyłka",
@@ -642,7 +644,8 @@
       "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
       "idempotencyNote": "Ochrona przed duplikacją: aktywna",
       "packAndDispatchButton": "Spakuj i utwórz etykietę",
-      "nextOrderButton": "Następne zamówienie"
+      "nextOrderButton": "Następne zamówienie",
+      "deliveryServiceFallback": "Usługa dostawy przewoźnika"
     }
   },
   "integrations": {

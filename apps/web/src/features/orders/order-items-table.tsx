@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatPercent } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { getMarginToneClass } from "@/features/products/margin";
 import { computeOrderEstimatedMargin } from "./order-margin";
@@ -255,7 +255,7 @@ export function OrderItemsTable({
                             <span>{tBundles("badge")}</span>
                           </Badge>
                         ) : null}
-                        <span className="truncate text-sm font-medium text-foreground">
+                        <span className="line-clamp-2 whitespace-normal break-words text-sm font-medium text-foreground">
                           {item.name}
                         </span>
                       </div>
@@ -491,7 +491,7 @@ export function OrderItemsTable({
                       locale,
                     )}${
                       estimatedMargin.marginPercent !== null
-                        ? ` (${estimatedMargin.marginPercent.toFixed(1)}%)`
+                        ? ` (${formatPercent(estimatedMargin.marginPercent, locale)})`
                         : ""
                     }`}
                   </dd>
