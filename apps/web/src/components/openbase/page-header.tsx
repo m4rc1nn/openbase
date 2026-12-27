@@ -22,11 +22,11 @@ export function PageHeader({
   const headerRow = (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-start justify-between gap-3",
+        "flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between",
         !(backHref && backLabel) && className,
       )}
     >
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 space-y-1 sm:flex-1">
         <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           {title}
         </h1>

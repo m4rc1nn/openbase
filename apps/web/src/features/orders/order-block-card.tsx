@@ -241,30 +241,31 @@ export function OrderBlockCard({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Link
-            href={resolvedDetailHref}
-            onMouseEnter={detailHoverHandlers.onMouseEnter}
-            onMouseLeave={detailHoverHandlers.onMouseLeave}
-            onFocus={detailHoverHandlers.onFocus}
-            aria-label={t("table.openDetailsAria", {
-              externalOrderId: order.externalOrderId,
-            })}
-            className={cn(
-              buttonVariants({ variant: "outline", size: "sm" }),
-              "h-8 shrink-0 gap-1.5 px-3 focus-visible:ring-1",
-            )}
-          >
-            <span>{t("table.detailsShort")}</span>
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </Link>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {onRequestStatusTransition ? (
             <OrderRowActions
               order={order}
               detailHref={resolvedDetailHref}
               onRequestStatusTransition={onRequestStatusTransition}
             />
-          ) : null}
+          ) : (
+            <Link
+              href={resolvedDetailHref}
+              onMouseEnter={detailHoverHandlers.onMouseEnter}
+              onMouseLeave={detailHoverHandlers.onMouseLeave}
+              onFocus={detailHoverHandlers.onFocus}
+              aria-label={t("table.openDetailsAria", {
+                externalOrderId: order.externalOrderId,
+              })}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "h-9 gap-1.5 px-3.5 focus-visible:ring-1",
+              )}
+            >
+              <span>{t("table.detailsShort")}</span>
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          )}
         </div>
       </div>
 

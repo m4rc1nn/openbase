@@ -562,7 +562,7 @@ describe("OrderDetailWorkspace", () => {
 
     const consoleErrorSpy = vi
       .spyOn(console, "error")
-      .mockImplementation(() => {});
+      .mockImplementation(() => { });
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/integrations")) {
@@ -604,7 +604,7 @@ describe("OrdersToolbar SSR hydration safety", () => {
     const Wrapper = createTestWrapper({ locale: "en" });
     const consoleErrorSpy = vi
       .spyOn(console, "error")
-      .mockImplementation(() => {});
+      .mockImplementation(() => { });
 
     const OriginalDateTimeFormat = Intl.DateTimeFormat;
     let currentTimeZone = "UTC";
@@ -1024,6 +1024,34 @@ describe("OrdersBlockList and view toggle", () => {
       screen.getByRole("checkbox", { name: "Select all loaded orders" }),
     );
     expect(onRowSelectionChange).toHaveBeenCalledWith({ "ord-block-1": true });
+  });
+
+  it("renders a single Open link alongside Pack and overflow actions when status transitions are enabled", () => {
+    const order = makeOrder("ord-block-2", OrderStatus.PAID, "ALG-BLOCK-2");
+
+    render(
+      <OrdersBlockList
+        orders={[order]}
+        integrationNames={new Map([["int-1", "Allegro PL"]])}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(
+      screen.getAllByRole("link", {
+        name: /open details for order ALG-BLOCK-2/i,
+      }),
+    ).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /^pack$/i })).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /actions for order ALG-BLOCK-2/i }),
+    ).toBeDefined();
   });
 
   it("renders Table / Blocks view toggle in OrdersToolbar and emits changes", () => {
