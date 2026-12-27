@@ -109,6 +109,8 @@ export function createAppServices(
   }
 
   const oauthEnv: Readonly<Record<string, string | undefined>> = {
+    NODE_ENV: env.NODE_ENV,
+    OPENBASE_PUBLIC_URL: env.OPENBASE_PUBLIC_URL,
     ALLEGRO_CLIENT_ID: env.ALLEGRO_CLIENT_ID,
     ALLEGRO_CLIENT_SECRET: env.ALLEGRO_CLIENT_SECRET,
     ALLEGRO_REDIRECT_URI: env.ALLEGRO_REDIRECT_URI,

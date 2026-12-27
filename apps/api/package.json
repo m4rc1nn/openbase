@@ -16,7 +16,8 @@
     "start": "node dist/index.js",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "RUN_PG_INTEGRATION=true vitest run tests/integration/oauth-postgres.integration.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",

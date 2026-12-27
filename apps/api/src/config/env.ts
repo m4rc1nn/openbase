@@ -60,6 +60,7 @@ export const EnvSchema = Type.Object({
   ALLEGRO_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
   ALLEGRO_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
   ALLEGRO_REDIRECT_URI: Type.Optional(Type.String({ minLength: 1 })),
+  OPENBASE_PUBLIC_URL: Type.Optional(Type.String({ minLength: 1 })),
   FEATURE_OFFER_MAX_STOCK: Type.Optional(Type.String()),
   FEATURE_PURCHASE_COST: Type.Optional(Type.String()),
 });

@@ -426,6 +426,23 @@ export async function createWzaShipment(params: {
         );
 
         const senderParty = resolveWzaSenderParty(wzaConfig, suggested?.sender);
+        const receiverEmail =
+          order.deliveryAddress.email?.trim() || order.customerEmail?.trim();
+        if (!receiverEmail) {
+          throw ApplicationFailure.nonRetryable(
+            `Allegro WzA shipment for order '${order.id}' requires a receiver email address.`,
+            "MissingReceiverContactError",
+          );
+        }
+        const receiverPhone =
+          order.deliveryAddress.phoneNumber?.trim() ||
+          order.customerPhone?.trim();
+        if (!receiverPhone) {
+          throw ApplicationFailure.nonRetryable(
+            `Allegro WzA shipment for order '${order.id}' requires a receiver phone number.`,
+            "MissingReceiverContactError",
+          );
+        }
         const receiverParty: AllegroWzaAddressParty = {
           name: order.deliveryAddress.name,
           ...(order.deliveryAddress.company
@@ -435,14 +452,8 @@ export async function createWzaShipment(params: {
           postalCode: order.deliveryAddress.postalCode,
           city: order.deliveryAddress.city,
           countryCode: order.deliveryAddress.countryCode,
-          email:
-            order.deliveryAddress.email ??
-            order.customerEmail ??
-            "buyer@allegro.pl",
-          phone:
-            order.deliveryAddress.phoneNumber ??
-            order.customerPhone ??
-            "+48123456789",
+          email: receiverEmail,
+          phone: receiverPhone,
           ...(order.pickupPointId ? { point: order.pickupPointId } : {}),
         };
 

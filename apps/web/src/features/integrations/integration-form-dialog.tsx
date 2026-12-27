@@ -152,7 +152,9 @@ function IntegrationFormInner({
     const clientIdVal = state.fieldValues["clientId"];
     const clientSecretVal = state.fieldValues["clientSecret"];
     const sandboxVal = state.fieldValues["sandbox"];
-    const redirectUri = `${window.location.origin}/integrations/${encodeURIComponent(selectedManifest.id.toLowerCase())}/callback`;
+    const redirectUri =
+      selectedManifest.auth.defaultRedirectUri ??
+      `${window.location.origin}/integrations/${encodeURIComponent(selectedManifest.id.toLowerCase())}/callback`;
 
     startOAuthMutation.mutate(
       {

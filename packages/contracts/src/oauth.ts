@@ -36,6 +36,7 @@ export const OAuthExchangeRequestSchema = Type.Object(
   {
     code: Type.String({ minLength: 1 }),
     state: Type.String({ minLength: 1 }),
+    redirectUri: Type.Optional(Type.String({ minLength: 1 })),
   },
   { additionalProperties: false },
 );

@@ -820,6 +820,8 @@
       "successDescription": "Allegro connected! Redirecting back to Integrations…",
       "failedTitle": "Allegro authorization failed",
       "missingParamsError": "Missing authorization code or state from Allegro callback.",
+      "sessionExpiredError": "Your session expired while authorizing. Sign in again and restart the connection from Integrations.",
+      "signInAgain": "Sign in again",
       "backToIntegrations": "Back to Integrations",
       "retry": "Retry",
       "connectedToastTitle": "Allegro connected",

@@ -21,6 +21,7 @@ import {
 import {
   isRecord,
   type IntegrationRegistry,
+  type OAuth2ProviderCapability,
 } from "@openbase/integrations-core";
 import {
   NotFoundError,
@@ -46,6 +47,7 @@ interface EncryptedEnvelope {
 interface OAuthStatePayload {
   readonly provider: string;
   readonly accountId: string;
+  readonly actorId: string;
   readonly integrationId: string | null;
   readonly name: string;
   readonly sandbox: boolean;
@@ -53,6 +55,184 @@ interface OAuthStatePayload {
   readonly encryptedClientApp?: EncryptedEnvelope;
   readonly exp: number;
   readonly nonce: string;
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1"
+  );
+}
+
+function validateCallbackUrlBase(
+  rawUrl: string,
+  isProduction: boolean,
+  label: string,
+): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new UnprocessableEntityError(
+      `${label} must be a valid absolute HTTP(S) URL.`,
+    );
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new UnprocessableEntityError(
+      `${label} must use the HTTP or HTTPS protocol.`,
+    );
+  }
+  if (parsed.username || parsed.password) {
+    throw new UnprocessableEntityError(
+      `${label} must not contain embedded credentials.`,
+    );
+  }
+  if (parsed.search.length > 0 || parsed.hash.length > 0) {
+    throw new UnprocessableEntityError(
+      `${label} must not include a query string or fragment.`,
+    );
+  }
+  if (
+    (isProduction || !isLoopbackHost(parsed.hostname)) &&
+    parsed.protocol !== "https:"
+  ) {
+    throw new UnprocessableEntityError(
+      `${label} must use HTTPS outside local development.`,
+    );
+  }
+  return parsed;
+}
+
+function normalizeCallbackUrl(parsed: URL): string {
+  const normalizedPath = parsed.pathname.replace(/\/+$/, "") || "/";
+  return `${parsed.origin}${normalizedPath}`;
+}
+
+function buildExpectedCallbackPath(providerId: string): string {
+  return `/integrations/${encodeURIComponent(providerId.toLowerCase())}/callback`;
+}
+
+function resolveDefaultRedirectUri(params: {
+  readonly providerId: string;
+  readonly oauth: OAuth2ProviderCapability;
+  readonly env: Readonly<Record<string, string | undefined>>;
+}): string | null {
+  const configured = params.oauth.getDefaultRedirectUri(params.env)?.trim();
+  if (configured) {
+    return configured;
+  }
+  const publicUrl = params.env["OPENBASE_PUBLIC_URL"]?.trim();
+  if (!publicUrl) {
+    return null;
+  }
+  try {
+    const parsed = new URL(publicUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    const basePath = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin}${basePath}${buildExpectedCallbackPath(params.providerId)}`;
+  } catch {
+    return null;
+  }
+}
+
+function resolveAndValidateOAuthRedirectUri(params: {
+  readonly providerId: string;
+  readonly displayName: string;
+  readonly oauth: OAuth2ProviderCapability;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly clientRedirectUri?: string;
+}): string {
+  const { providerId, displayName, oauth, env, clientRedirectUri } = params;
+  const isProduction =
+    (env["NODE_ENV"] ?? process.env.NODE_ENV) === "production";
+  const expectedPath = buildExpectedCallbackPath(providerId);
+  const trimmedClient = clientRedirectUri?.trim();
+
+  const serverConfigured = oauth.getDefaultRedirectUri(env)?.trim();
+  if (serverConfigured) {
+    const serverNormalized = normalizeCallbackUrl(
+      validateCallbackUrlBase(
+        serverConfigured,
+        isProduction,
+        `${displayName} OAuth2 redirect URI`,
+      ),
+    );
+    if (trimmedClient) {
+      const clientNormalized = normalizeCallbackUrl(
+        validateCallbackUrlBase(
+          trimmedClient,
+          isProduction,
+          `${displayName} OAuth2 redirect URI`,
+        ),
+      );
+      if (clientNormalized !== serverNormalized) {
+        throw new UnprocessableEntityError(
+          `${displayName} OAuth2 redirect URI does not match the server-configured callback URI.`,
+        );
+      }
+    }
+    return serverNormalized;
+  }
+
+  const publicUrl = env["OPENBASE_PUBLIC_URL"]?.trim();
+  if (publicUrl) {
+    const baseParsed = validateCallbackUrlBase(
+      publicUrl,
+      isProduction,
+      "OPENBASE_PUBLIC_URL",
+    );
+    const derivedNormalized = `${baseParsed.origin}${baseParsed.pathname.replace(/\/+$/, "")}${expectedPath}`;
+    if (trimmedClient) {
+      const clientNormalized = normalizeCallbackUrl(
+        validateCallbackUrlBase(
+          trimmedClient,
+          isProduction,
+          `${displayName} OAuth2 redirect URI`,
+        ),
+      );
+      if (clientNormalized !== derivedNormalized) {
+        throw new UnprocessableEntityError(
+          `${displayName} OAuth2 redirect URI does not match the server-configured OPENBASE_PUBLIC_URL callback URI.`,
+        );
+      }
+    }
+    return derivedNormalized;
+  }
+
+  if (isProduction) {
+    throw new UnprocessableEntityError(
+      "Server-side OAuth2 redirect URI or OPENBASE_PUBLIC_URL must be configured in production.",
+    );
+  }
+
+  if (!trimmedClient) {
+    throw new UnprocessableEntityError(
+      `${displayName} OAuth2 redirect URI is required.`,
+    );
+  }
+
+  const clientParsed = validateCallbackUrlBase(
+    trimmedClient,
+    isProduction,
+    `${displayName} OAuth2 redirect URI`,
+  );
+  if (!isLoopbackHost(clientParsed.hostname)) {
+    throw new UnprocessableEntityError(
+      `Configure a server-side OAuth2 redirect URI or OPENBASE_PUBLIC_URL for non-local callback hosts.`,
+    );
+  }
+  const normalizedClientPath = clientParsed.pathname.replace(/\/+$/, "");
+  if (normalizedClientPath.toLowerCase() !== expectedPath.toLowerCase()) {
+    throw new UnprocessableEntityError(
+      `${displayName} OAuth2 redirect URI must point to '${expectedPath}'.`,
+    );
+  }
+  return `${clientParsed.origin}${expectedPath}`;
 }
 
 function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope {
@@ -74,6 +254,7 @@ function encodeOAuthState(
   const encrypted = vault.encrypt({
     provider: payload.provider,
     accountId: payload.accountId,
+    actorId: payload.actorId,
     integrationId: payload.integrationId,
     name: payload.name,
     sandbox: payload.sandbox,
@@ -92,6 +273,7 @@ function parseOAuthStatePayload(
 ): OAuthStatePayload | null {
   const provider = raw["provider"];
   const accountId = raw["accountId"];
+  const actorId = raw["actorId"];
   const integrationId = raw["integrationId"];
   const name = raw["name"];
   const sandbox = raw["sandbox"];
@@ -104,6 +286,8 @@ function parseOAuthStatePayload(
     typeof provider !== "string" ||
     provider.trim().length === 0 ||
     typeof accountId !== "string" ||
+    typeof actorId !== "string" ||
+    actorId.trim().length === 0 ||
     !(integrationId === null || typeof integrationId === "string") ||
     typeof name !== "string" ||
     typeof sandbox !== "boolean" ||
@@ -125,6 +309,7 @@ function parseOAuthStatePayload(
   return {
     provider: provider.trim().toUpperCase(),
     accountId,
+    actorId: actorId.trim(),
     integrationId,
     name,
     sandbox,
@@ -141,9 +326,24 @@ async function consumeOAuthState(params: {
   readonly stateToken: string;
   readonly expectedProvider: string;
   readonly expectedAccountId: string;
+  readonly expectedActorId: string;
+  readonly oauth: OAuth2ProviderCapability;
+  readonly displayName: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly clientRedirectUri?: string;
 }): Promise<OAuthStatePayload> {
-  const { db, stateVault, stateToken, expectedProvider, expectedAccountId } =
-    params;
+  const {
+    db,
+    stateVault,
+    stateToken,
+    expectedProvider,
+    expectedAccountId,
+    expectedActorId,
+    oauth,
+    displayName,
+    env,
+    clientRedirectUri,
+  } = params;
 
   let envelope: unknown;
   try {
@@ -187,12 +387,48 @@ async function consumeOAuthState(params: {
       "OAuth2 state does not match the authenticated account.",
     );
   }
+  if (payload.actorId !== expectedActorId) {
+    throw new UnprocessableEntityError(
+      "OAuth2 state does not match the authenticated user.",
+    );
+  }
 
   const now = new Date();
   if (payload.exp < now.getTime()) {
     throw new UnprocessableEntityError(
       "OAuth2 authorization session expired. Please try connecting again.",
     );
+  }
+
+  const validatedStateRedirectUri = resolveAndValidateOAuthRedirectUri({
+    providerId: expectedProvider,
+    displayName,
+    oauth,
+    env,
+    clientRedirectUri: payload.redirectUri,
+  });
+  if (validatedStateRedirectUri !== payload.redirectUri) {
+    throw new UnprocessableEntityError(
+      "OAuth2 callback URI does not match the authorization session.",
+    );
+  }
+
+  const trimmedClientRedirect = clientRedirectUri?.trim();
+  if (trimmedClientRedirect) {
+    const isProduction =
+      (env["NODE_ENV"] ?? process.env.NODE_ENV) === "production";
+    const normalizedClientRedirect = normalizeCallbackUrl(
+      validateCallbackUrlBase(
+        trimmedClientRedirect,
+        isProduction,
+        `${displayName} OAuth2 redirect URI`,
+      ),
+    );
+    if (normalizedClientRedirect !== payload.redirectUri) {
+      throw new UnprocessableEntityError(
+        "OAuth2 callback URI does not match the authorization session.",
+      );
+    }
   }
 
   await db.delete(oauthNonces).where(lt(oauthNonces.expiresAt, now));
@@ -253,7 +489,11 @@ export function listProviderManifestsOperation(
       auth: {
         ...plugin.manifest.auth,
         oauthConfigured: plugin.oauth.isConfigured(env),
-        defaultRedirectUri: plugin.oauth.getDefaultRedirectUri(env),
+        defaultRedirectUri: resolveDefaultRedirectUri({
+          providerId: plugin.manifest.id,
+          oauth: plugin.oauth,
+          env,
+        }),
       },
     };
   });
@@ -272,7 +512,11 @@ export function getProviderOAuthConfigOperation(
   }
   return {
     configured: plugin.oauth.isConfigured(env),
-    defaultRedirectUri: plugin.oauth.getDefaultRedirectUri(env),
+    defaultRedirectUri: resolveDefaultRedirectUri({
+      providerId: plugin.manifest.id,
+      oauth: plugin.oauth,
+      env,
+    }),
   };
 }
 
@@ -296,13 +540,13 @@ export async function startProviderOAuthOperation(params: {
   }
 
   const env = oauthOptions.env ?? {};
-  const redirectUri =
-    input.redirectUri?.trim() || oauth.getDefaultRedirectUri(env)?.trim();
-  if (!redirectUri) {
-    throw new UnprocessableEntityError(
-      `${plugin.manifest.displayName} OAuth2 redirect URI is required.`,
-    );
-  }
+  const redirectUri = resolveAndValidateOAuthRedirectUri({
+    providerId: plugin.manifest.id,
+    displayName: plugin.manifest.displayName,
+    oauth,
+    env,
+    clientRedirectUri: input.redirectUri,
+  });
 
   let resolvedName = input.name?.trim() || plugin.manifest.displayName;
   let resolvedSandbox = Boolean(input.sandbox);
@@ -385,6 +629,7 @@ export async function startProviderOAuthOperation(params: {
   const state = encodeOAuthState(stateVault, {
     provider: plugin.manifest.id.toUpperCase(),
     accountId: auth.accountId,
+    actorId: auth.actorId,
     integrationId: resolvedIntegrationId,
     name: resolvedName,
     sandbox: resolvedSandbox,
@@ -432,6 +677,11 @@ export async function exchangeProviderOAuthOperation(params: {
     stateToken: input.state,
     expectedProvider: expectedProviderId,
     expectedAccountId: auth.accountId,
+    expectedActorId: auth.actorId,
+    oauth,
+    displayName: plugin.manifest.displayName,
+    env: oauthOptions.env ?? {},
+    clientRedirectUri: input.redirectUri,
   });
 
   const vault = getVault();

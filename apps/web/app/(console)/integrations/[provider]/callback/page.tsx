@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useExchangeProviderOAuthMutation } from "@/features/integrations/use-integrations-queries";
+import { isApiProblemError } from "@/lib/api/errors";
 
 function ProviderOAuthCallbackInner() {
   const t = useTranslations("integrations.oauthCallback");
@@ -45,8 +46,9 @@ function ProviderOAuthCallbackInner() {
       return;
     }
     startedRef.current = true;
+    const redirectUri = `${window.location.origin}${window.location.pathname}`;
     exchangeMutation.mutate(
-      { provider, payload: { code, state } },
+      { provider, payload: { code, state, redirectUri } },
       {
         onSuccess: (res) => {
           setCompletedMode(res.mode);
@@ -59,6 +61,18 @@ function ProviderOAuthCallbackInner() {
   }, [code, exchangeMutation, oauthError, provider, router, state]);
 
   const missingParams = !oauthError && (!provider || !code || !state);
+  const isSessionExpired =
+    isApiProblemError(exchangeMutation.error) &&
+    exchangeMutation.error.status === 401;
+  const canRetry = Boolean(
+    exchangeMutation.error &&
+    !isSessionExpired &&
+    !(
+      isApiProblemError(exchangeMutation.error) &&
+      exchangeMutation.error.status >= 400 &&
+      exchangeMutation.error.status < 500
+    ),
+  );
 
   return (
     <div className="mx-auto max-w-lg py-10">
@@ -99,6 +113,11 @@ function ProviderOAuthCallbackInner() {
               error={new Error(t("missingParamsError"))}
               title={t("failedTitle")}
             />
+          ) : isSessionExpired ? (
+            <ProblemAlert
+              error={new Error(t("sessionExpiredError"))}
+              title={t("failedTitle")}
+            />
           ) : exchangeMutation.error ? (
             <ProblemAlert
               error={exchangeMutation.error}
@@ -107,26 +126,36 @@ function ProviderOAuthCallbackInner() {
           ) : null}
 
           <div className="flex justify-end gap-2">
-            <Link
-              href="/integrations"
-              className={buttonVariants({
-                variant:
-                  oauthError || missingParams || exchangeMutation.error
-                    ? "default"
-                    : "outline",
-                size: "sm",
-              })}
-            >
-              {t("backToIntegrations")}
-            </Link>
-            {exchangeMutation.error && provider && code && state ? (
+            {isSessionExpired ? (
+              <Link
+                href="/login?next=/integrations"
+                className={buttonVariants({ variant: "default", size: "sm" })}
+              >
+                {t("signInAgain")}
+              </Link>
+            ) : (
+              <Link
+                href="/integrations"
+                className={buttonVariants({
+                  variant:
+                    oauthError || missingParams || exchangeMutation.error
+                      ? "default"
+                      : "outline",
+                  size: "sm",
+                })}
+              >
+                {t("backToIntegrations")}
+              </Link>
+            )}
+            {canRetry && provider && code && state ? (
               <Button
                 type="button"
                 size="sm"
                 onClick={() => {
+                  const redirectUri = `${window.location.origin}${window.location.pathname}`;
                   exchangeMutation.reset();
                   exchangeMutation.mutate(
-                    { provider, payload: { code, state } },
+                    { provider, payload: { code, state, redirectUri } },
                     {
                       onSuccess: (res) => {
                         setCompletedMode(res.mode);

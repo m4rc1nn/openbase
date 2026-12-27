@@ -820,6 +820,8 @@
       "successDescription": "Połączono z Allegro! Przekierowanie do Integracji…",
       "failedTitle": "Autoryzacja Allegro nie powiodła się",
       "missingParamsError": "Brak kodu autoryzacji lub parametru state z Allegro.",
+      "sessionExpiredError": "Twoja sesja wygasła podczas autoryzacji. Zaloguj się ponownie i rozpocznij łączenie od nowa w sekcji Integracje.",
+      "signInAgain": "Zaloguj się ponownie",
       "backToIntegrations": "Wróć do Integracji",
       "retry": "Spróbuj ponownie",
       "connectedToastTitle": "Połączono z Allegro",
