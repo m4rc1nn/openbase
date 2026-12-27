@@ -364,6 +364,7 @@ export function OrdersInbox({
         <PageHeader
           title={tOrders("pageTitle")}
           description={tOrders("pageSubtitle")}
+          hideDescriptionOnMobile
           actions={syncControl}
         />
       ) : null}
@@ -376,10 +377,6 @@ export function OrdersInbox({
         actions={!showHeader ? syncControl : undefined}
         viewMode={ordersViewMode}
         onViewModeChange={setOrdersViewMode}
-        pageSize={pageSize}
-        onPageSizeChange={(next) =>
-          handleFilterChange({ pageSize: next }, "push")
-        }
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -440,6 +437,10 @@ export function OrdersInbox({
             onLoadMore={() => {
               void ordersQuery.fetchNextPage();
             }}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             getDetailHref={getDetailHref}
             onRequestStatusTransition={handleRequestSingleTransition}
           />
@@ -450,19 +451,44 @@ export function OrdersInbox({
             ordersQuery.isPlaceholderData && "opacity-60 transition-opacity",
           )}
         >
-          <OrdersTable
-            orders={loadedOrders}
-            integrationNames={integrationNames}
-            rowSelection={rowSelection}
-            onRowSelectionChange={onRowSelectionChange}
-            hasNextPage={Boolean(ordersQuery.hasNextPage)}
-            isFetchingNextPage={ordersQuery.isFetchingNextPage}
-            onLoadMore={() => {
-              void ordersQuery.fetchNextPage();
-            }}
-            getDetailHref={getDetailHref}
-            onRequestStatusTransition={handleRequestSingleTransition}
-          />
+          <div className="md:hidden">
+            <OrdersBlockList
+              orders={loadedOrders}
+              integrationNames={integrationNames}
+              rowSelection={rowSelection}
+              onRowSelectionChange={onRowSelectionChange}
+              hasNextPage={Boolean(ordersQuery.hasNextPage)}
+              isFetchingNextPage={ordersQuery.isFetchingNextPage}
+              onLoadMore={() => {
+                void ordersQuery.fetchNextPage();
+              }}
+              pageSize={pageSize}
+              onPageSizeChange={(next) =>
+                handleFilterChange({ pageSize: next }, "push")
+              }
+              getDetailHref={getDetailHref}
+              onRequestStatusTransition={handleRequestSingleTransition}
+            />
+          </div>
+          <div className="hidden md:block">
+            <OrdersTable
+              orders={loadedOrders}
+              integrationNames={integrationNames}
+              rowSelection={rowSelection}
+              onRowSelectionChange={onRowSelectionChange}
+              hasNextPage={Boolean(ordersQuery.hasNextPage)}
+              isFetchingNextPage={ordersQuery.isFetchingNextPage}
+              onLoadMore={() => {
+                void ordersQuery.fetchNextPage();
+              }}
+              pageSize={pageSize}
+              onPageSizeChange={(next) =>
+                handleFilterChange({ pageSize: next }, "push")
+              }
+              getDetailHref={getDetailHref}
+              onRequestStatusTransition={handleRequestSingleTransition}
+            />
+          </div>
         </div>
       )}
 

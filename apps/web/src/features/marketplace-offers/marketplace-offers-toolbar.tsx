@@ -7,11 +7,9 @@ import {
 } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
 import {
-  DataTablePageSizeSelect,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
-  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import {
@@ -41,8 +39,6 @@ export interface MarketplaceOffersToolbarProps {
   readonly filters: MarketplaceOffersUrlFilters;
   readonly summary: MarketplaceOffersSummaryCounts;
   readonly marketplaceIntegrations: readonly Integration[];
-  readonly pageSize?: TablePageSizeSetting;
-  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly onFilterChange: (
     patch: MarketplaceOffersUrlPatch,
     mode: "push" | "replace",
@@ -54,8 +50,6 @@ export function MarketplaceOffersToolbar({
   filters,
   summary,
   marketplaceIntegrations,
-  pageSize,
-  onPageSizeChange,
   onFilterChange,
   onClearFilters,
 }: MarketplaceOffersToolbarProps) {
@@ -254,14 +248,6 @@ export function MarketplaceOffersToolbar({
             </div>
           ) : null}
         </div>
-      }
-      trailingMeta={
-        pageSize !== undefined && onPageSizeChange ? (
-          <DataTablePageSizeSelect
-            value={pageSize}
-            onChange={onPageSizeChange}
-          />
-        ) : undefined
       }
     />
   );

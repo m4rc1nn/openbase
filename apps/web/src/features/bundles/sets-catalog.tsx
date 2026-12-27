@@ -24,7 +24,6 @@ import {
   DEFAULT_TABLE_PAGE_SIZE,
   DataTableBulkBar,
   DataTableEmptyState,
-  DataTablePageSizeSelect,
   DataTableSkeleton,
   DataTableToolbar,
   FilterChip,
@@ -295,6 +294,7 @@ export function SetsCatalog() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus aria-hidden="true" className="size-3.5" />
@@ -313,12 +313,6 @@ export function SetsCatalog() {
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
         filterPanelActiveCount={(status ? 1 : 0) + (integrationId ? 1 : 0)}
-        trailingMeta={
-          <DataTablePageSizeSelect
-            value={pageSize}
-            onChange={(next) => handleFilterChange({ pageSize: next }, "push")}
-          />
-        }
         activeFilterChips={
           status || integrationId ? (
             <>
@@ -487,6 +481,10 @@ export function SetsCatalog() {
           <SetsTable
             sets={loadedSets}
             totalCount={totalCount}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(setsQuery.hasNextPage)}

@@ -23,6 +23,7 @@ import {
   DataTablePagination,
   DataTableRowActions,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import {
@@ -57,6 +58,8 @@ function buildSetHref(
 export interface SetsTableProps {
   readonly sets: readonly ProductSummary[];
   readonly totalCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly rowSelection?: RowSelectionState;
   readonly onRowSelectionChange?: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -69,6 +72,8 @@ export interface SetsTableProps {
 export function SetsTable({
   sets,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   rowSelection = {},
   onRowSelectionChange,
   hasNextPage,
@@ -381,6 +386,8 @@ export function SetsTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

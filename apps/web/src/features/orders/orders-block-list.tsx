@@ -3,7 +3,10 @@
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import type { OrderStatus, OrderSummary } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
-import { DataTablePagination } from "@/components/data-table";
+import {
+  DataTablePagination,
+  type TablePageSizeSetting,
+} from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { OrderBlockCard } from "./order-block-card";
@@ -16,6 +19,8 @@ export interface OrdersBlockListProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly getDetailHref?: (order: OrderSummary) => string;
   readonly onRequestStatusTransition?: (
     order: OrderSummary,
@@ -31,6 +36,8 @@ export function OrdersBlockList({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
+  pageSize,
+  onPageSizeChange,
   getDetailHref,
   onRequestStatusTransition,
 }: OrdersBlockListProps) {
@@ -108,6 +115,8 @@ export function OrdersBlockList({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

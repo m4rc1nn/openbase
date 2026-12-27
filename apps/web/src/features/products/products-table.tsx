@@ -18,6 +18,7 @@ import {
   DataTableRowActions,
   createExpandColumn,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -35,6 +36,8 @@ const columnHelper = createColumnHelper<ProductSummary>();
 export interface ProductsTableProps {
   readonly products: readonly ProductSummary[];
   readonly totalCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -48,6 +51,8 @@ export interface ProductsTableProps {
 export function ProductsTable({
   products,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   rowSelection,
   onRowSelectionChange,
   hasNextPage,
@@ -310,6 +315,8 @@ export function ProductsTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

@@ -216,30 +216,12 @@ export function AnalyticsVariantsCard({
                             >
                               {item.productName} · {item.variantName}
                             </Link>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                translate="no"
-                                className="font-mono text-[11px] text-muted-foreground"
-                              >
-                                {item.sku}
-                              </span>
-                              {item.isBelowMinStock ? (
-                                <Badge
-                                  variant="outline"
-                                  className="gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-800 dark:text-amber-200"
-                                >
-                                  <AlertTriangle
-                                    aria-hidden="true"
-                                    className="size-2.5"
-                                  />
-                                  <span>
-                                    {t("minLabel", {
-                                      min: item.minStockAlert ?? 0,
-                                    })}
-                                  </span>
-                                </Badge>
-                              ) : null}
-                            </div>
+                            <span
+                              translate="no"
+                              className="font-mono text-[11px] text-muted-foreground"
+                            >
+                              {item.sku}
+                            </span>
                           </div>
                         </div>
                       </TableCell>
@@ -256,6 +238,19 @@ export function AnalyticsVariantsCard({
                         >
                           {item.totalSellable}
                         </div>
+                        {item.isBelowMinStock ? (
+                          <div className="inline-flex items-center justify-end gap-1 text-[11px] font-medium whitespace-nowrap text-amber-700 dark:text-amber-300">
+                            <AlertTriangle
+                              aria-hidden="true"
+                              className="size-3 shrink-0"
+                            />
+                            <span>
+                              {t("minLabel", {
+                                min: item.minStockAlert ?? 0,
+                              })}
+                            </span>
+                          </div>
+                        ) : null}
                         {item.plannedIncomingQuantity > 0 ? (
                           <Badge
                             variant="outline"

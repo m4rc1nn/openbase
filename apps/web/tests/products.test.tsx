@@ -402,11 +402,11 @@ describe("ProductExpandedRow (2-level variant summary)", () => {
     const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
     expect(productRow).toBeTruthy();
     if (productRow) {
-      expect(within(productRow).getByText("In 2 set(s)")).toBeDefined();
+      expect(within(productRow).getByText("In 2 sets")).toBeDefined();
     }
 
     // Variant set badge links straight to the Sets tab in ProductEditor
-    const setBadgeLink = screen.getByRole("link", { name: "In 2 set(s)" });
+    const setBadgeLink = screen.getByRole("link", { name: "In 2 sets" });
     expect(setBadgeLink.getAttribute("href")).toBe(
       "/products/prod-1?variantId=var-1&tab=sets",
     );
@@ -458,7 +458,7 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
     );
 
     expect(screen.getByText("Nike Dri-FIT T-Shirt · Black / M")).toBeDefined();
-    expect(screen.getByText("Min 10")).toBeDefined();
+    expect(screen.getByText("Low stock (below 10)")).toBeDefined();
     expect(screen.getByText("+25 planned")).toBeDefined();
     expect(screen.getByText("18 sold")).toBeDefined();
     expect(screen.queryByText("~10 d. left")).toBeNull();

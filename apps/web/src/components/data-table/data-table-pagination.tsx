@@ -11,7 +11,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export const DEFAULT_PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  TABLE_PAGE_SIZE_OPTIONS,
+  type TablePageSizeSetting,
+} from "./table-page-size";
+
+export const DEFAULT_PAGE_SIZE_OPTIONS = TABLE_PAGE_SIZE_OPTIONS;
 
 export interface DataTablePaginationProps {
   readonly loadedCount: number;
@@ -19,9 +25,9 @@ export interface DataTablePaginationProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
-  readonly pageSize?: number;
-  readonly pageSizeOptions?: readonly number[];
-  readonly onPageSizeChange?: (pageSize: number) => void;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly pageSizeOptions?: readonly TablePageSizeSetting[];
+  readonly onPageSizeChange?: (pageSize: TablePageSizeSetting) => void;
 }
 
 export function DataTablePagination({
@@ -49,16 +55,16 @@ export function DataTablePagination({
         </span>
 
         {pageSize !== undefined && onPageSizeChange ? (
-          <div className="flex items-center gap-1.5">
+          <div className="hidden items-center gap-1.5 sm:flex">
             <span>{t("rowsPerPage")}</span>
             <Select
               value={String(pageSize)}
               onValueChange={(value) => {
                 if (!value) return;
-                const parsed = Number.parseInt(value, 10);
-                if (Number.isFinite(parsed) && parsed > 0) {
-                  onPageSizeChange(parsed);
-                }
+                const found = pageSizeOptions.find(
+                  (opt) => String(opt) === value,
+                );
+                onPageSizeChange(found ?? DEFAULT_TABLE_PAGE_SIZE);
               }}
             >
               <SelectTrigger

@@ -396,6 +396,7 @@ export function ProductsCatalog() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus aria-hidden="true" className="size-3.5" />
@@ -409,10 +410,6 @@ export function ProductsCatalog() {
         marketplaceIntegrations={marketplaceIntegrations}
         viewMode={storageViewMode}
         onViewModeChange={setStorageViewMode}
-        pageSize={pageSize}
-        onPageSizeChange={(next) =>
-          handleFilterChange({ pageSize: next }, "push")
-        }
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -463,6 +460,10 @@ export function ProductsCatalog() {
           <StorageVariantsTable
             variants={loadedVariants}
             totalCount={totalCount}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(variantsQuery.hasNextPage)}
@@ -535,6 +536,10 @@ export function ProductsCatalog() {
           <ProductsTable
             products={loadedProducts}
             totalCount={totalCount}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(productsQuery.hasNextPage)}

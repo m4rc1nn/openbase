@@ -544,6 +544,7 @@ export function MarketplaceOffersWorkspace() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <>
             <Button
@@ -681,10 +682,6 @@ export function MarketplaceOffersWorkspace() {
         filters={filters}
         summary={summary}
         marketplaceIntegrations={marketplaceIntegrations}
-        pageSize={pageSize}
-        onPageSizeChange={(next) =>
-          handleFilterChange({ pageSize: next }, "push")
-        }
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -742,6 +739,10 @@ export function MarketplaceOffersWorkspace() {
           <MarketplaceOffersTable
             offers={loadedOffers}
             totalCount={totalCount ?? summary.total}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(offersQuery.hasNextPage)}

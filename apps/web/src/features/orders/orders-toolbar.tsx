@@ -12,11 +12,9 @@ import {
 import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
-  DataTablePageSizeSelect,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
-  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Input } from "@/components/ui/input";
@@ -105,8 +103,6 @@ export interface OrdersToolbarProps {
   readonly actions?: ReactNode;
   readonly viewMode?: OrdersViewMode;
   readonly onViewModeChange?: (mode: OrdersViewMode) => void;
-  readonly pageSize?: TablePageSizeSetting;
-  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly onFilterChange: (
     patch: OrdersUrlPatch,
     mode: "push" | "replace",
@@ -122,8 +118,6 @@ export function OrdersToolbar({
   actions,
   viewMode,
   onViewModeChange,
-  pageSize,
-  onPageSizeChange,
   onFilterChange,
   onClearFilters,
 }: OrdersToolbarProps) {
@@ -439,17 +433,9 @@ export function OrdersToolbar({
           </div>
         }
         trailingMeta={
-          viewToggle || (pageSize !== undefined && onPageSizeChange) ? (
-            <div className="flex flex-wrap items-center gap-3">
-              {pageSize !== undefined && onPageSizeChange ? (
-                <DataTablePageSizeSelect
-                  value={pageSize}
-                  onChange={onPageSizeChange}
-                />
-              ) : null}
-              {viewToggle}
-            </div>
-          ) : null
+          viewToggle ? (
+            <div className="hidden md:flex md:items-center">{viewToggle}</div>
+          ) : undefined
         }
       />
 

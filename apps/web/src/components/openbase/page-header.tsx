@@ -5,6 +5,7 @@ import { BackLink } from "./back-link";
 export interface PageHeaderProps {
   readonly title: string;
   readonly description?: string;
+  readonly hideDescriptionOnMobile?: boolean;
   readonly actions?: ReactNode;
   readonly backHref?: string;
   readonly backLabel?: string;
@@ -14,6 +15,7 @@ export interface PageHeaderProps {
 export function PageHeader({
   title,
   description,
+  hideDescriptionOnMobile = false,
   actions,
   backHref,
   backLabel,
@@ -22,7 +24,7 @@ export function PageHeader({
   const headerRow = (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:items-start",
         !(backHref && backLabel) && className,
       )}
     >
@@ -31,13 +33,18 @@ export function PageHeader({
           {title}
         </h1>
         {description ? (
-          <p className="text-sm text-muted-foreground sm:text-base">
+          <p
+            className={cn(
+              "text-sm text-muted-foreground sm:text-base",
+              hideDescriptionOnMobile && "hidden sm:block",
+            )}
+          >
             {description}
           </p>
         ) : null}
       </div>
       {actions ? (
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {actions}
         </div>
       ) : null}

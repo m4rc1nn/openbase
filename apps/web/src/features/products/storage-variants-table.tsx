@@ -25,6 +25,7 @@ import {
   DataTableRowActions,
   createExpandColumn,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -38,6 +39,8 @@ const columnHelper = createColumnHelper<StorageVariantRow>();
 export interface StorageVariantsTableProps {
   readonly variants: readonly StorageVariantRow[];
   readonly totalCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -53,6 +56,8 @@ export interface StorageVariantsTableProps {
 export function StorageVariantsTable({
   variants,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   rowSelection,
   onRowSelectionChange,
   hasNextPage,
@@ -119,8 +124,8 @@ export function StorageVariantsTable({
                   SKU: {v.sku}
                   {v.ean ? ` · EAN: ${v.ean}` : ""}
                 </div>
-                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                  {setsCount > 0 ? (
+                {setsCount > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
                     <Badge
                       variant="secondary"
                       className="gap-1 border-violet-500/30 bg-violet-500/10 px-1.5 py-0 text-[10px] font-medium text-violet-800 dark:text-violet-200"
@@ -130,21 +135,8 @@ export function StorageVariantsTable({
                         {tBundles("usedInSetsLink", { count: setsCount })}
                       </span>
                     </Badge>
-                  ) : null}
-                  {v.isBelowMinStock ? (
-                    <Badge
-                      variant="outline"
-                      className="gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-800 tabular-nums dark:text-amber-200"
-                    >
-                      <AlertTriangle aria-hidden="true" className="size-2.5" />
-                      <span>
-                        {t("variantsTable.belowMinBadge", {
-                          min: v.minStockAlert ?? 0,
-                        })}
-                      </span>
-                    </Badge>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           );
@@ -183,6 +175,19 @@ export function StorageVariantsTable({
                   reserved: v.totalReserved,
                 })}
               </div>
+              {v.isBelowMinStock ? (
+                <div className="inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-amber-700 dark:text-amber-300">
+                  <AlertTriangle
+                    aria-hidden="true"
+                    className="size-3 shrink-0"
+                  />
+                  <span>
+                    {t("variantsTable.belowMinBadge", {
+                      min: v.minStockAlert ?? 0,
+                    })}
+                  </span>
+                </div>
+              ) : null}
               {planned > 0 ? (
                 <Badge
                   variant="outline"
@@ -358,6 +363,8 @@ export function StorageVariantsTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

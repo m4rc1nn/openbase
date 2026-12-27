@@ -23,6 +23,7 @@ import {
   DataTable,
   DataTablePagination,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -55,6 +56,8 @@ export interface OrdersTableProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly getDetailHref?: (order: OrderSummary) => string;
   readonly onRequestStatusTransition: (
     order: OrderSummary,
@@ -70,6 +73,8 @@ export function OrdersTable({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
+  pageSize,
+  onPageSizeChange,
   getDetailHref,
   onRequestStatusTransition,
 }: OrdersTableProps) {
@@ -465,6 +470,8 @@ export function OrdersTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

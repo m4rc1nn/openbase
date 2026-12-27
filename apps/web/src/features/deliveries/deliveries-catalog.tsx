@@ -9,7 +9,6 @@ import { useTranslations } from "next-intl";
 import {
   DEFAULT_TABLE_PAGE_SIZE,
   DataTableEmptyState,
-  DataTablePageSizeSelect,
   DataTableSkeleton,
   DataTableToolbar,
   FilterChip,
@@ -217,6 +216,7 @@ export function DeliveriesCatalog() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageDescription")}
+        hideDescriptionOnMobile
         actions={
           canWriteInventory ? (
             <Button
@@ -299,12 +299,6 @@ export function DeliveriesCatalog() {
             </div>
           </div>
         }
-        trailingMeta={
-          <DataTablePageSizeSelect
-            value={pageSize}
-            onChange={(next) => updateUrl({ pageSize: next }, "push")}
-          />
-        }
       />
 
       {deliveriesQuery.isPending ? (
@@ -358,6 +352,8 @@ export function DeliveriesCatalog() {
           <DeliveriesTable
             deliveries={deliveries}
             totalCount={totalCount}
+            pageSize={pageSize}
+            onPageSizeChange={(next) => updateUrl({ pageSize: next }, "push")}
             canWriteInventory={canWriteInventory}
             canReceiveDeliveries={canReceiveDeliveries}
             hasNextPage={Boolean(deliveriesQuery.hasNextPage)}

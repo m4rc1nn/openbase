@@ -16,6 +16,7 @@ import {
   DataTable,
   DataTablePagination,
   DataTableRowActions,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -37,6 +38,8 @@ const columnHelper = createColumnHelper<DeliverySummary>();
 export interface DeliveriesTableProps {
   readonly deliveries: readonly DeliverySummary[];
   readonly totalCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly canWriteInventory?: boolean;
   readonly canReceiveDeliveries?: boolean;
   readonly hasNextPage: boolean;
@@ -48,6 +51,8 @@ export interface DeliveriesTableProps {
 export function DeliveriesTable({
   deliveries,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   canWriteInventory = true,
   canReceiveDeliveries = true,
   hasNextPage,
@@ -328,6 +333,8 @@ export function DeliveriesTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );
