@@ -1129,7 +1129,7 @@
       "columnSku": "SKU",
       "columnEan": "EAN",
       "columnPrice": "Cena (brutto)",
-      "columnStock": "Na magazynie",
+      "columnStock": "Aktualny stan",
       "variantCountSubtitle": "{count, plural, one {# wariant} few {# warianty} other {# wariantów}}",
       "wasStock": "było: {count}",
       "stockReasonLabel": "Powód korekty stanu (opcjonalnie)",
@@ -1152,7 +1152,7 @@
         "ean": "EAN",
         "priceGross": "Cena (brutto)",
         "currency": "Waluta",
-        "stock": "Na magazynie",
+        "stock": "Aktualny stan",
         "status": "Status wiersza"
       },
       "validation": {
@@ -1177,7 +1177,7 @@
       "product": "Produkt",
       "sku": "Główne SKU",
       "price": "Cena (brutto)",
-      "onHand": "Na magazynie",
+      "onHand": "Aktualny stan",
       "reserved": "Zarezerwowane",
       "sellable": "Dostępne",
       "listings": "Kanały",
@@ -1288,7 +1288,7 @@
       "columns": {
         "variant": "Wariant",
         "price": "Cena",
-        "stock": "Na magazynie / Rez. / Dost.",
+        "stock": "Stan / Rez. / Dost.",
         "offers": "Oferty",
         "actions": "Akcje"
       },
@@ -2036,7 +2036,7 @@
         "damaged": "Uszkodzenie",
         "customerReturn": "Zwrot od klienta"
       },
-      "previewChange": "Na magazynie: {onHandBefore} → {onHandAfter} · Dostępne: {sellableBefore} → {sellableAfter}",
+      "previewChange": "Aktualny stan: {onHandBefore} → {onHandAfter} · Dostępne: {sellableBefore} → {sellableAfter}",
       "belowReservedWarning": "Nowy stan jest niższy niż zarezerwowana ilość ({reserved}). Dostępny stan wyniesie 0."
     }
   },
