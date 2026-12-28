@@ -1,42 +1,37 @@
 "use client";
 
 import type { ProductVariant } from "@openbase/contracts";
-import { Link2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Copy, Link2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableRowActions } from "@/components/data-table";
+import { getDeleteVariantDisabledReason } from "./product-delete-dialogs";
 
 export interface VariantRowActionsProps {
   readonly variant: ProductVariant;
-  readonly isLastVariant: boolean;
   readonly onAdjustStock: (variant: ProductVariant) => void;
   readonly onConnectOffer: (variant: ProductVariant) => void;
   readonly productId: string;
+  readonly onDuplicateVariant?: (variant: ProductVariant) => void;
   readonly onDeleteVariant: (variant: ProductVariant) => void;
 }
 
 export function VariantRowActions({
   variant,
-  isLastVariant,
   onAdjustStock,
   onConnectOffer,
   productId,
+  onDuplicateVariant,
   onDeleteVariant,
 }: VariantRowActionsProps) {
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
   const tTable = useTranslations("dataTable");
   const tBundles = useTranslations("bundles");
-  const deleteDisabledReason = isLastVariant
-    ? tExpanded("cannotDeleteLastVariant")
-    : variant.totalReserved > 0
-      ? tExpanded("cannotDeleteReservedVariant")
-      : variant.listingsCount > 0
-        ? tExpanded("cannotDeleteLinkedVariant")
-        : (variant.usedInBundlesCount ?? 0) > 0
-          ? tBundles("cannotDeleteUsedInSet", {
-              count: variant.usedInBundlesCount ?? 0,
-            })
-          : undefined;
+  const deleteDisabledReason = getDeleteVariantDisabledReason(
+    variant,
+    tExpanded,
+    tBundles,
+  );
 
   return (
     <DataTableRowActions
@@ -59,6 +54,16 @@ export function VariantRowActions({
         {
           id: "standard",
           items: [
+            ...(onDuplicateVariant
+              ? [
+                  {
+                    id: "duplicate-variant",
+                    label: tExpanded("duplicateVariant"),
+                    icon: <Copy aria-hidden="true" className="size-4" />,
+                    onSelect: () => onDuplicateVariant(variant),
+                  },
+                ]
+              : []),
             {
               id: "connect-offer",
               label: tExpanded("connectOffer"),

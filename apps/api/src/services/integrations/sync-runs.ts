@@ -30,29 +30,25 @@ function sanitizeSyncErrorMessage(raw: string): string {
   return sanitizeErrorMessage(raw, "Order synchronization failed.", 500);
 }
 
-function toOrderSyncRunStatus(status: string): OrderSyncRunStatus {
-  switch (status) {
-    case "RUNNING":
-      return OrderSyncRunStatus.RUNNING;
-    case "COMPLETED":
-      return OrderSyncRunStatus.COMPLETED;
-    case "FAILED":
-      return OrderSyncRunStatus.FAILED;
-    default:
-      return OrderSyncRunStatus.PENDING;
-  }
-}
+const ORDER_SYNC_STATUS_MAP: Readonly<
+  Record<(typeof orderSyncRuns.$inferSelect)["status"], OrderSyncRunStatus>
+> = {
+  PENDING: OrderSyncRunStatus.PENDING,
+  RUNNING: OrderSyncRunStatus.RUNNING,
+  COMPLETED: OrderSyncRunStatus.COMPLETED,
+  FAILED: OrderSyncRunStatus.FAILED,
+};
 
-function toOrderSyncTriggerSource(source: string): OrderSyncTriggerSource {
-  switch (source) {
-    case "INITIAL":
-      return OrderSyncTriggerSource.INITIAL;
-    case "SCHEDULED":
-      return OrderSyncTriggerSource.SCHEDULED;
-    default:
-      return OrderSyncTriggerSource.MANUAL;
-  }
-}
+const ORDER_SYNC_TRIGGER_MAP: Readonly<
+  Record<
+    (typeof orderSyncRuns.$inferSelect)["triggerSource"],
+    OrderSyncTriggerSource
+  >
+> = {
+  MANUAL: OrderSyncTriggerSource.MANUAL,
+  INITIAL: OrderSyncTriggerSource.INITIAL,
+  SCHEDULED: OrderSyncTriggerSource.SCHEDULED,
+};
 
 function toOrderSyncRunDto(
   row: typeof orderSyncRuns.$inferSelect,
@@ -63,8 +59,8 @@ function toOrderSyncRunDto(
     integrationId: row.integrationId,
     outboxEventId: row.outboxEventId,
     workflowId: row.workflowId,
-    triggerSource: toOrderSyncTriggerSource(row.triggerSource),
-    status: toOrderSyncRunStatus(row.status),
+    triggerSource: ORDER_SYNC_TRIGGER_MAP[row.triggerSource],
+    status: ORDER_SYNC_STATUS_MAP[row.status],
     fetchedCount: row.fetchedCount,
     persistedCount: row.persistedCount,
     pagesProcessed: row.pagesProcessed,

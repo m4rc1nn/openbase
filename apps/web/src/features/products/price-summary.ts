@@ -16,8 +16,8 @@ export interface CurrencyPriceSummary {
 
 /**
  * Aggregates stock across variants while respecting each variant's individual
- * `totalSellable` (which already accounts for per-variant `safetyStock` and
- * non-negative clamping). Never computes sellable as `sum(onHand) - sum(reserved)`.
+ * `totalSellable` (non-negative clamping). Never computes sellable as
+ * `sum(onHand) - sum(reserved)`.
  */
 export function summarizeProductStock(
   variants: readonly ProductVariant[],

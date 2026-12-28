@@ -8,6 +8,7 @@ import {
 import {
   extractOrderItemImageUrl,
   extractOrderItemOfferId,
+  type OrderItemMetadata,
   type OrderPrimaryItemPreview,
 } from "@openbase/contracts";
 
@@ -22,7 +23,7 @@ export interface OrderItemImageInput {
   readonly integrationId: string | null;
   readonly sku: string;
   readonly imageUrl: string | null;
-  readonly metadata: unknown;
+  readonly metadata: OrderItemMetadata;
 }
 
 export function nonEmptyTrimmed(value: unknown): string | null {

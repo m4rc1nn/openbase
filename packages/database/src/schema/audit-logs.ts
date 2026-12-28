@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   text,
@@ -5,16 +6,13 @@ import {
   uuid,
   jsonb,
   index,
+  check,
 } from "drizzle-orm/pg-core";
+import { AUDIT_ACTOR_TYPES } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { generateUuidV7 } from "../uuid";
 
-export const AUDIT_ACTOR_TYPES = [
-  "USER",
-  "SYSTEM",
-  "WORKFLOW",
-  "WEBHOOK",
-] as const;
+export { AUDIT_ACTOR_TYPES };
 
 export const auditLogs = pgTable(
   "audit_logs",
@@ -41,5 +39,9 @@ export const auditLogs = pgTable(
     index("audit_logs_account_idx").on(table.accountId),
     index("audit_logs_resource_idx").on(table.resource, table.resourceId),
     index("audit_logs_created_at_idx").on(table.createdAt),
+    check(
+      "audit_logs_actor_type_chk",
+      sql`${table.actorType} IN ('USER', 'API_KEY', 'SYSTEM', 'WORKFLOW', 'WEBHOOK')`,
+    ),
   ],
 );

@@ -31,14 +31,21 @@ export interface BulkEditSelectionsService {
   ): Promise<BulkEditSelectionResponse>;
 }
 
-function toBulkEditEntityType(raw: string): BulkEditEntityType {
-  if (raw === BulkEditEntityType.SETS) {
-    return BulkEditEntityType.SETS;
-  }
-  if (raw === BulkEditEntityType.MARKETPLACE_OFFERS) {
-    return BulkEditEntityType.MARKETPLACE_OFFERS;
-  }
-  return BulkEditEntityType.PRODUCTS;
+const BULK_EDIT_ENTITY_TYPE_MAP: Readonly<
+  Record<
+    (typeof bulkEditSelections.$inferSelect)["entityType"],
+    BulkEditEntityType
+  >
+> = {
+  PRODUCTS: BulkEditEntityType.PRODUCTS,
+  SETS: BulkEditEntityType.SETS,
+  MARKETPLACE_OFFERS: BulkEditEntityType.MARKETPLACE_OFFERS,
+};
+
+function toBulkEditEntityType(
+  raw: (typeof bulkEditSelections.$inferSelect)["entityType"],
+): BulkEditEntityType {
+  return BULK_EDIT_ENTITY_TYPE_MAP[raw];
 }
 
 export function createDrizzleBulkEditSelectionsService(

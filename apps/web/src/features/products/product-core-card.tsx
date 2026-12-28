@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ProductStatus, type ProductSummary } from "@openbase/contracts";
+import type { ProductSummary } from "@openbase/contracts";
 import { Check, ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -10,13 +10,6 @@ import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useUpdateProductMutation } from "./use-products-queries";
@@ -38,7 +31,6 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
     readonly category: string;
     readonly description: string;
     readonly imageUrl: string;
-    readonly status: ProductStatus;
   } | null>(null);
 
   const productVersionKey = `${product.id}:${product.updatedAt}`;
@@ -51,7 +43,6 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
           category: product.category ?? "",
           description: product.description ?? "",
           imageUrl: product.imageUrl ?? "",
-          status: product.status,
         };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -62,7 +53,6 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
       category: activeDraft.category.trim() || null,
       description: activeDraft.description.trim() || null,
       imageUrl: activeDraft.imageUrl.trim() || null,
-      status: activeDraft.status,
     });
     toast.success(tProducts("toasts.updatedTitle"));
   };
@@ -70,21 +60,22 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
   return (
     <Card>
       <CardHeader className="py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex w-full min-w-0 flex-1 items-center gap-3 sm:w-auto">
             <EntityThumbnail
               src={activeDraft.imageUrl || product.variants[0]?.imageUrl}
               alt={activeDraft.name || product.name}
               size="md"
             />
-            <div className="min-w-0">
-              <CardTitle className="truncate text-base">
-                {product.name}
+            <div className="min-w-0 flex-1">
+              <CardTitle className="break-words text-base">
+                {t("productCoreSubtitle")}
               </CardTitle>
-              <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <span>{t("productCoreSubtitle")}</span>
-                {product.category ? <span>· {product.category}</span> : null}
-              </div>
+              {product.category ? (
+                <div className="text-xs text-muted-foreground">
+                  {product.category}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -119,8 +110,8 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
               />
             ) : null}
 
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-1 lg:col-span-2">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1">
                 <label htmlFor="page-prod-name" className="text-xs font-medium">
                   {tProducts("form.name")}
                 </label>
@@ -150,37 +141,6 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
               </div>
 
               <div className="space-y-1">
-                <span className="text-xs font-medium">
-                  {tProducts("columns.status")}
-                </span>
-                <Select
-                  value={activeDraft.status}
-                  onValueChange={(val) => {
-                    if (
-                      val === ProductStatus.ACTIVE ||
-                      val === ProductStatus.ARCHIVED
-                    ) {
-                      setDraft({ ...activeDraft, status: val });
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue>
-                      {tProducts(`status.${activeDraft.status}`)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ProductStatus.ACTIVE}>
-                      {tProducts("statusActive")}
-                    </SelectItem>
-                    <SelectItem value={ProductStatus.ARCHIVED}>
-                      {tProducts("statusArchived")}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1 md:col-span-2">
                 <label
                   htmlFor="page-prod-image"
                   className="text-xs font-medium"
@@ -199,7 +159,7 @@ export function ProductCoreCard({ product }: ProductCoreCardProps) {
                 />
               </div>
 
-              <div className="space-y-1 md:col-span-2">
+              <div className="space-y-1">
                 <label htmlFor="page-prod-desc" className="text-xs font-medium">
                   {t("descriptionLabel")}
                 </label>

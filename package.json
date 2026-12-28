@@ -8,7 +8,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
     "test": "turbo run test",
-    "test:integration": "pnpm --filter @openbase/database test:integration",
+    "test:integration": "pnpm --filter @openbase/database test:integration && pnpm --filter @openbase/api test:integration",
     "db:migrate": "pnpm --filter @openbase/database db:migrate",
     "admin:bootstrap": "node scripts/bootstrap-admin.mjs",
     "admin:reset-password": "node scripts/reset-password.mjs",

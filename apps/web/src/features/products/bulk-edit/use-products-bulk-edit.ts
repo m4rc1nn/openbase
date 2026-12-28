@@ -24,6 +24,7 @@ import {
 import { useAuth } from "@/components/layout/auth-context";
 import { useToast } from "@/components/openbase/toast-provider";
 import { bulkEditProducts, previewBulkEditProducts } from "@/lib/api/products";
+import { parseDecimalInput } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 import { useUiStore } from "@/stores/ui-store";
 import {
@@ -32,7 +33,6 @@ import {
   coreRowToDraft,
   isCoreFieldDirty,
   isCoreRowDirty,
-  resetCoreDraftField,
   validateCoreDraft,
   type CoreProductDraft,
   type CoreProductValidationErrors,
@@ -42,7 +42,6 @@ import {
   applyVariantLatestBaseline,
   isVariantFieldDirty,
   isVariantRowDirty,
-  resetVariantDraftField,
   validateVariantDraft,
   variantRowToDraft,
   type VariantDraft,
@@ -217,7 +216,7 @@ export function useProductsBulkEdit() {
 
   const canEditCatalog = previewQuery.data?.canEditCatalog ?? false;
   const canEditStock = previewQuery.data?.canEditStock ?? false;
-  const canViewMargin = !user || user.scopes.includes("analytics:read");
+  const canViewMargin = Boolean(user?.scopes.includes("analytics:read"));
   const purchaseCostEnabled =
     (previewQuery.data?.purchaseCostEnabled ?? false) && canViewMargin;
 
@@ -231,12 +230,7 @@ export function useProductsBulkEdit() {
     const base =
       saved && saved.length > 0 ? saved : [...DEFAULT_VARIANT_FIELDS];
     const filtered = base.filter((id) => {
-      if (
-        (id === "stockQuantity" ||
-          id === "safetyStock" ||
-          id === "minStockAlert") &&
-        !canEditStock
-      ) {
+      if ((id === "stockQuantity" || id === "minStockAlert") && !canEditStock) {
         return false;
       }
       if (id === "purchasePriceGross" && !purchaseCostEnabled) return false;
@@ -267,23 +261,10 @@ export function useProductsBulkEdit() {
       const next = exists
         ? activeCoreFields.filter((id) => id !== fieldId)
         : [...activeCoreFields, fieldId];
+      // Preserve drafts when hiding a column so accidental clicks never lose work.
       setStoredFields("products:core", next);
-      if (exists) {
-        setCoreDrafts((prev) => {
-          const nextDrafts: Record<string, CoreProductDraft> = {};
-          for (const [productId, draft] of Object.entries(prev)) {
-            const base = coreProducts.find((p) => p.productId === productId);
-            if (!base) continue;
-            const reset = resetCoreDraftField(draft, base, fieldId);
-            if (isCoreRowDirty(reset, base, next)) {
-              nextDrafts[productId] = reset;
-            }
-          }
-          return nextDrafts;
-        });
-      }
     },
-    [activeCoreFields, coreProducts, setStoredFields],
+    [activeCoreFields, setStoredFields],
   );
 
   const toggleVariantField = useCallback(
@@ -293,26 +274,10 @@ export function useProductsBulkEdit() {
       const next = exists
         ? activeVariantFields.filter((id) => id !== fieldId)
         : [...activeVariantFields, fieldId];
+      // Preserve drafts when hiding a column so accidental clicks never lose work.
       setStoredFields("products:variants", next);
-      if (exists) {
-        setVariantDrafts((prev) => {
-          const nextDrafts: Record<string, VariantDraft> = {};
-          for (const [variantId, draft] of Object.entries(prev)) {
-            const base = variants.find((v) => v.variantId === variantId);
-            if (!base) continue;
-            const reset = resetVariantDraftField(draft, base, fieldId);
-            if (isVariantRowDirty(reset, base, next)) {
-              nextDrafts[variantId] = reset;
-            }
-          }
-          return nextDrafts;
-        });
-        if (fieldId === "stockQuantity") {
-          setStockReason("");
-        }
-      }
     },
-    [activeVariantFields, setStoredFields, variants],
+    [activeVariantFields, setStoredFields],
   );
 
   const dirtyCoreRows = useMemo(
@@ -387,8 +352,6 @@ export function useProductsBulkEdit() {
         return (
           (activeVariantFields.includes("stockQuantity") &&
             isVariantFieldDirty("stockQuantity", draft, row)) ||
-          (activeVariantFields.includes("safetyStock") &&
-            isVariantFieldDirty("safetyStock", draft, row)) ||
           (activeVariantFields.includes("minStockAlert") &&
             isVariantFieldDirty("minStockAlert", draft, row))
         );
@@ -650,7 +613,6 @@ export function useProductsBulkEdit() {
           priceGross?: number;
           currency?: string;
           stockQuantity?: number;
-          safetyStock?: number;
           minStockAlert?: number | null;
           expectedStockVersion?: number;
         } = {
@@ -684,7 +646,8 @@ export function useProductsBulkEdit() {
             isVariantFieldDirty("vatRate", draft, row)
           ) {
             const trimmedVat = draft.vatRate.trim();
-            item.vatRate = trimmedVat.length > 0 ? Number(trimmedVat) : null;
+            item.vatRate =
+              trimmedVat.length > 0 ? parseDecimalInput(trimmedVat) : null;
           }
           if (
             purchaseCostEnabled &&
@@ -693,13 +656,18 @@ export function useProductsBulkEdit() {
           ) {
             const trimmedPurchase = draft.purchasePriceGross.trim();
             item.purchasePriceGross =
-              trimmedPurchase.length > 0 ? Number(trimmedPurchase) : null;
+              trimmedPurchase.length > 0
+                ? parseDecimalInput(trimmedPurchase)
+                : null;
           }
           if (
             activeVariantSet.has("priceGross") &&
             isVariantFieldDirty("priceGross", draft, row)
           ) {
-            item.priceGross = Number(draft.priceGross);
+            const parsedPrice = parseDecimalInput(draft.priceGross);
+            if (parsedPrice !== null) {
+              item.priceGross = parsedPrice;
+            }
           }
           if (
             activeVariantSet.has("currency") &&
@@ -713,9 +681,6 @@ export function useProductsBulkEdit() {
           const stockDirty =
             activeVariantSet.has("stockQuantity") &&
             isVariantFieldDirty("stockQuantity", draft, row);
-          const safetyDirty =
-            activeVariantSet.has("safetyStock") &&
-            isVariantFieldDirty("safetyStock", draft, row);
           const minAlertDirty =
             activeVariantSet.has("minStockAlert") &&
             isVariantFieldDirty("minStockAlert", draft, row);
@@ -723,15 +688,12 @@ export function useProductsBulkEdit() {
           if (stockDirty) {
             item.stockQuantity = Number(draft.stockQuantity.trim());
           }
-          if (safetyDirty) {
-            item.safetyStock = Number(draft.safetyStock.trim());
-          }
           if (minAlertDirty) {
             const trimmedAlert = draft.minStockAlert.trim();
             item.minStockAlert =
               trimmedAlert.length > 0 ? Number(trimmedAlert) : null;
           }
-          if (stockDirty || safetyDirty || minAlertDirty) {
+          if (stockDirty || minAlertDirty) {
             item.expectedStockVersion = row.stockVersion;
           }
         }

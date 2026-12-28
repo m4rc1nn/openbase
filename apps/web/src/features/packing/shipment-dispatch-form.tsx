@@ -2,9 +2,9 @@
 
 import type { FormEvent } from "react";
 import type {
+  DeliveryProposalsResponse,
   DispatchPackageField,
   IntegrationSummary,
-  WzaDeliveryProposalsResponse,
 } from "@openbase/contracts";
 import { getCourierProviderDescriptor } from "@openbase/integrations-core/eligibility";
 import { Loader2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -42,7 +42,7 @@ export interface ShipmentDispatchFormProps {
   readonly packages: readonly DispatchPackageDraft[];
   readonly packageErrors: readonly PackageFieldErrors[];
   readonly courierError?: string;
-  readonly wzaProposals?: WzaDeliveryProposalsResponse;
+  readonly wzaProposals?: DeliveryProposalsResponse;
   readonly wzaProposalsLoading?: boolean;
   readonly activeDispatchId: string | null;
   readonly isInFlight: boolean;
@@ -143,14 +143,14 @@ export function ShipmentDispatchForm({
             >
               <SelectValue>
                 {selectedCourier
-                  ? `${selectedCourier.name} (${selectedCourier.provider})`
+                  ? selectedCourier.name
                   : t("courierPlaceholder")}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {activeCouriers.map((courier) => (
                 <SelectItem key={courier.id} value={courier.id}>
-                  {courier.name} ({courier.provider})
+                  {courier.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -172,17 +172,14 @@ export function ShipmentDispatchForm({
         </div>
       ) : null}
 
-      {isWzaSelected ? (
+      {isWzaSelected && (wzaProposalsLoading || matchedWzaOption) ? (
         <div className="space-y-1 rounded-lg border bg-muted/20 p-3 text-xs">
           {wzaProposalsLoading ? (
             <p className="text-muted-foreground">{t("wzaLoadingProposals")}</p>
           ) : matchedWzaOption ? (
             <>
               <p className="font-medium text-foreground">
-                {t("wzaMatchedOption", {
-                  name: matchedWzaOption.name ?? "Wysyłam z Allegro",
-                  carrier: matchedWzaOption.carrierId ?? "ALLEGRO",
-                })}
+                {matchedWzaOption.name ?? t("deliveryServiceFallback")}
               </p>
               {packages.length > 1 && !wzaProposals?.supportsMultiPackage ? (
                 <p className="text-amber-700 dark:text-amber-300">
@@ -198,7 +195,7 @@ export function ShipmentDispatchForm({
         open={hasAnyPackageError || packages.length > 1 ? true : undefined}
         className="rounded-lg border bg-muted/20 p-3"
       >
-        <summary className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+        <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-xs font-medium text-foreground">
           <SlidersHorizontal aria-hidden="true" className="size-3.5" />
           <span>{t("packageOverrideToggle")}</span>
           <span className="ml-auto text-muted-foreground tabular-nums">
@@ -208,7 +205,7 @@ export function ShipmentDispatchForm({
           </span>
         </summary>
 
-        <div className="mt-3 space-y-4">
+        <div className="mt-3 divide-y divide-border/70 border-t pt-3">
           {packages.map((pkg, index) => {
             const errs = packageErrors[index] ?? {};
             const suffix = index === 0 ? "" : `-${index}`;
@@ -220,10 +217,7 @@ export function ShipmentDispatchForm({
             const textId = `pkg-text${suffix}`;
 
             return (
-              <div
-                key={pkg.id}
-                className="space-y-3 rounded-md border bg-background p-3"
-              >
+              <div key={pkg.id} className="space-y-3 py-3 first:pt-0 last:pb-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">
                     {t("packageItemHeading", { index: index + 1 })}
@@ -242,7 +236,7 @@ export function ShipmentDispatchForm({
                   ) : null}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid items-start gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label
                       htmlFor={weightId}
@@ -250,19 +244,13 @@ export function ShipmentDispatchForm({
                     >
                       {t("weightLabel")} <span aria-hidden="true">*</span>
                     </label>
-                    <p
-                      id={`${weightId}-hint`}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {t("weightHint")}
-                    </p>
                     <Input
                       id={weightId}
                       name={`weight${suffix}`}
                       type="text"
                       inputMode="decimal"
                       autoComplete="off"
-                      placeholder="1,0…"
+                      placeholder="1.0"
                       required
                       value={pkg.weight}
                       onChange={(event) =>
@@ -281,6 +269,12 @@ export function ShipmentDispatchForm({
                       }
                       disabled={isInFlight}
                     />
+                    <p
+                      id={`${weightId}-hint`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {t("weightHint")}
+                    </p>
                     {errs.weight ? (
                       <p
                         id={`${weightId}-err`}
@@ -336,19 +330,13 @@ export function ShipmentDispatchForm({
                     >
                       {t("widthLabel")}
                     </label>
-                    <p
-                      id={`${widthId}-hint`}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {t("dimensionsHint")}
-                    </p>
                     <Input
                       id={widthId}
                       name={`width${suffix}`}
                       type="text"
                       inputMode="decimal"
                       autoComplete="off"
-                      placeholder="35…"
+                      placeholder="35"
                       value={pkg.width}
                       onChange={(event) =>
                         onChangePackageField(index, "width", event.target.value)
@@ -362,6 +350,12 @@ export function ShipmentDispatchForm({
                       }
                       disabled={isInFlight}
                     />
+                    <p
+                      id={`${widthId}-hint`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {t("dimensionsHint")}
+                    </p>
                     {errs.width ? (
                       <p
                         id={`${widthId}-err`}
@@ -385,7 +379,7 @@ export function ShipmentDispatchForm({
                       type="text"
                       inputMode="decimal"
                       autoComplete="off"
-                      placeholder="19…"
+                      placeholder="19"
                       value={pkg.height}
                       onChange={(event) =>
                         onChangePackageField(
@@ -424,7 +418,7 @@ export function ShipmentDispatchForm({
                       type="text"
                       inputMode="decimal"
                       autoComplete="off"
-                      placeholder="40…"
+                      placeholder="40"
                       value={pkg.length}
                       onChange={(event) =>
                         onChangePackageField(
@@ -481,16 +475,18 @@ export function ShipmentDispatchForm({
           })}
 
           {packages.length < MAX_DISPATCH_PACKAGES ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isInFlight}
-              onClick={onAddPackage}
-            >
-              <Plus aria-hidden="true" className="size-3.5" />
-              <span>{t("addPackage")}</span>
-            </Button>
+            <div className="pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isInFlight}
+                onClick={onAddPackage}
+              >
+                <Plus aria-hidden="true" className="size-3.5" />
+                <span>{t("addPackage")}</span>
+              </Button>
+            </div>
           ) : null}
         </div>
       </details>
@@ -498,6 +494,7 @@ export function ShipmentDispatchForm({
       {submitError ? (
         <ProblemAlert
           error={submitError}
+          operationKind="dispatch"
           action={
             <Button
               type="submit"
@@ -512,10 +509,7 @@ export function ShipmentDispatchForm({
       ) : null}
 
       {!activeDispatchId ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">
-            {t("idempotencyNote")}
-          </span>
+        <div className="sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border bg-card/95 px-3 py-2.5 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/85">
           <Button type="submit" disabled={isInFlight}>
             {isSubmitting ? (
               <>

@@ -1,20 +1,26 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   CreateProductVariantInput,
   ProductVariant,
   UpdateProductVariantRequest,
 } from "@openbase/contracts";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFeatureFlags } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/formatters";
+import {
+  formatMoney,
+  formatPercent,
+  parseDecimalInput,
+} from "@/lib/formatters";
+import { generateVariantSku } from "@/lib/sku-generator";
 import { cn } from "@/lib/utils";
 import { computeVariantMargin } from "./margin";
 import {
@@ -34,6 +40,8 @@ export interface VariantFormFieldsProps {
   readonly productName: string;
   readonly productImageUrl?: string | null;
   readonly variant?: ProductVariant | null;
+  readonly duplicateSource?: ProductVariant | null;
+  readonly existingSkus?: readonly string[];
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly idPrefix: string;
@@ -41,14 +49,14 @@ export interface VariantFormFieldsProps {
   readonly pendingLabel: string;
   readonly onCancel?: () => void;
   readonly cancelLabel?: string;
+  readonly stickyDialogLayout?: boolean;
+  readonly onDirtyChange?: (dirty: boolean) => void;
   readonly onSubmit: (values: VariantFormValues) => Promise<void> | void;
 }
 
 function parseOptionalFloat(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = Number.parseFloat(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  const parsed = parseDecimalInput(raw);
+  return parsed !== null && parsed >= 0 ? parsed : null;
 }
 
 export function VariantFormFields({
@@ -56,6 +64,8 @@ export function VariantFormFields({
   productName,
   productImageUrl,
   variant,
+  duplicateSource = null,
+  existingSkus = [],
   isPending,
   error,
   idPrefix,
@@ -63,6 +73,8 @@ export function VariantFormFields({
   pendingLabel,
   onCancel,
   cancelLabel,
+  stickyDialogLayout = false,
+  onDirtyChange,
   onSubmit,
 }: VariantFormFieldsProps) {
   const t = useTranslations("products.variantForm");
@@ -71,21 +83,33 @@ export function VariantFormFields({
   const locale = useLocale();
   const { purchaseCost: purchaseCostEnabled } = useFeatureFlags();
 
-  const [name, setName] = useState(variant?.name ?? "");
-  const [sku, setSku] = useState(variant?.sku ?? "");
-  const [ean, setEan] = useState(variant?.ean ?? "");
-  const [imageUrl, setImageUrl] = useState(variant?.imageUrl ?? "");
-  const [priceGross, setPriceGross] = useState(variant?.priceGross ?? "0.00");
-  const [purchasePriceGross, setPurchasePriceGross] = useState(
-    variant?.purchasePriceGross ?? "",
+  const source = mode === "edit" ? variant : duplicateSource;
+  const [name, setName] = useState(source?.name ?? "");
+  const [sku, setSku] = useState(() =>
+    mode === "create"
+      ? generateVariantSku(
+          productName,
+          duplicateSource?.name ?? "",
+          existingSkus,
+        )
+      : (variant?.sku ?? ""),
   );
-  const [currency, setCurrency] = useState(variant?.currency ?? "PLN");
-  const [vatRate, setVatRate] = useState(variant?.vatRate ?? "");
+  const [skuManuallyEdited, setSkuManuallyEdited] = useState(
+    () => mode === "edit",
+  );
+  const [ean, setEan] = useState(mode === "edit" ? (variant?.ean ?? "") : "");
+  const [imageUrl, setImageUrl] = useState(source?.imageUrl ?? "");
+  const [priceGross, setPriceGross] = useState(source?.priceGross ?? "0.00");
+  const [purchasePriceGross, setPurchasePriceGross] = useState(
+    source?.purchasePriceGross ?? "",
+  );
+  const [currency, setCurrency] = useState(source?.currency ?? "PLN");
+  const [vatRate, setVatRate] = useState(source?.vatRate ?? "");
   const [initialStock, setInitialStock] = useState("0");
   const [initialStockExpiresAt, setInitialStockExpiresAt] = useState("");
   const [parameterRows, setParameterRows] = useState<
     VariantParameterEditorRow[]
-  >(() => parseVariantParameters(variant?.attributes));
+  >(() => parseVariantParameters(source?.attributes));
   const [showParamErrors, setShowParamErrors] = useState(false);
   const [isParametersOpen, setIsParametersOpen] = useState(false);
 
@@ -102,6 +126,67 @@ export function VariantFormFields({
     [purchaseCostEnabled, priceGross, purchasePriceGross],
   );
 
+  const baselineParamSignature = useMemo(
+    () =>
+      JSON.stringify(
+        parseVariantParameters(source?.attributes).map((r) => [
+          r.key,
+          r.name,
+          r.value,
+        ]),
+      ),
+    [source?.attributes],
+  );
+  const currentParamSignature = useMemo(
+    () => JSON.stringify(parameterRows.map((r) => [r.key, r.name, r.value])),
+    [parameterRows],
+  );
+  const isDirty = useMemo(() => {
+    if (mode !== "edit") {
+      return (
+        name !== (source?.name ?? "") ||
+        ean !== "" ||
+        priceGross !== (source?.priceGross ?? "0.00") ||
+        purchasePriceGross !== (source?.purchasePriceGross ?? "")
+      );
+    }
+    return (
+      name !== (source?.name ?? "") ||
+      sku !== (variant?.sku ?? "") ||
+      ean !== (variant?.ean ?? "") ||
+      imageUrl !== (source?.imageUrl ?? "") ||
+      priceGross !== (source?.priceGross ?? "0.00") ||
+      purchasePriceGross !== (source?.purchasePriceGross ?? "") ||
+      currency !== (source?.currency ?? "PLN") ||
+      vatRate !== (source?.vatRate ?? "") ||
+      currentParamSignature !== baselineParamSignature
+    );
+  }, [
+    baselineParamSignature,
+    currency,
+    currentParamSignature,
+    ean,
+    imageUrl,
+    mode,
+    name,
+    priceGross,
+    purchasePriceGross,
+    sku,
+    source?.currency,
+    source?.imageUrl,
+    source?.name,
+    source?.priceGross,
+    source?.purchasePriceGross,
+    source?.vatRate,
+    variant?.ean,
+    variant?.sku,
+    vatRate,
+  ]);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setShowParamErrors(true);
@@ -112,13 +197,13 @@ export function VariantFormFields({
 
     const trimmedName = name.trim();
     const trimmedSku = sku.trim();
-    const parsedPrice = Number.parseFloat(priceGross);
+    const parsedPrice = parseDecimalInput(priceGross);
     const trimmedCurrency = currency.trim().toUpperCase() || "PLN";
 
     if (
       !trimmedName ||
       !trimmedSku ||
-      !Number.isFinite(parsedPrice) ||
+      parsedPrice === null ||
       parsedPrice < 0 ||
       !/^[A-Z]{3}$/.test(trimmedCurrency) ||
       !paramValidation.valid
@@ -169,35 +254,20 @@ export function VariantFormFields({
     });
   };
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+  const formBody = (
+    <div className="space-y-4">
       {error ? (
         <ProblemAlert
           error={error}
-          title={mode === "edit" ? t("editTitle") : t("createTitle")}
+          title={
+            mode === "edit"
+              ? t("editTitle")
+              : duplicateSource
+                ? t("duplicateTitle")
+                : t("createTitle")
+          }
         />
       ) : null}
-
-      <div className="flex items-center gap-3">
-        <EntityThumbnail
-          src={imageUrl.trim() || productImageUrl}
-          alt={name || productName}
-          size="md"
-        />
-        <div className="min-w-0 flex-1 space-y-1">
-          <label htmlFor={`${idPrefix}-image`} className="text-xs font-medium">
-            {tProducts("detail.imageUrl")}
-          </label>
-          <Input
-            id={`${idPrefix}-image`}
-            type="url"
-            autoComplete="off"
-            placeholder="https://…"
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-          />
-        </div>
-      </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-1 sm:col-span-2">
@@ -210,7 +280,13 @@ export function VariantFormFields({
             autoComplete="off"
             placeholder={t("namePlaceholder")}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              const nextName = e.target.value;
+              setName(nextName);
+              if (mode === "create" && !skuManuallyEdited) {
+                setSku(generateVariantSku(productName, nextName, existingSkus));
+              }
+            }}
           />
         </div>
 
@@ -218,16 +294,40 @@ export function VariantFormFields({
           <label htmlFor={`${idPrefix}-sku`} className="text-xs font-medium">
             {tProducts("form.sku")}
           </label>
-          <Input
-            id={`${idPrefix}-sku`}
-            required
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={t("skuPlaceholder")}
-            value={sku}
-            onChange={(e) => setSku(e.target.value)}
-            className="font-mono"
-          />
+          <div className="flex items-center gap-1.5">
+            <Input
+              id={`${idPrefix}-sku`}
+              required
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={t("skuPlaceholder")}
+              value={sku}
+              onChange={(e) => {
+                const nextSku = e.target.value;
+                setSku(nextSku);
+                if (mode === "create") {
+                  setSkuManuallyEdited(nextSku.trim().length > 0);
+                }
+              }}
+              className="font-mono"
+            />
+            {mode === "create" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                className="shrink-0"
+                title={tProducts("form.regenerateSku")}
+                aria-label={tProducts("form.regenerateSku")}
+                onClick={() => {
+                  setSkuManuallyEdited(false);
+                  setSku(generateVariantSku(productName, name, existingSkus));
+                }}
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div className="space-y-1">
@@ -251,11 +351,10 @@ export function VariantFormFields({
           </label>
           <Input
             id={`${idPrefix}-price`}
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="0.01"
-            min="0"
             required
+            placeholder="0.00"
             value={priceGross}
             onChange={(e) => setPriceGross(e.target.value)}
             className="tabular-nums"
@@ -288,11 +387,8 @@ export function VariantFormFields({
             </label>
             <Input
               id={`${idPrefix}-vat`}
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0"
-              max="100"
               placeholder="23"
               value={vatRate}
               onChange={(e) => setVatRate(e.target.value)}
@@ -311,10 +407,8 @@ export function VariantFormFields({
             </label>
             <Input
               id={`${idPrefix}-purchase-price`}
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0"
               placeholder="0.00"
               value={purchasePriceGross}
               onChange={(e) => setPurchasePriceGross(e.target.value)}
@@ -341,7 +435,7 @@ export function VariantFormFields({
               )}`,
               margin:
                 marginSummary.marginPercent !== null
-                  ? `${marginSummary.marginPercent.toFixed(1)}%`
+                  ? formatPercent(marginSummary.marginPercent, locale)
                   : "—",
             })}
           </div>
@@ -394,6 +488,27 @@ export function VariantFormFields({
         ) : null}
       </div>
 
+      <div className="flex items-center gap-3 border-t pt-3">
+        <EntityThumbnail
+          src={imageUrl.trim() || productImageUrl}
+          alt={name || productName}
+          size="md"
+        />
+        <div className="min-w-0 flex-1 space-y-1">
+          <label htmlFor={`${idPrefix}-image`} className="text-xs font-medium">
+            {tProducts("detail.imageUrl")}
+          </label>
+          <Input
+            id={`${idPrefix}-image`}
+            type="url"
+            autoComplete="off"
+            placeholder="https://…"
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+          />
+        </div>
+      </div>
+
       <div className="border-t pt-3">
         <button
           type="button"
@@ -426,11 +541,39 @@ export function VariantFormFields({
               showErrors={showParamErrors}
               onChange={setParameterRows}
               idPrefix={idPrefix}
+              hideHeading
             />
           </div>
         ) : null}
       </div>
+    </div>
+  );
 
+  if (stickyDialogLayout) {
+    return (
+      <form
+        onSubmit={handleSubmit}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <DialogBody>{formBody}</DialogBody>
+        <DialogFooter>
+          {onCancel && cancelLabel ? (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+          ) : null}
+          <Button type="submit" disabled={isPending}>
+            <Check aria-hidden="true" className="size-3.5" />
+            <span>{isPending ? pendingLabel : submitLabel}</span>
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {formBody}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
         {onCancel && cancelLabel ? (
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>

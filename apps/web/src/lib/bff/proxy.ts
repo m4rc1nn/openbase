@@ -59,17 +59,22 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/integrations\/allegro\/oauth\/config$/,
+    pattern: /^v1\/integrations\/providers$/,
     methods: ["GET"],
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/integrations\/allegro\/oauth\/start$/,
+    pattern: /^v1\/integrations\/providers\/[^/]+\/oauth\/config$/,
+    methods: ["GET"],
+    upstreamPrefix: "/api",
+  },
+  {
+    pattern: /^v1\/integrations\/providers\/[^/]+\/oauth\/start$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/integrations\/allegro\/oauth\/exchange$/,
+    pattern: /^v1\/integrations\/providers\/[^/]+\/oauth\/exchange$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
   },
@@ -184,7 +189,7 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/orders\/[^/]+\/wza\/delivery-proposals$/,
+    pattern: /^v1\/orders\/[^/]+\/delivery-proposals$/,
     methods: ["GET"],
     upstreamPrefix: "/api",
   },
@@ -194,17 +199,17 @@ const ALLOWED_ROUTE_RULES: readonly AllowedRouteRule[] = [
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/shipments\/wza\/protocol$/,
+    pattern: /^v1\/shipments\/protocol$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/shipments\/wza\/pickup-proposals$/,
+    pattern: /^v1\/shipments\/pickup-proposals$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
   },
   {
-    pattern: /^v1\/shipments\/wza\/pickups$/,
+    pattern: /^v1\/shipments\/pickups$/,
     methods: ["POST"],
     upstreamPrefix: "/api",
   },

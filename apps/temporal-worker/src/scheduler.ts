@@ -1,5 +1,7 @@
 import {
   type Client,
+  ScheduleAlreadyRunning,
+  ScheduleNotFoundError,
   ScheduleOverlapPolicy,
   type ScheduleDescription,
   type ScheduleOptions,
@@ -26,16 +28,13 @@ export interface ReconcileMarketplaceSchedulesOptions {
 }
 
 function isScheduleAlreadyExistsError(err: unknown): boolean {
-  if (!(err instanceof Error)) {
-    return false;
+  if (err instanceof ScheduleAlreadyRunning) {
+    return true;
   }
-  const name = err.name.toLowerCase();
-  const message = err.message.toLowerCase();
-  return (
-    name.includes("already") ||
-    message.includes("already exists") ||
-    message.includes("already running")
-  );
+  if (typeof err === "object" && err !== null && "code" in err) {
+    return err.code === 6;
+  }
+  return false;
 }
 
 function buildScheduleSpec(
@@ -240,8 +239,11 @@ async function deleteScheduleById(
     await handle.delete();
   } catch (err: unknown) {
     if (
-      err instanceof Error &&
-      err.message.toLowerCase().includes("not found")
+      err instanceof ScheduleNotFoundError ||
+      (typeof err === "object" &&
+        err !== null &&
+        "code" in err &&
+        err.code === 5)
     ) {
       return;
     }

@@ -1,6 +1,20 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { Client as TemporalClient } from "@temporalio/client";
-import { resolveWorkflowForOutboxEvent } from "@openbase/contracts";
+import {
+  WorkflowExecutionAlreadyStartedError,
+  type Client as TemporalClient,
+} from "@temporalio/client";
+import {
+  isOutboxEventType,
+  OrderStatus,
+  resolveWorkflowForOutboxEvent,
+  SkuMappingPolicy,
+  type FulfillOrderPackagePayload,
+  type FulfillOrderWorkflowArg,
+  type OrderStatusChangeOrigin,
+  type OutboxEventType,
+  type OutboxPayloadByEventType,
+  type ShipmentPackageType,
+} from "@openbase/contracts";
 import { sanitizeErrorMessage } from "@openbase/security";
 import {
   outboxEvents,
@@ -9,17 +23,19 @@ import {
   type DbClient,
 } from "@openbase/database";
 
-export interface ClaimedOutboxEvent {
-  id: string;
-  accountId: string | null;
-  eventType: string;
-  aggregateType: string;
-  aggregateId: string;
-  payload: Record<string, unknown>;
-  retryCount: number;
-  maxAttempts: number;
-  deduplicationKey: string | null;
-}
+export type ClaimedOutboxEvent = {
+  [K in OutboxEventType]: {
+    id: string;
+    accountId: string | null;
+    eventType: K;
+    aggregateType: string;
+    aggregateId: string;
+    payload: OutboxPayloadByEventType[K];
+    retryCount: number;
+    maxAttempts: number;
+    deduplicationKey: string | null;
+  };
+}[OutboxEventType];
 
 export interface OutboxStore {
   claimEvents(
@@ -70,21 +86,127 @@ export function calculateBackoffDelayMs(
 }
 
 export function isAlreadyStartedError(err: unknown): boolean {
-  if (!(err instanceof Error)) {
-    return false;
+  if (err instanceof WorkflowExecutionAlreadyStartedError) {
+    return true;
   }
-  const name = err.name.toLowerCase();
-  const message = err.message.toLowerCase();
-  return (
-    name.includes("already") ||
-    message.includes("already started") ||
-    message.includes("already running") ||
-    message.includes("already exists")
-  );
+  if (typeof err === "object" && err !== null && "code" in err) {
+    return err.code === 6;
+  }
+  return false;
 }
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
+  [OrderStatus.NEW]: OrderStatus.NEW,
+  [OrderStatus.PAID]: OrderStatus.PAID,
+  [OrderStatus.PACKED]: OrderStatus.PACKED,
+  [OrderStatus.DISPATCHED]: OrderStatus.DISPATCHED,
+  [OrderStatus.DELIVERED]: OrderStatus.DELIVERED,
+  [OrderStatus.CANCELLED]: OrderStatus.CANCELLED,
+  [OrderStatus.RETURNED]: OrderStatus.RETURNED,
+};
+
+const SKU_MAPPING_POLICY_MAP: Readonly<Record<string, SkuMappingPolicy>> = {
+  [SkuMappingPolicy.GENERATE_INTERNAL]: SkuMappingPolicy.GENERATE_INTERNAL,
+  [SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU]:
+    SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU,
+};
+
+const ORDER_STATUS_ORIGIN_MAP: Readonly<
+  Record<string, OrderStatusChangeOrigin>
+> = {
+  OPENBASE: "OPENBASE",
+  WEBHOOK: "WEBHOOK",
+  SYNC: "SYNC",
+};
+
+const SHIPMENT_PACKAGE_TYPE_MAP: Readonly<Record<string, ShipmentPackageType>> =
+  {
+    PACKAGE: "PACKAGE",
+    DOX: "DOX",
+    PALLET: "PALLET",
+    OTHER: "OTHER",
+  };
+
+function readOptionalString(
+  record: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = record[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function parseFulfillPackage(
+  raw: unknown,
+): FulfillOrderPackagePayload | undefined {
+  if (!isJsonRecord(raw)) return undefined;
+  const type =
+    typeof raw.type === "string"
+      ? SHIPMENT_PACKAGE_TYPE_MAP[raw.type]
+      : undefined;
+  if (
+    !type ||
+    typeof raw.weightKg !== "number" ||
+    typeof raw.widthMm !== "number" ||
+    typeof raw.heightMm !== "number" ||
+    typeof raw.lengthMm !== "number"
+  ) {
+    return undefined;
+  }
+  const textOnLabel = readOptionalString(raw, "textOnLabel");
+  return {
+    type,
+    weightKg: raw.weightKg,
+    widthMm: raw.widthMm,
+    heightMm: raw.heightMm,
+    lengthMm: raw.lengthMm,
+    ...(textOnLabel !== undefined ? { textOnLabel } : {}),
+  };
+}
+
+function parseFulfillWorkflowArg(
+  raw: unknown,
+): FulfillOrderWorkflowArg | undefined {
+  if (!isJsonRecord(raw) || typeof raw.orderId !== "string") {
+    return undefined;
+  }
+  if (!isJsonRecord(raw.dimensions)) {
+    return undefined;
+  }
+  const { weightKg, widthMm, heightMm, lengthMm } = raw.dimensions;
+  if (
+    typeof weightKg !== "number" ||
+    typeof widthMm !== "number" ||
+    typeof heightMm !== "number" ||
+    typeof lengthMm !== "number"
+  ) {
+    return undefined;
+  }
+  let packages: FulfillOrderPackagePayload[] | undefined;
+  if (raw.packages !== undefined) {
+    if (!Array.isArray(raw.packages)) return undefined;
+    packages = [];
+    for (const pkg of raw.packages) {
+      const parsed = parseFulfillPackage(pkg);
+      if (!parsed) return undefined;
+      packages.push(parsed);
+    }
+  }
+  const courierIntegrationId = readOptionalString(raw, "courierIntegrationId");
+  const courierProvider = readOptionalString(raw, "courierProvider");
+  const codCurrency = readOptionalString(raw, "codCurrency");
+  return {
+    orderId: raw.orderId,
+    ...(courierIntegrationId !== undefined ? { courierIntegrationId } : {}),
+    ...(courierProvider !== undefined ? { courierProvider } : {}),
+    dimensions: { weightKg, widthMm, heightMm, lengthMm },
+    ...(packages !== undefined ? { packages } : {}),
+    ...(typeof raw.codAmount === "number" ? { codAmount: raw.codAmount } : {}),
+    ...(codCurrency !== undefined ? { codCurrency } : {}),
+  };
 }
 
 export function toClaimedOutboxEvent(
@@ -93,6 +215,7 @@ export function toClaimedOutboxEvent(
   if (
     typeof row.id !== "string" ||
     typeof row.eventType !== "string" ||
+    !isOutboxEventType(row.eventType) ||
     typeof row.aggregateType !== "string" ||
     typeof row.aggregateId !== "string" ||
     !isJsonRecord(row.payload) ||
@@ -102,18 +225,198 @@ export function toClaimedOutboxEvent(
     return undefined;
   }
 
-  return {
+  const base = {
     id: row.id,
     accountId: typeof row.accountId === "string" ? row.accountId : null,
-    eventType: row.eventType,
     aggregateType: row.aggregateType,
     aggregateId: row.aggregateId,
-    payload: row.payload,
     retryCount: row.retryCount,
     maxAttempts: row.maxAttempts,
     deduplicationKey:
       typeof row.deduplicationKey === "string" ? row.deduplicationKey : null,
   };
+  const payload = row.payload;
+  const taskQueue = readOptionalString(payload, "taskQueue");
+  const taskQueueField = taskQueue !== undefined ? { taskQueue } : {};
+
+  switch (row.eventType) {
+    case "fulfillOrderWorkflow": {
+      if (
+        payload.workflowType !== "fulfillOrderWorkflow" ||
+        typeof payload.requestHash !== "string" ||
+        (payload.courierIntegrationId !== null &&
+          typeof payload.courierIntegrationId !== "string") ||
+        !Array.isArray(payload.args) ||
+        payload.args.length !== 1
+      ) {
+        return undefined;
+      }
+      const arg = parseFulfillWorkflowArg(payload.args[0]);
+      if (!arg) return undefined;
+      return {
+        ...base,
+        eventType: "fulfillOrderWorkflow",
+        payload: {
+          workflowType: "fulfillOrderWorkflow",
+          requestHash: payload.requestHash,
+          courierIntegrationId: payload.courierIntegrationId,
+          args: [arg],
+          ...taskQueueField,
+        },
+      };
+    }
+    case "processWebhookWorkflow": {
+      if (typeof payload.webhookEventId !== "string") return undefined;
+      return {
+        ...base,
+        eventType: "processWebhookWorkflow",
+        payload: {
+          webhookEventId: payload.webhookEventId,
+          ...taskQueueField,
+        },
+      };
+    }
+    case "deactivateIntegrationWorkflow": {
+      if (typeof payload.integrationId !== "string") return undefined;
+      const accountId = readOptionalString(payload, "accountId");
+      const provider = readOptionalString(payload, "provider");
+      const deactivatedAt = readOptionalString(payload, "deactivatedAt");
+      return {
+        ...base,
+        eventType: "deactivateIntegrationWorkflow",
+        payload: {
+          integrationId: payload.integrationId,
+          ...(accountId !== undefined ? { accountId } : {}),
+          ...(provider !== undefined ? { provider } : {}),
+          ...(deactivatedAt !== undefined ? { deactivatedAt } : {}),
+          ...taskQueueField,
+        },
+      };
+    }
+    case "orderStatusChanged": {
+      const previousStatus =
+        typeof payload.previousStatus === "string"
+          ? ORDER_STATUS_MAP[payload.previousStatus]
+          : undefined;
+      const newStatus =
+        typeof payload.newStatus === "string"
+          ? ORDER_STATUS_MAP[payload.newStatus]
+          : undefined;
+      const origin =
+        typeof payload.origin === "string"
+          ? ORDER_STATUS_ORIGIN_MAP[payload.origin]
+          : undefined;
+      if (
+        typeof payload.orderId !== "string" ||
+        !previousStatus ||
+        !newStatus ||
+        !origin
+      ) {
+        return undefined;
+      }
+      const accountId = readOptionalString(payload, "accountId");
+      const integrationId = readOptionalString(payload, "integrationId");
+      const correlationId =
+        payload.correlationId === null
+          ? null
+          : readOptionalString(payload, "correlationId");
+      return {
+        ...base,
+        eventType: "orderStatusChanged",
+        payload: {
+          orderId: payload.orderId,
+          ...(accountId !== undefined ? { accountId } : {}),
+          ...(integrationId !== undefined ? { integrationId } : {}),
+          previousStatus,
+          newStatus,
+          origin,
+          ...(correlationId !== undefined ? { correlationId } : {}),
+          ...taskQueueField,
+        },
+      };
+    }
+    case "syncOrdersWorkflow": {
+      if (
+        typeof payload.integrationId !== "string" ||
+        typeof payload.syncRunId !== "string"
+      ) {
+        return undefined;
+      }
+      const sinceIso = readOptionalString(payload, "sinceIso");
+      return {
+        ...base,
+        eventType: "syncOrdersWorkflow",
+        payload: {
+          integrationId: payload.integrationId,
+          syncRunId: payload.syncRunId,
+          ...(sinceIso !== undefined ? { sinceIso } : {}),
+          ...taskQueueField,
+        },
+      };
+    }
+    case "syncInventoryWorkflow": {
+      if (
+        typeof payload.integrationId !== "string" ||
+        typeof payload.listingId !== "string" ||
+        typeof payload.requestedRevision !== "number"
+      ) {
+        return undefined;
+      }
+      const variantId = readOptionalString(payload, "variantId");
+      return {
+        ...base,
+        eventType: "syncInventoryWorkflow",
+        payload: {
+          integrationId: payload.integrationId,
+          listingId: payload.listingId,
+          ...(variantId !== undefined ? { variantId } : {}),
+          requestedRevision: payload.requestedRevision,
+          ...taskQueueField,
+        },
+      };
+    }
+    case "importOffersWorkflow": {
+      if (
+        typeof payload.integrationId !== "string" ||
+        typeof payload.importRunId !== "string"
+      ) {
+        return undefined;
+      }
+      const skuMappingPolicy =
+        typeof payload.skuMappingPolicy === "string"
+          ? SKU_MAPPING_POLICY_MAP[payload.skuMappingPolicy]
+          : undefined;
+      return {
+        ...base,
+        eventType: "importOffersWorkflow",
+        payload: {
+          integrationId: payload.integrationId,
+          importRunId: payload.importRunId,
+          ...(typeof payload.importInitialStock === "boolean"
+            ? { importInitialStock: payload.importInitialStock }
+            : {}),
+          ...(skuMappingPolicy !== undefined ? { skuMappingPolicy } : {}),
+          ...taskQueueField,
+        },
+      };
+    }
+    case "syncMarketplaceOffersWorkflow": {
+      if (typeof payload.integrationId !== "string") return undefined;
+      const syncRunId = readOptionalString(payload, "syncRunId");
+      return {
+        ...base,
+        eventType: "syncMarketplaceOffersWorkflow",
+        payload: {
+          integrationId: payload.integrationId,
+          ...(syncRunId !== undefined ? { syncRunId } : {}),
+          ...(typeof payload.ensureSchedule === "boolean"
+            ? { ensureSchedule: payload.ensureSchedule }
+            : {}),
+          ...taskQueueField,
+        },
+      };
+    }
+  }
 }
 
 export function createDrizzleOutboxStore(db: DbClient): OutboxStore {
@@ -376,60 +679,40 @@ export function createTemporalDispatchHandler(
       event.deduplicationKey ??
       `outbox:${event.eventType}:${event.aggregateType}:${event.aggregateId}:${event.id}`;
 
-    const workflowType =
-      resolveWorkflowForOutboxEvent(event.eventType) ??
-      (typeof event.payload.workflowType === "string"
-        ? resolveWorkflowForOutboxEvent(event.payload.workflowType)
-        : undefined);
+    const workflowType = resolveWorkflowForOutboxEvent(event.eventType);
 
     if (!workflowType) {
       throw new Error(
-        `Unknown outbox eventType '${event.eventType}': no registered Temporal workflow.`,
+        `Unknown outbox eventType '${String(event.eventType)}': no registered Temporal workflow.`,
       );
     }
 
-    const taskQueue =
-      typeof event.payload.taskQueue === "string"
-        ? event.payload.taskQueue
-        : defaultTaskQueue;
-
-    const args = Array.isArray(event.payload.args)
-      ? event.payload.args
-      : [event.payload];
+    const taskQueue = event.payload.taskQueue ?? defaultTaskQueue;
 
     try {
       const startPromise =
-        workflowType === "syncInventoryWorkflow" &&
-        typeof event.payload.listingId === "string" &&
-        typeof event.payload.integrationId === "string"
-          ? temporalClient.workflow.signalWithStart(workflowType, {
+        event.eventType === "syncInventoryWorkflow"
+          ? temporalClient.workflow.signalWithStart("syncInventoryWorkflow", {
               workflowId: `sync-inventory:${event.payload.integrationId}:${event.payload.listingId}`,
               taskQueue,
               args: [
                 {
                   integrationId: event.payload.integrationId,
                   listingId: event.payload.listingId,
-                  variantId:
-                    typeof event.payload.variantId === "string"
-                      ? event.payload.variantId
-                      : undefined,
-                  requestedRevision:
-                    typeof event.payload.requestedRevision === "number"
-                      ? event.payload.requestedRevision
-                      : 0,
+                  variantId: event.payload.variantId,
+                  requestedRevision: event.payload.requestedRevision,
                 },
               ],
               signal: "notifyRevision",
-              signalArgs: [
-                typeof event.payload.requestedRevision === "number"
-                  ? event.payload.requestedRevision
-                  : 0,
-              ],
+              signalArgs: [event.payload.requestedRevision],
             })
           : temporalClient.workflow.start(workflowType, {
               workflowId,
               taskQueue,
-              args,
+              args:
+                event.eventType === "fulfillOrderWorkflow"
+                  ? [...event.payload.args]
+                  : [event.payload],
             });
 
       await new Promise<void>((resolve, reject) => {

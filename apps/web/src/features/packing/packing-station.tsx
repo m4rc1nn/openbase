@@ -87,7 +87,7 @@ export function PackingStation() {
         orderId: activeOrderId,
         payload: {
           status: OrderStatus.PACKED,
-          reason: "Packed at warehouse packing station",
+          reason: t("workspace.packedAuditReason"),
         },
       },
       {
@@ -110,7 +110,7 @@ export function PackingStation() {
         orderId: activeOrderId,
         payload: {
           status: OrderStatus.PACKED,
-          reason: "Packed at warehouse packing station",
+          reason: t("workspace.packedAuditReason"),
         },
       });
       playPackingConfirmSound(soundEnabled);
@@ -126,6 +126,7 @@ export function PackingStation() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button
             type="button"
@@ -149,13 +150,15 @@ export function PackingStation() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]">
-        <PackingQueue
-          selectedOrderId={activeOrderId}
-          onSelectOrder={handleSelectOrder}
-        />
+      <div className="grid gap-5 lg:grid-cols-[320px_1fr] xl:grid-cols-[356px_1fr]">
+        <div className="min-w-0 lg:sticky lg:top-[4.5rem] lg:self-start">
+          <PackingQueue
+            selectedOrderId={activeOrderId}
+            onSelectOrder={handleSelectOrder}
+          />
+        </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {!activeOrderId ? (
             <EmptyState
               icon={<PackageCheck className="size-5" />}
@@ -171,6 +174,7 @@ export function PackingStation() {
           ) : detailQuery.error ? (
             <ProblemAlert
               error={detailQuery.error}
+              operationKind="read"
               title={t("workspace.orderErrorTitle")}
               className="rounded-xl p-4"
             />

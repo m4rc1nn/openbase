@@ -7,7 +7,11 @@ import {
   computeVariantMargin,
   getMarginToneClass,
 } from "@/features/products/margin";
-import { formatMoney } from "@/lib/formatters";
+import {
+  formatMoney,
+  formatPercent,
+  parseDecimalInput,
+} from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { BulkEditFieldDef } from "@/components/bulk-edit";
 
@@ -20,7 +24,6 @@ export interface VariantDraft {
   readonly vatRate: string;
   readonly purchasePriceGross: string;
   readonly stockQuantity: string;
-  readonly safetyStock: string;
   readonly minStockAlert: string;
 }
 
@@ -32,7 +35,6 @@ export interface VariantValidationErrors {
   readonly vatRate?: "vatInvalid";
   readonly purchasePriceGross?: "purchasePriceInvalid";
   readonly stockQuantity?: "stockInvalid";
-  readonly safetyStock?: "safetyStockInvalid";
   readonly minStockAlert?: "minStockAlertInvalid";
 }
 
@@ -52,10 +54,6 @@ export function variantRowToDraft(
     stockQuantity:
       row.stockOnHand !== null && row.stockOnHand !== undefined
         ? String(row.stockOnHand)
-        : "",
-    safetyStock:
-      row.safetyStock !== null && row.safetyStock !== undefined
-        ? String(row.safetyStock)
         : "",
     minStockAlert:
       row.minStockAlert !== null && row.minStockAlert !== undefined
@@ -79,9 +77,9 @@ export function isVariantFieldDirty(
     const bStr = base[field].trim();
     if (aStr === "" && bStr === "") return false;
     if (aStr === "" || bStr === "") return true;
-    const a = Number(aStr);
-    const b = Number(bStr);
-    if (Number.isFinite(a) && Number.isFinite(b)) {
+    const a = parseDecimalInput(aStr);
+    const b = parseDecimalInput(bStr);
+    if (a !== null && b !== null) {
       return Math.abs(a - b) > 0.0001;
     }
   }
@@ -103,7 +101,6 @@ export function isVariantRowDirty(
     "vatRate",
     "purchasePriceGross",
     "stockQuantity",
-    "safetyStock",
     "minStockAlert",
   ];
   return checks.some(
@@ -136,8 +133,6 @@ export function resetVariantDraftField(
       return { ...draft, purchasePriceGross: base.purchasePriceGross };
     case "stockQuantity":
       return { ...draft, stockQuantity: base.stockQuantity };
-    case "safetyStock":
-      return { ...draft, safetyStock: base.safetyStock };
     case "minStockAlert":
       return { ...draft, minStockAlert: base.minStockAlert };
     default:
@@ -162,7 +157,6 @@ export function validateVariantDraft(
     vatRate?: "vatInvalid";
     purchasePriceGross?: "purchasePriceInvalid";
     stockQuantity?: "stockInvalid";
-    safetyStock?: "safetyStockInvalid";
     minStockAlert?: "minStockAlertInvalid";
   } = {};
 
@@ -180,12 +174,8 @@ export function validateVariantDraft(
       }
     }
     if (!active || active.has("priceGross")) {
-      const parsedPrice = Number(draft.priceGross);
-      if (
-        draft.priceGross.trim().length === 0 ||
-        !Number.isFinite(parsedPrice) ||
-        parsedPrice < 0
-      ) {
+      const parsedPrice = parseDecimalInput(draft.priceGross);
+      if (parsedPrice === null || parsedPrice < 0) {
         errors.priceGross = "priceInvalid";
       }
     }
@@ -198,8 +188,8 @@ export function validateVariantDraft(
     if (!active || active.has("vatRate")) {
       const vatTrimmed = draft.vatRate.trim();
       if (vatTrimmed.length > 0) {
-        const parsedVat = Number(vatTrimmed);
-        if (!Number.isFinite(parsedVat) || parsedVat < 0 || parsedVat > 100) {
+        const parsedVat = parseDecimalInput(vatTrimmed);
+        if (parsedVat === null || parsedVat < 0 || parsedVat > 100) {
           errors.vatRate = "vatInvalid";
         }
       }
@@ -207,8 +197,8 @@ export function validateVariantDraft(
     if (purchaseCostEnabled && (!active || active.has("purchasePriceGross"))) {
       const purchaseTrimmed = draft.purchasePriceGross.trim();
       if (purchaseTrimmed.length > 0) {
-        const parsedPurchase = Number(purchaseTrimmed);
-        if (!Number.isFinite(parsedPurchase) || parsedPurchase < 0) {
+        const parsedPurchase = parseDecimalInput(purchaseTrimmed);
+        if (parsedPurchase === null || parsedPurchase < 0) {
           errors.purchasePriceGross = "purchasePriceInvalid";
         }
       }
@@ -228,22 +218,6 @@ export function validateVariantDraft(
       parsedStock < 0
     ) {
       errors.stockQuantity = "stockInvalid";
-    }
-  }
-
-  if (
-    canEditStock &&
-    baseline.stockOnHand !== null &&
-    (!active || active.has("safetyStock"))
-  ) {
-    const trimmedSafety = draft.safetyStock.trim();
-    const parsedSafety = Number(trimmedSafety);
-    if (
-      trimmedSafety.length === 0 ||
-      !Number.isInteger(parsedSafety) ||
-      parsedSafety < 0
-    ) {
-      errors.safetyStock = "safetyStockInvalid";
     }
   }
 
@@ -285,8 +259,6 @@ export function applyVariantLatestBaseline(
       latest.stockOnHand !== null ? latest.stockOnHand : row.stockOnHand,
     stockVersion:
       latest.stockVersion !== null ? latest.stockVersion : row.stockVersion,
-    safetyStock:
-      latest.safetyStock !== undefined ? latest.safetyStock : row.safetyStock,
     minStockAlert:
       latest.minStockAlert !== undefined
         ? latest.minStockAlert
@@ -316,7 +288,6 @@ export interface CreateVariantFieldsOptions {
     readonly vatRate: string;
     readonly purchasePriceGross: string;
     readonly stock: string;
-    readonly safetyStock: string;
     readonly minStockAlert: string;
     readonly wasStock: (qty: number) => string;
   };
@@ -462,10 +433,8 @@ export function createVariantFields({
         onPaste,
       }) => (
         <Input
-          type="number"
-          step="0.01"
-          min="0"
-          max="100"
+          type="text"
+          inputMode="decimal"
           value={draft.vatRate}
           disabled={!canEditCatalog}
           aria-label={`${row.productName} ${labels.vatRate}`}
@@ -503,9 +472,8 @@ export function createVariantFields({
         onPaste,
       }) => (
         <Input
-          type="number"
-          step="0.01"
-          min="0"
+          type="text"
+          inputMode="decimal"
           value={draft.priceGross}
           disabled={!canEditCatalog}
           aria-label={`${row.productName} ${labels.priceGross}`}
@@ -555,9 +523,8 @@ export function createVariantFields({
         return (
           <div className="space-y-1">
             <Input
-              type="number"
-              step="0.01"
-              min="0"
+              type="text"
+              inputMode="decimal"
               value={draft.purchasePriceGross}
               disabled={!canEditCatalog}
               aria-label={`${row.productName} ${labels.purchasePriceGross}`}
@@ -591,7 +558,7 @@ export function createVariantFields({
                   locale,
                 )}${
                   margin.marginPercent !== null
-                    ? ` · ${margin.marginPercent.toFixed(1)}%`
+                    ? ` · ${formatPercent(margin.marginPercent, locale)}`
                     : ""
                 }`}
               </p>
@@ -648,47 +615,6 @@ export function createVariantFields({
             </p>
           ) : null}
         </div>
-      ),
-    },
-    {
-      id: "safetyStock",
-      label: labels.safetyStock,
-      widthClass: "min-w-28",
-      hidden: !canEditStock,
-      readOnly: !canEditStock,
-      supportsPaste: true,
-      isFieldDirty: (draft, row) =>
-        isVariantFieldDirty("safetyStock", draft, row),
-      getFieldError: (rowId) => getValidationError(rowId, "safetyStock"),
-      renderCell: ({
-        row,
-        rowId,
-        rowIndex,
-        draft,
-        isDirty,
-        errorMessage,
-        onKeyDown,
-        onPaste,
-      }) => (
-        <Input
-          type="number"
-          step="1"
-          min="0"
-          value={draft.safetyStock}
-          disabled={!canEditStock || row.stockOnHand === null}
-          aria-label={`${row.productName} ${labels.safetyStock}`}
-          aria-invalid={Boolean(errorMessage)}
-          data-bulk-col="safetyStock"
-          data-bulk-row-idx={rowIndex}
-          onChange={(e) => onUpdateField(rowId, "safetyStock", e.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          className={cn(
-            "h-9 text-right text-sm tabular-nums",
-            isDirty && "border-primary/70 ring-1 ring-primary/20",
-            errorMessage && "border-destructive",
-          )}
-        />
       ),
     },
     {

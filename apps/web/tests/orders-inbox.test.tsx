@@ -286,15 +286,7 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
       { wrapper: createTestWrapper({ locale: "pl" }) },
     );
 
-    // No top-level underline status tabs; all status filters live inside the Filters popover
-    expect(screen.queryByRole("button", { name: /^wysłane/i })).toBeNull();
-    expect(
-      screen.queryByRole("combobox", { name: /status zamówienia/i }),
-    ).toBeNull();
-
-    // Open Filters popover
-    fireEvent.click(screen.getByRole("button", { name: /^filtry/i }));
-
+    // Status tabs are directly visible in UnderlineTabBar
     const statusGroup = screen.getByRole("group", {
       name: /widoki listy zamówień/i,
     });
@@ -316,10 +308,13 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
       "push",
     );
 
+    // Open Filters popover for secondary filters (date range, payment)
+    fireEvent.click(screen.getByRole("button", { name: /^filtry/i }));
+
     expect(screen.getByLabelText(/^od$/i)).toBeDefined();
     expect(screen.getByLabelText(/^do$/i)).toBeDefined();
     const codBtn = screen.getByRole("button", {
-      name: /płatność przy odbiorze/i,
+      name: /za pobraniem/i,
     });
     fireEvent.click(codBtn);
     expect(onFilterChange).toHaveBeenCalledWith(
@@ -345,12 +340,12 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
       buyerMessage: "Proszę o szybką wysyłkę",
       dispatchDeadline: "2099-12-06T15:00:00.000Z",
       metadata: {
-        allegroTotalToPayAmount: "149.90",
-        allegroTotalToPayCurrency: "PLN",
-        allegroDeliveryCostAmount: "10.00",
-        allegroDeliveryCostCurrency: "PLN",
-        allegroPaidAmount: "0.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "149.90",
+          currency: "PLN",
+          shippingCost: "10.00",
+          paidAmount: "0.00",
+        },
       },
     };
 
@@ -836,10 +831,11 @@ describe("Stage 1 UI safety guards", () => {
           error: "Carrier cancel timeout",
           occurredAt: "2026-12-05T10:02:00.000Z",
         },
-        allegroTotalToPayAmount: "149.90",
-        allegroTotalToPayCurrency: "PLN",
-        allegroPaidAmount: "20.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "149.90",
+          currency: "PLN",
+          paidAmount: "20.00",
+        },
       },
     };
 
@@ -916,7 +912,7 @@ describe("Stage 1 UI safety guards", () => {
     );
 
     expect(
-      screen.getByText(/inventory stock will not be restored automatically/i),
+      screen.getByText(/stock will not be restored automatically/i),
     ).toBeDefined();
   });
 });
@@ -970,10 +966,11 @@ describe("OrdersBlockList and view toggle", () => {
         },
       ],
       metadata: {
-        allegroTotalToPayAmount: "149.90",
-        allegroTotalToPayCurrency: "PLN",
-        allegroPaidAmount: "0.00",
-        allegroPaidCurrency: "PLN",
+        codSettlement: {
+          totalDue: "149.90",
+          currency: "PLN",
+          paidAmount: "0.00",
+        },
       },
     };
 
@@ -990,10 +987,10 @@ describe("OrdersBlockList and view toggle", () => {
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
-    expect(screen.getAllByText("Anna Kowalska")).toHaveLength(2);
-    expect(screen.getAllByText("@anna_k92")).toHaveLength(2);
+    expect(screen.getAllByText("Anna Kowalska")).toHaveLength(1);
+    expect(screen.getAllByText("@anna_k92")).toHaveLength(1);
     expect(screen.getByText("Allegro PL")).toBeDefined();
-    expect(screen.getByText("No shipment yet")).toBeDefined();
+    expect(screen.queryByText("No shipment yet")).toBeNull();
     expect(screen.getByText("Address & notes")).toBeDefined();
     expect(screen.getByText("Chocolate Cream 300g")).toBeDefined();
     expect(screen.getByText("Vegan Bar 100g")).toBeDefined();
@@ -1007,9 +1004,9 @@ describe("OrdersBlockList and view toggle", () => {
     expect(screen.getByText("Allegro One Box")).toBeDefined();
     expect(screen.queryByText(/Ref:/)).toBeNull();
     expect(
-      screen.queryByText(/0d90da50-f3f5-11f1-b824-356a0a55628e/),
+      screen.queryByText("0d90da50-f3f5-11f1-b824-356a0a55628e"),
     ).toBeNull();
-    expect(screen.queryByText(/Ship by:/)).toBeNull();
+    expect(screen.getByText(/Ship by:/)).toBeDefined();
     expect(screen.queryByRole("link", { name: /^pack$/i })).toBeNull();
     expect(
       screen.queryByRole("button", { name: /actions for order/i }),
@@ -1027,6 +1024,34 @@ describe("OrdersBlockList and view toggle", () => {
       screen.getByRole("checkbox", { name: "Select all loaded orders" }),
     );
     expect(onRowSelectionChange).toHaveBeenCalledWith({ "ord-block-1": true });
+  });
+
+  it("renders a single Open link alongside Pack and overflow actions when status transitions are enabled", () => {
+    const order = makeOrder("ord-block-2", OrderStatus.PAID, "ALG-BLOCK-2");
+
+    render(
+      <OrdersBlockList
+        orders={[order]}
+        integrationNames={new Map([["int-1", "Allegro PL"]])}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        onRequestStatusTransition={vi.fn()}
+      />,
+      { wrapper: createTestWrapper({ locale: "en" }) },
+    );
+
+    expect(
+      screen.getAllByRole("link", {
+        name: /open details for order ALG-BLOCK-2/i,
+      }),
+    ).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /^pack$/i })).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /actions for order ALG-BLOCK-2/i }),
+    ).toBeDefined();
   });
 
   it("renders Table / Blocks view toggle in OrdersToolbar and emits changes", () => {

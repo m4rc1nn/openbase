@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -22,6 +23,7 @@ import {
   DataTable,
   DataTablePagination,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
@@ -34,9 +36,10 @@ import {
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { getMarginToneClass } from "@/features/products/margin";
-import { formatMoney, formatTimestamp } from "@/lib/formatters";
+import { formatMoney, formatNumber, formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OrderRowActions } from "./order-row-actions";
+import { shouldShowPaymentStatusBadge } from "./order-status-badges";
 
 const columnHelper = createColumnHelper<OrderSummary>();
 
@@ -54,6 +57,8 @@ export interface OrdersTableProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly getDetailHref?: (order: OrderSummary) => string;
   readonly onRequestStatusTransition: (
     order: OrderSummary,
@@ -69,14 +74,17 @@ export function OrdersTable({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
+  pageSize,
+  onPageSizeChange,
   getDetailHref,
   onRequestStatusTransition,
 }: OrdersTableProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
+  const router = useRouter();
   const { user, features } = useAuth();
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
   const data = useMemo(() => [...orders], [orders]);
   const showChannelBadge = integrationNames.size > 1;
 
@@ -125,11 +133,6 @@ export function OrdersTable({
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  {primaryItem ? (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {order.externalOrderId}
-                    </span>
-                  ) : null}
                   {extraItemsCount > 0 ? (
                     <Badge variant="outline" className="px-1.5 py-0 text-xs">
                       {t("table.moreItemsBadge", { count: extraItemsCount })}
@@ -282,14 +285,14 @@ export function OrdersTable({
                     showDot={false}
                     className="px-1.5 py-0 text-xs font-semibold"
                   />
-                ) : (
+                ) : shouldShowPaymentStatusBadge(status, paymentStatus) ? (
                   <StatusBadge
                     label={t(`paymentStatus.${paymentStatus}`)}
                     tone={mapPaymentStatusTone(paymentStatus)}
                     showDot={false}
                     className="px-1.5 py-0 text-xs"
                   />
-                )}
+                ) : null}
                 {conflict ? (
                   <StatusBadge
                     label={t("table.conflictBadge")}
@@ -332,13 +335,17 @@ export function OrdersTable({
                         ? m.marginPercent !== null
                           ? t("table.marginLoss", {
                               amount: amountStr,
-                              percent: m.marginPercent.toFixed(0),
+                              percent: formatNumber(m.marginPercent, locale, {
+                                maximumFractionDigits: 0,
+                              }),
                             })
                           : t("table.marginLossNoPct", { amount: amountStr })
                         : m.marginPercent !== null
                           ? t("table.marginPositive", {
                               amount: amountStr,
-                              percent: m.marginPercent.toFixed(0),
+                              percent: formatNumber(m.marginPercent, locale, {
+                                maximumFractionDigits: 0,
+                              }),
                             })
                           : t("table.marginPositiveNoPct", {
                               amount: amountStr,
@@ -449,6 +456,13 @@ export function OrdersTable({
         caption={t("table.caption")}
         captionId="orders-table-caption"
         getRowId={(row) => row.id}
+        onRowClick={(order) =>
+          router.push(
+            getDetailHref
+              ? getDetailHref(order)
+              : `/orders/${encodeURIComponent(order.id)}`,
+          )
+        }
       />
 
       <DataTablePagination
@@ -456,6 +470,8 @@ export function OrdersTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

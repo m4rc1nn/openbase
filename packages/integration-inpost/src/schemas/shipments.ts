@@ -29,6 +29,15 @@ export const InPostParcelSchema = Type.Object({
 });
 export type InPostParcel = Static<typeof InPostParcelSchema>;
 
+export const InPostAddressSchema = Type.Object({
+  street: Type.String(),
+  building_number: Type.String(),
+  apartment_number: Type.Optional(Type.String()),
+  city: Type.String(),
+  post_code: Type.String(),
+  country_code: Type.String(),
+});
+
 export const InPostShipmentRequestSchema = Type.Object({
   receiver: Type.Object({
     name: Type.Optional(Type.String()),
@@ -37,6 +46,7 @@ export const InPostShipmentRequestSchema = Type.Object({
     last_name: Type.Optional(Type.String()),
     email: Type.String(),
     phone: Type.String(),
+    address: Type.Optional(InPostAddressSchema),
   }),
   sender: Type.Optional(
     Type.Object({
@@ -46,15 +56,7 @@ export const InPostShipmentRequestSchema = Type.Object({
       last_name: Type.Optional(Type.String()),
       email: Type.Optional(Type.String()),
       phone: Type.Optional(Type.String()),
-      address: Type.Optional(
-        Type.Object({
-          street: Type.String(),
-          building_number: Type.String(),
-          city: Type.String(),
-          post_code: Type.String(),
-          country_code: Type.String(),
-        }),
-      ),
+      address: Type.Optional(InPostAddressSchema),
     }),
   ),
   parcels: Type.Array(InPostParcelSchema),

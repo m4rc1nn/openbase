@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -72,7 +72,11 @@ const sampleSetProduct: ProductSummary = {
       totalReserved: 0,
       totalUnreserved: 0,
       totalSellable: 3,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
+      nearExpiryQuantity: 0,
       listingsCount: 1,
+      usedInBundlesCount: 0,
       bundleComponents: [
         {
           componentVariantId: "01950000-0000-7000-8000-000000000301",
@@ -263,7 +267,9 @@ describe("product sets UI", () => {
       />,
     );
 
-    expect(screen.getByText("Available sets: 3")).toBeTruthy();
+    expect(
+      screen.getAllByText("Available sets: 3").length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Limited by: Spoon (7 pcs)")).toBeTruthy();
     expect(screen.getByText("Weight: 400 g")).toBeTruthy();
   });
@@ -362,18 +368,19 @@ describe("product sets UI", () => {
       />,
     );
 
-    expect(screen.getByText("Breakfast Gift Set")).toBeTruthy();
-    expect(screen.getByText("SET-GIFT")).toBeTruthy();
-    expect(screen.getByText("1x")).toBeTruthy();
-    expect(screen.getByText("Mug")).toBeTruthy();
-    expect(screen.getByText("2x")).toBeTruthy();
-    expect(screen.getByText("Spoon")).toBeTruthy();
-    expect(screen.getByText("3").getAttribute("title")).toBe(
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Breakfast Gift Set")).toBeTruthy();
+    expect(table.getByText("SET-GIFT")).toBeTruthy();
+    expect(table.getByText("1x")).toBeTruthy();
+    expect(table.getByText("Mug")).toBeTruthy();
+    expect(table.getByText("2x")).toBeTruthy();
+    expect(table.getByText("Spoon")).toBeTruthy();
+    expect(table.getByText("3").getAttribute("title")).toBe(
       "Limited by: Spoon (7 pcs)",
     );
-    expect(screen.queryByText(/Limited by:/)).toBeNull();
+    expect(table.queryByText(/Limited by:/)).toBeNull();
 
-    const editLink = screen.getByRole("link", {
+    const editLink = table.getByRole("link", {
       name: "Edit set Breakfast Gift Set",
     });
     expect(editLink.getAttribute("href")).toBe(`/sets/${sampleSetProduct.id}`);
@@ -389,14 +396,18 @@ describe("product sets UI", () => {
     const nameInput = await screen.findByLabelText("Set name");
     expect(screen.getByText("Set contents")).toBeTruthy();
     expect(screen.getByText("Set details")).toBeTruthy();
-    expect(screen.getByText("Available sets: 3")).toBeTruthy();
+    expect(
+      screen.getAllByText("Available sets: 3").length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(nameInput, { target: { value: "Deluxe Gift Set" } });
     fireEvent.click(
       screen.getByRole("button", { name: "Increase quantity of Spoon" }),
     );
 
-    expect(screen.getByText("Available sets: 2")).toBeTruthy();
+    expect(
+      screen.getAllByText("Available sets: 2").length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
@@ -461,7 +472,14 @@ describe("product sets UI", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText("Components conflict")).toBeTruthy();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Something went wrong. Please try again or check technical details when contacting support.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText("Technical details"));
+    expect(screen.getByText(/Components conflict/)).toBeTruthy();
     const spoonInput = screen.getByLabelText(
       "Quantity of Spoon per set",
     ) as HTMLInputElement;

@@ -1,4 +1,8 @@
-import type { EncryptedCredentialsDto } from "@openbase/contracts";
+import type {
+  EncryptedCredentialsDto,
+  IntegrationConfig,
+  IntegrationStatus,
+} from "@openbase/contracts";
 import { eq } from "drizzle-orm";
 import type { DbClient } from "../client";
 import { integrations } from "../schema/integrations";
@@ -9,34 +13,29 @@ export interface OAuthTokenRefreshResult {
   readonly expiresAt: number;
 }
 
-export interface LockedOAuthRefreshParams {
+export interface LockedOAuthRefreshParams<
+  TCredentials extends Record<string, unknown> = Record<string, unknown>,
+> {
   readonly db: DbClient;
   readonly integrationId: string;
   readonly initialAccessToken?: string;
   readonly forceRefresh?: boolean;
-  readonly decrypt: (
-    encrypted: EncryptedCredentialsDto,
-  ) => Record<string, unknown>;
-  readonly encrypt: (raw: Record<string, unknown>) => EncryptedCredentialsDto;
-  readonly isExpiringSoon: (decrypted: Record<string, unknown>) => boolean;
+  readonly decrypt: (encrypted: EncryptedCredentialsDto) => TCredentials;
+  readonly encrypt: (raw: TCredentials) => EncryptedCredentialsDto;
+  readonly isExpiringSoon: (decrypted: TCredentials) => boolean;
   readonly refresh: (
-    latestDecrypted: Record<string, unknown>,
-    latestConfig: Record<string, unknown>,
+    latestDecrypted: TCredentials,
+    latestConfig: IntegrationConfig,
   ) => Promise<OAuthTokenRefreshResult | null>;
 }
 
-export interface LockedOAuthRefreshOutcome {
-  readonly decrypted: Record<string, unknown>;
-  readonly config: Record<string, unknown>;
-  readonly status: string;
+export interface LockedOAuthRefreshOutcome<
+  TCredentials extends Record<string, unknown> = Record<string, unknown>,
+> {
+  readonly decrypted: TCredentials;
+  readonly config: IntegrationConfig;
+  readonly status: IntegrationStatus | string;
   readonly refreshed: boolean;
-}
-
-function toPlainRecord(value: unknown): Record<string, unknown> {
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    return { ...value };
-  }
-  return {};
 }
 
 function readNonEmptyString(value: unknown): string | undefined {
@@ -52,9 +51,11 @@ function readNonEmptyString(value: unknown): string | undefined {
  * `SELECT ... FOR UPDATE` transaction with double-checked concurrency protection.
  * Returns `null` when the integration row no longer exists.
  */
-export async function refreshOAuthCredentialsLocked(
-  params: LockedOAuthRefreshParams,
-): Promise<LockedOAuthRefreshOutcome | null> {
+export async function refreshOAuthCredentialsLocked<
+  TCredentials extends Record<string, unknown> = Record<string, unknown>,
+>(
+  params: LockedOAuthRefreshParams<TCredentials>,
+): Promise<LockedOAuthRefreshOutcome<TCredentials> | null> {
   const {
     db,
     integrationId,
@@ -78,7 +79,7 @@ export async function refreshOAuthCredentialsLocked(
     }
 
     const latestDecrypted = decrypt(locked.encryptedCredentials);
-    const latestConfig = toPlainRecord(locked.config);
+    const latestConfig: IntegrationConfig = { ...locked.config };
     const latestAccessToken = readNonEmptyString(
       latestDecrypted["accessToken"],
     );
@@ -110,14 +111,14 @@ export async function refreshOAuthCredentialsLocked(
       };
     }
 
-    const updatedRaw: Record<string, unknown> = {
+    const updatedRaw: TCredentials = {
       ...latestDecrypted,
       accessToken: tokenResult.accessToken,
       refreshToken: tokenResult.refreshToken,
       tokenExpiresAt: tokenResult.expiresAt,
     };
     const encrypted = encrypt(updatedRaw);
-    const nextConfig: Record<string, unknown> = {
+    const nextConfig: IntegrationConfig = {
       ...latestConfig,
       authMode: "oauth",
       hasRefreshToken: true,

@@ -17,8 +17,10 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { Value } from "@sinclair/typebox/value";
 import {
   BulkEditEntityType,
+  BulkEditOffersResponseSchema,
   type BulkEditOfferLatestValues,
   type BulkEditOfferPreviewRow,
   type BulkEditOfferRowResult,
@@ -38,13 +40,7 @@ import { resolveSelectionEntityIds } from "../bulk-edit/selections.service";
 function isBulkEditOffersResponse(
   value: unknown,
 ): value is BulkEditOffersResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "results" in value &&
-    Array.isArray(value.results) &&
-    "updatedCount" in value
-  );
+  return Value.Check(BulkEditOffersResponseSchema, value);
 }
 
 class OfferRowConflictError extends Error {}

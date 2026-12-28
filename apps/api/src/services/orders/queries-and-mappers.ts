@@ -16,7 +16,9 @@ import type { OrderItemPreviewSummary } from "./item-images";
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
+export const ORDER_STATUS_MAP: Readonly<
+  Record<(typeof orders.$inferSelect)["status"], OrderStatus>
+> = {
   NEW: OrderStatus.NEW,
   PAID: OrderStatus.PAID,
   PACKED: OrderStatus.PACKED,
@@ -26,7 +28,9 @@ export const ORDER_STATUS_MAP: Readonly<Record<string, OrderStatus>> = {
   RETURNED: OrderStatus.RETURNED,
 };
 
-export const PAYMENT_STATUS_MAP: Readonly<Record<string, PaymentStatus>> = {
+export const PAYMENT_STATUS_MAP: Readonly<
+  Record<(typeof orders.$inferSelect)["paymentStatus"], PaymentStatus>
+> = {
   UNPAID: PaymentStatus.UNPAID,
   PAID: PaymentStatus.PAID,
   CASH_ON_DELIVERY: PaymentStatus.CASH_ON_DELIVERY,
@@ -93,6 +97,11 @@ export function toOrderSummary(
   estimatedMargin?: OrderEstimatedMarginSummary,
 ): OrderSummary {
   const signals = extractOrderOperationalSignals({
+    buyerLogin: row.buyerLogin,
+    deliveryMethod: row.deliveryMethod,
+    dispatchDeadline: row.dispatchDeadline
+      ? row.dispatchDeadline.toISOString()
+      : null,
     invoiceAddress: row.invoiceAddress,
     metadata: row.metadata,
   });
@@ -102,9 +111,8 @@ export function toOrderSummary(
     accountId: row.accountId,
     integrationId: row.integrationId,
     externalOrderId: row.externalOrderId,
-    status: ORDER_STATUS_MAP[row.status] ?? OrderStatus.NEW,
-    paymentStatus:
-      PAYMENT_STATUS_MAP[row.paymentStatus] ?? PaymentStatus.UNPAID,
+    status: ORDER_STATUS_MAP[row.status],
+    paymentStatus: PAYMENT_STATUS_MAP[row.paymentStatus],
     customerName: row.customerName,
     customerEmail: row.customerEmail,
     customerPhone: row.customerPhone,
@@ -130,7 +138,12 @@ export function toOrderSummary(
     hasBuyerMessage: signals.hasBuyerMessage,
     buyerMessage: signals.buyerMessage,
     dispatchDeadline: signals.dispatchDeadline,
-    metadata: row.metadata,
+    metadata: (() => {
+      const { inventoryWarnings, ...restMetadata } = row.metadata;
+      return inventoryWarnings !== undefined
+        ? { ...restMetadata, inventoryWarnings: [...inventoryWarnings] }
+        : restMetadata;
+    })(),
     externalCreatedAt: row.externalCreatedAt
       ? row.externalCreatedAt.toISOString()
       : null,

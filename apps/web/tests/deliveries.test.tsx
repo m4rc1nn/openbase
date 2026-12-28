@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -60,7 +60,11 @@ const sampleProduct: ProductSummary = {
       totalReserved: 0,
       totalUnreserved: 5,
       totalSellable: 5,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
+      nearExpiryQuantity: 0,
       listingsCount: 0,
+      usedInBundlesCount: 0,
       createdAt: "2026-12-20T10:00:00.000Z",
       updatedAt: "2026-12-20T10:00:00.000Z",
     },
@@ -87,7 +91,11 @@ const sampleProduct: ProductSummary = {
       totalReserved: 0,
       totalUnreserved: 2,
       totalSellable: 2,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
+      nearExpiryQuantity: 0,
       listingsCount: 0,
+      usedInBundlesCount: 0,
       createdAt: "2026-12-20T10:00:00.000Z",
       updatedAt: "2026-12-20T10:00:00.000Z",
     },
@@ -215,10 +223,11 @@ describe("Deliveries UI", () => {
       />,
     );
 
-    expect(screen.getByText("PZ/2026/0004")).toBeTruthy();
-    expect(screen.getByText("Textiles Ltd")).toBeTruthy();
-    expect(screen.getByText("3 sold")).toBeTruthy();
-    const editLink = screen.getByRole("link", {
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("PZ/2026/0004")).toBeTruthy();
+    expect(table.getByText("Textiles Ltd")).toBeTruthy();
+    expect(table.getByText("3 sold")).toBeTruthy();
+    const editLink = table.getByRole("link", {
       name: "Edit delivery PZ/2026/0004",
     });
     expect(editLink.getAttribute("href")).toBe(`/deliveries/${summary.id}`);

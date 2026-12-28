@@ -11,26 +11,15 @@ import {
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import { integrations } from "./integrations";
-import type { Address } from "@openbase/contracts";
+import {
+  ORDER_STATUSES,
+  PAYMENT_STATUSES,
+  type Address,
+  type OrderMetadata,
+} from "@openbase/contracts";
 import { generateUuidV7 } from "../uuid";
 
-export const ORDER_STATUSES = [
-  "NEW",
-  "PAID",
-  "PACKED",
-  "DISPATCHED",
-  "DELIVERED",
-  "CANCELLED",
-  "RETURNED",
-] as const;
-
-export const PAYMENT_STATUSES = [
-  "UNPAID",
-  "PAID",
-  "CASH_ON_DELIVERY",
-  "REFUNDED",
-  "PARTIALLY_REFUNDED",
-] as const;
+export { ORDER_STATUSES, PAYMENT_STATUSES };
 
 export const orders = pgTable(
   "orders",
@@ -50,15 +39,15 @@ export const orders = pgTable(
     customerName: text("customer_name").notNull(),
     customerEmail: text("customer_email").notNull(),
     customerPhone: text("customer_phone"),
+    buyerLogin: text("buyer_login"),
+    deliveryMethod: text("delivery_method"),
+    dispatchDeadline: timestamp("dispatch_deadline", { withTimezone: true }),
     deliveryAddress: jsonb("delivery_address").$type<Address>().notNull(),
     invoiceAddress: jsonb("invoice_address").$type<Address>(),
     pickupPointId: text("pickup_point_id"),
     totalGross: numeric("total_gross", { precision: 12, scale: 2 }).notNull(),
     currency: text("currency").default("PLN").notNull(),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
+    metadata: jsonb("metadata").$type<OrderMetadata>().default({}).notNull(),
     externalCreatedAt: timestamp("external_created_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -75,6 +64,10 @@ export const orders = pgTable(
       table.externalOrderId,
     ),
     index("orders_account_status_idx").on(table.accountId, table.status),
+    index("orders_account_dispatch_deadline_idx").on(
+      table.accountId,
+      table.dispatchDeadline,
+    ),
     index("orders_account_created_id_idx").on(
       table.accountId,
       table.createdAt.desc(),

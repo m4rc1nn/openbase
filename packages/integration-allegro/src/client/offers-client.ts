@@ -11,17 +11,6 @@ export interface GetAllegroOffersParams {
   publicationStatus?: "ACTIVE" | "INACTIVE" | "ACTIVATING" | "ENDED" | "ALL";
 }
 
-function parseRetryAfterMs(headerValue: string | null): number {
-  if (!headerValue) {
-    return 1000;
-  }
-  const seconds = Number.parseInt(headerValue, 10);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    return Math.min(seconds * 1000, 30_000);
-  }
-  return 1000;
-}
-
 export class AllegroOffersClient {
   constructor(private readonly baseClient: AllegroBaseClient) {}
 
@@ -39,13 +28,7 @@ export class AllegroOffersClient {
       url.searchParams.set("publication.status", publicationStatus);
     }
 
-    let response = await this.baseClient.fetch(url.toString());
-
-    if (response.status === 429) {
-      const waitMs = parseRetryAfterMs(response.headers.get("retry-after"));
-      await new Promise((resolve) => setTimeout(resolve, waitMs));
-      response = await this.baseClient.fetch(url.toString());
-    }
+    const response = await this.baseClient.fetch(url.toString());
 
     await throwIfAllegroErrorResponse(response, "getOffers");
 

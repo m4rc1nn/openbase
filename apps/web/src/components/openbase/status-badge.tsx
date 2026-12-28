@@ -1,4 +1,5 @@
 import {
+  DeliveryStatus,
   IntegrationStatus,
   InventoryMovementType,
   OrderStatus,
@@ -114,6 +115,15 @@ export function mapProductStatusTone(status: ProductStatus): StatusTone {
   }
 }
 
+export function mapDeliveryStatusTone(status: DeliveryStatus): StatusTone {
+  switch (status) {
+    case DeliveryStatus.DRAFT:
+      return "info";
+    case DeliveryStatus.RECEIVED:
+      return "success";
+  }
+}
+
 export type OfferSyncDisplayStatus =
   "SYNCED" | "PENDING" | "FAILED" | "DISABLED";
 
@@ -183,7 +193,7 @@ export function StatusBadge({
     <Badge
       variant="outline"
       className={cn(
-        "gap-1.5 font-medium tabular-nums",
+        "gap-1.5 font-medium whitespace-nowrap tabular-nums",
         TONE_CLASSES[tone],
         className,
       )}
@@ -191,7 +201,7 @@ export function StatusBadge({
       {showDot ? (
         <span
           aria-hidden="true"
-          className={cn("size-1.5 rounded-full", DOT_CLASSES[tone])}
+          className={cn("size-1.5 shrink-0 rounded-full", DOT_CLASSES[tone])}
         />
       ) : null}
       <span>{label}</span>

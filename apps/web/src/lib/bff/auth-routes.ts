@@ -1,4 +1,6 @@
 import {
+  AuthSessionApiResponseSchema,
+  isContractValue,
   PROBLEM_TYPES,
   resolveProblemType,
   type AuthSessionApiResponse,
@@ -129,17 +131,7 @@ async function forwardUpstreamError(
 function isAuthSessionResponse(
   value: unknown,
 ): value is AuthSessionApiResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "sessionToken" in value &&
-    typeof value.sessionToken === "string" &&
-    "expiresAt" in value &&
-    typeof value.expiresAt === "string" &&
-    "user" in value &&
-    typeof value.user === "object" &&
-    value.user !== null
-  );
+  return isContractValue(AuthSessionApiResponseSchema, value);
 }
 
 async function handleSessionIssuingPost(

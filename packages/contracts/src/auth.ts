@@ -1,19 +1,20 @@
+import { ROLES, type Role } from "@openbase/authorization";
 import { Type, type Static } from "@sinclair/typebox";
 import { FeatureFlagsSchema } from "./features";
 
-export const UserRoleSchema = Type.Union([
-  Type.Literal("admin"),
-  Type.Literal("manager"),
-  Type.Literal("warehouse_picker"),
-]);
-export type UserRole = Static<typeof UserRoleSchema>;
+export const UserRoleSchema = Type.Union(
+  ROLES.map((role) => Type.Literal(role)),
+);
+export type UserRole = Role;
 
+export const USER_STATUSES = ["ACTIVE", "DISABLED"] as const;
 export const UserStatusSchema = Type.Union([
   Type.Literal("ACTIVE"),
   Type.Literal("DISABLED"),
 ]);
 export type UserStatus = Static<typeof UserStatusSchema>;
 
+export const PASSWORD_RESET_PURPOSES = ["INVITE", "RESET"] as const;
 export const PasswordResetPurposeSchema = Type.Union([
   Type.Literal("INVITE"),
   Type.Literal("RESET"),

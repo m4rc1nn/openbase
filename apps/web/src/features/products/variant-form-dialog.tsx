@@ -21,6 +21,8 @@ export interface VariantFormDialogProps {
   readonly productId: string;
   readonly productName: string;
   readonly productImageUrl?: string | null;
+  readonly duplicateSource?: ProductVariant | null;
+  readonly existingSkus?: readonly string[];
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved?: (variant: ProductVariant) => void;
 }
@@ -29,12 +31,16 @@ function VariantFormDialogBody({
   productId,
   productName,
   productImageUrl,
+  duplicateSource = null,
+  existingSkus = [],
   onClose,
   onSaved,
 }: {
   readonly productId: string;
   readonly productName: string;
   readonly productImageUrl?: string | null;
+  readonly duplicateSource?: ProductVariant | null;
+  readonly existingSkus?: readonly string[];
   readonly onClose: () => void;
   readonly onSaved?: (variant: ProductVariant) => void;
 }) {
@@ -44,6 +50,7 @@ function VariantFormDialogBody({
   const toast = useToast();
 
   const createMutation = useCreateVariantMutation(productId);
+  const isDuplicate = Boolean(duplicateSource);
 
   const handleSubmit = async (values: VariantFormValues) => {
     const created = await createMutation.mutateAsync(values.createPayload);
@@ -53,25 +60,36 @@ function VariantFormDialogBody({
   };
 
   return (
-    <div className="max-h-[82vh] space-y-4 overflow-y-auto overscroll-contain pr-1">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <DialogHeader>
-        <DialogTitle>{t("createTitle")}</DialogTitle>
+        <DialogTitle>
+          {isDuplicate ? t("duplicateTitle") : t("createTitle")}
+        </DialogTitle>
         <DialogDescription>
-          {t("createDescription", { productName })}
+          {isDuplicate && duplicateSource
+            ? t("duplicateDescription", {
+                productName,
+                variantName: duplicateSource.name,
+              })
+            : t("createDescription", { productName })}
         </DialogDescription>
       </DialogHeader>
 
       <VariantFormFields
+        key={duplicateSource?.id ?? "new-variant"}
         mode="create"
         productName={productName}
         productImageUrl={productImageUrl}
         variant={null}
+        duplicateSource={duplicateSource}
+        existingSkus={existingSkus}
         isPending={createMutation.isPending}
         error={createMutation.error}
         idPrefix="variant-dialog"
-        submitLabel={t("createSubmit")}
+        submitLabel={isDuplicate ? t("duplicateSubmit") : t("createSubmit")}
         pendingLabel={t("creating")}
         cancelLabel={tCommon("cancel")}
+        stickyDialogLayout
         onCancel={onClose}
         onSubmit={handleSubmit}
       />
@@ -84,17 +102,21 @@ export function VariantFormDialog({
   productId,
   productName,
   productImageUrl,
+  duplicateSource = null,
+  existingSkus = [],
   onOpenChange,
   onSaved,
 }: VariantFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent layout="sticky" className="sm:max-w-2xl">
         {open ? (
           <VariantFormDialogBody
             productId={productId}
             productName={productName}
             productImageUrl={productImageUrl}
+            duplicateSource={duplicateSource}
+            existingSkus={existingSkus}
             onClose={() => onOpenChange(false)}
             onSaved={onSaved}
           />

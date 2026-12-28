@@ -140,6 +140,17 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
 
 All API error responses must adhere to the RFC 9457 Problem Details standard (`application/problem+json`) with URN problem types (`urn:problem-type:<slug>`) and request `correlationId`.
 
+### Generic Plugin-Driven Integration & Courier Endpoints
+
+- `GET /api/v1/integrations/providers` — returns registered `ProviderManifest[]` driving declarative UI forms.
+- `GET /api/v1/integrations/providers/:provider/oauth/config` — reports server OAuth readiness.
+- `POST /api/v1/integrations/providers/:provider/oauth/start` — mints AES-256-GCM CSRF state and returns provider `authorizeUrl`.
+- `POST /api/v1/integrations/providers/:provider/oauth/exchange` — atomically consumes nonce in `oauth_nonces`, exchanges code, and persists encrypted credentials.
+- `GET /api/v1/orders/:orderId/delivery-proposals` — delegates to `plugin.courierExtras.getDeliveryProposals`.
+- `POST /api/v1/shipments/{protocol,pickup-proposals,pickups}` — delegates to registered `plugin.courierExtras` capabilities.
+- Only `apps/api/src/services/index.ts` imports `@openbase/integration-*` packages to register plugins; service modules stay provider-agnostic.
+- Large services (`deliveries`, `products`, `orders`, `marketplace-offers/pairing`) are organized as thin facade files delegating to cohesive submodules under `src/services/<domain>/`.
+
 ## 5. Security Middleware & Probes
 
 - Register `@fastify/helmet`, `@fastify/cors`, and `@fastify/rate-limit` (with strict per-route limits on `/api/v1/setup/complete`, `/api/v1/auth/login`, `/api/v1/auth/reset-password`, and `/api/v1/auth/password`) in `src/app.ts`.

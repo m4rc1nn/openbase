@@ -11,16 +11,12 @@ import {
   uniqueIndex,
   foreignKey,
 } from "drizzle-orm/pg-core";
+import { MARKETPLACE_OFFER_SYNC_RUN_STATUSES } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { integrations } from "./integrations";
 import { generateUuidV7 } from "../uuid";
 
-export const MARKETPLACE_OFFER_SYNC_RUN_STATUSES = [
-  "PENDING",
-  "RUNNING",
-  "COMPLETED",
-  "FAILED",
-] as const;
+export { MARKETPLACE_OFFER_SYNC_RUN_STATUSES };
 export type MarketplaceOfferSyncRunStatusDb =
   (typeof MARKETPLACE_OFFER_SYNC_RUN_STATUSES)[number];
 

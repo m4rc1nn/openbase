@@ -60,7 +60,11 @@ const variant: ProductVariant = {
   totalReserved: 0,
   totalUnreserved: 0,
   totalSellable: 0,
+  plannedIncomingQuantity: 0,
+  sold30d: 0,
+  nearExpiryQuantity: 0,
   listingsCount: 0,
+  usedInBundlesCount: 0,
   createdAt: "2026-11-28T12:00:00.000Z",
   updatedAt: "2026-11-28T12:00:00.000Z",
 };
@@ -414,8 +418,12 @@ describe("VariantOfferPickerDialog", () => {
       </Wrapper>,
     );
 
-    // Initial error -> retry succeeds
-    expect(await screen.findByText("Initial network failure")).toBeTruthy();
+    // Initial error -> retry succeeds (raw message stays inside Technical details)
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const details = screen
+      .getByText(/Initial network failure/)
+      .closest("details");
+    expect(details?.hasAttribute("open")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Page 1 Offer")).toBeTruthy();
 

@@ -4,7 +4,11 @@ import {
   deleteOrderSyncSchedule,
   reconcileMarketplaceSyncSchedules,
 } from "../src/scheduler";
-import { ScheduleOverlapPolicy, type Client } from "@temporalio/client";
+import {
+  ScheduleAlreadyRunning,
+  ScheduleOverlapPolicy,
+  type Client,
+} from "@temporalio/client";
 import type { DbClient } from "@openbase/database";
 
 describe("scheduler", () => {
@@ -43,8 +47,10 @@ describe("scheduler", () => {
   });
 
   it("reconciles existing schedule when interval changes", async () => {
-    const alreadyExistsErr = new Error("Schedule already exists");
-    alreadyExistsErr.name = "ScheduleAlreadyRunning";
+    const alreadyExistsErr = new ScheduleAlreadyRunning(
+      "Schedule already exists",
+      "sync-orders-schedule:int-100",
+    );
 
     const updateMock = vi.fn().mockResolvedValue(undefined);
     const mockHandle = {

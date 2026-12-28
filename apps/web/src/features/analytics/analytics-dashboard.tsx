@@ -7,6 +7,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { SegmentedControl } from "@/components/openbase/segmented-control";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,7 @@ import { useIntegrationsListQuery } from "@/features/integrations/use-integratio
 import { getAnalyticsOverview } from "@/lib/api/analytics";
 import { isApiProblemError } from "@/lib/api/errors";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatNumber, formatPercent } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { AnalyticsTrendChart } from "./analytics-trend-chart";
@@ -40,10 +41,22 @@ const PERIOD_OPTIONS: readonly AnalyticsPeriod[] = [
   AnalyticsPeriod.LAST_90_DAYS,
 ];
 
-function formatDeltaBadge(delta: number | null): string | null {
+function formatDeltaBadge(
+  delta: number | null,
+  locale: string,
+): { readonly label: string; readonly className: string } | null {
   if (delta === null) return null;
   const sign = delta > 0 ? "+" : "";
-  return `${sign}${delta}%`;
+  const className =
+    delta > 0
+      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      : delta < 0
+        ? "border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300"
+        : "";
+  return {
+    label: `${sign}${formatPercent(delta, locale)}`,
+    className,
+  };
 }
 
 export function AnalyticsDashboard() {
@@ -79,14 +92,14 @@ export function AnalyticsDashboard() {
   const handleExportCsv = () => {
     if (!data) return;
     const csv = serializeCsv(data.dailySeries, [
-      { header: "Date", accessor: (row) => row.date },
-      { header: "Orders", accessor: (row) => row.ordersCount },
+      { header: t("csv.date"), accessor: (row) => row.date },
+      { header: t("csv.orders"), accessor: (row) => row.ordersCount },
       {
-        header: `Gross Revenue (${data.currency})`,
+        header: t("csv.grossRevenue", { currency: data.currency }),
         accessor: (row) => row.grossRevenue,
       },
       {
-        header: `Est. Gross Profit (${data.currency})`,
+        header: t("csv.estimatedProfit", { currency: data.currency }),
         accessor: (row) => row.estimatedGrossProfit,
       },
     ]);
@@ -99,10 +112,10 @@ export function AnalyticsDashboard() {
       analyticsQuery.error.status === 403);
 
   const revenueDelta = data
-    ? formatDeltaBadge(data.kpis.grossRevenueDeltaPct)
+    ? formatDeltaBadge(data.kpis.grossRevenueDeltaPct, locale)
     : null;
   const ordersDelta = data
-    ? formatDeltaBadge(data.kpis.ordersCountDeltaPct)
+    ? formatDeltaBadge(data.kpis.ordersCountDeltaPct, locale)
     : null;
 
   return (
@@ -112,28 +125,16 @@ export function AnalyticsDashboard() {
         description={t("pageSubtitle")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label={t("periodAria")}
-              className="inline-flex h-8 items-center rounded-lg border border-border bg-muted/40 p-0.5"
-            >
-              {PERIOD_OPTIONS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={period === option}
-                  onClick={() => setPeriod(option)}
-                  className={cn(
-                    "inline-flex h-full items-center rounded-md px-2.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                    period === option
-                      ? "bg-background font-medium text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t(`periods.${option}`)}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel={t("periodAria")}
+              value={period}
+              onChange={setPeriod}
+              className="min-h-9 sm:min-h-9"
+              options={PERIOD_OPTIONS.map((option) => ({
+                value: option,
+                label: t(`periods.${option}`),
+              }))}
+            />
 
             {marketplaceIntegrations.length > 0 ? (
               <Select
@@ -144,7 +145,7 @@ export function AnalyticsDashboard() {
                   )
                 }
               >
-                <SelectTrigger className="h-8 w-44 text-xs">
+                <SelectTrigger className="h-9 w-full text-xs sm:w-44">
                   <SelectValue>{selectedChannelName}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -185,9 +186,10 @@ export function AnalyticsDashboard() {
       ) : analyticsQuery.error ? (
         <ProblemAlert
           error={analyticsQuery.error}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
-          title={isForbidden ? t("permissionDeniedTitle") : t("loadErrorTitle")}
+          title={isForbidden ? t("permissionDeniedTitle") : undefined}
           action={
             isForbidden ? undefined : (
               <Button
@@ -217,16 +219,19 @@ export function AnalyticsDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.grossSales")}</CardDescription>
-                <CardTitle className="flex items-baseline justify-between gap-2 text-2xl tabular-nums">
+                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
                   <span>
                     {formatMoney(data.kpis.grossRevenue, data.currency, locale)}
                   </span>
                   {revenueDelta ? (
                     <Badge
                       variant="outline"
-                      className="text-[11px] font-medium tabular-nums"
+                      className={cn(
+                        "text-[11px] font-medium tabular-nums",
+                        revenueDelta.className,
+                      )}
                     >
-                      {revenueDelta}
+                      {revenueDelta.label}
                     </Badge>
                   ) : null}
                 </CardTitle>
@@ -245,14 +250,17 @@ export function AnalyticsDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.ordersAndAov")}</CardDescription>
-                <CardTitle className="flex items-baseline justify-between gap-2 text-2xl tabular-nums">
-                  <span>{data.kpis.ordersCount}</span>
+                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
+                  <span>{formatNumber(data.kpis.ordersCount, locale)}</span>
                   {ordersDelta ? (
                     <Badge
                       variant="outline"
-                      className="text-[11px] font-medium tabular-nums"
+                      className={cn(
+                        "text-[11px] font-medium tabular-nums",
+                        ordersDelta.className,
+                      )}
                     >
-                      {ordersDelta}
+                      {ordersDelta.label}
                     </Badge>
                   ) : null}
                 </CardTitle>
@@ -264,7 +272,7 @@ export function AnalyticsDashboard() {
                     data.currency,
                     locale,
                   ),
-                  units: data.kpis.unitsSold,
+                  units: formatNumber(data.kpis.unitsSold, locale),
                 })}
               </CardContent>
             </Card>
@@ -272,7 +280,7 @@ export function AnalyticsDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>{t("kpis.estimatedProfit")}</CardDescription>
-                <CardTitle className="flex items-baseline justify-between gap-2 text-2xl tabular-nums">
+                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-2xl tabular-nums">
                   <span>
                     {formatMoney(
                       data.kpis.estimatedGrossProfit,
@@ -285,14 +293,14 @@ export function AnalyticsDashboard() {
                       variant="secondary"
                       className="text-[11px] font-medium tabular-nums"
                     >
-                      {data.kpis.estimatedMarginPct}%
+                      {formatPercent(data.kpis.estimatedMarginPct, locale)}
                     </Badge>
                   ) : null}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {t("kpis.profitCoverageNote", {
-                  coverage: data.kpis.costCoveragePct,
+                  coverage: formatNumber(data.kpis.costCoveragePct, locale),
                 })}
               </CardContent>
             </Card>
@@ -372,11 +380,11 @@ export function AnalyticsDashboard() {
                           }}
                         />
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
                         <span>
                           {t("channels.ordersShare", {
-                            orders: ch.ordersCount,
-                            share: ch.sharePct,
+                            orders: formatNumber(ch.ordersCount, locale),
+                            share: formatNumber(ch.sharePct, locale),
                           })}
                         </span>
                         <span>
@@ -386,7 +394,7 @@ export function AnalyticsDashboard() {
                               data.currency,
                               locale,
                             ),
-                            coverage: ch.costCoveragePct,
+                            coverage: formatNumber(ch.costCoveragePct, locale),
                           })}
                         </span>
                       </div>

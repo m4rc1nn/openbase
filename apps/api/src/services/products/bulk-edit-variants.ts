@@ -10,10 +10,11 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
-import type {
-  BulkEditProductLatestValues,
-  BulkEditProductRowInput,
-  BulkEditProductRowResult,
+import {
+  toAuditActorType,
+  type BulkEditProductLatestValues,
+  type BulkEditProductRowInput,
+  type BulkEditProductRowResult,
 } from "@openbase/contracts";
 import { isPgUniqueViolation } from "../../lib/inventory/errors";
 
@@ -51,14 +52,12 @@ async function loadLatestVariantValues(
 
   let stockOnHand: number | null = null;
   let stockVersion: number | null = null;
-  let safetyStock: number | null = null;
   let minStockAlert: number | null = null;
   if (includeStock) {
     const [lvl] = await db
       .select({
         onHand: inventoryLevels.onHand,
         stockVersion: inventoryLevels.stockVersion,
-        safetyStock: inventoryLevels.safetyStock,
         minStockAlert: inventoryLevels.minStockAlert,
       })
       .from(inventoryLevels)
@@ -71,7 +70,6 @@ async function loadLatestVariantValues(
       .limit(1);
     stockOnHand = lvl?.onHand ?? 0;
     stockVersion = lvl?.stockVersion ?? 0;
-    safetyStock = lvl?.safetyStock ?? 0;
     minStockAlert = lvl?.minStockAlert ?? null;
   }
 
@@ -86,7 +84,7 @@ async function loadLatestVariantValues(
     updatedAt: variant.updatedAt.toISOString(),
     stockOnHand,
     stockVersion,
-    ...(includeStock ? { safetyStock, minStockAlert } : {}),
+    ...(includeStock ? { minStockAlert } : {}),
   };
 }
 
@@ -228,11 +226,7 @@ export async function processVariantBulkEditRow(
         });
       }
 
-      if (
-        row.stockQuantity !== undefined ||
-        row.safetyStock !== undefined ||
-        row.minStockAlert !== undefined
-      ) {
+      if (row.stockQuantity !== undefined || row.minStockAlert !== undefined) {
         if (existing.kind === "BUNDLE") {
           throw new VariantRowValidationError(
             "Stock for a set is calculated automatically from its components.",
@@ -256,14 +250,11 @@ export async function processVariantBulkEditRow(
           await applyStockAdjustmentInTx(tx, {
             accountId: auth.accountId,
             actorId: auth.actorId,
-            actorType: auth.actorType,
+            actorType: toAuditActorType(auth.actorType),
             input: {
               mode: "SET",
               variantId: row.variantId,
               quantity: targetQuantity,
-              ...(row.safetyStock !== undefined
-                ? { safetyStock: row.safetyStock }
-                : {}),
               ...(row.minStockAlert !== undefined
                 ? { minStockAlert: row.minStockAlert }
                 : {}),

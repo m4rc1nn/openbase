@@ -16,7 +16,6 @@ import {
 } from "@openbase/contracts";
 import {
   ExternalLink,
-  Eye,
   Link2,
   Package,
   RefreshCw,
@@ -31,6 +30,7 @@ import {
   DataTableRowActions,
   createExpandColumn,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -43,9 +43,14 @@ import {
   computeVariantMargin,
   getMarginToneClass,
 } from "@/features/products/margin";
-import { formatMoney } from "@/lib/formatters";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
+import { formatMoney, formatPercent } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OFFER_PUBLICATION_STATUSES } from "./filters";
+import { OfferMobileCards } from "./offer-mobile-cards";
 
 type KnownPublicationStatus = (typeof OFFER_PUBLICATION_STATUSES)[number];
 
@@ -60,6 +65,8 @@ const columnHelper = createColumnHelper<MarketplaceOfferSummary>();
 export interface MarketplaceOffersTableProps {
   readonly offers: readonly MarketplaceOfferSummary[];
   readonly totalCount: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -80,6 +87,8 @@ export interface MarketplaceOffersTableProps {
 export function MarketplaceOffersTable({
   offers,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   rowSelection,
   onRowSelectionChange,
   hasNextPage,
@@ -102,7 +111,7 @@ export function MarketplaceOffersTable({
   const { user, features } = useAuth();
   const offerMaxStockEnabled = features.offerMaxStock;
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
   const data = useMemo(() => [...offers], [offers]);
 
   const columns = useMemo(
@@ -127,31 +136,26 @@ export function MarketplaceOffersTable({
         cell: ({ row }) => {
           const offer = row.original;
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
+            <div className="flex min-w-0 max-w-[195px] items-center gap-2 xl:max-w-[215px] 2xl:max-w-sm">
               <EntityThumbnail
                 src={offer.imageUrl}
                 alt={offer.name}
                 size="sm"
               />
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="truncate text-sm font-medium text-foreground">
                   {offer.name}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                  <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
+                <div className="flex min-w-0 items-center gap-x-2 truncate text-xs text-muted-foreground">
+                  <span className="truncate font-medium">
                     {offer.integrationName}
-                  </Badge>
-                  <span translate="no" className="font-mono">
+                  </span>
+                  <span translate="no" className="shrink-0 font-mono">
                     #{offer.externalOfferId}
                   </span>
                   {offer.externalSku ? (
-                    <span translate="no" className="font-mono">
+                    <span translate="no" className="truncate font-mono">
                       SKU: {offer.externalSku}
-                    </span>
-                  ) : null}
-                  {offer.ean ? (
-                    <span translate="no" className="font-mono">
-                      EAN: {offer.ean}
                     </span>
                   ) : null}
                 </div>
@@ -168,21 +172,24 @@ export function MarketplaceOffersTable({
           const linked = offer.linkedVariant;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge
-                label={linked ? t("filterLinked") : t("filterUnlinked")}
-                tone={mapOfferLinkStatusTone(linked ? "LINKED" : "UNLINKED")}
-              />
               {linked ? (
                 <StatusBadge
                   label={t(`syncStatus.${linked.syncStatus}`)}
                   tone={mapOfferSyncStatusTone(linked.syncStatus)}
                 />
+              ) : (
+                <StatusBadge
+                  label={t("filterUnlinked")}
+                  tone={mapOfferLinkStatusTone("UNLINKED")}
+                />
+              )}
+              {offer.publicationStatus !== "ACTIVE" ? (
+                <Badge variant="outline" className="text-[11px]">
+                  {isKnownPublicationStatus(offer.publicationStatus)
+                    ? t(`publicationStatus.${offer.publicationStatus}`)
+                    : offer.publicationStatus}
+                </Badge>
               ) : null}
-              <Badge variant="outline" className="text-[11px]">
-                {isKnownPublicationStatus(offer.publicationStatus)
-                  ? t(`publicationStatus.${offer.publicationStatus}`)
-                  : offer.publicationStatus}
-              </Badge>
             </div>
           );
         },
@@ -201,19 +208,23 @@ export function MarketplaceOffersTable({
           }
 
           return (
-            <div className="min-w-0 max-w-xs space-y-0.5">
+            <div className="min-w-0 max-w-[155px] space-y-0.5 xl:max-w-[170px] 2xl:max-w-xs">
               <Link
-                href={`/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`}
+                href={
+                  linked.kind === ProductVariantKind.BUNDLE
+                    ? `/sets/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                    : `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                }
                 className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {linked.productName}
               </Link>
-              <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <span translate="no" className="font-mono">
+              <div className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground">
+                <span translate="no" className="truncate font-mono">
                   {linked.sku}
                 </span>
                 {linked.lastSyncedStock !== null ? (
-                  <span className="tabular-nums">
+                  <span className="shrink-0 tabular-nums">
                     {t("table.syncedStock", {
                       stock: linked.lastSyncedStock,
                     })}
@@ -222,7 +233,7 @@ export function MarketplaceOffersTable({
                 {linked.maxPublishedStock !== null ? (
                   <Badge
                     variant="outline"
-                    className="px-1.5 py-0 text-[11px] tabular-nums"
+                    className="shrink-0 px-1.5 py-0 text-[11px] tabular-nums"
                   >
                     {t("stockCap.badge", { max: linked.maxPublishedStock })}
                   </Badge>
@@ -230,10 +241,12 @@ export function MarketplaceOffersTable({
               </div>
               {linked.lastSyncError ? (
                 <p
-                  title={linked.lastSyncError}
+                  title={sanitizeDiagnosticText(linked.lastSyncError)}
                   className="truncate text-xs text-destructive"
                 >
-                  {linked.lastSyncError}
+                  {isSafeDomainDetail(linked.lastSyncError)
+                    ? linked.lastSyncError
+                    : t("syncStatus.FAILED")}
                 </p>
               ) : null}
             </div>
@@ -242,7 +255,9 @@ export function MarketplaceOffersTable({
       }),
       columnHelper.accessor("availableStock", {
         header: () => (
-          <span className="block text-right">{t("columns.stock")}</span>
+          <span className="ml-auto block max-w-16 text-right leading-tight whitespace-normal">
+            {t("columns.stock")}
+          </span>
         ),
         cell: ({ getValue }) => (
           <div className="text-right font-medium tabular-nums">
@@ -293,7 +308,7 @@ export function MarketplaceOffersTable({
                     locale,
                   )}${
                     margin.marginPercent !== null
-                      ? ` (${margin.marginPercent.toFixed(1)}%)`
+                      ? ` (${formatPercent(margin.marginPercent, locale)})`
                       : ""
                   }`}
                 </div>
@@ -448,18 +463,14 @@ export function MarketplaceOffersTable({
                   id: "inspect",
                   items: [
                     {
-                      id: "details",
-                      label: t("actions.viewDetails"),
-                      icon: <Eye aria-hidden="true" className="size-4" />,
-                      onSelect: () => onOpenDetail(offer.id),
-                    },
-                    {
                       id: "open-product",
                       label: t("actions.viewLinkedProduct"),
                       icon: <Package aria-hidden="true" className="size-4" />,
                       hidden: !linked,
                       href: linked
-                        ? `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                        ? linked.kind === ProductVariantKind.BUNDLE
+                          ? `/sets/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
+                          : `/products/${encodeURIComponent(linked.productId)}?variantId=${encodeURIComponent(linked.variantId)}`
                         : undefined,
                     },
                   ],
@@ -519,16 +530,33 @@ export function MarketplaceOffersTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("table.caption")}
-        captionId="marketplace-offers-table-caption"
-        expandedRowId={expandedOfferId}
-        getRowId={(row) => row.id}
-        getExpandedPanelId={(rowId) => `offer-expanded-${rowId}`}
-        onRowClick={(offer) => onOpenDetail(offer.id)}
-        renderExpandedRow={renderExpandedRow}
-      />
+      <div className="md:hidden">
+        <OfferMobileCards
+          offers={offers}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          onPairOffer={onPairOffer}
+          onRequestUnpair={onRequestUnpair}
+          onSyncListingStock={onSyncListingStock}
+          onSetStockCap={onSetStockCap}
+          onToggleSyncStock={onToggleSyncStock}
+          isSyncingStock={isSyncingStock}
+          isTogglingSyncStock={isTogglingSyncStock}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("table.caption")}
+          captionId="marketplace-offers-table-caption"
+          expandedRowId={expandedOfferId}
+          getRowId={(row) => row.id}
+          getExpandedPanelId={(rowId) => `offer-expanded-${rowId}`}
+          onRowClick={(offer) => onOpenDetail(offer.id)}
+          renderExpandedRow={renderExpandedRow}
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={offers.length}
@@ -536,6 +564,8 @@ export function MarketplaceOffersTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

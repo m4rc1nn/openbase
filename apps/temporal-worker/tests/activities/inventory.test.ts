@@ -107,7 +107,7 @@ describe("inventory activities", () => {
       ],
       [{ revision: 2 }],
       [{ sku: "SKU-1" }],
-      [{ onHand: 12, reserved: 2, safetyStock: 0 }],
+      [{ onHand: 12, reserved: 2 }],
     ];
 
     const mockDb = {
@@ -192,7 +192,7 @@ describe("inventory activities", () => {
         ],
         [{ revision: 3 }],
         [{ sku: "SKU-1" }],
-        [{ onHand: 100, reserved: 0, safetyStock: 0 }],
+        [{ onHand: 100, reserved: 0 }],
       ];
 
       const mockDb = {
@@ -280,7 +280,7 @@ describe("inventory activities", () => {
       ],
       [{ revision: 3 }],
       [{ sku: "SKU-1" }],
-      [{ onHand: 3, reserved: 0, safetyStock: 0 }],
+      [{ onHand: 3, reserved: 0 }],
     ];
 
     const mockDb = {
@@ -357,7 +357,7 @@ describe("inventory activities", () => {
       ],
       [{ revision: 3 }],
       [{ sku: "SKU-1" }],
-      [{ onHand: 100, reserved: 0, safetyStock: 0 }],
+      [{ onHand: 100, reserved: 0 }],
     ];
 
     const mockDb = {
@@ -469,8 +469,8 @@ describe("inventory activities", () => {
         },
       ],
       [
-        { variantId: "comp-mug", onHand: 10, reserved: 0, safetyStock: 0 },
-        { variantId: "comp-spoon", onHand: 7, reserved: 0, safetyStock: 0 },
+        { variantId: "comp-mug", onHand: 10, reserved: 0 },
+        { variantId: "comp-spoon", onHand: 7, reserved: 0 },
       ],
     ];
 

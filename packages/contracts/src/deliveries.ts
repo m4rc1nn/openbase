@@ -5,6 +5,7 @@ import { IsoDateSchema } from "./inventory";
 export const MAX_DELIVERY_ITEMS = 200;
 export const MAX_PG_INT32 = 2147483647;
 
+export const DELIVERY_STATUSES = ["DRAFT", "RECEIVED"] as const;
 export enum DeliveryStatus {
   DRAFT = "DRAFT",
   RECEIVED = "RECEIVED",

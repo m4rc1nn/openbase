@@ -200,15 +200,14 @@ export async function persistImportedOfferInTx(
         accountId,
         productId: createdProduct.id,
         sku,
+        skuGenerated,
+        externalSku: offer.externalSku ?? null,
         ean: offer.ean,
         name: offer.name,
         priceGross: offer.priceGross,
         currency: offer.currency,
         vatRate: offer.vatRate,
-        attributes: {
-          skuGenerated,
-          ...(offer.externalSku ? { externalSku: offer.externalSku } : {}),
-        },
+        attributes: {},
         updatedAt: now,
       })
       .returning({ id: productVariants.id });
@@ -236,7 +235,6 @@ export async function persistImportedOfferInTx(
         variantId,
         onHand: 0,
         reserved: 0,
-        safetyStock: 0,
         stockVersion: 0,
       })
       .onConflictDoNothing();
@@ -403,7 +401,6 @@ export async function reconcileImportRunStock(
         .select({
           onHand: inventoryLevels.onHand,
           reserved: inventoryLevels.reserved,
-          safetyStock: inventoryLevels.safetyStock,
         })
         .from(inventoryLevels)
         .where(
@@ -414,8 +411,7 @@ export async function reconcileImportRunStock(
         );
 
       const currentSellable = levels.reduce(
-        (sum, lvl) =>
-          sum + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+        (sum, lvl) => sum + computeSellableStock(lvl.onHand, lvl.reserved),
         0,
       );
 

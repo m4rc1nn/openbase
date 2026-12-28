@@ -1,31 +1,32 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { DeliveryStatus, type DeliverySummary } from "@openbase/contracts";
 import { PackagePlus, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   DEFAULT_TABLE_PAGE_SIZE,
   DataTableEmptyState,
-  DataTablePageSizeSelect,
   DataTableSkeleton,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
+  parsePageSizeParam,
   resolveQueryLimit,
-  useTablePageSize,
+  serializePageSizeParam,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
-import { useDebouncedValue } from "@/components/openbase/entity-picker-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { QueryNoticeCard } from "@/components/openbase/query-state-cards";
 import { useToast } from "@/components/openbase/toast-provider";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Button } from "@/components/ui/button";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { cn } from "@/lib/utils";
 import { DeliveriesTable } from "./deliveries-table";
 import {
@@ -57,34 +58,85 @@ function computeDateFrom(preset: DatePreset): string | undefined {
   return start.toISOString();
 }
 
+function parseDeliveryStatusParam(raw: string | null): DeliveryStatus | null {
+  if (raw === DeliveryStatus.DRAFT) return DeliveryStatus.DRAFT;
+  if (raw === DeliveryStatus.RECEIVED) return DeliveryStatus.RECEIVED;
+  return null;
+}
+
+function parseDatePresetParam(raw: string | null): DatePreset {
+  if (raw === "TODAY" || raw === "7D" || raw === "30D") return raw;
+  return "ALL";
+}
+
 export function DeliveriesCatalog() {
   const t = useTranslations("deliveries");
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname() ?? "/deliveries";
+  const searchParams = useSearchParams();
+  const { presentError } = useHumanError();
   const { user } = useAuth();
   const canReadInventory = Boolean(user?.scopes.includes("inventory:read"));
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const canReceiveDeliveries =
     canWriteInventory || Boolean(user?.scopes.includes("deliveries:receive"));
 
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search.trim(), 250);
-  const [statusFilter, setStatusFilter] = useState<DeliveryStatus | null>(null);
-  const [datePreset, setDatePreset] = useState<DatePreset>("ALL");
-  const [pageSize, setPageSize] = useState<TablePageSizeSetting>(
-    DEFAULT_TABLE_PAGE_SIZE,
-  );
+  const search = searchParams.get("search") ?? "";
+  const statusFilter = parseDeliveryStatusParam(searchParams.get("status"));
+  const datePreset = parseDatePresetParam(searchParams.get("date"));
+  const pageSize = parsePageSizeParam(searchParams.get("limit"));
   const [pendingDelete, setPendingDelete] = useState<DeliverySummary | null>(
     null,
   );
 
+  const updateUrl = useCallback(
+    (
+      patch: {
+        readonly search?: string | null;
+        readonly status?: DeliveryStatus | null;
+        readonly date?: DatePreset | null;
+        readonly pageSize?: TablePageSizeSetting | null;
+      },
+      mode: "push" | "replace",
+    ) => {
+      const next = new URLSearchParams(searchParams.toString());
+      const apply = (key: string, value: string | null | undefined) => {
+        if (value === undefined) return;
+        if (value === null || value.trim().length === 0) {
+          next.delete(key);
+        } else {
+          next.set(key, value.trim());
+        }
+      };
+      apply("search", patch.search);
+      apply("status", patch.status);
+      apply("date", patch.date === "ALL" ? null : patch.date);
+      if (patch.pageSize !== undefined) {
+        const serialized =
+          patch.pageSize === null
+            ? serializePageSizeParam(DEFAULT_TABLE_PAGE_SIZE)
+            : serializePageSizeParam(patch.pageSize);
+        apply("limit", serialized);
+      }
+      const query = next.toString();
+      const target = query.length > 0 ? `${pathname}?${query}` : pathname;
+      if (mode === "push") {
+        router.push(target, { scroll: false });
+      } else {
+        router.replace(target, { scroll: false });
+      }
+    },
+    [pathname, router, searchParams],
+  );
+
   const receivedFrom = computeDateFrom(datePreset);
-  const filtersKey = `${debouncedSearch}:${statusFilter ?? "ALL"}:${datePreset}`;
 
   const deliveriesQuery = useInfiniteDeliveries({
     status: statusFilter ?? undefined,
-    search: debouncedSearch || undefined,
+    search: search.trim() || undefined,
     receivedFrom,
     limit: resolveQueryLimit(pageSize),
   });
@@ -97,24 +149,15 @@ export function DeliveriesCatalog() {
     () => deliveriesQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [deliveriesQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(deliveriesQuery.hasNextPage),
-    isFetchingNextPage: deliveriesQuery.isFetchingNextPage,
-    isFetchNextPageError: deliveriesQuery.isFetchNextPageError,
-    loadedCount: deliveries.length,
-    fetchNextPage: deliveriesQuery.fetchNextPage,
-  });
 
-  const panelFilterCount =
-    (statusFilter !== null ? 1 : 0) + (datePreset !== "ALL" ? 1 : 0);
-  const activeFilterCount = (debouncedSearch ? 1 : 0) + panelFilterCount;
+  const panelFilterCount = datePreset !== "ALL" ? 1 : 0;
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) +
+    (statusFilter !== null ? 1 : 0) +
+    panelFilterCount;
 
   const handleClearFilters = () => {
-    setSearch("");
-    setStatusFilter(null);
-    setDatePreset("ALL");
+    updateUrl({ search: null, status: null, date: null }, "push");
   };
 
   const handleConfirmDelete = async () => {
@@ -131,7 +174,7 @@ export function DeliveriesCatalog() {
     } catch (err) {
       toast.error(
         t("deleteErrorTitle"),
-        isApiProblemError(err) ? (err.detail ?? err.title) : String(err),
+        presentError(err, { operationKind: "write" }).description,
       );
     }
   };
@@ -149,12 +192,6 @@ export function DeliveriesCatalog() {
     );
   }
 
-  const statusChipLabel =
-    statusFilter === DeliveryStatus.DRAFT
-      ? t("status.DRAFT")
-      : statusFilter === DeliveryStatus.RECEIVED
-        ? t("status.RECEIVED")
-        : "";
   const dateChipLabel =
     datePreset === "TODAY"
       ? t("dateFilters.today")
@@ -166,24 +203,12 @@ export function DeliveriesCatalog() {
 
   const activeFilterChips =
     panelFilterCount > 0 ? (
-      <>
-        {statusFilter !== null ? (
-          <FilterChip
-            label={t("filters.statusLabel")}
-            value={statusChipLabel}
-            removeAriaLabel={tTable("removeFilter", { label: statusChipLabel })}
-            onRemove={() => setStatusFilter(null)}
-          />
-        ) : null}
-        {datePreset !== "ALL" ? (
-          <FilterChip
-            label={t("filters.dateLabel")}
-            value={dateChipLabel}
-            removeAriaLabel={tTable("removeFilter", { label: dateChipLabel })}
-            onRemove={() => setDatePreset("ALL")}
-          />
-        ) : null}
-      </>
+      <FilterChip
+        label={t("filters.dateLabel")}
+        value={dateChipLabel}
+        removeAriaLabel={tTable("removeFilter", { label: dateChipLabel })}
+        onRemove={() => updateUrl({ date: null }, "push")}
+      />
     ) : undefined;
 
   return (
@@ -191,6 +216,7 @@ export function DeliveriesCatalog() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageDescription")}
+        hideDescriptionOnMobile
         actions={
           canWriteInventory ? (
             <Button
@@ -207,103 +233,71 @@ export function DeliveriesCatalog() {
 
       <DataTableToolbar
         searchValue={search}
-        onSearchChange={setSearch}
+        onSearchChange={(val) => updateUrl({ search: val || null }, "replace")}
         searchPlaceholder={t("searchPlaceholder")}
         searchAriaLabel={t("searchPlaceholder")}
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
+        pills={
+          <UnderlineTabBar<"ALL" | DeliveryStatus>
+            ariaLabel={t("filters.statusLabel")}
+            items={[
+              {
+                id: "ALL",
+                label: t("filters.allStatuses"),
+                count: counts?.all,
+                active: statusFilter === null,
+                onSelect: () => updateUrl({ status: null }, "push"),
+              },
+              {
+                id: DeliveryStatus.DRAFT,
+                label: t("status.DRAFT"),
+                count: counts?.draft,
+                active: statusFilter === DeliveryStatus.DRAFT,
+                onSelect: () =>
+                  updateUrl({ status: DeliveryStatus.DRAFT }, "push"),
+              },
+              {
+                id: DeliveryStatus.RECEIVED,
+                label: t("status.RECEIVED"),
+                count: counts?.received,
+                active: statusFilter === DeliveryStatus.RECEIVED,
+                onSelect: () =>
+                  updateUrl({ status: DeliveryStatus.RECEIVED }, "push"),
+              },
+            ]}
+          />
+        }
         filterPanelActiveCount={panelFilterCount}
         activeFilterChips={activeFilterChips}
         filterPanel={
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-foreground">
-                {t("filters.statusLabel")}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                <FilterOptionButton
-                  label={
-                    counts
-                      ? t("filters.allWithCount", { count: counts.all })
-                      : t("filters.allStatuses")
-                  }
-                  selected={statusFilter === null}
-                  onClick={() => setStatusFilter(null)}
-                />
-                <FilterOptionButton
-                  label={
-                    counts
-                      ? t("filters.plannedWithCount", { count: counts.draft })
-                      : t("status.DRAFT")
-                  }
-                  selected={statusFilter === DeliveryStatus.DRAFT}
-                  onClick={() =>
-                    setStatusFilter(
-                      statusFilter === DeliveryStatus.DRAFT
-                        ? null
-                        : DeliveryStatus.DRAFT,
-                    )
-                  }
-                />
-                <FilterOptionButton
-                  label={
-                    counts
-                      ? t("filters.receivedWithCount", {
-                          count: counts.received,
-                        })
-                      : t("status.RECEIVED")
-                  }
-                  selected={statusFilter === DeliveryStatus.RECEIVED}
-                  onClick={() =>
-                    setStatusFilter(
-                      statusFilter === DeliveryStatus.RECEIVED
-                        ? null
-                        : DeliveryStatus.RECEIVED,
-                    )
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2 border-t pt-3.5">
-              <span className="block text-xs font-semibold text-foreground">
-                {t("filters.dateLabel")}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                <FilterOptionButton
-                  label={t("dateFilters.all")}
-                  selected={datePreset === "ALL"}
-                  onClick={() => setDatePreset("ALL")}
-                />
-                <FilterOptionButton
-                  label={t("dateFilters.today")}
-                  selected={datePreset === "TODAY"}
-                  onClick={() => setDatePreset("TODAY")}
-                />
-                <FilterOptionButton
-                  label={t("dateFilters.last7Days")}
-                  selected={datePreset === "7D"}
-                  onClick={() => setDatePreset("7D")}
-                />
-                <FilterOptionButton
-                  label={t("dateFilters.last30Days")}
-                  selected={datePreset === "30D"}
-                  onClick={() => setDatePreset("30D")}
-                />
-              </div>
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-foreground">
+              {t("filters.dateLabel")}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <FilterOptionButton
+                label={t("dateFilters.all")}
+                selected={datePreset === "ALL"}
+                onClick={() => updateUrl({ date: null }, "push")}
+              />
+              <FilterOptionButton
+                label={t("dateFilters.today")}
+                selected={datePreset === "TODAY"}
+                onClick={() => updateUrl({ date: "TODAY" }, "push")}
+              />
+              <FilterOptionButton
+                label={t("dateFilters.last7Days")}
+                selected={datePreset === "7D"}
+                onClick={() => updateUrl({ date: "7D" }, "push")}
+              />
+              <FilterOptionButton
+                label={t("dateFilters.last30Days")}
+                selected={datePreset === "30D"}
+                onClick={() => updateUrl({ date: "30D" }, "push")}
+              />
             </div>
           </div>
-        }
-        trailingMeta={
-          <DataTablePageSizeSelect
-            value={pageSize}
-            onChange={setPageSize}
-            totalCount={totalCount}
-            loadedCount={deliveries.length}
-            isLoadingAll={isLoadingAll}
-            reachedCap={reachedCap}
-            onStopLoadingAll={stopLoadingAll}
-          />
         }
       />
 
@@ -312,6 +306,7 @@ export function DeliveriesCatalog() {
       ) : deliveriesQuery.error ? (
         <ProblemAlert
           error={deliveriesQuery.error}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={t("loadErrorTitle")}
@@ -357,6 +352,8 @@ export function DeliveriesCatalog() {
           <DeliveriesTable
             deliveries={deliveries}
             totalCount={totalCount}
+            pageSize={pageSize}
+            onPageSizeChange={(next) => updateUrl({ pageSize: next }, "push")}
             canWriteInventory={canWriteInventory}
             canReceiveDeliveries={canReceiveDeliveries}
             hasNextPage={Boolean(deliveriesQuery.hasNextPage)}

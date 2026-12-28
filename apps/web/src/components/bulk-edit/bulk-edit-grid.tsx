@@ -99,14 +99,22 @@ export function BulkEditGrid<TRow, TDraft>({
       fieldId: string,
       rowIndex: number,
     ) => {
-      if (event.key !== "Enter" && event.key !== "ArrowDown") {
+      if (
+        event.key !== "Enter" &&
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp"
+      ) {
         return;
       }
       if (event.currentTarget.tagName === "TEXTAREA" && event.key === "Enter") {
         return;
       }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+      }
+      const nextIndex = event.key === "ArrowUp" ? rowIndex - 1 : rowIndex + 1;
       const nextTarget = document.querySelector<HTMLElement>(
-        `[data-bulk-col="${fieldId}"][data-bulk-row-idx="${rowIndex + 1}"]`,
+        `[data-bulk-col="${fieldId}"][data-bulk-row-idx="${nextIndex}"]`,
       );
       if (nextTarget) {
         event.preventDefault();
@@ -141,8 +149,8 @@ export function BulkEditGrid<TRow, TDraft>({
       {onSearchChange || hasPasteableField ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[color-mix(in_oklab,var(--card),var(--muted)_25%)] px-4 py-2.5">
           {onSearchChange ? (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative w-64 sm:w-80">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+              <div className="relative min-w-0 w-full sm:w-80">
                 <Search
                   aria-hidden="true"
                   className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -206,11 +214,12 @@ export function BulkEditGrid<TRow, TDraft>({
             tabIndex: 0,
             role: "region",
             "aria-label": t("gridRegionLabel"),
+            className: "max-h-[calc(100dvh-16rem)] overflow-auto",
           }}
         >
-          <TableHeader className="bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)]">
+          <TableHeader className="sticky top-0 z-20 bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)]">
             <TableRow>
-              <TableHead className="min-w-64 px-4 py-3 text-xs font-medium text-muted-foreground">
+              <TableHead className="sticky left-0 z-30 min-w-56 border-r border-border/50 bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)] px-4 py-3 text-xs font-medium text-muted-foreground sm:min-w-64">
                 {itemColumnLabel ?? t("itemColumn")}
               </TableHead>
               {visibleFields.map((field) => (
@@ -252,7 +261,18 @@ export function BulkEditGrid<TRow, TDraft>({
                     rowError && !conflict && "bg-destructive/5",
                   )}
                 >
-                  <TableCell className="px-4 py-3">
+                  <TableCell
+                    className={cn(
+                      "sticky left-0 z-10 border-r border-border/50 px-4 py-3",
+                      conflict
+                        ? "bg-[color-mix(in_oklab,var(--card),rgb(245_158_11)_8%)]"
+                        : rowError
+                          ? "bg-[color-mix(in_oklab,var(--card),var(--destructive)_5%)]"
+                          : dirty
+                            ? "bg-[color-mix(in_oklab,var(--card),var(--primary)_3%)]"
+                            : "bg-card",
+                    )}
+                  >
                     <div className="flex items-start gap-3">
                       <EntityThumbnail
                         src={identity.imageUrl}

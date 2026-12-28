@@ -13,11 +13,11 @@ describe("extractOrderOperationalSignals", () => {
         countryCode: "PL",
       },
       metadata: {
-        allegroBuyerLogin: "jan_kupujacy",
-        allegroDeliveryMethod: "Allegro Paczkomat InPost",
-        allegroPickupPointName: "Paczkomat WAW01M",
-        allegroMessageToSeller: "  Proszę o szybką wysyłkę  ",
-        allegroDispatchDeadline: "2026-12-06T12:00:00+01:00",
+        buyerLogin: "jan_kupujacy",
+        deliveryMethod: "Allegro Paczkomat InPost",
+        pickupPointName: "Paczkomat WAW01M",
+        buyerMessage: "  Proszę o szybką wysyłkę  ",
+        dispatchDeadline: "2026-12-06T12:00:00+01:00",
       },
     });
 
@@ -34,13 +34,13 @@ describe("extractOrderOperationalSignals", () => {
     });
   });
 
-  it("detects allegroInvoiceRequired flag even when invoiceAddress is null and ignores blank values", () => {
+  it("detects invoiceRequired flag even when invoiceAddress is null and ignores blank values", () => {
     const signals = extractOrderOperationalSignals({
       invoiceAddress: null,
       metadata: {
-        allegroInvoiceRequired: true,
-        allegroMessageToSeller: "   ",
-        allegroDispatchDeadline: "not-a-date",
+        invoiceRequired: true,
+        buyerMessage: "   ",
+        dispatchDeadline: "not-a-date",
       },
     });
 

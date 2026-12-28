@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import {
-  CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
   type Integration,
+  type ProviderManifest,
 } from "@openbase/contracts";
 import { isMarketplaceBoundCourierProvider } from "@openbase/integrations-core/eligibility";
 import {
@@ -50,10 +50,11 @@ import {
 } from "@/components/ui/table";
 import { isApiProblemError } from "@/lib/api/errors";
 import { formatTimestamp } from "@/lib/formatters";
-import { isIntegrationsPermissionDenied } from "./integrations-state";
+import { isIntegrationsPermissionDenied } from "./declarative-form-state";
 
 export interface IntegrationsListProps {
   readonly integrations: readonly Integration[];
+  readonly providers?: readonly ProviderManifest[];
   readonly isPending: boolean;
   readonly isFetching: boolean;
   readonly syncingIntegrationId: string | null;
@@ -67,6 +68,7 @@ export interface IntegrationsListProps {
 
 export function IntegrationsList({
   integrations,
+  providers = [],
   isPending,
   isFetching,
   syncingIntegrationId,
@@ -77,6 +79,9 @@ export function IntegrationsList({
   onEdit,
   onDeactivate,
 }: IntegrationsListProps) {
+  const providerMap = new Map(
+    providers.map((manifest) => [manifest.id.toUpperCase(), manifest]),
+  );
   const locale = useLocale();
   const t = useTranslations("integrations");
   const tTable = useTranslations("dataTable");
@@ -106,11 +111,7 @@ export function IntegrationsList({
         title={t("list.permissionDeniedTitle")}
         description={t("list.permissionDeniedDescription")}
         correlationId={isApiProblemError(error) ? error.correlationId : null}
-      >
-        {isApiProblemError(error) && error.detail ? (
-          <p>{error.detail}</p>
-        ) : null}
-      </QueryNoticeCard>
+      />
     );
   }
 
@@ -141,7 +142,7 @@ export function IntegrationsList({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
         <div className="space-y-1">
           <CardTitle className="text-base">{t("list.heading")}</CardTitle>
           <CardDescription>
@@ -253,12 +254,20 @@ export function IntegrationsList({
               {visibleIntegrations.map((integration) => {
                 const isInactive =
                   integration.status === IntegrationStatus.INACTIVE;
+                const manifest = providerMap.get(
+                  integration.provider.toUpperCase(),
+                );
+                const supportsOAuth = Boolean(
+                  manifest?.auth.modes.includes("oauth2"),
+                );
                 const canSync =
-                  integration.type === IntegrationType.MARKETPLACE &&
+                  (manifest
+                    ? manifest.capabilities.supportsOrderSync === true
+                    : integration.type === IntegrationType.MARKETPLACE) &&
                   integration.status === IntegrationStatus.ACTIVE;
                 const isSyncing = syncingIntegrationId === integration.id;
                 const needsReconnect =
-                  integration.provider === CoreIntegrationProvider.ALLEGRO &&
+                  supportsOAuth &&
                   (integration.status === IntegrationStatus.ERROR ||
                     Boolean(integration.config["authError"]));
 
@@ -308,8 +317,8 @@ export function IntegrationsList({
                         {t(`types.${integration.type}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell translate="no" className="font-mono text-xs">
-                      {integration.provider}
+                    <TableCell translate="no" className="text-sm">
+                      {manifest?.displayName ?? integration.provider}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -317,8 +326,7 @@ export function IntegrationsList({
                           label={t(`status.${integration.status}`)}
                           tone={mapIntegrationStatusTone(integration.status)}
                         />
-                        {integration.provider ===
-                        CoreIntegrationProvider.ALLEGRO ? (
+                        {supportsOAuth ? (
                           integration.status === IntegrationStatus.ERROR ||
                           integration.config["authError"] ? (
                             <Badge
@@ -327,11 +335,8 @@ export function IntegrationsList({
                             >
                               {t("list.authReconnectRequired")}
                             </Badge>
-                          ) : integration.config["hasRefreshToken"] === true ? (
-                            <Badge variant="secondary" className="text-[11px]">
-                              {t("list.authAutoRefresh")}
-                            </Badge>
-                          ) : (
+                          ) : integration.config["hasRefreshToken"] ===
+                            true ? null : (
                             <Badge variant="outline" className="text-[11px]">
                               {t("list.authManual")}
                             </Badge>

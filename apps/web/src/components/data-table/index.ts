@@ -39,11 +39,6 @@ export {
   type TablePageSizeSetting,
 } from "./table-page-size";
 export {
-  useTablePageSize,
-  type UseTablePageSizeOptions,
-  type UseTablePageSizeResult,
-} from "./use-table-page-size";
-export {
   DataTableRowActions,
   type DataTableRowActionsProps,
   type RowActionGroup,

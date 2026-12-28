@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Layers } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -13,65 +13,24 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useCreateProductMutation } from "@/hooks/use-catalog-queries";
+import { parseDecimalInput } from "@/lib/formatters";
+import { generateSetSkuFromName } from "@/lib/sku-generator";
 import {
   BundleComponentsEditor,
   type BundleComponentDraft,
 } from "./bundle-components-editor";
 import { useCreateSetFromOfferMutation } from "./use-bundles-queries";
 
-const POLISH_CHAR_MAP: Readonly<Record<string, string>> = {
-  ą: "A",
-  Ą: "A",
-  ć: "C",
-  Ć: "C",
-  ę: "E",
-  Ę: "E",
-  ł: "L",
-  Ł: "L",
-  ń: "N",
-  Ń: "N",
-  ó: "O",
-  Ó: "O",
-  ś: "S",
-  Ś: "S",
-  ź: "Z",
-  Ź: "Z",
-  ż: "Z",
-  Ż: "Z",
-};
-
-export function generateSetSkuFromName(name: string): string {
-  const transliterated = [...name]
-    .map((ch) => POLISH_CHAR_MAP[ch] ?? ch)
-    .join("")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  if (transliterated.length === 0) {
-    return "";
-  }
-
-  const withoutPrefix = transliterated
-    .replace(/^(?:SET|ZESTAW)-+(.+)$/, "$1")
-    .slice(0, 32)
-    .replace(/-+$/g, "");
-
-  if (withoutPrefix.length === 0) {
-    return "";
-  }
-
-  return `SET-${withoutPrefix}`;
-}
+export { generateSetSkuFromName };
 
 export interface CreateSetDialogProps {
   readonly open: boolean;
@@ -109,6 +68,7 @@ function CreateSetDialogBody({
     [],
   );
   const [formError, setFormError] = useState<string | null>(null);
+  const componentsSectionRef = useRef<HTMLDivElement | null>(null);
 
   const isPending =
     createProductMutation.isPending || createFromOfferMutation.isPending;
@@ -119,18 +79,22 @@ function CreateSetDialogBody({
     event.preventDefault();
     const trimmedName = name.trim();
     const trimmedSku = sku.trim();
-    const parsedPrice = Number(priceGross.replace(",", "."));
+    const parsedPrice = parseDecimalInput(priceGross);
 
     if (!trimmedName || !trimmedSku) {
       setFormError(t("nameAndSkuRequired"));
       return;
     }
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+    if (parsedPrice === null || parsedPrice < 0) {
       setFormError(t("invalidPrice"));
       return;
     }
     if (components.length === 0) {
       setFormError(t("atLeastOneComponentError"));
+      componentsSectionRef.current?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "nearest",
+      });
       return;
     }
     setFormError(null);
@@ -193,24 +157,25 @@ function CreateSetDialogBody({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b px-6 py-4 pr-12">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Layers aria-hidden="true" className="size-4" />
-            <span>
-              {offer ? t("createFromOfferHeading") : t("createSetHeading")}
-            </span>
-          </DialogTitle>
-          <DialogDescription>
-            {offer
-              ? t("createFromOfferSubtitle", { offerId: offer.externalOfferId })
-              : t("createSetSubtitle")}
-          </DialogDescription>
-        </DialogHeader>
-      </div>
+    <form
+      onSubmit={handleSubmit}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <Layers aria-hidden="true" className="size-4" />
+          <span>
+            {offer ? t("createFromOfferHeading") : t("createSetHeading")}
+          </span>
+        </DialogTitle>
+        <DialogDescription>
+          {offer
+            ? t("createFromOfferSubtitle", { offerId: offer.externalOfferId })
+            : t("createSetSubtitle")}
+        </DialogDescription>
+      </DialogHeader>
 
-      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+      <DialogBody className="space-y-5">
         {mutationError ? (
           <ProblemAlert title={t("createErrorTitle")} error={mutationError} />
         ) : null}
@@ -259,8 +224,8 @@ function CreateSetDialogBody({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="col-span-2 space-y-1">
+          <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+            <div className="space-y-1">
               <label
                 htmlFor="set-price"
                 className="text-xs font-medium text-foreground"
@@ -308,19 +273,25 @@ function CreateSetDialogBody({
           </label>
         ) : null}
 
-        <div className="space-y-2">
+        <div ref={componentsSectionRef} className="space-y-2">
           <p className="text-xs font-medium text-foreground">
             {t("editorHeading")}
           </p>
           <BundleComponentsEditor
             value={components}
-            onChange={setComponents}
+            onChange={(next) => {
+              setComponents(next);
+              if (next.length > 0 && formError) {
+                setFormError(null);
+              }
+            }}
             errorText={formError}
+            collapsibleSearch
           />
         </div>
-      </div>
+      </DialogBody>
 
-      <div className="flex shrink-0 flex-col-reverse gap-2 border-t bg-muted/40 px-6 py-3.5 sm:flex-row sm:justify-end">
+      <DialogFooter>
         <Button
           type="button"
           variant="outline"
@@ -329,10 +300,10 @@ function CreateSetDialogBody({
         >
           {tCommon("cancel")}
         </Button>
-        <Button type="submit" disabled={isPending || components.length === 0}>
+        <Button type="submit" disabled={isPending}>
           {offer ? t("createAndPairAction") : t("createSetAction")}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }
@@ -345,7 +316,7 @@ export function CreateSetDialog({
 }: CreateSetDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent layout="sticky" className="max-h-[90dvh] sm:max-w-2xl">
         {open ? (
           <CreateSetDialogBody
             key={offer?.id ?? "new-set"}

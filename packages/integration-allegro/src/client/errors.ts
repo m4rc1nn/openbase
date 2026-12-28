@@ -1,49 +1,46 @@
-import { isRecord } from "@openbase/integrations-core";
+import {
+  IntegrationApiError,
+  IntegrationAuthenticationError,
+  IntegrationAuthorizationError,
+  isRecord,
+} from "@openbase/integrations-core";
 
 /**
  * Thrown when Allegro rejects the request with HTTP 401 (expired or invalid access token).
  */
-export class AllegroAuthenticationError extends Error {
-  readonly status = 401;
-  readonly operation: string;
-
+export class AllegroAuthenticationError extends IntegrationAuthenticationError {
   constructor(operation: string, detail?: string) {
     super(
+      "ALLEGRO",
+      operation,
       detail
         ? `Allegro authentication failed during ${operation} (HTTP 401): ${detail}`
         : `Allegro authentication failed during ${operation} (HTTP 401).`,
     );
     this.name = "AllegroAuthenticationError";
-    this.operation = operation;
   }
 }
 
 /**
  * Thrown when Allegro rejects the request with HTTP 403 (valid token, insufficient scopes or forbidden resource).
  */
-export class AllegroAuthorizationError extends Error {
-  readonly status = 403;
-  readonly operation: string;
-
+export class AllegroAuthorizationError extends IntegrationAuthorizationError {
   constructor(operation: string, detail?: string) {
     super(
+      "ALLEGRO",
+      operation,
       detail
         ? `Allegro authorization denied during ${operation} (HTTP 403): ${detail}`
         : `Allegro authorization denied during ${operation} (HTTP 403).`,
     );
     this.name = "AllegroAuthorizationError";
-    this.operation = operation;
   }
 }
 
 /**
  * Thrown when Allegro responds with any other non-2xx HTTP status.
  */
-export class AllegroApiError extends Error {
-  readonly status: number;
-  readonly statusText: string;
-  readonly operation: string;
-
+export class AllegroApiError extends IntegrationApiError {
   constructor(
     operation: string,
     status: number,
@@ -51,14 +48,15 @@ export class AllegroApiError extends Error {
     detail?: string,
   ) {
     super(
+      "ALLEGRO",
+      operation,
+      status,
+      statusText,
       detail
         ? `Allegro ${operation} failed (${status} ${statusText}): ${detail}`
         : `Allegro ${operation} failed (${status} ${statusText}).`,
     );
     this.name = "AllegroApiError";
-    this.operation = operation;
-    this.status = status;
-    this.statusText = statusText;
   }
 }
 

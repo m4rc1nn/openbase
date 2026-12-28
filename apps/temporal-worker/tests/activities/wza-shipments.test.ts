@@ -2806,4 +2806,173 @@ describe("Temporal WzA Multi-Package, Idempotency & Compensation", () => {
       timeoutSpy.mockRestore();
     }
   });
+
+  it("fails explicitly without calling create command when receiver email or phone is missing", async () => {
+    const createCalls: string[] = [];
+    const mockFetcher: typeof fetch = async (url, init) => {
+      const u = url.toString();
+      if (u.endsWith("/order/checkout-forms/cf-order-1/shipments")) {
+        return new Response(JSON.stringify({ shipments: [] }), { status: 200 });
+      }
+      if (u.endsWith("/shipment-management/delivery-proposals/cf-order-1")) {
+        return new Response(
+          JSON.stringify({
+            suggestedInput: {
+              deliveryMethodId: "dpd-method",
+              credentialsId: null,
+              sender: {
+                name: "Allegro Magazyn",
+                street: "Magazynowa 5",
+                postCode: "00-001",
+                city: "Warszawa",
+                countryCode: "PL",
+                email: "magazyn@example.test",
+                phone: "+48600111222",
+              },
+              additionalServices: [],
+              additionalProperties: {},
+            },
+            deliveryOptions: [
+              {
+                deliveryMethodId: "dpd-method",
+                name: "Allegro Kurier DPD",
+                carrierId: "DPD",
+                additionalServices: [],
+                additionalProperties: [],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (init?.method === "POST") {
+        createCalls.push(u);
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+
+    const makeContactTestDb = (orderRow: Record<string, unknown>): DbClient => {
+      let step = 0;
+      return {
+        select: vi.fn().mockImplementation(() => ({
+          from: vi.fn().mockImplementation(() => ({
+            where: vi.fn().mockImplementation(() => {
+              step += 1;
+              const rows =
+                step === 1
+                  ? [orderRow]
+                  : step === 2
+                    ? []
+                    : step === 3
+                      ? []
+                      : step === 4
+                        ? [makeMarketplaceIntegration()]
+                        : step === 5
+                          ? [makeWzaIntegration()]
+                          : step === 6
+                            ? [makeMarketplaceIntegration()]
+                            : [];
+              return {
+                limit: vi.fn().mockResolvedValue(rows),
+                orderBy: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue(rows),
+                }),
+                then: (resolve: (val: unknown) => void) =>
+                  Promise.resolve(rows).then(resolve),
+              };
+            }),
+          })),
+        })),
+        transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            select: vi.fn().mockReturnValue({
+              from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  for: vi.fn().mockReturnValue({
+                    limit: vi
+                      .fn()
+                      .mockResolvedValue([makeMarketplaceIntegration()]),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        ),
+      } as unknown as DbClient;
+    };
+
+    const registry = new IntegrationRegistry();
+    registry.registerMarketplace(
+      new AllegroMarketplaceAdapter({ fetcher: mockFetcher }),
+    );
+    registry.registerCourier(
+      new AllegroWzaCourierAdapter({ fetcher: mockFetcher }),
+    );
+
+    const noEmailOrder = makeOrder({
+      customerEmail: null,
+      deliveryAddress: {
+        name: "Jan Kowalski",
+        street: "Prosta",
+        buildingNumber: "10",
+        postalCode: "00-001",
+        city: "Warszawa",
+        countryCode: "PL",
+        phoneNumber: "+48600100200",
+      },
+    });
+    await expect(
+      createCourierShipment(
+        { db: makeContactTestDb(noEmailOrder), vault: VAULT, registry },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:missing-email:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
+      type: "MissingReceiverContactError",
+      nonRetryable: true,
+    });
+
+    const noPhoneOrder = makeOrder({
+      customerPhone: null,
+      deliveryAddress: {
+        name: "Jan Kowalski",
+        street: "Prosta",
+        buildingNumber: "10",
+        postalCode: "00-001",
+        city: "Warszawa",
+        countryCode: "PL",
+        email: "jan@example.test",
+      },
+    });
+    await expect(
+      createCourierShipment(
+        { db: makeContactTestDb(noPhoneOrder), vault: VAULT, registry },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "shipment:missing-phone:0",
+          courierIntegrationId: WZA_ID,
+          dimensions: {
+            lengthMm: 300,
+            widthMm: 200,
+            heightMm: 100,
+            weightKg: 1,
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
+      type: "MissingReceiverContactError",
+      nonRetryable: true,
+    });
+
+    expect(createCalls).toEqual([]);
+  });
 });

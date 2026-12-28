@@ -83,9 +83,17 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - `deliveries.status` (`'DRAFT' | 'RECEIVED'`, default `'RECEIVED'` with `CHECK` constraint `deliveries_status_chk`) lets operators prepare planned deliveries (`planned_number` `ZD/YYYY/NNNN`, `planned_at` nullable timestamptz) without mutating `inventory_levels`, `inventory_lots`, or marketplace stock sync.
   - `deliveries.received_at` and `delivery_items.lot_id` are nullable for `DRAFT` rows; confirming receipt (`POST /api/v1/deliveries/:id/receive`, permitted for `deliveries:receive` including `warehouse_picker` and `inventory:write`) atomically assigns `PZ/YYYY/NNNN`, creates `inventory_lots`, updates `inventory_levels`, and optionally splits unreceived remainders to a new `ZD` draft (`splitRemainingToDraft`).
   - Partial index `deliveries_account_status_effective_idx (account_id, status, (COALESCE(received_at, planned_at, created_at)) DESC, id DESC) WHERE deleted_at IS NULL`.
-  - `inventory_levels.min_stock_alert`: nullable integer (`>= 0`, CHECK constraint `inventory_levels_min_stock_alert_chk`), distinct from `safety_stock` so it triggers operator restock alerts (`isBelowMinStock`, `BELOW_MIN_ALERT`, `/` Overview, `/analytics`) without holding stock back from marketplace sales.
+  - `inventory_levels.min_stock_alert`: nullable integer (`>= 0`, CHECK constraint `inventory_levels_min_stock_alert_non_negative_chk`), triggering operator restock alerts (`isBelowMinStock`, `BELOW_MIN_ALERT`, `/` Overview, `/analytics`) without holding stock back from marketplace sales. (`safety_stock` was removed in migration `0029_drop_safety_stock.sql`.)
 - **Delivery Receipt Idempotency (`0025_delivery_receive_idempotency.sql`):**
   - `deliveries.receive_idempotency_key` and `deliveries.receive_request_hash`: nullable text columns with partial unique index `deliveries_account_receive_idempotency_uidx (account_id, receive_idempotency_key) WHERE receive_idempotency_key IS NOT NULL`, persisted atomically on `DRAFT -> RECEIVED` promotion so retrying `POST /api/v1/deliveries/:id/receive` with the same key and payload returns the recorded receipt while mismatched payloads return `409 Conflict`.
+- **Canonical Enums & Typed JSONB (`0026_salty_wallflower.sql`):**
+  - Replaced loose string/record JSONB columns and enums with canonical TypeBox-aligned Drizzle union types across orders, integrations, shipments, outbox events, products, and inventory.
+- **OAuth2 Nonce Replay Protection (`0027_brainy_roland_deschain.sql`):**
+  - `oauth_nonces` stores single-use consumed OAuth state nonces (`nonce` primary key, `expires_at` indexed via `oauth_nonces_expires_at_idx`) for atomic database-backed CSRF replay prevention across API replicas.
+- **Uppercase Audit Actor Type Normalization (`0030_normalize_audit_actor_types.sql`):**
+  - Normalized legacy lowercase `actor_type` values (`user`, `api_key`, `system`, `workflow`, `webhook`) to uppercase across `inventory_movements`, `order_status_history`, and `audit_logs`, and added matching `CHECK` constraints (`inventory_movements_actor_type_chk`, `order_status_history_actor_type_chk`, `audit_logs_actor_type_chk`) enforcing `IN ('USER', 'API_KEY', 'SYSTEM', 'WORKFLOW', 'WEBHOOK')`.
+- **Modular Inventory Domain Layout (`packages/database/src/inventory/`):**
+  - Split into `types.ts`, `revisions.ts`, `mappers-and-lots.ts`, `adjustments.ts`, `reservations.ts`, `bundles.ts`, and a thin re-export barrel `domain.ts`.
 
 ---
 

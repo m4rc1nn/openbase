@@ -184,12 +184,12 @@ export function BatchStatusBar({
             </Button>
           ) : null}
           {!exceedsBatchLimit && forwardTransitions.length > 0
-            ? forwardTransitions.map((targetStatus) => (
+            ? forwardTransitions.map((targetStatus, index) => (
                 <Button
                   key={targetStatus}
                   type="button"
                   size="sm"
-                  variant="default"
+                  variant={index === 0 ? "default" : "outline"}
                   disabled={isPending}
                   onClick={() => onSelectTransition(targetStatus)}
                 >

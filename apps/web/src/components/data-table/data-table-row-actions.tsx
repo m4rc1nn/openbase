@@ -25,6 +25,7 @@ export interface RowActionItem {
   readonly id: string;
   readonly label: string;
   readonly ariaLabel?: string;
+  readonly showLabel?: boolean;
   readonly icon?: ReactNode;
   readonly variant?: "default" | "destructive";
   readonly disabled?: boolean;
@@ -51,10 +52,15 @@ export interface DataTableRowActionsProps {
 }
 
 const INLINE_ACTION_CLASS =
-  "h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
+  "h-9 w-9 sm:h-8 sm:w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
+
+const INLINE_LABELED_ACTION_CLASS =
+  "h-9 sm:h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground sm:px-2.5";
 
 interface InlineLinkActionProps extends ComponentPropsWithoutRef<typeof Link> {
   readonly accessibleLabel: string;
+  readonly label?: string;
+  readonly showLabel?: boolean;
   readonly icon: ReactNode;
   readonly onPrefetch?: () => void;
 }
@@ -62,6 +68,8 @@ interface InlineLinkActionProps extends ComponentPropsWithoutRef<typeof Link> {
 function InlineLinkAction({
   href,
   accessibleLabel,
+  label,
+  showLabel,
   className,
   icon,
   onPrefetch,
@@ -91,7 +99,11 @@ function InlineLinkAction({
       }}
     >
       {icon}
-      <span className="sr-only">{accessibleLabel}</span>
+      {showLabel && label ? (
+        <span className="hidden sm:inline">{label}</span>
+      ) : (
+        <span className="sr-only">{accessibleLabel}</span>
+      )}
     </Link>
   );
 }
@@ -105,12 +117,16 @@ function renderInlineAction(action: RowActionItem) {
   const tooltipText = action.disabled
     ? (action.disabledReason ?? action.label)
     : action.label;
+  const showLabel = Boolean(action.showLabel);
 
   let trigger: ReactNode;
 
   const inlineActionClassName = cn(
-    buttonVariants({ variant: "ghost", size: "icon" }),
-    INLINE_ACTION_CLASS,
+    buttonVariants({
+      variant: "ghost",
+      size: showLabel ? "sm" : "icon",
+    }),
+    showLabel ? INLINE_LABELED_ACTION_CLASS : INLINE_ACTION_CLASS,
   );
 
   if (action.href && !action.disabled) {
@@ -125,7 +141,11 @@ function renderInlineAction(action: RowActionItem) {
           className={inlineActionClassName}
         >
           {action.icon}
-          <span className="sr-only">{accessibleLabel}</span>
+          {showLabel ? (
+            <span className="hidden sm:inline">{action.label}</span>
+          ) : (
+            <span className="sr-only">{accessibleLabel}</span>
+          )}
         </a>
       );
     } else {
@@ -133,6 +153,8 @@ function renderInlineAction(action: RowActionItem) {
         <InlineLinkAction
           href={action.href}
           accessibleLabel={accessibleLabel}
+          label={action.label}
+          showLabel={showLabel}
           className={inlineActionClassName}
           icon={action.icon}
           onPrefetch={action.onPrefetch}
@@ -144,8 +166,10 @@ function renderInlineAction(action: RowActionItem) {
       <Button
         type="button"
         variant="ghost"
-        size="icon"
-        className={INLINE_ACTION_CLASS}
+        size={showLabel ? "sm" : "icon"}
+        className={
+          showLabel ? INLINE_LABELED_ACTION_CLASS : INLINE_ACTION_CLASS
+        }
         disabled={action.disabled}
         focusableWhenDisabled={Boolean(action.disabled)}
         aria-label={accessibleLabel}
@@ -157,7 +181,11 @@ function renderInlineAction(action: RowActionItem) {
         }}
       >
         {action.icon}
-        <span className="sr-only">{accessibleLabel}</span>
+        {showLabel ? (
+          <span className="hidden sm:inline">{action.label}</span>
+        ) : (
+          <span className="sr-only">{accessibleLabel}</span>
+        )}
       </Button>
     );
   }
@@ -205,27 +233,20 @@ export function DataTableRowActions({
       {secondaryAction ? renderInlineAction(secondaryAction) : null}
       {visibleGroups.length > 0 ? (
         <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1"
-                      aria-label={ariaLabel}
-                    />
-                  }
-                >
-                  <MoreHorizontal aria-hidden="true" className="size-4" />
-                  <span className="sr-only">{ariaLabel}</span>
-                </DropdownMenuTrigger>
-              }
-            />
-            <TooltipContent>{ariaLabel}</TooltipContent>
-          </Tooltip>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-1 sm:h-8 sm:w-8"
+                aria-label={ariaLabel}
+              />
+            }
+          >
+            <MoreHorizontal aria-hidden="true" className="size-4" />
+            <span className="sr-only">{ariaLabel}</span>
+          </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
             className="min-w-48"
@@ -290,7 +311,7 @@ export function DataTableRowActions({
                       );
                     }
 
-                    const menuItem = (
+                    return (
                       <DropdownMenuItem
                         key={item.id}
                         variant={item.variant ?? "default"}
@@ -310,19 +331,6 @@ export function DataTableRowActions({
                         {content}
                       </DropdownMenuItem>
                     );
-
-                    if (item.disabled && item.disabledReason) {
-                      return (
-                        <Tooltip key={item.id}>
-                          <TooltipTrigger render={menuItem} />
-                          <TooltipContent side="left">
-                            {item.disabledReason}
-                          </TooltipContent>
-                        </Tooltip>
-                      );
-                    }
-
-                    return menuItem;
                   })}
                 </DropdownMenuGroup>
               </div>

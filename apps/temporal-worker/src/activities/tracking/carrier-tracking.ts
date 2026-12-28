@@ -4,6 +4,7 @@ import {
   OrderStatus,
   parseShipmentMetadata,
   readLinkedMarketplaceIntegrationId,
+  type ShipmentMetadata,
 } from "@openbase/contracts";
 import {
   and,
@@ -41,7 +42,7 @@ interface ActiveShipmentRow {
   readonly carrier: string;
   readonly trackingNumber: string;
   readonly status: "CREATED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED";
-  readonly metadata: Record<string, unknown>;
+  readonly metadata: ShipmentMetadata;
   readonly orderIntegrationId: string;
 }
 

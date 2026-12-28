@@ -15,7 +15,7 @@ function OrderDetailFallback() {
   return (
     <div aria-busy="true" className="space-y-4">
       <Skeleton className="h-32 w-full rounded-xl" />
-      <Skeleton className="h-10 w-80 rounded-lg" />
+      <Skeleton className="h-10 w-80 max-w-full rounded-lg" />
       <Skeleton className="h-72 w-full rounded-xl" />
     </div>
   );

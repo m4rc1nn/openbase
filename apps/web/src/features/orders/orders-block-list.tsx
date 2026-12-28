@@ -1,10 +1,12 @@
 "use client";
 
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
-import type { OrderSummary } from "@openbase/contracts";
+import type { OrderStatus, OrderSummary } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
-import { DataTablePagination } from "@/components/data-table";
-import { Badge } from "@/components/ui/badge";
+import {
+  DataTablePagination,
+  type TablePageSizeSetting,
+} from "@/components/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { OrderBlockCard } from "./order-block-card";
 
@@ -16,7 +18,13 @@ export interface OrdersBlockListProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly getDetailHref?: (order: OrderSummary) => string;
+  readonly onRequestStatusTransition?: (
+    order: OrderSummary,
+    nextStatus: OrderStatus,
+  ) => void;
 }
 
 export function OrdersBlockList({
@@ -27,7 +35,10 @@ export function OrdersBlockList({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
+  pageSize,
+  onPageSizeChange,
   getDetailHref,
+  onRequestStatusTransition,
 }: OrdersBlockListProps) {
   const t = useTranslations("orders");
 
@@ -73,15 +84,6 @@ export function OrdersBlockList({
           />
           <span>{t("blocks.selectAllVisible", { count: orders.length })}</span>
         </label>
-
-        {selectedCount > 0 ? (
-          <Badge
-            variant="secondary"
-            className="px-2 py-0.5 text-xs tabular-nums"
-          >
-            {t("batch.selectedCount", { count: selectedCount })}
-          </Badge>
-        ) : null}
       </div>
 
       <div className="space-y-4">
@@ -93,6 +95,7 @@ export function OrdersBlockList({
             isSelected={Boolean(rowSelection[order.id])}
             onToggleSelect={(checked) => handleToggleOne(order.id, checked)}
             detailHref={getDetailHref?.(order)}
+            onRequestStatusTransition={onRequestStatusTransition}
           />
         ))}
       </div>
@@ -102,6 +105,8 @@ export function OrdersBlockList({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

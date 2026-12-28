@@ -22,7 +22,8 @@ function parseBooleanFlag(
   const normalized = value.trim().toLowerCase();
   if (normalized.length === 0) return defaultValue;
   if (normalized === "false" || normalized === "0") return false;
-  return normalized === "true" || normalized === "1";
+  if (normalized === "true" || normalized === "1") return true;
+  return defaultValue;
 }
 
 export function parseFeatureFlagsFromEnv(

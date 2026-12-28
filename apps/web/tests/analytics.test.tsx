@@ -91,7 +91,9 @@ describe("AnalyticsDashboard", () => {
       expect(screen.getByText("Est. product profit")).toBeDefined();
     });
 
-    expect(screen.getByText(/Cost coverage: 92\.4%/)).toBeDefined();
+    expect(
+      screen.getByText(/Purchase cost filled for 92\.4% of sold units/),
+    ).toBeDefined();
     expect(screen.getByText("Allegro Main")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "7 days" }));

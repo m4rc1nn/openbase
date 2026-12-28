@@ -46,7 +46,6 @@ interface InMemoryLevel {
   variantId: string;
   onHand: number;
   reserved: number;
-  safetyStock: number;
   stockVersion: number;
   updatedAt: Date;
 }
@@ -90,7 +89,6 @@ function createInitialState(
       variantId: VARIANT_ID,
       onHand: overrides.onHand ?? 0,
       reserved: overrides.reserved ?? 0,
-      safetyStock: 0,
       stockVersion: 0,
       updatedAt: now,
     },
@@ -351,9 +349,6 @@ function makeMockTx(
             }
             if (typeof values.reserved === "number") {
               state.level.reserved = values.reserved;
-            }
-            if (typeof values.safetyStock === "number") {
-              state.level.safetyStock = values.safetyStock;
             }
             if (typeof values.stockVersion === "number") {
               state.level.stockVersion = values.stockVersion;

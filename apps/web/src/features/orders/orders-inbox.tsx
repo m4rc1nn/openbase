@@ -16,7 +16,6 @@ import {
   DataTableSkeleton,
   resolveQueryLimit,
   useEntitySelection,
-  useTablePageSize,
 } from "@/components/data-table";
 import { useAuth } from "@/components/layout/auth-context";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -24,6 +23,7 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { useOrdersBatchActions } from "./use-orders-batch-actions";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
@@ -76,6 +76,7 @@ export function OrdersInbox({
   const tOrders = useTranslations("orders");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const { presentError } = useHumanError();
   const router = useRouter();
   const pathname = usePathname() ?? "/orders";
   const searchParams = useSearchParams();
@@ -113,7 +114,6 @@ export function OrdersInbox({
     ...filters,
     limit: resolveQueryLimit(pageSize),
   });
-  const totalCount = ordersQuery.data?.pages[0]?.pageInfo.totalCount;
   const integrationsQuery = useIntegrationsFilterQuery();
   const singleMutation = useUpdateOrderStatusMutation();
   const batchMutation = useBatchUpdateOrderStatusMutation();
@@ -136,15 +136,6 @@ export function OrdersInbox({
     () => ordersQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [ordersQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(ordersQuery.hasNextPage),
-    isFetchingNextPage: ordersQuery.isFetchingNextPage,
-    isFetchNextPageError: ordersQuery.isFetchNextPageError,
-    loadedCount: loadedOrders.length,
-    fetchNextPage: ordersQuery.fetchNextPage,
-  });
 
   const tabCounts = ordersQuery.data?.pages[0]?.counts;
 
@@ -240,7 +231,7 @@ export function OrdersInbox({
       onError: (err) => {
         toast.error(
           tOrders("toasts.syncFailedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "dispatch" }).description,
         );
       },
     });
@@ -250,6 +241,7 @@ export function OrdersInbox({
     syncMutation,
     tOrders,
     toast,
+    presentError,
   ]);
 
   const {
@@ -367,11 +359,14 @@ export function OrdersInbox({
     ) : null;
 
   return (
-    <div className={cn("space-y-6", selectedOrders.length > 0 && "pb-20")}>
+    <div
+      className={cn("space-y-5", selectedOrders.length > 0 && "pb-28 sm:pb-24")}
+    >
       {showHeader ? (
         <PageHeader
           title={tOrders("pageTitle")}
           description={tOrders("pageSubtitle")}
+          hideDescriptionOnMobile
           actions={syncControl}
         />
       ) : null}
@@ -384,15 +379,6 @@ export function OrdersInbox({
         actions={!showHeader ? syncControl : undefined}
         viewMode={ordersViewMode}
         onViewModeChange={setOrdersViewMode}
-        pageSize={pageSize}
-        onPageSizeChange={(next) =>
-          handleFilterChange({ pageSize: next }, "push")
-        }
-        totalCount={totalCount}
-        loadedCount={loadedOrders.length}
-        isLoadingAll={isLoadingAll}
-        reachedCap={reachedCap}
-        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -402,6 +388,7 @@ export function OrdersInbox({
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
@@ -409,9 +396,7 @@ export function OrdersInbox({
               ? tOrders("errors.authRequiredTitle")
               : isForbiddenError
                 ? tOrders("errors.forbiddenTitle")
-                : isApiProblemError(activeError)
-                  ? activeError.title
-                  : tOrders("errors.loadFailedTitle")
+                : undefined
           }
           hint={isAuthError ? tOrders("errors.authRequiredHint") : undefined}
           action={
@@ -454,7 +439,12 @@ export function OrdersInbox({
             onLoadMore={() => {
               void ordersQuery.fetchNextPage();
             }}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             getDetailHref={getDetailHref}
+            onRequestStatusTransition={handleRequestSingleTransition}
           />
         </div>
       ) : (
@@ -463,19 +453,44 @@ export function OrdersInbox({
             ordersQuery.isPlaceholderData && "opacity-60 transition-opacity",
           )}
         >
-          <OrdersTable
-            orders={loadedOrders}
-            integrationNames={integrationNames}
-            rowSelection={rowSelection}
-            onRowSelectionChange={onRowSelectionChange}
-            hasNextPage={Boolean(ordersQuery.hasNextPage)}
-            isFetchingNextPage={ordersQuery.isFetchingNextPage}
-            onLoadMore={() => {
-              void ordersQuery.fetchNextPage();
-            }}
-            getDetailHref={getDetailHref}
-            onRequestStatusTransition={handleRequestSingleTransition}
-          />
+          <div className="md:hidden">
+            <OrdersBlockList
+              orders={loadedOrders}
+              integrationNames={integrationNames}
+              rowSelection={rowSelection}
+              onRowSelectionChange={onRowSelectionChange}
+              hasNextPage={Boolean(ordersQuery.hasNextPage)}
+              isFetchingNextPage={ordersQuery.isFetchingNextPage}
+              onLoadMore={() => {
+                void ordersQuery.fetchNextPage();
+              }}
+              pageSize={pageSize}
+              onPageSizeChange={(next) =>
+                handleFilterChange({ pageSize: next }, "push")
+              }
+              getDetailHref={getDetailHref}
+              onRequestStatusTransition={handleRequestSingleTransition}
+            />
+          </div>
+          <div className="hidden md:block">
+            <OrdersTable
+              orders={loadedOrders}
+              integrationNames={integrationNames}
+              rowSelection={rowSelection}
+              onRowSelectionChange={onRowSelectionChange}
+              hasNextPage={Boolean(ordersQuery.hasNextPage)}
+              isFetchingNextPage={ordersQuery.isFetchingNextPage}
+              onLoadMore={() => {
+                void ordersQuery.fetchNextPage();
+              }}
+              pageSize={pageSize}
+              onPageSizeChange={(next) =>
+                handleFilterChange({ pageSize: next }, "push")
+              }
+              getDetailHref={getDetailHref}
+              onRequestStatusTransition={handleRequestSingleTransition}
+            />
+          </div>
         </div>
       )}
 

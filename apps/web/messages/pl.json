@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "titleDefault": "Przegląd operacji | OpenBase",
-    "description": "Własna konsola operatora do wielokanałowego zarządzania zamówieniami i magazynem.",
-    "overviewTitle": "Przegląd operacji",
+    "titleDefault": "Przegląd | OpenBase",
+    "description": "Panel do obsługi zamówień, pakowania i stanów magazynowych ze wszystkich kanałów sprzedaży.",
+    "overviewTitle": "Przegląd",
     "ordersTitle": "Zamówienia",
     "packingTitle": "Stanowisko pakowania",
     "productsTitle": "Magazyn",
@@ -15,10 +15,10 @@
   "common": {
     "skipToMainContent": "Przejdź do głównej treści",
     "primaryNavigation": "Główna",
-    "breadcrumbAria": "Bieżąca lokalizacja",
-    "toggleSidebar": "Przełącz panel boczny",
-    "consoleSubtitle": "Konsola operatora",
-    "footerTagline": "Self-Hosted OMS & WMS",
+    "breadcrumbAria": "Ścieżka nawigacji",
+    "toggleSidebar": "Zwiń lub rozwiń menu boczne",
+    "consoleSubtitle": "Panel sprzedaży",
+    "footerTagline": "Zamówienia i magazyn",
     "operationsGroup": "Operacje",
     "navGroups": {
       "overview": "Przegląd",
@@ -32,14 +32,20 @@
     "close": "Zamknij",
     "openWorkspace": "Otwórz moduł",
     "technicalDetails": "Szczegóły techniczne",
-    "correlationId": "ID korelacji: {id}"
+    "correlationId": "ID żądania: {id}",
+    "sidebarTitle": "Nawigacja",
+    "sidebarDescription": "Menu główne aplikacji.",
+    "signOutAllFallbackError": "Nie udało się wylogować ze wszystkich urządzeń. Spróbuj ponownie.",
+    "showPassword": "Pokaż hasło",
+    "hidePassword": "Ukryj hasło",
+    "loading": "Wczytywanie…"
   },
   "entityPicker": {
-    "loading": "Ładowanie wyników…",
-    "loadingMore": "Ładowanie kolejnych wyników…",
-    "loadMore": "Załaduj więcej",
+    "loading": "Wczytywanie wyników…",
+    "loadingMore": "Wczytywanie kolejnych wyników…",
+    "loadMore": "Wczytaj więcej",
     "retry": "Spróbuj ponownie",
-    "nextPageError": "Nie udało się załadować kolejnej strony.",
+    "nextPageError": "Nie udało się wczytać kolejnej strony.",
     "endOfResults": "Wyświetlono wszystkie wyniki ({count})",
     "clearSearch": "Wyczyść wyszukiwanie",
     "clearSelection": "Wyczyść zaznaczenie",
@@ -48,7 +54,7 @@
   "nav": {
     "overview": {
       "label": "Przegląd",
-      "description": "Aktualna gotowość API, PostgreSQL oraz Temporal."
+      "description": "Dzisiejsze zamówienia, pakowanie i alerty magazynowe."
     },
     "orders": {
       "label": "Zamówienia",
@@ -72,11 +78,11 @@
     },
     "marketplaceOffers": {
       "label": "Oferty",
-      "description": "Pobieraj oferty marketplace i paruj je z wariantami katalogu."
+      "description": "Pobieraj oferty z kanałów sprzedaży i łącz je z produktami."
     },
     "integrations": {
       "label": "Integracje",
-      "description": "Konfiguracja konektorów marketplace, kurierów i faktur."
+      "description": "Połączone konta sprzedażowe, kurierzy i fakturowanie."
     },
     "users": {
       "label": "Użytkownicy",
@@ -100,64 +106,65 @@
     "pl": "Polski"
   },
   "health": {
-    "checkingApi": "Sprawdzanie API",
-    "checkingApiTooltip": "Sprawdzanie gotowości OpenBase API…",
-    "apiUnreachable": "API nieosiągalne",
-    "apiUnreachableTooltip": "Brak połączenia z OpenBase API przez proxy BFF.",
-    "systemReady": "System gotowy",
-    "systemDegraded": "System zdegradowany",
-    "systemUnavailable": "System niedostępny",
-    "tooltipDetails": "PostgreSQL: {database} | Temporal: {temporal}"
+    "checkingApi": "Sprawdzanie połączenia",
+    "checkingApiTooltip": "Sprawdzanie połączenia z serwerem…",
+    "apiUnreachable": "Brak połączenia z serwerem",
+    "apiUnreachableTooltip": "Nie można połączyć się z serwerem. Sprawdź, czy aplikacja działa poprawnie.",
+    "systemReady": "Wszystko działa poprawnie",
+    "systemDegraded": "Część funkcji działa wolniej",
+    "systemUnavailable": "Serwer jest niedostępny",
+    "tooltipDetails": "Baza danych: {database} | Zadania w tle: {temporal}"
   },
   "overview": {
     "heading": "Przegląd dnia",
     "subtitle": "Zadania do realizacji i bieżące powiadomienia operacyjne.",
-    "readinessHeading": "Status techniczny",
-    "readinessDescription": "Aktualny stan usług OpenBase",
+    "readinessHeading": "Stan aplikacji",
+    "readinessDescription": "Aktualna dostępność głównych funkcji OpenBase.",
     "lastChecked": "Ostatnie sprawdzenie: {value}",
     "notYetChecked": "Jeszcze nie sprawdzono",
     "refreshStatus": "Odśwież status",
-    "workspacesHeading": "Moduły operatora",
+    "workspacesHeading": "Skróty",
     "readyToShip": "Do wysłania",
-    "readyToShipDescription": "Opłacone zamówienia oczekujące na spakowanie",
+    "readyToShipDescription": "Zamówienia gotowe do spakowania lub przekazania kurierowi.",
     "dueToday": "{count} na dziś",
-    "openOrders": "Otwórz zamówienia",
-    "packingStation": "Stanowisko pakowania",
+    "openOrders": "Lista zamówień",
+    "packingStation": "Do wysłania",
     "packingStationDescriptionFallback": "Kolejka pakowania w magazynie",
-    "packingBreakdown": "{awaitingLabel} czeka na etykietę · {packed} spakowanych",
+    "packingBreakdown": "{awaitingLabel} do spakowania · {packed, plural, one {# spakowane} few {# spakowane} many {# spakowanych} other {# spakowanych}}",
     "startPacking": "Rozpocznij pakowanie",
     "needsAttention": "Wymaga uwagi",
     "unpaidOrders": "Nieopłacone zamówienia",
     "unlinkedOffers": "Niepowiązane oferty marketplace",
     "nearExpiryProducts": "Produkty z krótkim terminem",
-    "allCaughtUp": "Wszystko na bieżąco — brak pilnych alertów.",
+    "allCaughtUp": "Wszystko pod kontrolą — brak pilnych spraw.",
     "catalogSectionHeading": "Katalog i magazyn",
     "technicalChecking": "Sprawdzanie...",
-    "allServicesOperational": "Wszystkie usługi sprawne",
+    "allServicesOperational": "Wszystko działa poprawnie",
     "services": {
-      "api": "Usługa API",
+      "api": "Serwer aplikacji",
       "database": "Baza danych",
       "temporal": "Zadania w tle"
     },
     "status": {
       "ready": "Gotowe",
-      "degraded": "Zdegradowane",
+      "degraded": "Ograniczone działanie",
       "unavailable": "Niedostępne",
-      "unreachable": "Nieosiągalne",
+      "unreachable": "Brak połączenia",
       "operational": "Sprawne",
       "error": "Błąd",
       "unconfigured": "Nieskonfigurowane",
       "unknown": "Nieznane"
     },
-    "apiHealthyDescription": "Główne API oraz sesje użytkowników odpowiadają prawidłowo.",
-    "latency": "Opóźnienie: {value}",
+    "apiHealthyDescription": "Aplikacja i logowanie odpowiadają prawidłowo.",
+    "latency": "Czas odpowiedzi: {value}",
     "latencyMs": "{ms} ms",
     "latencyNotReported": "Brak danych",
-    "apiNotRespondingTitle": "Usługa OpenBase API nie odpowiada",
-    "apiNotRespondingHint": "Upewnij się, że usługa API jest uruchomiona i osiągalna.",
+    "apiNotRespondingTitle": "Serwer aplikacji nie odpowiada",
+    "apiNotRespondingHint": "Upewnij się, że usługa jest uruchomiona i spróbuj ponownie.",
     "belowMinStockVariants": "Warianty poniżej stanu minimalnego",
-    "analyticsShortcutTitle": "Przegląd sprzedaży, marży i zatowarowania",
-    "openAnalytics": "Otwórz statystyki"
+    "analyticsShortcutTitle": "Podsumowanie sprzedaży, marży i zatowarowania",
+    "openAnalytics": "Otwórz statystyki",
+    "dueTodayAtLeast": "Co najmniej {count} na dziś"
   },
   "orders": {
     "pageTitle": "Zamówienia",
@@ -174,12 +181,12 @@
     "paymentStatus": {
       "UNPAID": "Nieopłacone",
       "PAID": "Opłacone",
-      "CASH_ON_DELIVERY": "Płatność przy odbiorze",
+      "CASH_ON_DELIVERY": "Za pobraniem",
       "REFUNDED": "Zwrócone",
       "PARTIALLY_REFUNDED": "Częściowo zwrócone"
     },
     "toolbar": {
-      "searchPlaceholder": "Szukaj klienta, loginu Allegro, telefonu, produktu lub SKU…",
+      "searchPlaceholder": "Szukaj klienta, loginu kupującego, telefonu, produktu lub SKU…",
       "searchAriaLabel": "Szukaj zamówień",
       "clearSearchAriaLabel": "Wyczyść wyszukiwanie",
       "taskTabsAria": "Widoki listy zamówień",
@@ -242,7 +249,7 @@
       "itemsBadge": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}",
       "unitsHighlight": "{units} szt.",
       "unitsShort": "{units} szt.",
-      "moreItemsBadge": "+{count} inne",
+      "moreItemsBadge": "+{count, plural, one {# kolejna} few {# kolejne} many {# kolejnych} other {# kolejnych}}",
       "invoiceBadge": "Faktura VAT",
       "buyerMessageBadge": "Wiadomość",
       "noDeliveryMethod": "Brak metody dostawy",
@@ -274,8 +281,8 @@
       "changeStatus": "Zmień status",
       "markStatus": "Oznacz jako {status}",
       "moreActions": "Więcej akcji",
-      "conflictBadge": "Anulowane w Allegro",
-      "compensationBadge": "Sprawdź kuriera",
+      "conflictBadge": "Konflikt statusu",
+      "compensationBadge": "Sprawdź przesyłkę u kuriera",
       "codBlockedBadge": "Sprawdź kwotę pobrania",
       "codAmountBadge": "POBRANIE: {amount}",
       "marginPositive": "Szac. {amount} ({percent}%)",
@@ -308,28 +315,28 @@
       "titleSingle": "Zmienić status zamówienia {orderLabel} na {status}?",
       "titleSingleUnnamed": "Zmienić status zamówienia na {status}?",
       "titleBatch": "{count, plural, one {Zmienić status # zamówienia na {status}?} few {Zmienić status # zamówień na {status}?} many {Zmienić status # zamówień na {status}?} other {Zmienić status # zamówienia na {status}?}}",
-      "descDestructiveSingle": "Zamówienie zostanie oznaczone jako {status}. Statusów końcowych nie można cofnąć.",
-      "descDestructiveBatch": "{count, plural, one {# zaznaczone zamówienie zostanie oznaczone} few {# zaznaczone zamówienia zostaną oznaczone} many {# zaznaczonych zamówień zostanie oznaczonych} other {# zaznaczonego zamówienia zostanie oznaczonych}} jako {status}. Statusów końcowych nie można cofnąć.",
-      "descReturnedSingle": "Zamówienie zostanie oznaczone jako Zwrócone (status końcowy, nieodwracalny). Stan magazynowy NIE zostanie automatycznie przywrócony — po fizycznym odbiorze i sprawdzeniu towaru przyjmij go ręcznie na stan produktu.",
+      "descDestructiveSingle": "Zamówienie zostanie oznaczone jako {status}. Ta zmiana jest ostateczna i nie można jej cofnąć.",
+      "descDestructiveBatch": "{count, plural, one {# zaznaczone zamówienie zostanie oznaczone} few {# zaznaczone zamówienia zostaną oznaczone} many {# zaznaczonych zamówień zostanie oznaczonych} other {# zaznaczonego zamówienia zostanie oznaczonych}} jako {status}. Tej zmiany nie można cofnąć.",
+      "descReturnedSingle": "Zamówienie zostanie oznaczone jako Zwrócone — tej zmiany nie można cofnąć. Stan magazynowy NIE zostanie automatycznie przywrócony — po odbiorze i sprawdzeniu towaru przyjmij go ręcznie na magazyn.",
       "descReturnedBatch": "{count, plural, one {# zaznaczone zamówienie zostanie oznaczone} few {# zaznaczone zamówienia zostaną oznaczone} many {# zaznaczonych zamówień zostanie oznaczonych} other {# zaznaczonego zamówienia zostanie oznaczonych}} jako Zwrócone. Stan magazynowy NIE zostanie automatycznie przywrócony — zwrócony towar należy sprawdzić i przyjąć ręcznie.",
       "descCancelledSingle": "Zamówienie zostanie trwale anulowane, a rezerwacje magazynowe zostaną zwolnione. Statusu końcowego nie można cofnąć.",
-      "descCancelledBatch": "{count, plural, one {# zaznaczone zamówienie zostanie anulowane} few {# zaznaczone zamówienia zostaną anulowane} many {# zaznaczonych zamówień zostanie anulowanych} other {# zaznaczonego zamówienia zostanie anulowanych}}, a ich rezerwacje magazynowe zostaną zwolnione. Statusu końcowego nie można cofnąć.",
+      "descCancelledBatch": "{count, plural, one {# zaznaczone zamówienie zostanie anulowane} few {# zaznaczone zamówienia zostaną anulowane} many {# zaznaczonych zamówień zostanie anulowanych} other {# zaznaczonych zamówień zostanie anulowanych}}, a rezerwacje magazynowe zostaną zwolnione. Tej zmiany nie można cofnąć.",
       "descStandardSingle": "Status zamówienia zostanie zmieniony na {status}, a zmiana zostanie zapisana w historii.",
       "descStandardBatch": "Status {count, plural, one {# zaznaczonego zamówienia} few {# zaznaczonych zamówień} many {# zaznaczonych zamówień} other {# zaznaczonego zamówienia}} zostanie zmieniony na {status} wraz z zapisem w historii.",
       "warningUnpaidTitle": "Uwaga: płatność nadal ma status Nieopłacone",
       "warningUnpaidDescription": "Ręczne oznaczenie jako Do realizacji przeniesie zamówienie do kolejki pakowania i nie będzie można cofnąć go do statusu Nowe. Kontynuuj tylko, jeśli potwierdziłeś wpłatę poza systemem.",
       "warningNoShipmentTitle": "Uwaga: brak utworzonej etykiety w systemie",
-      "warningNoShipmentDescription": "To zamówienie nie ma utworzonej przesyłki ani numeru śledzenia. Po oznaczeniu jako Wysłane stan magazynowy zostanie zdjęty i nie będzie można utworzyć etykiety w OpenBase.",
+      "warningNoShipmentDescription": "To zamówienie nie ma utworzonej przesyłki ani numeru przesyłki. Po oznaczeniu jako Wysłane stan magazynowy zostanie zdjęty i nie będzie można utworzyć etykiety w OpenBase.",
       "warningNoShipmentAck": "Potwierdzam, że paczka została przekazana kurierowi poza systemem",
       "warningNoShipmentGoToPacking": "Przejdź do utworzenia etykiety",
       "warningConflictTitle": "Uwaga: wykryto anulację zamówienia na platformie sprzedaży",
       "warningConflictDescription": "Kupujący anulował to zamówienie na platformie sprzedaży. Upewnij się, że paczka nie powinna zostać wstrzymana przed zmianą statusu.",
       "warningConflictAck": "Rozumiem ostrzeżenie o anulacji i chcę mimo to kontynuować",
       "reasonLabel": "Powód",
-      "reasonRecommended": "zalecane do historii audytu",
+      "reasonRecommended": "zalecane do historii zmian",
       "reasonOptional": "opcjonalne",
       "reasonPlaceholderDestructive": "Wyjaśnij, dlaczego zamówienie jest anulowane lub zwracane…",
-      "reasonPlaceholderStandard": "Opcjonalna notatka operatora do historii statusów…",
+      "reasonPlaceholderStandard": "Opcjonalna notatka do historii zmian…",
       "errorTitle": "Aktualizacja statusu nie powiodła się",
       "updating": "Aktualizowanie…",
       "confirm": "Potwierdź: {status}"
@@ -343,7 +350,7 @@
       "updatedSubtitle": "Zaktualizowano {timestamp}",
       "statusSectionLabel": "Status zamówienia i akcje",
       "paymentBadge": "Płatność: {status}",
-      "terminalNotice": "To zamówienie ma status końcowy i nie można go już zmienić.",
+      "terminalNotice": "To zamówienie jest już zakończone i nie można zmienić jego statusu.",
       "notFoundTitle": "Nie znaleziono zamówienia",
       "loadErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
       "shipmentHeading": "Przesyłka",
@@ -354,8 +361,8 @@
         "DELIVERED": "Doręczona",
         "CANCELLED": "Anulowana"
       },
-      "trackingLabel": "Numer śledzenia: {trackingNumber}",
-      "pendingWaybill": "Oczekiwanie na numer listu",
+      "trackingLabel": "Numer przesyłki: {trackingNumber}",
+      "pendingWaybill": "Oczekiwanie na numer przesyłki",
       "trackAction": "Śledź",
       "openToPrintLabel": "Otwórz do druku (100x150 mm)",
       "downloadLabel": "Pobierz PDF",
@@ -363,7 +370,7 @@
       "labelExternalOnly": "Etykieta jest dostępna tylko w systemie, w którym utworzono przesyłkę.",
       "cancelShipmentAction": "Anuluj przesyłkę",
       "cancelShipmentDialogTitle": "Anulować przesyłkę?",
-      "cancelShipmentDialogDescription": "Spowoduje to anulowanie przesyłki ({trackingNumber}) u przewoźnika / w Wysyłam z Allegro. Tej operacji nie można cofnąć.",
+      "cancelShipmentDialogDescription": "Przesyłka ({trackingNumber}) zostanie anulowana u przewoźnika. Tej zmiany nie można cofnąć.",
       "cancelShipmentConfirm": "Anuluj przesyłkę",
       "cancelShipmentPending": "Anulowanie…",
       "cancelShipmentErrorTitle": "Nie udało się anulować przesyłki",
@@ -373,7 +380,7 @@
       "nipLine": "NIP: {nip}",
       "pickupPoint": "Punkt odbioru: {id}",
       "invoiceHeading": "Dane do faktury VAT",
-      "invoiceRequestedNoAddress": "Klient zaznaczył prośbę o fakturę VAT — sprawdź szczegóły w panelu sprzedaży.",
+      "invoiceRequestedNoAddress": "Klient poprosił o fakturę VAT — sprawdź dane do faktury w panelu sprzedaży.",
       "buyerMessageHeading": "Wiadomość od klienta",
       "sections": {
         "items": "Produkty w zamówieniu ({count})",
@@ -397,7 +404,7 @@
         "titleEstimated": "Szacowana marża produktowa (wg aktualnego kosztu wariantu)",
         "titlePartial": "Częściowa marża produktowa ({covered} z {total} pozycji)",
         "productsRevenue": "Przychód z produktów",
-        "coveredRevenue": "Przychód z objętych pozycji",
+        "coveredRevenue": "Przychód z wycenionych pozycji",
         "purchaseCost": "Koszt zakupu",
         "estimatedMargin": "Szacowana marża",
         "disclaimer": "Bez kosztów wysyłki i prowizji marketplace. Nie stanowi zysku księgowego.",
@@ -424,9 +431,9 @@
       "eanLine": "EAN: {ean}",
       "historyHeading": "Historia statusów ({count})",
       "noHistory": "Brak zapisanych zmian statusów.",
-      "actorLine": "Wykonawca: {actorType} ({actorId})",
+      "actorLine": "Źródło zmiany: {actorType} ({actorId})",
       "reasonLine": "Powód: {reason}",
-      "correlationLine": "Korelacja: {correlationId}",
+      "correlationLine": "ID żądania: {correlationId}",
       "tabsAria": "Zakładki szczegółów zamówienia",
       "tabs": {
         "overview": "Przegląd",
@@ -442,6 +449,18 @@
         "viewShippingDetails": "Dostawa i klient",
         "latestActivityTitle": "Ostatnia zmiana statusu",
         "viewFullHistory": "Pełna historia ({count})"
+      },
+      "systemReasons": {
+        "orderImported": "Zamówienie pobrane z {channel} (status: {status}).",
+        "orderSynced": "Zamówienie zaktualizowane z {channel} (status: {status}).",
+        "syncUpdatedStatus": "Aktualizacja z {channel}: {fromStatus} → {toStatus}.",
+        "conflictReported": "Uwaga: {channel} zgłosił status {incomingStatus}, gdy zamówienie miało już status {existingStatus}.",
+        "shipmentCreated": "Utworzono przesyłkę {shipmentId} ({carrier}).",
+        "shipmentMissingOnAllegro": "Przesyłka nie jest już widoczna w Allegro.",
+        "parcelScannedInTransit": "Przesyłka została zeskanowana przez kuriera (w trasie).",
+        "allPackagesDelivered": "Wszystkie paczki zostały doręczone według kuriera.",
+        "orderCancelledInOpenBase": "Zamówienie anulowane w OpenBase.",
+        "orderBatchCancelledInOpenBase": "Zamówienie anulowane zbiorczo w OpenBase."
       }
     },
     "safety": {
@@ -460,7 +479,8 @@
         "AMOUNT_DISCREPANCY": "Suma zamówienia różni się od rozliczenia płatności z platformy sprzedaży.",
         "ZERO_OR_NEGATIVE_OUTSTANDING": "Wyliczona kwota pozostała do pobrania wynosi 0,00 lub mniej po odjęciu wpłat. Sprawdź status płatności.",
         "INVALID_AMOUNT": "Dane kwoty pobrania są nieprawidłowe lub uszkodzone."
-      }
+      },
+      "compensationFailureDescriptionPlain": "Automatyczne anulowanie przesyłki nie powiodło się. Sprawdź panel przewoźnika przed utworzeniem nowej etykiety."
     },
     "csv": {
       "orderId": "Numer zamówienia",
@@ -475,12 +495,12 @@
       "totalGross": "Kwota brutto",
       "currency": "Waluta",
       "deliveryMethod": "Dostawa",
-      "trackingNumber": "Numer śledzenia",
+      "trackingNumber": "Numer przesyłki",
       "createdAt": "Data zamówienia"
     },
     "wzaPickup": {
       "title": "Zamów podjazd kuriera (Wysyłam z Allegro)",
-      "description": "Wybierz dostępny termin odbioru dla {count} zaznaczonych zamówień.",
+      "description": "Wybierz dostępny termin odbioru dla {count, plural, one {# zaznaczonego zamówienia} other {# zaznaczonych zamówień}}.",
       "loadingProposals": "Pobieranie dostępnych terminów odbioru z Allegro…",
       "noProposals": "Brak dostępnych terminów odbioru dla wybranych przesyłek lub przewoźnik nie obsługuje zamawiania podjazdów.",
       "selectTimeHeading": "Dostępne terminy odbioru",
@@ -499,12 +519,12 @@
     },
     "toasts": {
       "exportedTitle": "Wyeksportowano plik CSV",
-      "exportedDescription": "Zapisano {count} zaznaczonych zamówień.",
+      "exportedDescription": "Zapisano {count, plural, one {# zaznaczone zamówienie} few {# zaznaczone zamówienia} many {# zaznaczonych zamówień} other {# zaznaczonych zamówień}}.",
       "syncStartedTitle": "Rozpoczęto pobieranie zamówień",
       "syncStartedDescription": "Nowe zamówienia pojawią się na liście za chwilę.",
       "syncFailedTitle": "Nie udało się uruchomić pobierania zamówień",
       "batchLabelsPartialTitle": "Wydrukowano część etykiet",
-      "batchLabelsPartialDescription": "Połączono {mergedCount} etykiet PDF. Pominięto {skippedCount} zamówień bez etykiety PDF.",
+      "batchLabelsPartialDescription": "Połączono {mergedCount, plural, one {# etykietę} few {# etykiety} many {# etykiet} other {# etykiet}} PDF. Pominięto {skippedCount, plural, one {# zamówienie} few {# zamówienia} many {# zamówień} other {# zamówień}} bez etykiety PDF.",
       "batchLabelsFailedTitle": "Nie udało się przygotować zbiorczego pliku etykiet"
     },
     "errors": {
@@ -528,19 +548,19 @@
     "toggleSound": "Przełącz sygnały dźwiękowe",
     "queue": {
       "heading": "Kolejka do pakowania",
-      "subtitle": "Zamówienia gotowe do spakowania (Opłacone) lub nadania (Spakowane).",
+      "subtitle": "Zamówienia ze statusem Do realizacji lub Spakowane.",
       "lookupLabel": "Znajdź zamówienie",
       "lookupPlaceholder": "Wpisz numer zamówienia lub nazwisko klienta…",
       "lookupButton": "Szukaj",
-      "lookupReset": "Wyczyść szukanie",
+      "lookupReset": "Wyczyść wyszukiwanie",
       "searching": "Wyszukiwanie zamówienia…",
       "notFoundTitle": "Nie znaleziono zamówienia",
       "notFoundDescription": "Brak zamówienia pasującego do „{query}”. Sprawdź numer zamówienia.",
-      "notPackableNotice": "Zamówienie {externalOrderId} ma status {status}. Pakować i nadawać można tylko zamówienia Opłacone lub Spakowane.",
+      "notPackableNotice": "Zamówienie {externalOrderId} ma status {status}. Pakować i przygotowywać etykiety można tylko dla zamówień Do realizacji lub Spakowane.",
       "refresh": "Odśwież kolejkę",
       "loading": "Wczytywanie kolejki pakowania…",
       "emptyTitle": "Brak zamówień oczekujących na pakowanie",
-      "emptyDescription": "Zamówienia ze statusem Opłacone lub Spakowane pojawią się tutaj.",
+      "emptyDescription": "Zamówienia ze statusem Do realizacji lub Spakowane pojawią się tutaj.",
       "errorTitle": "Nie udało się wczytać kolejki pakowania",
       "selectedBadge": "Wybrane",
       "stageToPack": "Do spakowania",
@@ -556,13 +576,14 @@
       "orderErrorTitle": "Nie udało się wczytać szczegółów zamówienia",
       "itemsSummary": "{items, plural, one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}, {units, plural, one {# sztuka} few {# sztuki} many {# sztuk} other {# sztuki}}",
       "quantityBadge": "Ilość: {quantity}",
-      "markPackedButton": "Oznacz jako Spakowane",
+      "markPackedButton": "Oznacz jako spakowane (bez etykiety)",
       "markingPacked": "Oznaczanie jako Spakowane…",
-      "markPackedHint": "Sprawdź powyższe pozycje i oznacz zamówienie jako Spakowane, gdy będzie gotowe do nadania.",
+      "markPackedHint": "Sprawdź listę produktów i oznacz zamówienie jako spakowane. Etykietę kurierską możesz utworzyć później.",
       "alreadyPackedHint": "Zamówienie jest spakowane i gotowe do nadania przesyłki.",
       "alreadyDispatchedHint": "Zamówienie zostało już wysłane.",
       "noItems": "To zamówienie nie ma zapisanych pozycji.",
-      "printPickingList": "Drukuj listę"
+      "printPickingList": "Drukuj listę",
+      "packedAuditReason": "Spakowane na stanowisku pakowania"
     },
     "dispatch": {
       "heading": "Etykieta i przesyłka",
@@ -581,7 +602,7 @@
       "noCouriersTitle": "Brak aktywnych integracji kurierskich",
       "noCouriersDescription": "Skonfiguruj i aktywuj integrację kurierską (np. InPost) przed tworzeniem etykiet.",
       "courierLoadError": "Nie udało się pobrać listy kurierów: {reason}",
-      "allegroPriorityHint": "Dla zamówień z Allegro system najpierw sprawdzi gotową etykietę w Allegro, a jeśli jej nie ma — utworzy ją przez Wysyłam z Allegro.",
+      "allegroPriorityHint": "Dla zamówień z Allegro najpierw sprawdzana jest gotowa etykieta w Allegro, a jeśli jej nie ma — tworzona przez Wysyłam z Allegro.",
       "courierLabel": "Kurier",
       "fallbackCourierLabel": "Kurier zastępczy (gdy Wysyłam z Allegro nie obsługuje metody)",
       "courierPlaceholder": "Wybierz aktywnego kuriera",
@@ -594,15 +615,15 @@
       "packageOverrideToggle": "Zmień rozmiar lub wagę paczki",
       "wzaLoadingProposals": "Pobieranie opcji dostawy z Wysyłam z Allegro…",
       "wzaMatchedOption": "Usługa WzA: {name} ({carrier})",
-      "wzaSeparateShipmentsHint": "Ten przewoźnik nie obsługuje wielopaków w jednej przesyłce — każda paczka zostanie nadana osobną przesyłką.",
-      "packagesCountSummary": "{count} paczki",
+      "wzaSeparateShipmentsHint": "Ten przewoźnik nie obsługuje przesyłek wielopaczkowych — każda paczka zostanie nadana osobno.",
+      "packagesCountSummary": "{count, plural, one {# paczka} few {# paczki} many {# paczek} other {# paczek}}",
       "packageItemHeading": "Paczka {index}",
       "addPackage": "Dodaj kolejną paczkę",
       "removePackage": "Usuń",
       "packageTypeLabel": "Typ paczki",
       "packageTypes": {
         "PACKAGE": "Paczka",
-        "DOX": "Koperta (DOX)",
+        "DOX": "Koperta / dokumenty",
         "PALLET": "Paleta",
         "OTHER": "Inna"
       },
@@ -618,17 +639,17 @@
       "packageErrorDimension": "Wymiar musi mieścić się w zakresie od 1 do 500 cm.",
       "submitDispatch": "Utwórz / Pobierz etykietę",
       "submittingDispatch": "Tworzenie etykiety…",
-      "retryNetworkDispatch": "Ponów nieudane żądanie",
+      "retryNetworkDispatch": "Ponów próbę",
       "retryNewDispatch": "Spróbuj utworzyć etykietę ponownie",
       "dispatchAccepted": "Przyjęto zlecenie utworzenia etykiety. Oczekiwanie na kuriera…",
       "dispatchProcessing": "Trwa generowanie etykiety (próby: {retryCount})…",
-      "awaitingCourierLabel": "Trwa pobieranie numeru śledzenia i pliku etykiety…",
+      "awaitingCourierLabel": "Trwa pobieranie numeru przesyłki i pliku etykiety…",
       "dispatchProcessed": "Etykieta gotowa do druku",
       "dispatchFailed": "Nie udało się utworzyć etykiety",
       "dispatchTimedOutTitle": "Przewoźnik nie odpowiedział na czas",
       "dispatchTimedOutDescription": "Nie udało się potwierdzić utworzenia etykiety w wyznaczonym czasie. Sprawdź dane przesyłki lub punkt odbioru i spróbuj ponownie.",
       "unknownDispatchError": "Przewoźnik zwrócił błąd bez szczegółowego komunikatu.",
-      "trackingNumber": "Numer śledzenia: {trackingNumber}",
+      "trackingNumber": "Numer przesyłki: {trackingNumber}",
       "trackShipment": "Śledź przesyłkę",
       "openToPrintLabel": "Otwórz do druku (100x150 mm)",
       "downloadLabel": "Pobierz PDF",
@@ -636,12 +657,13 @@
       "labelPending": "Do tej przesyłki nie dołączono pliku etykiety.",
       "idempotencyNote": "Ochrona przed duplikacją: aktywna",
       "packAndDispatchButton": "Spakuj i utwórz etykietę",
-      "nextOrderButton": "Następne zamówienie"
+      "nextOrderButton": "Następne zamówienie",
+      "deliveryServiceFallback": "Usługa dostawy przewoźnika"
     }
   },
   "integrations": {
     "pageTitle": "Integracje",
-    "pageSubtitle": "Konfiguruj konektory marketplace, kurierów i fakturowania z szyfrowaniem poświadczeń AES-256-GCM.",
+    "pageSubtitle": "Połączone konta sprzedażowe, kurierzy i fakturowanie. Dane logowania są przechowywane w zaszyfrowanej formie.",
     "actions": {
       "addIntegration": "Dodaj integrację",
       "refresh": "Odśwież",
@@ -655,12 +677,12 @@
       "deactivateAria": "Dezaktywuj {name}",
       "dismissSyncNotice": "Zamknij powiadomienie o synchronizacji"
     },
-    "syncQueuedNotice": "Zakolejkowano synchronizację zamówień dla „{name}”…",
+    "syncQueuedNotice": "Rozpoczęto pobieranie zamówień dla „{name}”…",
     "syncProcessingNotice": "Trwa synchronizacja zamówień dla „{name}”…",
     "syncCompletedNotice": "Synchronizacja zamówień dla „{name}” zakończona.",
     "syncCounters": "Pobrano: {fetched} · Zapisano: {persisted} · Strony: {pages}",
     "syncFailedTitle": "Synchronizacja zamówień dla „{name}” nie powiodła się",
-    "syncFailedFallback": "Przepływ synchronizacji w tle zakończył się błędem bez szczegółowego komunikatu.",
+    "syncFailedFallback": "Synchronizacja w tle nie powiodła się. Spróbuj ponownie lub sprawdź połączenie.",
     "syncErrorTitle": "Nie udało się uruchomić synchronizacji zamówień",
     "types": {
       "MARKETPLACE": "Marketplace",
@@ -683,13 +705,13 @@
       "linkedTo": "Powiązane z: {name}",
       "parentInactive": "Konto nadrzędne nieaktywne",
       "authAutoRefresh": "Auto-odświeżanie",
-      "authManual": "Token ręczny",
+      "authManual": "Klucz ręczny",
       "authReconnectRequired": "Wymaga ponownego połączenia",
       "emptyTitle": "Brak skonfigurowanych integracji",
       "emptyDescription": "Połącz marketplace (np. Allegro) lub kuriera (np. InPost), aby rozpocząć synchronizację zamówień i przesyłek.",
       "errorTitle": "Nie udało się pobrać integracji",
       "permissionDeniedTitle": "Brak uprawnień do przeglądania integracji",
-      "permissionDeniedDescription": "Twoje obecne poświadczenia nie posiadają uprawnienia integrations:read wymaganego do wyświetlenia konektorów.",
+      "permissionDeniedDescription": "Nie masz uprawnień do podglądu połączonych kont i kurierów. Poproś administratora o dostęp.",
       "columns": {
         "name": "Nazwa",
         "type": "Typ",
@@ -703,8 +725,8 @@
     "form": {
       "createTitle": "Dodaj integrację",
       "editTitle": "Edytuj integrację: {name}",
-      "createDescription": "Poświadczenia są szyfrowane po stronie serwera przed zapisem i nigdy nie są zwracane w postaci jawnej.",
-      "editDescription": "Zaktualizuj ustawienia i status albo zaznacz rotację poświadczeń, aby zastąpić zapisane sekrety.",
+      "createDescription": "Dane logowania są zapisywane w zaszyfrowanej formie i nie są później widoczne.",
+      "editDescription": "Zaktualizuj ustawienia połączenia lub wprowadź nowe dane logowania, jeśli chcesz je zmienić.",
       "nameLabel": "Nazwa integracji",
       "namePlaceholder": "np. Główny sklep Allegro",
       "providerLabel": "Dostawca",
@@ -729,18 +751,18 @@
         "city": "Miasto",
         "countryCode": "Kod kraju",
         "phoneNumber": "Telefon (opcjonalnie)",
-        "email": "Email (opcjonalnie)"
+        "email": "E-mail (opcjonalnie)"
       },
       "customConfigLabel": "Konfiguracja JSON (opcjonalnie)",
-      "credentialsTitle": "Poświadczenia dostawcy",
-      "credentialRotationTitle": "Rotacja poświadczeń",
-      "credentialCreateNotice": "Poświadczenia są szyfrowane algorytmem AES-256-GCM i nigdy nie są odsyłane przez API.",
-      "credentialEditNotice": "Zapisane poświadczenia są zaszyfrowane i niewidoczne w interfejsie. Pozostaw rotację wyłączoną, aby je zachować.",
-      "rotateCredentialsCheckbox": "Zmień (rotuj) zaszyfrowane poświadczenia",
+      "credentialsTitle": "Dane dostępowe",
+      "credentialRotationTitle": "Zmiana danych logowania",
+      "credentialCreateNotice": "Dane dostępowe są przechowywane w zaszyfrowanej formie i nigdy nie są wyświetlane po zapisaniu.",
+      "credentialEditNotice": "Zapisane dane dostępowe są zaszyfrowane i ukryte. Zaznacz opcję zmiany tylko wtedy, gdy chcesz je zastąpić.",
+      "rotateCredentialsCheckbox": "Zastąp zapisane dane logowania",
       "allegro": {
         "oauthTitle": "Autoryzacja Allegro jednym kliknięciem",
-        "oauthDescription": "Połącz bezpiecznie swoje konto Allegro. Tokeny dostępu będą odświeżane automatycznie w tle.",
-        "oauthUiDescription": "Wpisz Client ID i Client Secret swojej aplikacji Allegro poniżej, aby autoryzować konto w przeglądarce. Dane są szyfrowane algorytmem AES-256-GCM.",
+        "oauthDescription": "Połącz bezpiecznie swoje konto Allegro. Połączenie będzie odnawiane automatycznie.",
+        "oauthUiDescription": "Podaj Client ID i Client Secret swojej aplikacji Allegro, aby zalogować się w przeglądarce. Dane są przechowywane w zaszyfrowanej formie.",
         "clientId": "Client ID",
         "clientIdPlaceholder": "Client ID aplikacji Allegro",
         "clientSecret": "Client Secret",
@@ -748,10 +770,10 @@
         "clientAppEditPlaceholder": "Pozostaw puste, aby zachować zapisane",
         "connectButton": "Połącz z Allegro",
         "reconnectButton": "Połącz ponownie z Allegro",
-        "manualToggle": "Zaawansowane: Ręczne wpisanie tokenów",
-        "accessToken": "Token dostępu (Access token)",
-        "refreshToken": "Token odświeżania (Refresh token, opcjonalnie)",
-        "refreshTokenPlaceholder": "Wklej refresh token, aby włączyć automatyczne odnawianie"
+        "manualToggle": "Zaawansowane: wpisz klucze ręcznie",
+        "accessToken": "Klucz dostępu",
+        "refreshToken": "Klucz odświeżania (opcjonalnie)",
+        "refreshTokenPlaceholder": "Wklej klucz odświeżania, aby automatycznie przedłużać dostęp"
       },
       "inpost": {
         "organizationId": "ID organizacji",
@@ -759,13 +781,13 @@
       },
       "wza": {
         "linkedMarketplaceLabel": "Powiązane konto Allegro (Marketplace)",
-        "linkedMarketplaceDescription": "Wysyłam z Allegro pobiera automatycznie autoryzację OAuth2, środowisko oraz domyślne dane nadawcy z Twojego konta Allegro.",
+        "linkedMarketplaceDescription": "Wysyłam z Allegro automatycznie korzysta z połączenia, środowiska i domyślnych danych nadawcy z wybranego konta Allegro.",
         "linkedMarketplacePlaceholder": "Wybierz aktywne konto Allegro",
         "marketplaceAlreadyHasWza": "{name} (ma już aktywne WzA)",
         "noActiveMarketplace": "Najpierw dodaj i połącz aktywne konto Allegro (Marketplace) na tym koncie.",
-        "overridesToggle": "Opcjonalne nadpisanie ustawień z Allegro",
+        "overridesToggle": "Własne ustawienia zamiast domyślnych z Allegro",
         "overridesNotice": "Pozostaw puste, aby korzystać z adresu i ustawień skonfigurowanych w panelu Wysyłam z Allegro.",
-        "senderOverrideTitle": "Nadpisz adres nadawcy (opcjonalnie)",
+        "senderOverrideTitle": "Inny adres nadawcy (opcjonalnie)",
         "senderOverrideDescription": "Wypełnij tylko wtedy, gdy etykiety mają mieć inny adres niż zapisany w książce adresowej Allegro.",
         "useSamePickupAddressLabel": "Adres odbioru kuriera taki sam jak adres nadawcy",
         "pickupAddressTitle": "Domyślny adres odbioru przesyłek (podjazd kuriera)",
@@ -774,24 +796,41 @@
         "codDescription": "Numer IBAN musi być zgodny z rachunkiem bankowym skonfigurowanym w ustawieniach wypłat na Allegro.",
         "codIbanLabel": "Numer rachunku IBAN do pobrań (opcjonalnie)",
         "codOwnerNameLabel": "Właściciel rachunku (opcjonalnie)",
-        "wzaCredentialsIdLabel": "ID własnej umowy kurierskiej (credentialsId, opcjonalnie)",
+        "wzaCredentialsIdLabel": "ID własnej umowy kurierskiej (opcjonalnie)",
         "wzaCredentialsIdPlaceholder": "Pozostaw puste, aby użyć umowy Allegro Standard",
         "textOnLabelTemplateLabel": "Domyślny opis na etykiecie (opcjonalnie)",
         "textOnLabelTemplatePlaceholder": "np. Zamówienie {{orderNumber}}",
         "additionalServicesLabel": "Domyślne usługi dodatkowe (oddzielone przecinkiem, opcjonalnie)",
-        "additionalServicesHint": "Identyfikatory usług dodatkowych (np. sendingAtPoint dla InPost). Walidowane względem opcji zamówienia.",
+        "additionalServicesHint": "Kody usług dodatkowych wymagane przez przewoźnika (sprawdzane względem wybranej metody dostawy).",
         "additionalPropertiesLabel": "Domyślne właściwości przesyłki JSON (opcjonalnie)",
-        "additionalPropertiesHint": "Obiekt klucz-wartość dla właściwości przewoźnika (walidowany względem opcji zamówienia)."
+        "additionalPropertiesHint": "Dodatkowe parametry przesyłki wymagane przez przewoźnika."
       },
-      "baseUrlLabel": "Niestandardowy adres URL API (opcjonalnie)",
+      "baseUrlLabel": "Własny adres serwera dostawcy (opcjonalnie)",
       "baseUrlPlaceholder": "Pozostaw puste, aby użyć domyślnego adresu dostawcy",
-      "webhookSecretLabel": "Sekret webhooka (opcjonalnie)",
+      "webhookSecretLabel": "Klucz weryfikacji webhooka (opcjonalnie)",
       "webhookSecretPlaceholder": "Pozostaw puste, jeśli webhooki nie są podpisane",
-      "customCredentialsLabel": "Poświadczenia JSON",
+      "customCredentialsLabel": "Dane logowania (JSON)",
       "submitErrorTitle": "Nie udało się zapisać integracji",
       "saving": "Zapisywanie…",
       "saveChanges": "Zapisz zmiany",
-      "createSubmit": "Utwórz integrację"
+      "createSubmit": "Utwórz integrację",
+      "authModes": {
+        "oauth2": "Połącz przez konto",
+        "manual": "Wpisz dane ręcznie"
+      },
+      "advancedSettings": "Ustawienia zaawansowane",
+      "connectProvider": "Połącz z {provider}",
+      "reconnectProvider": "Odnów połączenie z {provider}",
+      "passwordKeepPlaceholder": "Pozostaw puste, aby nie zmieniać",
+      "selectPlaceholder": "Wybierz opcję",
+      "selectMarketplacePlaceholder": "Wybierz połączone konto",
+      "noParentIntegration": "Najpierw dodaj aktywne połączenie {provider}.",
+      "stringListPlaceholder": "Jedna wartość w wierszu",
+      "customCredentialsJson": "Dane logowania (JSON)",
+      "customConfigJson": "Ustawienia dodatkowe (JSON)",
+      "customCredentialsPlaceholder": "Pozostaw puste, aby zachować obecne dane",
+      "nameDefaultPlaceholder": "Moja integracja",
+      "authModeAriaLabel": "Metoda logowania"
     },
     "validation": {
       "required": "To pole jest wymagane.",
@@ -800,31 +839,112 @@
       "invalidIban": "Wprowadź poprawny numer IBAN zgodny z rachunkiem wypłat w Allegro.",
       "invalidJson": "Wprowadź poprawną składnię JSON.",
       "jsonNotObject": "Wartość JSON musi być obiektem klucz-wartość.",
-      "jsonEmptyObject": "Obiekt poświadczeń JSON musi zawierać co najmniej jedno pole.",
-      "jsonValuesMustBeStrings": "Wszystkie wartości w obiekcie JSON muszą być tekstami."
+      "jsonEmptyObject": "Wpisz co najmniej jedno pole w danych logowania.",
+      "jsonValuesMustBeStrings": "Wszystkie wartości w obiekcie JSON muszą być tekstami.",
+      "fieldRequired": "Pole „{field}” jest wymagane.",
+      "nameRequired": "Nazwa integracji jest wymagana.",
+      "fieldJsonNotObject": "Pole „{field}” musi być poprawnym obiektem JSON.",
+      "fieldInvalidJson": "Pole „{field}” musi zawierać poprawny JSON.",
+      "credentialsEmptyObject": "Dane logowania (JSON) muszą zawierać co najmniej jedno pole.",
+      "addressRequired": "{field}: nazwa, ulica, numer budynku, kod pocztowy i miasto są wymagane."
     },
     "deactivateDialog": {
       "title": "Dezaktywować integrację?",
-      "description": "Integracja „{name}” zostanie oznaczona jako Nieaktywna, a jej harmonogramy zostaną wyłączone.",
-      "scheduledNote": "Zaplanowane przepływy synchronizacji Temporal dla tej integracji zostaną zatrzymane.",
-      "inflightNote": "Bieżące przepływy synchronizacji w trakcie realizacji zostaną ukończone bezpiecznie.",
+      "description": "Integracja „{name}” zostanie dezaktywowana, a automatyczna synchronizacja zostanie zatrzymana.",
+      "scheduledNote": "Automatyczne pobieranie zamówień i stanów dla tego połączenia zostanie zatrzymane.",
+      "inflightNote": "Trwająca obecnie synchronizacja zostanie bezpiecznie dokończona.",
       "cascadeTitle": "{count, plural, one {# powiązana integracja kurierska również zostanie dezaktywowana:} few {# powiązane integracje kurierskie również zostaną dezaktywowane:} many {# powiązanych integracji kurierskich również zostanie dezaktywowanych:} other {# powiązanej integracji kurierskiej również zostanie dezaktywowanych:}}",
-      "cascadeNote": "Jej ustawienia i poświadczenia zostaną zachowane. Późniejsza reaktywacja tego konta marketplace NIE włączy automatycznie powiązanych kurierów.",
+      "cascadeNote": "Ustawienia i dane dostępowe zostaną zachowane. Ponowne włączenie konta sprzedażowego nie uruchomi automatycznie powiązanych kurierów.",
       "errorTitle": "Nie udało się dezaktywować integracji",
       "submitting": "Dezaktywowanie…",
       "confirm": "Dezaktywuj integrację"
     },
     "oauthCallback": {
       "title": "Łączenie z Allegro",
-      "description": "Kończenie autoryzacji OAuth2 i szyfrowanie poświadczeń…",
+      "description": "Finalizowanie połączenia i zapisywanie danych…",
       "successDescription": "Połączono z Allegro! Przekierowanie do Integracji…",
       "failedTitle": "Autoryzacja Allegro nie powiodła się",
-      "missingParamsError": "Brak kodu autoryzacji lub parametru state z Allegro.",
+      "missingParamsError": "Brak wymaganego potwierdzenia z Allegro. Rozpocznij łączenie ponownie.",
+      "sessionExpiredError": "Twoja sesja wygasła podczas autoryzacji. Zaloguj się ponownie i rozpocznij łączenie od nowa w sekcji Integracje.",
+      "signInAgain": "Zaloguj się ponownie",
       "backToIntegrations": "Wróć do Integracji",
       "retry": "Spróbuj ponownie",
       "connectedToastTitle": "Połączono z Allegro",
       "reconnectedToastTitle": "Ponownie połączono z Allegro",
-      "connectedToastDescription": "Zaszyfrowano poświadczenia OAuth2 i włączono automatyczne odświeżanie tokena."
+      "connectedToastDescription": "Połączenie zostało zapisane w zaszyfrowanej formie i będzie odnawiane automatycznie."
+    },
+    "fields": {
+      "sandbox": {
+        "label": "Tryb testowy (Sandbox)",
+        "description": "Używaj środowiska testowego zamiast prawdziwego sklepu."
+      },
+      "allegroSandbox": {
+        "label": "Użyj Allegro Sandbox",
+        "description": "Połącz z testowym środowiskiem Allegro."
+      },
+      "inpostSandbox": {
+        "label": "Użyj InPost Sandbox",
+        "description": "Połącz z testowym środowiskiem InPost."
+      },
+      "clientId": {
+        "label": "Client ID",
+        "description": "Opcjonalne, jeśli nie ustawiono globalnych danych aplikacji."
+      },
+      "clientSecret": {
+        "label": "Client Secret",
+        "description": "Opcjonalne, jeśli nie ustawiono globalnych danych aplikacji."
+      },
+      "accessToken": {
+        "label": "Klucz dostępu"
+      },
+      "refreshToken": {
+        "label": "Klucz odświeżania"
+      },
+      "webhookSecret": {
+        "label": "Klucz weryfikacji powiadomień"
+      },
+      "baseUrl": {
+        "label": "Własny adres serwera dostawcy"
+      },
+      "token": {
+        "label": "Klucz API InPost (ShipX)"
+      },
+      "organizationId": {
+        "label": "Numer organizacji InPost"
+      },
+      "parentIntegrationId": {
+        "label": "Powiązane konto Allegro"
+      },
+      "senderAddress": {
+        "label": "Adres nadawcy"
+      },
+      "defaultPickupAddress": {
+        "label": "Domyślny adres odbioru przesyłek"
+      },
+      "codIban": {
+        "label": "Numer konta do pobrań (IBAN)"
+      },
+      "codOwnerName": {
+        "label": "Właściciel konta do pobrań"
+      },
+      "wzaCredentialsId": {
+        "label": "ID własnej umowy kurierskiej"
+      },
+      "textOnLabelTemplate": {
+        "label": "Tekst referencyjny na etykiecie"
+      }
+    },
+    "addressFields": {
+      "name": "Imię i nazwisko",
+      "company": "Firma",
+      "street": "Ulica",
+      "buildingNumber": "Nr budynku",
+      "apartmentNumber": "Nr lokalu",
+      "postalCode": "Kod pocztowy",
+      "city": "Miasto",
+      "countryCode": "Kod kraju",
+      "phoneNumber": "Telefon",
+      "email": "E-mail"
     }
   },
   "products": {
@@ -849,7 +969,7 @@
     },
     "toolbar": {
       "pillAll": "Wszystkie",
-      "nearExpiryPill": "Krótki termin (<= 2 mies.)",
+      "nearExpiryPill": "Krótki termin (do 2 mies.)",
       "allStock": "Wszystkie stany",
       "allWarehouses": "Wszystkie magazyny",
       "allChannels": "Wszystkie kanały",
@@ -886,7 +1006,10 @@
       "duplicate": "Duplikuj produkt",
       "archive": "Archiwizuj produkt",
       "restore": "Przywróć produkt",
-      "delete": "Usuń produkt"
+      "delete": "Usuń produkt",
+      "cannotDeleteReservedProduct": "Zwolnij aktywne rezerwacje zamówień przed usunięciem.",
+      "cannotDeleteUsedInSetProduct": "Usuń warianty tego produktu z aktywnych zestawów przed usunięciem.",
+      "cannotDuplicateEmptyProduct": "Dodaj co najmniej jeden wariant przed duplikowaniem."
     },
     "bulk": {
       "groupCatalog": "Katalog i eksport",
@@ -894,28 +1017,34 @@
       "restoreSelected": "Przywróć zaznaczone",
       "noActiveSelected": "Brak zaznaczonych aktywnych produktów",
       "noArchivedSelected": "Brak zaznaczonych zarchiwizowanych produktów",
-      "editSelected": "Edycja zbiorcza (siatka)",
+      "editSelected": "Edycja zbiorcza",
       "receiveDelivery": "Przyjmij dostawę",
       "receiveDeliveryLimit": "Zaznacz maksymalnie {max} aktywnych produktów, aby wstępnie wypełnić jedną dostawę"
     },
     "deleteConfirm": {
       "title": "Usunąć produkt?",
-      "description": "Produkt „{name}” zostanie oznaczony jako usunięty. Produkty z aktywnymi rezerwacjami lub powiązanymi ofertami należy zarchiwizować.",
+      "description": "Produkt „{name}” zostanie usunięty z katalogu.",
+      "variantsWarning": "Ten produkt posiada {count, plural, one {# wariant, który również zostanie usunięty} few {# warianty, które również zostaną usunięte} many {# wariantów, które również zostaną usunięte} other {# wariantu, które również zostaną usunięte}}.",
+      "offersWarning": "{count, plural, one {# powiązana oferta zostanie odłączona od tego produktu. Sama oferta pozostanie w zakładce Oferty oraz na marketplace.} few {# powiązane oferty zostaną odłączone od tego produktu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} many {# powiązanych ofert zostanie odłączonych od tego produktu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} other {# powiązanej oferty zostanie odłączone od tego produktu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.}}",
+      "acknowledgeOffers": "Rozumiem, że {count, plural, one {# powiązana oferta zostanie odłączona} few {# powiązane oferty zostaną odłączone} many {# powiązanych ofert zostanie odłączonych} other {# powiązanej oferty zostanie odłączone}}",
       "confirm": "Usuń",
       "pending": "Usuwanie…",
       "errorTitle": "Nie udało się usunąć produktu"
     },
     "deleteVariantConfirm": {
       "title": "Usunąć wariant?",
-      "description": "Wariant „{name}” ({sku}) zostanie oznaczony jako usunięty. Nie można usunąć ostatniego wariantu produktu ani wariantu z aktywnymi rezerwacjami lub powiązanymi ofertami.",
+      "description": "Wariant „{name}” ({sku}) zostanie usunięty.",
+      "lastVariantWarning": "To jest ostatni wariant tego produktu. Po usunięciu produkt pozostanie w katalogu z 0 wariantami, dopóki nie dodasz nowego.",
+      "offersWarning": "{count, plural, one {# powiązana oferta zostanie odłączona od tego wariantu. Sama oferta pozostanie w zakładce Oferty oraz na marketplace.} few {# powiązane oferty zostaną odłączone od tego wariantu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} many {# powiązanych ofert zostanie odłączonych od tego wariantu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} other {# powiązanej oferty zostanie odłączone od tego wariantu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.}}",
+      "acknowledgeOffers": "Rozumiem, że {count, plural, one {# powiązana oferta zostanie odłączona} few {# powiązane oferty zostaną odłączone} many {# powiązanych ofert zostanie odłączonych} other {# powiązanej oferty zostanie odłączone}}",
       "confirm": "Usuń wariant",
       "pending": "Usuwanie…",
       "errorTitle": "Nie udało się usunąć wariantu"
     },
     "bulkConfirm": {
-      "archiveTitle": "Zarchiwizować {count} zaznaczonych produktów?",
+      "archiveTitle": "Zarchiwizować {count, plural, one {# zaznaczony produkt} few {# zaznaczone produkty} many {# zaznaczonych produktów} other {# zaznaczonych produktów}}?",
       "archiveDescription": "Zarchiwizowane produkty pozostają w historii i można je przywrócić w dowolnym momencie.",
-      "restoreTitle": "Przywrócić {count} zaznaczonych produktów?",
+      "restoreTitle": "Przywrócić {count, plural, one {# zaznaczony produkt} few {# zaznaczone produkty} many {# zaznaczonych produktów} other {# zaznaczonych produktów}}?",
       "restoreDescription": "Przywrócone produkty otrzymają status Aktywny.",
       "pending": "Zapisywanie…",
       "errorTitle": "Nie udało się zaktualizować statusu produktów"
@@ -927,14 +1056,14 @@
       "variantDeletedTitle": "Wariant usunięty",
       "listingLinkedTitle": "Powiązano ofertę marketplace",
       "listingSyncEnqueuedTitle": "Zlecono synchronizację stanu",
-      "listingSyncEnqueuedDescription": "Zakolejkowano wysyłkę stanu dla {count} oferty(ofert).",
+      "listingSyncEnqueuedDescription": "Rozpoczęto aktualizację stanu dla {count, plural, one {# oferty} few {# ofert} many {# ofert} other {# oferty}}.",
       "listingSyncFailedTitle": "Błąd synchronizacji stanu",
       "listingSyncEnabledTitle": "Włączono synchronizację stanu",
-      "listingSyncEnabledDescription": "Synchronizacja stanu z marketplace została zakolejkowana.",
+      "listingSyncEnabledDescription": "Zlecono aktualizację stanu na ofercie.",
       "listingSyncDisabledTitle": "Wyłączono synchronizację stanu",
       "listingSyncToggleFailedTitle": "Nie udało się zmienić ustawienia synchronizacji",
-      "listingUnlinkedTitle": "Oferta została odpięta",
-      "listingUnlinkFailedTitle": "Nie udało się odpiąć oferty",
+      "listingUnlinkedTitle": "Oferta została odłączona",
+      "listingUnlinkFailedTitle": "Nie udało się odłączyć oferty",
       "duplicatedTitle": "Produkt zduplikowany",
       "duplicatedDescription": "Utworzono „{name}” z unikalnym SKU kopii i stanem 0.",
       "duplicateFailedTitle": "Nie udało się zduplikować produktu",
@@ -944,12 +1073,12 @@
       "deletedTitle": "Produkt usunięty",
       "bulkArchivedTitle": "Produkty zarchiwizowane",
       "bulkRestoredTitle": "Produkty przywrócone",
-      "bulkStatusDescription": "Zaktualizowano {count} produkt(ów).",
-      "noWarehouseLevelTitle": "Brak rekordu magazynowego",
-      "noWarehouseLevelDescription": "Otwórz moduł Magazyn lub wybierz magazyn z zainicjowanym stanem.",
+      "bulkStatusDescription": "Zaktualizowano {count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}}.",
+      "noWarehouseLevelTitle": "Brak stanu magazynowego",
+      "noWarehouseLevelDescription": "Otwórz Magazyn lub wybierz magazyn z ustawionym stanem.",
       "stockLoadFailedTitle": "Nie udało się pobrać stanu magazynowego",
       "exportedTitle": "Wyeksportowano CSV",
-      "exportedDescription": "Wyeksportowano {count} zaznaczonych produktów."
+      "exportedDescription": "Wyeksportowano {count, plural, one {# zaznaczony produkt} few {# zaznaczone produkty} many {# zaznaczonych produktów} other {# zaznaczonych produktów}}."
     },
     "errors": {
       "permissionDeniedTitle": "Brak uprawnień",
@@ -958,8 +1087,8 @@
     },
     "bulkEdit": {
       "pageTitle": "Zbiorcza edycja produktów",
-      "pageSubtitle": "Edytuj dane główne produktów lub warianty i stany magazynowe w dynamicznym widoku arkusza.",
-      "backToProducts": "Wróć do Produktów",
+      "pageSubtitle": "Edytuj zaznaczone produkty lub warianty w tabeli i zapisz wszystkie zmiany naraz.",
+      "backToProducts": "Wróć do magazynu",
       "modifiedCount": "Zmodyfikowano {modified} z {total} wierszy",
       "revertAll": "Cofnij wszystko",
       "saveChanges": "Zapisz zmiany ({count})",
@@ -972,17 +1101,17 @@
       "emptyRowsDescription": "Wybrane produkty nie mają aktywnych wariantów.",
       "stockUnavailable": "Brak dostępu do stanów",
       "currentStockMeta": "Obecnie: {onHand} (rezerwacja: {reserved})",
-      "conflictTitle": "Konflikt równoczesnej edycji",
+      "conflictTitle": "Pozycja została zmieniona w innym miejscu",
       "serverValues": "Serwer: {price} {currency} · Stan: {stock}",
       "conflictServerValues": "Serwer: {sku} · {price} {currency} · Stan: {stock}",
       "coreConflictServerValues": "Serwer: {name} · {status}",
-      "acceptServer": "Zastosuj wartości serwera",
+      "acceptServer": "Użyj zapisanych wartości",
       "validationErrorFallback": "Błąd walidacji",
       "rowSaved": "Zapisano",
       "rowDirty": "Zmieniono",
       "revertRow": "Cofnij",
       "rowClean": "Bez zmian",
-      "confirmTitle": "Zapisać {count} zmodyfikowanych wierszy?",
+      "confirmTitle": "Zapisać zmiany w {count, plural, one {# wierszu} other {# wierszach}}?",
       "confirmDescription": "Zaktualizowane dane katalogowe oraz lokalne stany magazynowe zostaną zapisane bezpiecznie.",
       "confirmSubmit": "Zapisz zmiany",
       "confirmPending": "Zapisywanie…",
@@ -1000,11 +1129,11 @@
       "columnSku": "SKU",
       "columnEan": "EAN",
       "columnPrice": "Cena (brutto)",
-      "columnStock": "Stan (MAIN)",
+      "columnStock": "Na magazynie",
       "variantCountSubtitle": "{count, plural, one {# wariant} few {# warianty} other {# wariantów}}",
       "wasStock": "było: {count}",
       "stockReasonLabel": "Powód korekty stanu (opcjonalnie)",
-      "stockReasonPlaceholder": "Zbiorcza edycja arkuszowa",
+      "stockReasonPlaceholder": "Edycja zbiorcza",
       "fields": {
         "productName": "Nazwa produktu",
         "category": "Kategoria",
@@ -1015,7 +1144,6 @@
         "variantName": "Nazwa wariantu",
         "vatRate": "VAT (%)",
         "purchasePrice": "Cena zakupu",
-        "safetyStock": "Zapas bezpieczeństwa",
         "minStockAlert": "Alert min. stanu"
       },
       "columns": {
@@ -1024,7 +1152,7 @@
         "ean": "EAN",
         "priceGross": "Cena (brutto)",
         "currency": "Waluta",
-        "stock": "Stan (na stanie)",
+        "stock": "Na magazynie",
         "status": "Status wiersza"
       },
       "validation": {
@@ -1037,9 +1165,8 @@
         "currencyInvalid": "Podaj 3-literowy kod waluty.",
         "vatInvalid": "Stawka VAT musi wynosić od 0 do 100.",
         "purchasePriceInvalid": "Cena zakupu musi wynosić co najmniej 0.",
-        "stockInvalid": "Stan musi być liczbą całkowitą >= 0.",
-        "safetyStockInvalid": "Zapas bezpieczeństwa musi być liczbą całkowitą >= 0.",
-        "minStockAlertInvalid": "Alert min. stanu musi być liczbą całkowitą >= 0."
+        "stockInvalid": "Stan musi być liczbą całkowitą równą 0 lub większą.",
+        "minStockAlertInvalid": "Próg niskiego stanu musi być liczbą całkowitą równą 0 lub większą."
       }
     },
     "lowStockOnly": "Tylko niskie / zerowe stany",
@@ -1050,7 +1177,7 @@
       "product": "Produkt",
       "sku": "Główne SKU",
       "price": "Cena (brutto)",
-      "onHand": "Na stanie",
+      "onHand": "Na magazynie",
       "reserved": "Zarezerwowane",
       "sellable": "Dostępne",
       "listings": "Kanały",
@@ -1060,7 +1187,7 @@
     "form": {
       "title": "Utwórz produkt",
       "description": "Utwórz bazę produktu z początkowym wariantem sprzedażowym oraz opcjonalnym stanem początkowym.",
-      "coreSection": "Dane produktu (rdzeń)",
+      "coreSection": "Podstawowe informacje",
       "name": "Nazwa produktu",
       "category": "Kategoria (opcjonalnie)",
       "descriptionLabel": "Opis (opcjonalnie)",
@@ -1071,11 +1198,12 @@
       "removeVariant": "Usuń wariant",
       "defaultVariantPlaceholder": "Domyślny",
       "sku": "SKU",
+      "regenerateSku": "Wygeneruj SKU z nazwy",
       "ean": "EAN (opcjonalnie)",
       "variantName": "Nazwa wariantu",
       "priceGross": "Cena brutto",
       "currency": "Waluta",
-      "initialStock": "Stan początkowy (bilans otwarcia)",
+      "initialStock": "Stan początkowy",
       "initialStockExpiresAt": "Data ważności stanu początkowego (opcjonalnie)",
       "submit": "Utwórz produkt",
       "submitting": "Tworzenie…"
@@ -1083,6 +1211,9 @@
     "variantForm": {
       "createTitle": "Dodaj wariant",
       "createDescription": "Dodaj nowy wariant sprzedażowy do produktu „{productName}”.",
+      "duplicateTitle": "Duplikuj wariant",
+      "duplicateDescription": "{productName} · {variantName}",
+      "duplicateSubmit": "Utwórz wariant",
       "editTitle": "Edytuj wariant",
       "editDescription": "Zaktualizuj wariant {sku} dla produktu „{productName}”.",
       "namePlaceholder": "np. Czarny / M",
@@ -1092,13 +1223,13 @@
       "estimatedMarginSummary": "Szacowany zysk: {profit} / szt. · Marża: {margin}",
       "currencyLabel": "Waluta",
       "vatRateLabel": "VAT (%)",
-      "initialStockHint": "Zapisywany jako ruch OPENING_BALANCE bezpośrednio dla wariantu.",
+      "initialStockHint": "Zostanie zapisane jako stan początkowy w historii zmian stanu.",
       "createSubmit": "Dodaj wariant",
       "creating": "Dodawanie…"
     },
     "variantParameters": {
       "heading": "Parametry opcjonalne",
-      "hint": "Dodaj dowolne parametry KLUCZ -> NAZWA -> WARTOŚĆ dopasowane do tego wariantu (domyślnie puste).",
+      "hint": "Dodaj parametry opisujące ten wariant (np. kolor, rozmiar, materiał).",
       "addButton": "Dodaj parametr",
       "empty": "Nie dodano jeszcze własnych parametrów.",
       "removeAria": "Usuń parametr",
@@ -1137,16 +1268,17 @@
       "addVariant": "Dodaj wariant",
       "openProductDetails": "Szczegóły produktu",
       "connectOffer": "Powiąż ofertę",
+      "duplicateVariant": "Duplikuj wariant",
       "connectOfferAria": "Powiąż ofertę z wariantem {sku}",
       "deleteVariant": "Usuń wariant",
       "deleteVariantAria": "Usuń wariant {sku}",
       "offersDrawerTitle": "Powiązane oferty dla {sku}",
       "adjustStockAria": "Koryguj stan wariantu {sku}",
+      "emptyVariants": "Ten produkt nie ma jeszcze żadnych wariantów. Dodaj wariant, aby zarządzać stanem, cenami i ofertami.",
       "cannotDeleteLastVariant": "Produkt musi posiadać co najmniej jeden wariant.",
       "cannotDeleteReservedVariant": "Zwolnij aktywne rezerwacje zamówień przed usunięciem.",
-      "cannotDeleteLinkedVariant": "Odepnij powiązane oferty marketplace przed usunięciem.",
+      "cannotDeleteLinkedVariant": "Odłącz powiązane oferty przed usunięciem wariantu.",
       "variantDetailTabsAria": "Sekcje szczegółów wariantu",
-      "openVariantWorkspace": "Otwórz w widoku szczegółów",
       "tabs": {
         "offers": "Oferty ({count})",
         "stock": "Stan i historia",
@@ -1156,15 +1288,15 @@
       "columns": {
         "variant": "Wariant",
         "price": "Cena",
-        "stock": "Stan (Fiz. / Rez. / Dost.)",
+        "stock": "Na magazynie / Rez. / Dost.",
         "offers": "Oferty",
         "actions": "Akcje"
       },
       "costMarginSubline": "Koszt: {cost} · {margin}"
     },
     "detail": {
-      "productCoreSubtitle": "Kontener główny produktu",
-      "hideProductCore": "Ukryj dane produktu",
+      "productCoreSubtitle": "Wspólne dane produktu",
+      "hideProductCore": "Zwiń dane produktu",
       "variants": "Warianty",
       "listings": "Powiązane oferty",
       "linkOffer": "Powiąż ofertę marketplace",
@@ -1174,12 +1306,12 @@
       "linkSubmit": "Powiąż ofertę",
       "noListings": "Brak ofert powiązanych z tym wariantem.",
       "syncNow": "Synchronizuj stan",
-      "unlink": "Odepnij",
-      "unlinking": "Odpinanie…",
-      "unlinkConfirmTitle": "Odpiąć ofertę marketplace?",
+      "unlink": "Odłącz",
+      "unlinking": "Odłączanie…",
+      "unlinkConfirmTitle": "Odłączyć ofertę?",
       "unlinkConfirmDescription": "Oferta #{offerId} zostanie odłączona od tego wariantu. Automatyczna synchronizacja stanu dla tej oferty zostanie zatrzymana.",
       "editProduct": "Edytuj",
-      "editProductHeading": "Edycja danych produktu",
+      "editProductHeading": "Edytuj dane produktu",
       "editVariantHeading": "Edycja wariantu",
       "editVariantButton": "Edytuj wariant {sku}",
       "save": "Zapisz zmiany",
@@ -1191,9 +1323,9 @@
       "stockHeading": "Stan magazynowy",
       "orderReservations": "Rezerwacje zamówień",
       "noReservations": "Brak aktywnych rezerwacji zamówień.",
-      "movementHistory": "Historia ruchów",
+      "movementHistory": "Historia zmian stanu",
       "hideMovementHistory": "Ukryj historię",
-      "noMovements": "Brak zarejestrowanych ruchów magazynowych.",
+      "noMovements": "Brak zmian stanu.",
       "openOnMarketplace": "Otwórz ofertę na marketplace",
       "lastSynced": "Ostatnia synchr.: {date}",
       "syncPending": "Oczekuje",
@@ -1218,7 +1350,11 @@
         "stock": "Stan i historia",
         "offers": "Powiązane oferty ({count})",
         "sets": "Zestawy ({count})"
-      }
+      },
+      "productActionsAria": "Akcje produktu",
+      "variantActionsAria": "Akcje wariantu",
+      "filterVariantsPlaceholder": "Filtruj warianty…",
+      "unsavedVariantConfirm": "Masz niezapisane zmiany w tym wariancie. Odrzucić je?"
     },
     "setsTab": {
       "heading": "Zestawy zawierające ten wariant",
@@ -1247,15 +1383,34 @@
         "OPENING_BALANCE": "Stan początkowy",
         "ADJUSTMENT": "Korekta",
         "RESERVATION": "Rezerwacja",
-        "RELEASE": "Zwolnienie",
+        "RELEASE": "Zwolnienie rezerwacji",
         "DISPATCH": "Wydanie",
         "RETURN": "Zwrot"
       },
       "references": {
-        "MANUAL": "Ręczna",
+        "MANUAL": "Ręcznie",
         "ORDER": "Zamówienie",
         "IMPORT": "Import",
         "DELIVERY": "Dostawa"
+      },
+      "systemReasons": {
+        "deliveryReceived": "Przyjęcie dostawy {number}",
+        "deliveryFromDraft": "Przyjęcie dostawy {number} (z planowanej {draftNumber})",
+        "deliveryEdited": "Edycja dostawy {number}",
+        "deliveryEditedLineAdded": "Edycja dostawy {number} (dodano pozycję)",
+        "deliveryEditedLineRemoved": "Edycja dostawy {number} (usunięto pozycję)",
+        "deliveryDeleted": "Usunięcie dostawy {number}",
+        "openingBalanceProduct": "Stan początkowy przy tworzeniu produktu",
+        "openingBalanceVariant": "Stan początkowy przy tworzeniu wariantu",
+        "spreadsheetBulkEdit": "Edycja zbiorcza",
+        "openingBalanceFromOffer": "Stan początkowy pobrany z oferty {offerId}",
+        "initialStockFromAllegroOffer": "Stan początkowy pobrany z oferty Allegro {offerId}",
+        "inboundOrderCancelled": "Anulowanie zamówienia w serwisie sprzedaży.",
+        "orderReservation": "Rezerwacja do zamówienia ({orderId})",
+        "orderReservationSet": "Rezerwacja do zamówienia ({orderId}, zestaw {bundleSku})",
+        "orderDispatched": "Wydanie do zamówienia ({orderId})",
+        "orderQuantityReduction": "Zmniejszenie ilości w zamówieniu ({orderId})",
+        "orderItemVariantReassignment": "Zmiana wariantu w zamówieniu ({orderId})"
       }
     },
     "offerPicker": {
@@ -1266,21 +1421,21 @@
       "showInactive": "Pokaż zakończone i nieaktywne",
       "linkedTo": "Powiązana z: {name}",
       "alreadyLinkedThisVariant": "Ten wariant",
-      "ineligibleSelectedNotice": "Część zaznaczonych ofert ({count}) jest już powiązana lub nieaktywna i nie zostanie wysłana.",
+      "ineligibleSelectedNotice": "Część zaznaczonych ofert ({count}) jest już powiązana lub nieaktywna i zostanie pominięta.",
       "emptyTitle": "Nie pobrano jeszcze ofert dla tej integracji.",
-      "emptyHint": "Najpierw pobierz oferty z Allegro w zakładce Oferty.",
+      "emptyHint": "Najpierw pobierz oferty w zakładce Oferty.",
       "allLinkedTitle": "Wszystkie pobrane oferty są już powiązane.",
       "allLinkedHint": "Włącz „Pokaż też powiązane”, aby zobaczyć istniejące powiązania.",
       "showLinkedButton": "Pokaż powiązane oferty",
       "noMatchesTitle": "Brak pasujących ofert.",
       "openOffers": "Przejdź do Ofert",
       "summaryTitle": "Wybrane oferty",
-      "selectedCount": "Wybrano {count} ofert(y)",
+      "selectedCount": "Wybrano: {count}",
       "linkSelectedButton": "Powiąż wybrane ({count})",
-      "initSourceLabel": "Zainicjuj lokalny stan na podstawie jednej oferty",
-      "initSkipOption": "Nie inicjuj stanu magazynowego",
-      "channelStock": "Stan na Allegro: {count}",
-      "channelStockShort": "Allegro: {count}",
+      "initSourceLabel": "Ustaw stan na magazynie na podstawie wybranej oferty",
+      "initSkipOption": "Nie zmieniaj stanu w magazynie",
+      "channelStock": "Stan w ofercie: {count}",
+      "channelStockShort": "W ofercie: {count}",
       "loadMore": "Załaduj więcej ofert",
       "publicationStatus": {
         "ACTIVE": "Aktywna",
@@ -1298,19 +1453,19 @@
     },
     "expiry": {
       "expiryDateLabel": "Data ważności (opcjonalnie)",
-      "expiryDateHint": "Opcjonalnie. Sprzedaż zdejmuje najpierw najbliższy ważny termin (FEFO); ręczne korekty najpierw czyszczą przeterminowane partie.",
+      "expiryDateHint": "Opcjonalnie. Przy sprzedaży w pierwszej kolejności wydawane są produkty z najkrótszą datą ważności; korekty zmniejszające stan najpierw usuwają przeterminowane partie.",
       "clearExpiryAria": "Wyczyść datę ważności",
       "expiresBadge": "Ważne: {date}",
       "expiredBadge": "Przeterminowane: {date}",
       "quantityShort": "{count} szt.",
       "catalogAlertTitle": "Część produktów zbliża się do daty ważności lub jest przeterminowana",
-      "catalogAlertDescription": "{productsCount, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} ({variantsCount, plural, one {# wariant} few {# warianty} many {# wariantów} other {# wariantu}}) ma stan z terminem ważności <= 2 miesiące lub po terminie.",
+      "catalogAlertDescription": "Krótki termin ważności (do 2 miesięcy lub po terminie): {productsCount, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktów}} ({variantsCount, plural, one {# wariant} few {# warianty} many {# wariantów} other {# wariantów}}).",
       "catalogAlertApplyFilter": "Pokaż z krótkim terminem",
       "catalogAlertClearFilter": "Pokaż wszystkie produkty",
       "productAlertTitle": "Ten produkt ma stan z krótkim terminem ważności lub po terminie",
       "productAlertDescription": "{quantity} szt. traci ważność w ciągu 2 miesięcy lub jest już po terminie.",
-      "lotsHeading": "Aktywne partie dostaw (FEFO)",
-      "fefoOrderHint": "Sprzedaż zdejmuje najbliższy ważny termin; korekty ręczne czyszczą najpierw przeterminowane",
+      "lotsHeading": "Aktywne partie dostaw",
+      "fefoOrderHint": "Przy sprzedaży najpierw wydawane są ważne partie z najbliższą datą ważności; ręczne korekty w dół najpierw zmniejszają partie przeterminowane.",
       "noActiveLots": "Brak aktywnych partii magazynowych.",
       "nextFefoBadge": "#1 · Następna do wysyłki",
       "skippedOnSalesBadge": "Pomijana w sprzedaży",
@@ -1344,12 +1499,12 @@
         "save": "Zapisz zmiany",
         "saving": "Zapisywanie…"
       },
-      "inheritedLotLabel": "Odziedziczony stan początkowy (migracja)",
+      "inheritedLotLabel": "Początkowy stan magazynu",
       "inheritedLotHint": "Przybliżona data ze stanu magazynowego ({date}); nie jest potwierdzoną datą dostawy.",
       "noExpiry": "Bez daty ważności",
       "lotRemaining": "{remaining} / {initial} szt.",
       "plannedIncomingHeading": "Planowane dostawy: +{count} szt.",
-      "plannedDeliveryBadge": "Szkic {number}"
+      "plannedDeliveryBadge": "Planowana {number}"
     },
     "stockCap": {
       "title": "Limit ilości na ofercie",
@@ -1364,7 +1519,7 @@
       "saving": "Zapisywanie…",
       "savedToastTitle": "Zapisano limit ilości na ofercie",
       "removedToastTitle": "Usunięto limit ilości na ofercie",
-      "syncEnqueuedHint": "Synchronizacja stanu z marketplace została zakolejkowana.",
+      "syncEnqueuedHint": "Zlecono aktualizację stanu na ofercie.",
       "syncDisabledWarning": "Synchronizacja stanu jest obecnie wyłączona dla tej oferty. Limit zostanie zapisany, ale nie trafi na marketplace, dopóki nie włączysz synchronizacji.",
       "syncDisabledToastHint": "Włącz synchronizację stanu na tej ofercie, aby wysłać zaktualizowaną ilość na marketplace.",
       "saveFailedTitle": "Nie udało się zapisać limitu ilości",
@@ -1376,21 +1531,21 @@
     "expiryFilter": {
       "label": "Termin ważności",
       "ALL": "Wszystkie terminy",
-      "NEAR_EXPIRY": "Krótki termin (<= 30 dni)",
+      "NEAR_EXPIRY": "Krótki termin (do 30 dni)",
       "EXPIRED": "Przeterminowane",
       "WITH_EXPIRY": "Z terminem ważności",
       "NO_EXPIRY": "Bez terminu ważności"
     },
     "variantsTable": {
       "caption": "Tabela wariantów magazynowych",
-      "belowMinBadge": "Min. {min}",
+      "belowMinBadge": "Niski stan (poniżej {min})",
       "sellableCount": "{count} dost.",
       "stockBreakdown": "Stan {onHand} · Rez. {reserved}",
       "plannedIncoming": "+{count} planowane",
       "soldCount": "{count} sprzed.",
       "outOfStockLabel": "Brak na stanie",
       "daysLeft": "~{days} dni zapasu",
-      "offersCount": "{count} ofert",
+      "offersCount": "{count, plural, one {# oferta} few {# oferty} many {# ofert} other {# oferty}}",
       "planDeliveryAction": "Zaplanuj dostawę",
       "columns": {
         "variant": "Wariant",
@@ -1403,7 +1558,7 @@
   },
   "marketplaceOffers": {
     "pageTitle": "Oferty",
-    "pageSubtitle": "Pobieraj aktywne oferty z Allegro i paruj je automatycznie lub ręcznie z wariantami w katalogu OpenBase.",
+    "pageSubtitle": "Pobieraj aktywne oferty z kanałów sprzedaży i łącz je automatycznie lub ręcznie z produktami.",
     "fetchButton": "Pobierz oferty",
     "fetching": "Pobieranie…",
     "autoPairButton": "Powiąż automatycznie",
@@ -1415,10 +1570,10 @@
     "summaryLinked": "Powiązane",
     "summaryUnlinked": "Niepowiązane",
     "emptyTitle": "Brak pobranych ofert",
-    "emptyDescription": "Kliknij „Pobierz oferty”, aby wczytać aktywne aukcje z podpiętego marketplace.",
+    "emptyDescription": "Kliknij „Pobierz oferty”, aby wczytać aktywne oferty z połączonego konta.",
     "loadMore": "Załaduj więcej",
     "pairButton": "Powiąż",
-    "unpairButton": "Odepnij",
+    "unpairButton": "Odłącz",
     "stockCap": {
       "badge": "Limit: maks. {max}",
       "setAction": "Ustaw limit ilości",
@@ -1462,7 +1617,7 @@
     "table": {
       "caption": "Tabela ofert marketplace",
       "notLinked": "Niepowiązana",
-      "syncedStock": "Zsynch.: {stock}",
+      "syncedStock": "Wysłano: {stock}",
       "costLabel": "Koszt: {cost}",
       "setCostLabel": "Koszt zestawu: {cost}",
       "marginTooltip": "Szacowana marża brutto przed prowizją marketplace i wysyłką.",
@@ -1480,19 +1635,19 @@
       "viewDetails": "Szczegóły oferty",
       "viewLinkedProduct": "Przejdź do produktu",
       "openOnMarketplace": "Otwórz na marketplace",
-      "unlinkOffer": "Odepnij ofertę",
+      "unlinkOffer": "Odłącz ofertę",
       "disabledNotLinked": "Najpierw powiąż ofertę z produktem",
       "disabledSyncOff": "Synchronizacja stanu jest wyłączona",
-      "disabledArchived": "Zarchiwizowanych ofert nie można parować ani synchronizować"
+      "disabledArchived": "Zarchiwizowanych ofert nie można powiązać ani synchronizować"
     },
     "bulk": {
-      "groupPairing": "Parowanie i eksport",
+      "groupPairing": "Łączenie i eksport",
       "editSelected": "Edytuj zbiorczo",
-      "autoPairSelected": "Paruj zaznaczone",
+      "autoPairSelected": "Powiąż automatycznie",
       "createProductsSelected": "Utwórz produkty dla niepowiązanych",
       "syncStockSelected": "Synchronizuj zaznaczone oferty",
       "pairSelected": "Powiąż z produktem ({count})",
-      "unlinkSelected": "Odepnij zaznaczone ({count})",
+      "unlinkSelected": "Odłącz zaznaczone ({count})",
       "noUnlinkedSelected": "Zaznacz co najmniej jedną niepowiązaną ofertę",
       "noLinkedSelected": "Zaznacz co najmniej jedną powiązaną ofertę",
       "noSyncableSelected": "Zaznacz powiązane oferty z włączoną synchronizacją"
@@ -1513,7 +1668,7 @@
       "noCapPlaceholder": "Bez limitu",
       "conflictTitle": "Oferta została zmieniona w innym miejscu",
       "confirmTitle": "Zapisać zmiany w ofertach?",
-      "confirmDescription": "Zastosować zmiany dla {count} zmodyfikowanych ofert?",
+      "confirmDescription": "Zastosować zmiany w {count, plural, one {# zmodyfikowanej ofercie} other {# zmodyfikowanych ofertach}}?",
       "confirmSubmit": "Zapisz zmiany",
       "saveFailedTitle": "Nie udało się zapisać zmian w ofertach",
       "savedToastTitle": "Zaktualizowano oferty",
@@ -1523,7 +1678,7 @@
         "maxStock": "Maks. publikowany stan"
       },
       "validation": {
-        "maxStockInvalid": "Maksymalny stan musi być liczbą całkowitą >= 1."
+        "maxStockInvalid": "Maksymalna ilość musi być liczbą całkowitą (co najmniej 1)."
       }
     },
     "detail": {
@@ -1536,17 +1691,17 @@
       "syncVersion": "Wersja",
       "lastSyncedAt": "Ostatnia synchronizacja",
       "notLinkedHint": "Ta oferta nie jest jeszcze powiązana z żadnym wariantem w katalogu OpenBase.",
-      "rawPayloadLabel": "Surowe dane z marketplace"
+      "rawPayloadLabel": "Oryginalne dane oferty"
     },
     "syncProgress": {
       "startedTitle": "Rozpoczęto pobieranie ofert",
       "startedDescription": "Pobieranie aktywnych ofert z {integration}…",
       "completedTitle": "Pobieranie ofert zakończone",
-      "completedDescription": "Odświeżono {count} ofert z marketplace.",
+      "completedDescription": "Odświeżono {count, plural, one {# ofertę} few {# oferty} many {# ofert} other {# ofert}}.",
       "completedEmptyTitle": "Pobieranie ofert zakończone",
       "completedEmptyDescription": "Połączono poprawnie, ale marketplace nie zwrócił żadnych aktywnych ofert.",
       "failedTitle": "Błąd pobierania ofert",
-      "failedFallback": "Synchronizacja ofert nie powiodła się. Sprawdź poświadczenia integracji i logi workera.",
+      "failedFallback": "Nie udało się pobrać ofert. Sprawdź połączenie i dane logowania konta sprzedażowego.",
       "pollErrorTitle": "Nie udało się pobrać statusu synchronizacji ofert",
       "counters": "Pobrano: {fetched} · Przetworzono: {processed} · Błędy: {failed}",
       "status": {
@@ -1557,32 +1712,32 @@
       }
     },
     "unpairConfirm": {
-      "singleTitle": "Odpiąć ofertę marketplace?",
-      "singleDescription": "Oferta #{offerId} zostanie odpięta od wariantu OpenBase. Stany magazynowe nie ulegną zmianie.",
-      "bulkTitle": "Odpiąć {count} zaznaczonych ofert?",
-      "bulkDescription": "{count} powiązanych ofert zostanie odpiętych od wariantów OpenBase. Stany magazynowe nie ulegną zmianie.",
-      "confirm": "Odepnij",
-      "pending": "Odpinanie…",
+      "singleTitle": "Odłączyć ofertę?",
+      "singleDescription": "Oferta #{offerId} zostanie odłączona od wariantu OpenBase. Stany magazynowe nie ulegną zmianie.",
+      "bulkTitle": "Odłączyć {count, plural, one {# zaznaczoną ofertę} few {# zaznaczone oferty} many {# zaznaczonych ofert} other {# zaznaczonych ofert}}?",
+      "bulkDescription": "{count, plural, one {# powiązana oferta zostanie odłączona} few {# powiązane oferty zostaną odłączone} many {# powiązanych ofert zostanie odłączonych} other {# powiązanych ofert zostanie odłączonych}} od wariantów OpenBase. Stany magazynowe nie ulegną zmianie.",
+      "confirm": "Odłącz",
+      "pending": "Odłączanie…",
       "errorTitle": "Nie udało się odpiąć oferty"
     },
     "toasts": {
       "pairedTitle": "Powiązano ofertę z produktem",
-      "bulkPairedTitle": "Zakończono parowanie ofert",
+      "bulkPairedTitle": "Zakończono łączenie ofert",
       "bulkPairedDescription": "Powiązano: {linked}, już powiązane: {alreadyLinked}, konflikty: {conflicts}, błędy: {failed}.",
       "stockSyncEnqueuedTitle": "Zlecono synchronizację stanu",
-      "stockSyncEnqueuedDescription": "Zakolejkowano synchronizację stanu dla {count} zaznaczonych ofert.",
+      "stockSyncEnqueuedDescription": "Rozpoczęto aktualizację stanu dla {count, plural, one {# zaznaczonej oferty} other {# zaznaczonych ofert}}.",
       "stockSyncFailedTitle": "Błąd synchronizacji stanu",
       "syncEnabledTitle": "Włączono synchronizację stanu",
-      "syncEnabledDescription": "Synchronizacja stanu z marketplace została zakolejkowana.",
+      "syncEnabledDescription": "Zlecono aktualizację stanu na ofercie.",
       "syncDisabledTitle": "Wyłączono synchronizację stanu",
       "syncToggleFailedTitle": "Nie udało się zmienić ustawienia synchronizacji",
-      "unpairedTitle": "Oferta została odpięta",
-      "bulkUnpairedTitle": "Oferty zostały odpięte",
-      "bulkUnpairedDescription": "Odpięto {unpaired}, pominięto {skipped}.",
-      "autoPairCompletedTitle": "Automatyczne parowanie zakończone",
+      "unpairedTitle": "Oferta została odłączona",
+      "bulkUnpairedTitle": "Oferty zostały odłączone",
+      "bulkUnpairedDescription": "Odłączono {unpaired}, pominięto {skipped}.",
+      "autoPairCompletedTitle": "Automatyczne łączenie zakończone",
       "autoPairCompletedDescription": "Powiązano lub utworzono {linked}, konflikty: {conflicts}.",
       "exportedTitle": "Wyeksportowano CSV",
-      "exportedDescription": "Wyeksportowano {count} zaznaczonych ofert."
+      "exportedDescription": "Wyeksportowano {count, plural, one {# zaznaczoną ofertę} few {# zaznaczone oferty} many {# zaznaczonych ofert} other {# zaznaczonych ofert}}."
     },
     "errors": {
       "permissionDeniedTitle": "Brak uprawnień",
@@ -1591,7 +1746,7 @@
     "pairDialog": {
       "title": "Powiąż ofertę z wariantem katalogu",
       "description": "Wybierz wariant z katalogu OpenBase, aby powiązać go z wybraną ofertą.",
-      "bulkTitle": "Powiąż {count} ofert z wariantem katalogu",
+      "bulkTitle": "Powiąż {count, plural, one {# ofertę} few {# oferty} many {# ofert} other {# ofert}} z produktem",
       "bulkSummary": "{unlinked} niepowiązanych, {linked} już powiązanych.",
       "alreadyLinkedBadge": "Już powiązany",
       "alreadyLinkedNotice": "Ten wariant jest już powiązany z wybraną ofertą.",
@@ -1602,23 +1757,23 @@
       "emptyTitle": "Brak produktów w katalogu.",
       "noMatchesTitle": "Brak pasujących produktów lub wariantów.",
       "loadMoreVariants": "Załaduj więcej produktów",
-      "initSourceLabel": "Zainicjuj lokalny stan z jednej wybranej oferty",
-      "initSkipOption": "Nie inicjuj lokalnego stanu",
-      "confirmBulk": "Powiąż {count} ofert(y)",
+      "initSourceLabel": "Ustaw stan na magazynie na podstawie jednej wybranej oferty",
+      "initSkipOption": "Nie zmieniaj stanu w magazynie",
+      "confirmBulk": "Powiąż ({count})",
       "searchPlaceholder": "Szukaj produktów OpenBase po nazwie, SKU lub EAN…",
       "syncStock": "Włącz automatyczną synchronizację stanów",
-      "initializeLocalStock": "Zainicjuj lokalny stan ze stanu oferty ({count} szt.)",
-      "initializeLocalStockWarning": "Ustawia początkowy stan magazynowy (tylko gdy aktualny stan wynosi 0 i brak wcześniejszych ruchów magazynowych). Potwierdź, że odpowiada to fizycznemu zapasowi.",
+      "initializeLocalStock": "Ustaw stan na magazynie ze stanu oferty ({count} szt.)",
+      "initializeLocalStockWarning": "Ustawia początkowy stan magazynowy (tylko gdy aktualny stan wynosi 0 i brak wcześniejszych zmian stanu). Upewnij się, że odpowiada to faktycznemu stanowi w magazynie.",
       "pairSubmit": "Powiąż wariant",
-      "pairing": "Parowanie…"
+      "pairing": "Łączenie…"
     },
     "autoPairDialog": {
-      "title": "Automatyczne parowanie ofert",
-      "description": "Dopasuj niepowiązane oferty do wariantów OpenBase na podstawie jednoznacznych reguł 1:1.",
+      "title": "Automatyczne łączenie ofert",
+      "description": "Dopasuj niepowiązane oferty do produktów i wariantów po dokładnie takim samym SKU lub kodzie EAN.",
       "scopeSelected": "Zaznaczone: {count}",
       "scopeAllUnlinked": "Wszystkie niepowiązane",
-      "matchBySku": "Dopasuj dokładne SKU (externalSku = variant.sku)",
-      "matchByEan": "Dopasuj jednoznaczne 1:1 EAN",
+      "matchBySku": "Dopasuj po dokładnym SKU",
+      "matchByEan": "Dopasuj po dokładnym kodzie EAN",
       "createMissing": "Utwórz brakujące produkty dla niedopasowanych ofert",
       "initializeLocalStock": "Ustaw stan początkowy w magazynie na podstawie stanu z oferty",
       "syncStock": "Włącz automatyczną synchronizację stanów dla powiązanych ofert",
@@ -1626,8 +1781,8 @@
       "resultSkipped": "Pominięto",
       "resultUnmatched": "Niedopasowane",
       "resultConflicts": "Konflikty",
-      "run": "Uruchom parowanie",
-      "running": "Parowanie…"
+      "run": "Uruchom łączenie",
+      "running": "Łączenie…"
     }
   },
   "dataTable": {
@@ -1646,9 +1801,9 @@
     "clearFilters": "Wyczyść filtry",
     "activeFiltersCount": "{count, plural, one {# aktywny filtr} few {# aktywne filtry} other {# aktywnych filtrów}}",
     "clearSearch": "Wyczyść wyszukiwanie",
-    "showingLoaded": "Wyświetlono {count, plural, one {# wczytany rekord} few {# wczytane rekordy} other {# wczytanych rekordów}}",
-    "showingLoadedOfTotal": "Wyświetlono {loaded} wczytanych z {total} łącznie",
-    "rowsPerPage": "Rozmiar strony",
+    "showingLoaded": "Wyświetlono {count, plural, one {# wczytaną pozycję} few {# wczytane pozycje} many {# wczytanych pozycji} other {# wczytanej pozycji}}",
+    "showingLoadedOfTotal": "Wyświetlono {loaded} z {total}",
+    "rowsPerPage": "Wierszy na stronę",
     "showRows": "Pokaż:",
     "showAll": "Wszystkie",
     "showAllWithCount": "Wszystkie ({count})",
@@ -1656,11 +1811,11 @@
     "loadingAllProgressOfTotal": "Wczytywanie {loaded} z {total}…",
     "stopLoading": "Zatrzymaj",
     "loadAllCapNotice": "Wczytano pierwsze {max} pozycji. Zawęź filtry, aby zobaczyć mniejszą grupę.",
-    "loadMore": "Załaduj więcej",
-    "loadingMore": "Ładowanie…",
-    "endOfResults": "Wczytano wszystkie pasujące rekordy",
-    "filteredEmptyTitle": "Brak pasujących rekordów",
-    "filteredEmptyDescription": "Zmień lub wyczyść aktywne filtry, aby zobaczyć rekordy.",
+    "loadMore": "Wczytaj więcej",
+    "loadingMore": "Wczytywanie…",
+    "endOfResults": "To już wszystkie wyniki.",
+    "filteredEmptyTitle": "Brak pasujących wyników",
+    "filteredEmptyDescription": "Zmień lub wyczyść filtry, aby zobaczyć inne pozycje.",
     "exportSelectedCsv": "Eksportuj zaznaczone (CSV)"
   },
   "bulkEdit": {
@@ -1677,13 +1832,14 @@
     "gridRegionLabel": "Tabela edycji zbiorczej",
     "itemColumn": "Pozycja",
     "rowActionsColumn": "Akcje wiersza",
-    "applyServerBaseline": "Zastosuj wartości serwera",
+    "applyServerBaseline": "Użyj zapisanych wartości",
     "rowSaved": "Zapisano",
     "revertRow": "Cofnij wiersz",
     "revertRowAria": "Cofnij zmiany dla {title}",
     "selectionLimitTitle": "Zaznaczono zbyt wiele pozycji",
     "selectionLimitDescription": "Zaznacz maksymalnie {max} pozycji do jednorazowej edycji.",
-    "prepareErrorTitle": "Nie udało się otworzyć edytora zbiorczego"
+    "prepareErrorTitle": "Nie udało się otworzyć edytora zbiorczego",
+    "dirtySummary": "{count, plural, =0 {Brak niezapisanych zmian} one {Zmieniono # pozycję} few {Zmieniono # pozycje} many {Zmieniono # pozycji} other {Zmieniono # pozycji}}"
   },
   "auth": {
     "roles": {
@@ -1692,7 +1848,7 @@
       "warehouse_picker": "Magazynier"
     },
     "fields": {
-      "email": "Email",
+      "email": "E-mail",
       "emailPlaceholder": "admin@firma.pl",
       "password": "Hasło",
       "currentPassword": "Obecne hasło",
@@ -1722,25 +1878,26 @@
     },
     "login": {
       "title": "Zaloguj się do OpenBase",
-      "subtitle": "Podaj email i hasło, aby uzyskać dostęp do konsoli operatora.",
+      "subtitle": "Podaj adres e-mail i hasło, aby zalogować się do panelu.",
       "forgotPassword": "Nie pamiętasz hasła?",
       "submit": "Zaloguj się",
       "submitting": "Logowanie..."
     },
     "forgot": {
       "title": "Resetowanie hasła",
-      "description": "Self-hosted OpenBase obsługuje jednorazowe linki resetujące generowane przez administratora oraz odzyskiwanie z linii poleceń serwera bez konieczności konfiguracji SMTP.",
+      "description": "Aby zresetować hasło, poproś administratora o jednorazowy link do ustawienia nowego hasła.",
       "teamMemberHeading": "Menedżerowie i pracownicy magazynu",
-      "teamMemberBody": "Poproś administratora OpenBase o wygenerowanie jednorazowego linku resetu hasła w Ustawienia -> Użytkownicy.",
-      "adminHeading": "Administratorzy instancji",
+      "teamMemberBody": "Poproś administratora OpenBase o wygenerowanie jednorazowego linku do zresetowania hasła w zakładce Ustawienia → Użytkownicy.",
+      "adminHeading": "Administratorzy",
       "adminBody": "Uruchom polecenie odzyskiwania na serwerze OpenBase, aby ustawić nowe hasło lub wygenerować jednorazowy link:",
-      "close": "Zamknij"
+      "close": "Zamknij",
+      "copyCommand": "Kopiuj polecenie"
     },
     "reset": {
       "title": "Ustaw nowe hasło",
       "subtitle": "Wybierz nowe hasło dla swojego konta OpenBase.",
-      "tokenLabel": "Token resetu",
-      "tokenPlaceholder": "Wklej jednorazowy token",
+      "tokenLabel": "Kod z linku",
+      "tokenPlaceholder": "Wklej jednorazowy kod z linku",
       "submit": "Zapisz hasło",
       "submitting": "Zapisywanie hasła...",
       "successTitle": "Hasło zostało zmienione",
@@ -1806,7 +1963,7 @@
     },
     "createDialog": {
       "title": "Utwórz konto pracownika",
-      "description": "Dodaj menedżera, magazyniera lub administratora do tej instancji OpenBase.",
+      "description": "Dodaj nowe konto menedżera, magazyniera lub administratora.",
       "useTemporaryPassword": "Ustaw hasło tymczasowe zamiast linku zaproszenia",
       "inviteLinkHint": "Zalecane: Generuje jednorazowy link ważny 24h, dzięki któremu użytkownik sam ustawi hasło.",
       "tempPasswordHint": "Użytkownik będzie musiał zmienić hasło przy pierwszym logowaniu.",
@@ -1824,7 +1981,7 @@
       "inviteDescription": "Przekaż ten jednorazowy link użytkownikowi {email}, aby mógł ustawić swoje hasło i się zalogować.",
       "resetTitle": "Jednorazowy link resetu hasła",
       "resetDescription": "Przekaż ten jednorazowy link użytkownikowi {email}, aby mógł zresetować hasło.",
-      "urlLabel": "Jednorazowy adres konfiguracji",
+      "urlLabel": "Jednorazowy link do ustawienia hasła",
       "copy": "Kopiuj",
       "copied": "Skopiowano",
       "expiresAt": "Wygasa: {date}",
@@ -1833,7 +1990,7 @@
     },
     "statusDialog": {
       "disableTitle": "Wyłączyć konto użytkownika?",
-      "disableDescription": "{email} natychmiast utraci dostęp, a wszystkie aktywne sesje zostaną unieważnione.",
+      "disableDescription": "{email} natychmiast utraci dostęp i zostanie wylogowany ze wszystkich urządzeń.",
       "enableTitle": "Ponownie włączyć konto użytkownika?",
       "enableDescription": "{email} będzie mógł ponownie się zalogować."
     },
@@ -1853,28 +2010,34 @@
   "inventory": {
     "adjustDialog": {
       "title": "Korekta stanu",
-      "description": "Wykonaj transakcyjną korektę SET lub DELTA z zapisem w dzienniku ruchów.",
+      "description": "Zmiana zostanie zapisana w historii zmian stanu i automatycznie zaktualizuje powiązane oferty.",
       "toastSuccessTitle": "Zaktualizowano stan magazynowy",
       "toastSuccessDescription": "Nowy stan dostępny: {sellable} szt.",
-      "toastSuccessSyncDescription": "Nowy stan dostępny: {sellable} szt. (synchronizacja z kanałami w kolejce).",
+      "toastSuccessSyncDescription": "Nowy stan dostępny: {sellable} szt. (rozpoczęto aktualizację ofert).",
       "mode": "Tryb",
-      "modeDelta": "Delta (+/-)",
-      "modeSet": "Ustaw dokładną ilość",
-      "movementType": "Typ ruchu",
+      "modeDelta": "Dodaj lub odejmij sztuki",
+      "modeSet": "Ustaw dokładny stan",
+      "movementType": "Rodzaj zmiany",
       "delta": "Zmiana ilości",
-      "quantity": "Docelowy stan fizyczny",
+      "quantity": "Nowy stan na magazynie",
       "reason": "Powód",
-      "submit": "Zastosuj korektę",
+      "submit": "Zapisz korektę",
       "submitting": "Zapisywanie…",
-      "safetyStockLabel": "Zapas bezpieczeństwa",
-      "safetyStockHint": "Rezerwowane przed wysyłką na marketplace.",
       "minStockAlertLabel": "Alert min. stanu",
-      "minStockAlertHint": "Tylko alert; nie blokuje sprzedaży.",
+      "minStockAlertHint": "Tylko powiadomienie — nie blokuje sprzedaży.",
       "movementTypes": {
         "RECEIPT": "Przyjęcie towaru",
         "ADJUSTMENT": "Korekta stanu",
         "RETURN": "Zwrot od klienta"
-      }
+      },
+      "presets": {
+        "inventoryCount": "Inwentaryzacja",
+        "stockCorrection": "Korekta stanu",
+        "damaged": "Uszkodzenie",
+        "customerReturn": "Zwrot od klienta"
+      },
+      "previewChange": "Na magazynie: {onHandBefore} → {onHandAfter} · Dostępne: {sellableBefore} → {sellableAfter}",
+      "belowReservedWarning": "Nowy stan jest niższy niż zarezerwowana ilość ({reserved}). Dostępny stan wyniesie 0."
     }
   },
   "bundles": {
@@ -1884,7 +2047,7 @@
     "newSetButton": "Nowy zestaw",
     "limitedBy": "Ogranicza: {name} ({stock} szt.)",
     "summaryAvailable": "Dostępnych zestawów: {count}",
-    "emptyHint": "Dodaj co najmniej jeden produkt fizyczny, aby obliczyć dostępność zestawu.",
+    "emptyHint": "Dodaj co najmniej jeden produkt z magazynu, aby obliczyć dostępność zestawu.",
     "summaryWeight": "Waga: {grams} g",
     "summaryCost": "Koszt: {cost}",
     "summaryMargin": "Szac. zysk: {profit} ({percent}%)",
@@ -1897,9 +2060,9 @@
     "qtyPerSet": "Ilość w zest.",
     "qtyPerSetAria": "Ilość produktu {name} w jednym zestawie",
     "removeComponentAria": "Usuń {name} z zestawu",
-    "searchComponentsPlaceholder": "Szukaj produktów fizycznych po nazwie lub SKU…",
+    "searchComponentsPlaceholder": "Szukaj produktów z magazynu po nazwie lub SKU…",
     "loadingProducts": "Ładowanie produktów…",
-    "noMatchingComponents": "Nie znaleziono pasujących produktów fizycznych.",
+    "noMatchingComponents": "Nie znaleziono pasujących produktów.",
     "loadMoreComponents": "Załaduj więcej produktów",
     "loadingMoreComponents": "Ładowanie…",
     "loadComponentsErrorTitle": "Nie udało się pobrać listy produktów",
@@ -1928,22 +2091,22 @@
     "createdTitle": "Utworzono zestaw",
     "createdDescription": "Nowy zestaw jest gotowy do powiązania z ofertami.",
     "createdFromOfferTitle": "Utworzono i powiązano zestaw",
-    "createdFromOfferDescription": "Synchronizacja obliczonego stanu została zakolejkowana.",
+    "createdFromOfferDescription": "Zlecono aktualizację stanu zestawu na ofercie.",
     "createdFromOfferDescriptionNoSync": "Zestaw został powiązany z tą ofertą bez automatycznej synchronizacji stanu.",
     "createErrorTitle": "Nie udało się utworzyć zestawu",
     "nameAndSkuRequired": "Podaj nazwę oraz SKU zestawu.",
     "invalidPrice": "Podaj poprawną nieujemną cenę.",
     "adjustStockDisabledReason": "Stan zestawu jest wyliczany automatycznie ze składników.",
-    "cannotDeleteUsedInSet": "Używany w {count} aktywnych zestawach. Najpierw usuń go ze składu zestawów.",
-    "packingChecklistHeading": "Spakuj poniższe produkty fizyczne z zestawu:",
+    "cannotDeleteUsedInSet": "Używany w {count, plural, one {# aktywnym zestawie} other {# aktywnych zestawach}}. Najpierw usuń go ze składu zestawu.",
+    "packingChecklistHeading": "Spakuj poniższe elementy zestawu:",
     "pickComponentAria": "Spakowano {quantity} szt. produktu {name}",
     "orderContentsLabel": "Skład zestawu:",
     "pageTitle": "Zestawy",
-    "pageSubtitle": "Łącz produkty fizyczne w zestawy i wielopaki. Dostępność wylicza się automatycznie ze stanów składników.",
+    "pageSubtitle": "Łącz produkty w zestawy i wielopaki. Dostępność wylicza się automatycznie ze stanów składników.",
     "searchPlaceholder": "Szukaj zestawów po nazwie lub SKU…",
     "emptyTitle": "Brak zestawów",
-    "emptyDescription": "Utwórz zestaw, aby sprzedawać kilka produktów fizycznych lub wielopak w jednej ofercie.",
-    "usedInSetsLink": "W {count} zestawach",
+    "emptyDescription": "Utwórz zestaw, aby sprzedawać kilka produktów lub wielopak w jednej ofercie.",
+    "usedInSetsLink": "{count, plural, one {W # zestawie} other {W # zestawach}}",
     "filterAll": "Wszystkie",
     "filterActive": "Aktywne",
     "filterArchived": "Zarchiwizowane",
@@ -1962,7 +2125,7 @@
     "editSetAria": "Edytuj zestaw {name}",
     "moreComponents": "+{count} więcej",
     "noOffers": "Brak ofert",
-    "offersCount": "{count} ofert(y)",
+    "offersCount": "{count, plural, one {# oferta} few {# oferty} many {# ofert} other {# oferty}}",
     "archiveSet": "Zarchiwizuj zestaw",
     "restoreSet": "Przywróć zestaw",
     "deleteSet": "Usuń zestaw",
@@ -1974,11 +2137,11 @@
       "statusToastDescription": "Zaktualizowano zestawy ({count}).",
       "archiveTitle": "Zarchiwizować zestawy ({count})?",
       "restoreTitle": "Przywrócić zestawy ({count})?",
-      "statusDescription": "Zmieni to status dla {count} zaznaczonych zestawów."
+      "statusDescription": "Zmieni to status {count, plural, one {# zaznaczonego zestawu} other {# zaznaczonych zestawów}}."
     },
     "bulkEdit": {
       "pageTitle": "Zbiorcza edycja zestawów",
-      "pageSubtitle": "Edytuj nazwy zestawów, SKU, EAN oraz status w dynamicznym widoku arkusza.",
+      "pageSubtitle": "Edytuj zaznaczone zestawy w tabeli i zapisz wszystkie zmiany naraz.",
       "emptySelectionTitle": "Nie wybrano zestawów",
       "emptySelectionDescription": "Zaznacz jeden lub więcej zestawów, aby otworzyć je w edytorze zbiorczym.",
       "backToSets": "Wróć do Zestawów",
@@ -1986,7 +2149,7 @@
       "columnSet": "Zestaw",
       "conflictTitle": "Zestaw został zmieniony w innym miejscu",
       "confirmTitle": "Zapisać zmiany w zestawach?",
-      "confirmDescription": "Zastosować zmiany dla {count} zmodyfikowanych zestawów?",
+      "confirmDescription": "Zastosować zmiany w {count, plural, one {# zmodyfikowanym zestawie} other {# zmodyfikowanych zestawach}}?",
       "confirmSubmit": "Zapisz zmiany",
       "saveFailedTitle": "Nie udało się zapisać zmian w zestawach",
       "savedToastTitle": "Zaktualizowano zestawy",
@@ -2003,11 +2166,11 @@
       }
     },
     "archiveConfirmTitle": "Zarchiwizować zestaw?",
-    "archiveConfirmDescription": "Czy na pewno chcesz zarchiwizować zestaw \"{name}\"? Możesz go później przywrócić.",
+    "archiveConfirmDescription": "Zestaw „{name}” zostanie przeniesiony do archiwum. Możesz go przywrócić później.",
     "restoreConfirmTitle": "Przywrócić zestaw?",
-    "restoreConfirmDescription": "Czy na pewno chcesz przywrócić zestaw \"{name}\" do aktywnych?",
+    "restoreConfirmDescription": "Zestaw „{name}” zostanie przywrócony do aktywnych.",
     "deleteConfirmTitle": "Usunąć zestaw?",
-    "deleteConfirmDescription": "Czy na pewno chcesz trwale usunąć zestaw \"{name}\" ({sku})? Produkty fizyczne wchodzące w jego skład nie zostaną usunięte.",
+    "deleteConfirmDescription": "Czy na pewno chcesz trwale usunąć zestaw „{name}” ({sku})? Produkty wchodzące w jego skład nie zostaną usunięte.",
     "archivedToast": "Zestaw zarchiwizowany",
     "restoredToast": "Zestaw przywrócony",
     "deletedToast": "Zestaw usunięty",
@@ -2020,6 +2183,7 @@
     "fieldEanPlaceholder": "np. 5901234567890",
     "offersHeading": "Powiązane oferty",
     "offersDescription": "Oferty powiązane z tym zestawem otrzymują automatycznie wyliczoną dostępność.",
+    "emptyOffers": "Brak ofert powiązanych z tym zestawem.",
     "connectOffer": "Powiąż ofertę",
     "saveAllChanges": "Zapisz zmiany",
     "savingAllChanges": "Zapisywanie…",
@@ -2030,18 +2194,19 @@
     "notFoundTitle": "Nie znaleziono zestawu",
     "decreaseQtyAria": "Zmniejsz ilość produktu {name}",
     "increaseQtyAria": "Zwiększ ilość produktu {name}",
-    "componentCapacity": "{stock} szt. na stanie -> maks. {sets} zest.",
+    "componentCapacity": "{stock} szt. na stanie → maks. {sets} zest.",
     "bottleneckBanner": "Dostępność ogranicza: {name} ({stock} szt. na stanie).",
     "pairFilterAll": "Wszystkie",
     "pairFilterProducts": "Produkty",
-    "pairFilterSets": "Zestawy"
+    "pairFilterSets": "Zestawy",
+    "actionsAria": "Akcje zestawu"
   },
   "deliveries": {
     "pageTitle": "Dostawy",
     "pageDescription": "Planowane zamówienia do dostawców oraz przyjęte dostawy magazynowe.",
     "newDelivery": "Nowa dostawa",
     "newDeliveryTitle": "Nowa dostawa",
-    "newDeliveryDescription": "Przygotuj planowaną dostawę (szkic) lub przyjmij towar od razu na magazyn.",
+    "newDeliveryDescription": "Przygotuj planowaną dostawę lub przyjmij towar od razu na magazyn.",
     "editDeliveryTitle": "Edycja dostawy {number}",
     "editDeliveryDescription": "Zmiany ilości lub dat ważności automatycznie aktualizują partie magazynowe, oferty oraz zestawy.",
     "editDraftTitle": "Planowana dostawa {number}",
@@ -2099,7 +2264,7 @@
     "editDelivery": "Edytuj dostawę",
     "editDeliveryAria": "Edytuj dostawę {number}",
     "deleteDelivery": "Usuń dostawę",
-    "deleteDraft": "Usuń szkic",
+    "deleteDraft": "Usuń planowaną dostawę",
     "deleteDisabledConsumed": "Nie można usunąć, ponieważ część sztuk z tej dostawy została już sprzedana lub zużyta.",
     "deleteConfirmTitle": "Usunąć dostawę {number}?",
     "deleteConfirmDescription": "Wszystkie przyjęte sztuki ({qty} szt.) zostaną odjęte ze stanu i zsynchronizowane z ofertami oraz zestawami. Dostawę można usunąć tylko, gdy nic z niej nie zostało jeszcze sprzedane.",
@@ -2118,44 +2283,47 @@
     "plannedAtLabel": "Planowana data dostawy",
     "receivedAtLabel": "Data planowana / przyjęcia",
     "notesLabel": "Notatki",
-    "notesPlaceholder": "Opcjonalne uwagi do palet, okna dostawy lub uszkodzeń…",
+    "notesPlaceholder": "Opcjonalne uwagi dotyczące palet, godziny dostawy lub uszkodzeń…",
     "updatePricesLabel": "Zaktualizuj ceny zakupu wariantów przy przyjęciu",
     "updatePricesHint": "Zapisuje podaną niżej cenę zakupu przy wariancie, aby kolejne zamówienia korzystały z najnowszego kosztu.",
-    "splitRemainingLabel": "Utwórz planowaną dostawę na brakującą resztę",
-    "splitRemainingHint": "Niektóre pozycje mają mniejszą ilość niż planowana. Brakujące sztuki pozostaną otwarte w nowym szkicu dostawy.",
+    "splitRemainingLabel": "Utwórz planowaną dostawę dla brakujących sztuk",
+    "splitRemainingHint": "Dla części pozycji przyjęto mniej sztuk niż planowano. Brakujące ilości zostaną przeniesione do nowej planowanej dostawy.",
     "itemsCardTitle": "Pozycje dostawy",
     "itemsCardDescription": "Zeskanuj kod EAN / SKU, wpisz nazwę lub wybierz warianty z magazynu.",
     "addSearchPlaceholder": "Zeskanuj EAN / SKU lub wpisz, aby dodać wariant…",
     "browseStorage": "Wybierz z magazynu",
     "picker": {
       "title": "Wybierz z magazynu",
-      "description": "Zaznacz jeden lub więcej wariantów fizycznych, aby dodać je do tej dostawy.",
+      "description": "Zaznacz jeden lub więcej wariantów z magazynu, aby dodać je do tej dostawy.",
       "searchPlaceholder": "Szukaj po nazwie produktu, wariancie, SKU lub EAN…",
       "lowStockFilter": "Tylko niski stan",
-      "allStockFilter": "Cały stan",
-      "empty": "Brak aktywnych wariantów fizycznych pasujących do filtrów.",
+      "allStockFilter": "Wszystkie produkty",
+      "empty": "Brak aktywnych wariantów pasujących do filtrów.",
       "addSelected": "Dodaj zaznaczone ({count})",
       "stockLabel": "Stan: {count}",
-      "loadErrorTitle": "Nie udało się załadować wariantów z magazynu"
+      "loadErrorTitle": "Nie udało się załadować wariantów z magazynu",
+      "alreadyInDelivery": "W dostawie",
+      "limitReached": "Osiągnięto limit pozycji w tej dostawie."
     },
     "addAllVariants": "Dodaj wszystkie warianty ({count})",
     "addVariant": "Dodaj",
-    "noMatchingProducts": "Brak aktywnych produktów fizycznych pasujących do wyszukiwania.",
+    "noMatchingProducts": "Brak aktywnych produktów pasujących do wyszukiwania.",
     "loadProductsErrorTitle": "Nie udało się załadować produktów",
     "loadMoreProducts": "Załaduj więcej produktów",
     "loadingPrefill": "Ładowanie wybranych wariantów produktów…",
     "prefillErrorTitle": "Nie udało się załadować wybranych wariantów produktów",
-    "prefillEmptyNotice": "Nie znaleziono aktywnych wariantów fizycznych dla wybranych produktów.",
-    "barcodeNoMatch": "Brak aktywnego produktu fizycznego dla kodu lub SKU \"{code}\".",
+    "prefillEmptyNotice": "Nie znaleziono aktywnych wariantów dla wybranych produktów.",
+    "barcodeNoMatch": "Brak aktywnego produktu dla kodu lub SKU „{code}”.",
+    "barcodeLookupFailed": "Nie udało się wyszukać produktów dla tego kodu. Spróbuj ponownie.",
     "barcodeIncremented": "Zwiększono ilość dla {sku}.",
     "bulkHelpers": {
       "toggle": "Ustaw datę ważności / ilość dla wszystkich",
       "label": "Zastosuj do wszystkich pozycji",
       "expiryPlaceholder": "Data ważności",
-      "applyExpiry": "Ustaw datę wszystkim",
+      "applyExpiry": "Ustaw datę dla wszystkich",
       "applyExpiryEmptyOnly": "Uzupełnij puste daty",
       "quantityPlaceholder": "Ilość",
-      "applyQuantity": "Ustaw ilość wszystkim",
+      "applyQuantity": "Ustaw ilość dla wszystkich",
       "appliedExpiryTitle": "Zastosowano datę ważności",
       "appliedQuantityTitle": "Zastosowano ilość"
     },
@@ -2195,8 +2363,8 @@
     "conflictDescription": "Odśwież najnowszą wersję przed zapisaniem swoich zmian.",
     "reloadButton": "Odśwież dostawę",
     "saveDraft": "Zapisz jako planowaną",
-    "savingDraft": "Zapisywanie szkicu…",
-    "saveDraftEdit": "Zapisz szkic",
+    "savingDraft": "Zapisywanie planowanej…",
+    "saveDraftEdit": "Zapisz planowaną",
     "saveCreate": "Przyjmij na magazyn",
     "savingCreate": "Przyjmowanie na magazyn…",
     "receiveIntoStorage": "Przyjmij na magazyn",
@@ -2216,7 +2384,10 @@
     "updateSuccessDescription": "Partie magazynowe oraz powiązane oferty zostały zaktualizowane.",
     "updateDraftSuccessDescription": "Zaktualizowano planowaną dostawę.",
     "saveErrorTitle": "Nie udało się zapisać dostawy",
-    "noChangesNotice": "Brak zmian do zapisania."
+    "noChangesNotice": "Brak zmian do zapisania.",
+    "deliveryDateLabel": "Data dostawy",
+    "deliveryDateHint": "Planowana data dostawy lub faktyczna data przyjęcia towaru na magazyn.",
+    "receivedDateLabel": "Data przyjęcia"
   },
   "analytics": {
     "pageTitle": "Statystyki",
@@ -2231,17 +2402,17 @@
     "exportCsv": "Eksport CSV",
     "permissionDeniedTitle": "Brak dostępu do statystyk",
     "loadErrorTitle": "Nie udało się załadować statystyk",
-    "multiCurrencyNote": "Pokazano sumy w walucie {currency}; pominięto {count} zamówień w innych walutach.",
+    "multiCurrencyNote": "Pokazano sumy w walucie {currency}; pominięto {count, plural, one {# zamówienie} few {# zamówienia} many {# zamówień} other {# zamówień}} w innych walutach.",
     "kpis": {
       "grossSales": "Sprzedaż brutto",
       "netSalesSubtitle": "Szac. netto: {amount}",
       "ordersAndAov": "Zamówienia i śr. koszyk",
       "aovSubtitle": "Średnia: {aov} · {units} szt.",
       "estimatedProfit": "Szac. zysk na towarze",
-      "profitCoverageNote": "Pokrycie kosztów: {coverage}% · Bez prowizji i wysyłki.",
+      "profitCoverageNote": "Cena zakupu uzupełniona dla {coverage}% sprzedanych sztuk · Bez prowizji i wysyłki.",
       "storageValue": "Wartość magazynu (zakup)",
       "storageRetailSubtitle": "Wartość detaliczna: {retail}",
-      "plannedSubtitle": "Planowane dostawy: {amount} ({count} szkiców)"
+      "plannedSubtitle": "Planowane dostawy: {amount} ({count, plural, one {# dostawa} few {# dostawy} many {# dostaw} other {# dostaw}})"
     },
     "trend": {
       "title": "Dzienny trend sprzedaży i zysku",
@@ -2256,21 +2427,21 @@
       "subtitle": "Udział brutto i szacowany zysk produktowy (bez prowizji marketplace).",
       "empty": "Brak sprzedaży w kanałach w wybranym okresie.",
       "ordersShare": "{orders} zam. · {share}%",
-      "profitNote": "Szac. zysk: {profit} ({coverage}% kosztów)"
+      "profitNote": "Szac. zysk: {profit} ({coverage}% szt. z ceną zakupu)"
     },
     "variants": {
-      "title": "Wyniki wariantów i zdrowie magazynu",
-      "subtitle": "Przełącz między bestsellerami, pilnym uzupełnieniem i wolnym zapasem.",
+      "title": "Wyniki wariantów i stan zapasów",
+      "subtitle": "Sprawdź bestsellery, produkty do pilnego uzupełnienia i towar wolno rotujący.",
       "viewToggleAria": "Widok statystyk wariantów",
       "tabs": {
-        "top": "Top warianty",
+        "top": "Bestsellery",
         "restock": "Do uzupełnienia",
         "slow": "Wolna rotacja"
       },
       "emptyTop": "Brak sprzedaży wariantów w wybranym okresie.",
       "emptyRestock": "Brak wariantów poniżej stanu minimalnego lub na wyczerpaniu.",
-      "emptySlow": "Brak zalegającego towaru ze stanem dodatnim.",
-      "minLabel": "Min. {min}",
+      "emptySlow": "Brak zalegającego towaru dostępnego w magazynie.",
+      "minLabel": "Niski stan (poniżej {min})",
       "planDelivery": "Zaplanuj dostawę",
       "columns": {
         "variant": "Wariant",
@@ -2278,13 +2449,291 @@
         "revenue": "Przychód",
         "profit": "Szac. zysk",
         "stock": "Stan",
-        "sold30d": "Sprzedaż 30d",
+        "sold30d": "Sprzedaż (30 dni)",
         "daysLeft": "Dni zapasu",
         "action": "Akcja",
         "onHand": "Na stanie",
         "stockValue": "Wartość zakupu",
         "expiry": "Ważność"
+      },
+      "daysLeftApprox": "~{days} dni"
+    },
+    "csv": {
+      "date": "Data",
+      "orders": "Zamówienia",
+      "grossRevenue": "Sprzedaż brutto ({currency})",
+      "estimatedProfit": "Szacowany zysk ({currency})"
+    }
+  },
+  "errors": {
+    "types": {
+      "bad-request": {
+        "title": "Nieprawidłowe żądanie",
+        "description": "Część wprowadzonych danych nie mogła zostać przyjęta. Sprawdź formularz i spróbuj ponownie."
+      },
+      "validation-error": {
+        "title": "Sprawdź wprowadzone dane",
+        "description": "Jedno lub więcej pól wymaga poprawy, zanim będzie można kontynuować."
+      },
+      "unauthorized": {
+        "title": "Wymagane logowanie",
+        "description": "Twoja sesja wygasła lub nie jesteś zalogowany. Zaloguj się ponownie, aby kontynuować."
+      },
+      "forbidden": {
+        "title": "Brak uprawnień",
+        "description": "Twoje konto nie ma uprawnień do wykonania tej operacji. Skontaktuj się z administratorem, jeśli potrzebujesz dostępu."
+      },
+      "not-found": {
+        "title": "Nie znaleziono elementu",
+        "description": "Ta pozycja nie istnieje lub została usunięta. Odśwież listę i sprawdź ponownie."
+      },
+      "method-not-allowed": {
+        "title": "Akcja niedostępna",
+        "description": "Ta operacja nie jest teraz obsługiwana. Odśwież stronę i spróbuj ponownie."
+      },
+      "conflict": {
+        "title": "Konflikt danych",
+        "description": "Ktoś inny lub inny proces mógł zmienić te dane. Odśwież widok i sprawdź aktualny stan przed ponownym zapisem."
+      },
+      "gone": {
+        "title": "Element jest już niedostępny",
+        "description": "Ten element lub link wygasł albo został trwale usunięty."
+      },
+      "unprocessable-entity": {
+        "title": "Nie można wykonać tej operacji",
+        "description": "Aktualny stan nie pozwala na wykonanie tej akcji. Sprawdź szczegóły poniżej i popraw dane."
+      },
+      "too-many-requests": {
+        "title": "Zbyt wiele prób",
+        "description": "Odczekaj chwilę przed kolejną próbą."
+      },
+      "internal-server-error": {
+        "title": "Wystąpił błąd serwera",
+        "description": "Nie udało się teraz pobrać danych. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Serwer nie potwierdził, czy zmiana została zapisana. Odśwież stronę i sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "Serwer nie potwierdził, czy operacja została uruchomiona. Sprawdź aktualny status przed jej powtórzeniem, aby uniknąć duplikatów."
+      },
+      "bad-gateway": {
+        "title": "Usługa zewnętrzna niedostępna",
+        "description": "OpenBase nie otrzymał poprawnej odpowiedzi z połączonej usługi. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Połączona usługa nie zwróciła jednoznacznej odpowiedzi. Odśwież widok i sprawdź aktualny stan przed powtórzeniem zmiany.",
+        "dispatchDescription": "Połączona usługa nie potwierdziła tej operacji. Sprawdź, czy nie została już wykonana, zanim spróbujesz ponownie."
+      },
+      "service-unavailable": {
+        "title": "System chwilowo niedostępny",
+        "description": "Usługa jest przeciążona lub właśnie się uruchamia. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Usługa była chwilowo niedostępna podczas zapisu. Odśwież stronę i sprawdź, czy zmiana została zapisana, zanim spróbujesz ponownie.",
+        "dispatchDescription": "Usługa była chwilowo niedostępna. Sprawdź aktualny status przed powtórzeniem tej operacji, aby uniknąć duplikatów."
+      },
+      "gateway-timeout": {
+        "title": "Przekroczono czas oczekiwania",
+        "description": "Ładowanie trwało zbyt długo i zostało przerwane. Spróbuj ponownie.",
+        "writeDescription": "Zapis trwał zbyt długo i nie otrzymano potwierdzenia. Odśwież stronę i sprawdź, czy zmiana została zapisana, zanim spróbujesz ponownie.",
+        "dispatchDescription": "Żądanie trwało zbyt długo i nie otrzymano potwierdzenia. Sprawdź, czy przesyłka, przyjęcie lub synchronizacja nie zostały już utworzone, zanim ponowisz próbę."
+      },
+      "password-change-required": {
+        "title": "Wymagana zmiana hasła",
+        "description": "Musisz ustawić nowe hasło, zanim uzyskasz dostęp do tej części panelu."
+      },
+      "setup-already-completed": {
+        "title": "Konfiguracja już zakończona",
+        "description": "Pierwsza konfiguracja systemu została już wykonana. Zaloguj się na konto administratora."
+      },
+      "payload-too-large": {
+        "title": "Za duży rozmiar danych",
+        "description": "Wysyłane dane przekraczają dozwolony limit. Zmniejsz liczbę pozycji lub rozmiar pliku i spróbuj ponownie."
+      },
+      "csrf-validation-failed": {
+        "title": "Błąd weryfikacji bezpieczeństwa",
+        "description": "Ze względów bezpieczeństwa to żądanie zostało zablokowane. Odśwież stronę i spróbuj ponownie."
+      },
+      "invalid-proxy-path": {
+        "title": "Nieprawidłowy adres żądania",
+        "description": "Nie udało się obsłużyć tego żądania. Odśwież stronę i spróbuj ponownie."
+      },
+      "proxy-path-not-allowed": {
+        "title": "Akcja zablokowana",
+        "description": "Ta operacja jest niedostępna w panelu. Odśwież stronę lub skontaktuj się z pomocą techniczną."
+      },
+      "bff-misconfigured": {
+        "title": "Problem z konfiguracją panelu",
+        "description": "Aplikacja nie może połączyć się z serwerem z powodu błędu konfiguracji. Skontaktuj się z administratorem."
+      },
+      "network-error": {
+        "title": "Problem z połączeniem",
+        "description": "Nie udało się połączyć z serwerem. Sprawdź połączenie z internetem i spróbuj ponownie.",
+        "writeDescription": "Połączenie zostało przerwane przed potwierdzeniem. Sprawdź połączenie i odśwież widok, aby upewnić się, czy zmiana została zapisana.",
+        "dispatchDescription": "Połączenie zostało przerwane przed potwierdzeniem. Sprawdź aktualny status przed powtórzeniem tej operacji, aby uniknąć duplikatów."
+      },
+      "invalid-json-response": {
+        "title": "Nieoczekiwana odpowiedź serwera",
+        "description": "Serwer zwrócił dane w nieoczekiwanym formacie. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Serwer zwrócił nieoczekiwaną odpowiedź. Odśwież widok, aby sprawdzić, czy zmiana została zapisana.",
+        "dispatchDescription": "Serwer zwrócił nieoczekiwaną odpowiedź. Sprawdź aktualny status przed powtórzeniem tej operacji, aby uniknąć duplikatów."
+      },
+      "readiness-check-failed": {
+        "title": "Błąd sprawdzania stanu systemu",
+        "description": "Co najmniej jedna usługa działająca w tle nie odpowiada. Spróbuj ponownie za chwilę."
+      },
+      "unknown-error": {
+        "title": "Nieoczekiwany błąd",
+        "description": "Coś poszło nie tak. Spróbuj ponownie lub przekaż szczegóły techniczne wsparciu."
       }
+    },
+    "worker": {
+      "workflow-failed": {
+        "title": "Zadanie w tle nie powiodło się",
+        "description": "Zadanie nie zostało ukończone poprawnie. Sprawdź szczegóły techniczne i spróbuj ponownie po usunięciu przyczyny."
+      },
+      "workflow-terminated": {
+        "title": "Zadanie w tle zostało przerwane",
+        "description": "Zadanie zostało niespodziewanie przerwane przed ukończeniem.",
+        "writeDescription": "Zadanie zostało niespodziewanie przerwane. Sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "Zadanie zostało niespodziewanie przerwane. Sprawdź, czy część zamówień lub przesyłek nie została już przetworzona, zanim uruchomisz je ponownie."
+      },
+      "workflow-timed-out": {
+        "title": "Zadanie w tle trwało zbyt długo",
+        "description": "Przekroczono limit czasu zadania. Spróbuj ponownie za chwilę.",
+        "writeDescription": "Przekroczono limit czasu zadania. Odśwież widok i sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "Przekroczono limit czasu zadania. Sprawdź aktualny status przed ponownym uruchomieniem, aby uniknąć duplikatów."
+      },
+      "workflow-cancelled": {
+        "title": "Zadanie w tle zostało anulowane",
+        "description": "Zadanie zostało zatrzymane przed ukończeniem."
+      },
+      "workflow-not-found": {
+        "title": "Brak statusu zadania",
+        "description": "Nie udało się odnaleźć statusu tego zadania w tle. Odśwież stronę i sprawdź ponownie.",
+        "writeDescription": "Nie udało się odnaleźć statusu tego zadania w tle. Sprawdź, czy zmiana została już wprowadzona, zanim ją powtórzysz.",
+        "dispatchDescription": "Nie udało się odnaleźć statusu tego zadania w tle. Sprawdź, czy operacja nie została już wykonana, zanim uruchomisz ją ponownie."
+      },
+      "outbox-event-missing": {
+        "title": "Nie udało się zlecić zadania",
+        "description": "Nie znaleziono zlecenia uruchomienia tego zadania. Uruchom je ponownie z listy."
+      },
+      "outbox-dispatch-failed": {
+        "title": "Nie udało się uruchomić zadania w tle",
+        "description": "System nie mógł przekazać zadania do wykonania w tle. Spróbuj ponownie za chwilę.",
+        "writeDescription": "System nie potwierdził uruchomienia zadania. Sprawdź aktualny stan przed ponowną próbą.",
+        "dispatchDescription": "System nie potwierdził uruchomienia zadania. Sprawdź listę ostatnich uruchomień przed ponowieniem."
+      },
+      "outbox-dead-letter": {
+        "title": "Zadanie zatrzymane po kolejnych błędach",
+        "description": "System ponawiał próbę bez powodzenia. Sprawdź konfigurację integracji lub szczegóły techniczne przed ponownym uruchomieniem."
+      },
+      "sync-workflow-error": {
+        "title": "Synchronizacja nie powiodła się",
+        "description": "Nie udało się teraz zsynchronizować zamówień lub ofert. Sprawdź połączenie z integracją i spróbuj ponownie."
+      },
+      "integration-auth-error": {
+        "title": "Wygasło logowanie integracji",
+        "description": "Połączone konto odrzuciło dane dostępowe. Połącz konto ponownie lub zaktualizuj dane w zakładce Integracje."
+      },
+      "integration-forbidden": {
+        "title": "Brak uprawnień w integracji",
+        "description": "Połączone konto nie ma uprawnień do tej operacji. Połącz konto ponownie i sprawdź jego uprawnienia."
+      },
+      "integration-not-found": {
+        "title": "Nie znaleziono w usłudze zewnętrznej",
+        "description": "Wskazanego elementu nie ma w połączonym koncie marketplace lub u kuriera."
+      },
+      "integration-rate-limit": {
+        "title": "Przekroczono limit usługi zewnętrznej",
+        "description": "Serwis zewnętrzny tymczasowo ograniczył liczbę zapytań. Odczekaj chwilę i spróbuj ponownie."
+      },
+      "integration-validation-error": {
+        "title": "Usługa zewnętrzna odrzuciła dane",
+        "description": "Marketplace lub kurier odrzucił część danych. Sprawdź dane zamówienia, paczki lub ustawienia konta."
+      },
+      "integration-api-error": {
+        "title": "Błąd usługi zewnętrznej",
+        "description": "Połączony marketplace lub kurier zgłosił błąd. Spróbuj ponownie za chwilę."
+      },
+      "integration-error": {
+        "title": "Błąd integracji",
+        "description": "Nie udało się wykonać operacji na połączonym koncie. Sprawdź status integracji i spróbuj ponownie."
+      },
+      "unknown-worker-error": {
+        "title": "Zadanie w tle nie powiodło się",
+        "description": "Nie udało się ukończyć zadania w tle. Rozwiń szczegóły techniczne, aby sprawdzić informacje diagnostyczne."
+      }
+    },
+    "fields": {
+      "unknown": "Pole",
+      "itemIndex": "Pozycja {index}",
+      "email": "Adres e-mail",
+      "password": "Hasło",
+      "currentPassword": "Obecne hasło",
+      "newPassword": "Nowe hasło",
+      "name": "Nazwa",
+      "sku": "SKU",
+      "ean": "EAN / kod kreskowy",
+      "priceGross": "Cena brutto",
+      "purchasePriceGross": "Cena zakupu",
+      "currency": "Waluta",
+      "quantity": "Ilość",
+      "expiresAt": "Data ważności",
+      "plannedAt": "Planowana data",
+      "receivedAt": "Data przyjęcia",
+      "supplierName": "Dostawca",
+      "externalDocumentNumber": "Numer dokumentu",
+      "notes": "Uwagi",
+      "category": "Kategoria",
+      "description": "Opis",
+      "status": "Status",
+      "reason": "Powód",
+      "role": "Rola",
+      "minStockAlert": "Próg niskiego stanu",
+      "maxPublishedStock": "Maks. stan publikowany",
+      "weightKg": "Waga (kg)",
+      "lengthCm": "Długość (cm)",
+      "widthCm": "Szerokość (cm)",
+      "heightCm": "Wysokość (cm)",
+      "customerEmail": "E-mail klienta",
+      "customerPhone": "Telefon klienta",
+      "pickupPointId": "Punkt odbioru",
+      "items": "Pozycje",
+      "variants": "Warianty",
+      "components": "Składniki",
+      "redirectUri": "Adres powrotu (callback)",
+      "provider": "Dostawca integracji",
+      "code": "Kod autoryzacji",
+      "state": "Parametr weryfikacji (state)",
+      "trackingNumber": "Numer przesyłki",
+      "integrationId": "Integracja"
+    },
+    "validation": {
+      "required": "To pole jest wymagane.",
+      "minLength": "Wpisz co najmniej {count} znaków.",
+      "maxLength": "Wpisz maksymalnie {count} znaków.",
+      "minItems": "Dodaj co najmniej {count} pozycji.",
+      "maxItems": "Dozwolona liczba pozycji to maksymalnie {count}.",
+      "min": "Wartość musi wynosić co najmniej {value}.",
+      "exclusiveMin": "Wartość musi być większa niż {value}.",
+      "max": "Wartość może wynosić maksymalnie {value}.",
+      "exclusiveMax": "Wartość musi być mniejsza niż {value}.",
+      "integer": "Wpisz liczbę całkowitą.",
+      "number": "Wpisz poprawną liczbę.",
+      "string": "Wpisz tekst.",
+      "boolean": "Wybierz tak lub nie.",
+      "formatEmail": "Wpisz poprawny adres e-mail.",
+      "formatUrl": "Wpisz poprawny adres URL.",
+      "formatDate": "Wpisz poprawną datę.",
+      "formatDateTime": "Wpisz poprawną datę i godzinę.",
+      "formatUuid": "Nieprawidłowy format identyfikatora.",
+      "invalidFormat": "Nieprawidłowy format danych.",
+      "enum": "Wybierz jedną z dostępnych opcji.",
+      "additionalProperties": "Zawiera nieoczekiwane pole.",
+      "invalidValue": "Nieprawidłowa wartość."
+    },
+    "technical": {
+      "code": "Kod: {value}",
+      "status": "Status HTTP: {value}",
+      "type": "Typ: {value}",
+      "correlationId": "ID żądania: {value}",
+      "details": "Szczegóły: {value}",
+      "copyId": "Kopiuj ID",
+      "copied": "Skopiowano"
     }
   }
 }

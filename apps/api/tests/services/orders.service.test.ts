@@ -68,11 +68,11 @@ describe("createDrizzleOrdersService enrichment", () => {
     const orderRow = {
       ...makeDbOrderRow(),
       metadata: {
-        allegroBuyerLogin: "anna_allegro",
-        allegroDeliveryMethod: "Allegro Paczkomat InPost",
-        allegroMessageToSeller: "Proszę o szybką wysyłkę",
-        allegroDispatchDeadline: "2026-12-02T14:00:00.000Z",
-        allegroInvoiceRequired: true,
+        buyerLogin: "anna_allegro",
+        deliveryMethod: "Allegro Paczkomat InPost",
+        buyerMessage: "Proszę o szybką wysyłkę",
+        dispatchDeadline: "2026-12-02T14:00:00.000Z",
+        invoiceRequired: true,
       },
     };
     let selectCall = 0;
@@ -651,7 +651,7 @@ describe("createDrizzleOrdersService enrichment", () => {
                     sku: "19199627970",
                     quantity: 2,
                     imageUrl: null,
-                    metadata: { allegroOfferId: "19199627970" },
+                    metadata: { externalOfferId: "19199627970" },
                   },
                 ]),
               }),
@@ -975,7 +975,7 @@ describe("createDrizzleOrdersService newest-first sorting, keyset pagination, an
     expect(query.whereParams).toContain(OrderStatus.PAID);
     expect(query.whereParams).toContain(OrderStatus.PACKED);
     expect(query.whereParams).not.toContain(OrderStatus.NEW);
-    expect(query.whereSql).toContain("allegroBuyerLogin");
+    expect(query.whereSql).toContain("buyer_login");
     expect(query.whereSql).toContain('"customer_phone"');
     expect(query.whereSql).toContain('"tracking_number"');
     expect(query.whereSql).toContain('"order_items"."sku"');

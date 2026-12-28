@@ -3,9 +3,11 @@
 import { useState, type FormEvent } from "react";
 import type { UserRole, UserSummary } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -13,7 +15,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { updateUser } from "@/lib/api/users";
 
 export interface EditUserDialogProps {
@@ -71,57 +79,65 @@ function EditUserForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error ? <ProblemAlert error={error} showIcon /> : null}
+    <form
+      onSubmit={handleSubmit}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <DialogBody className="space-y-4">
+        {error ? <ProblemAlert error={error} showIcon /> : null}
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="edit-user-name"
-          className="text-sm font-medium text-foreground"
-        >
-          {t("fields.nameOptional")}
-        </label>
-        <Input
-          id="edit-user-name"
-          type="text"
-          maxLength={120}
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-          placeholder={t("fields.namePlaceholder")}
-          disabled={submitting}
-        />
-      </div>
+        <div className="space-y-1.5">
+          <label
+            htmlFor="edit-user-name"
+            className="text-xs font-medium text-foreground"
+          >
+            {t("fields.nameOptional")}
+          </label>
+          <Input
+            id="edit-user-name"
+            type="text"
+            maxLength={120}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+            placeholder={t("fields.namePlaceholder")}
+            disabled={submitting}
+          />
+        </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="edit-user-role"
-          className="text-sm font-medium text-foreground"
-        >
-          {t("fields.role")}
-        </label>
-        <select
-          id="edit-user-role"
-          value={role}
-          onChange={(event) => {
-            if (isUserRole(event.target.value)) {
-              setRole(event.target.value);
-            }
-          }}
-          disabled={submitting}
-          className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-        >
-          {ROLE_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {tAuth(`roles.${option}`)}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-muted-foreground">
-          {t(`roleDescriptions.${role}`)}
-        </p>
-      </div>
+        <div className="space-y-1.5">
+          <label
+            htmlFor="edit-user-role"
+            className="text-xs font-medium text-foreground"
+          >
+            {t("fields.role")}
+          </label>
+          <Select
+            value={role}
+            onValueChange={(nextRole) => {
+              if (nextRole && isUserRole(nextRole)) {
+                setRole(nextRole);
+              }
+            }}
+            disabled={submitting}
+          >
+            <SelectTrigger id="edit-user-role" className="w-full">
+              <SelectValue>{tAuth(`roles.${role}`)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {ROLE_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {tAuth(`roles.${option}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {t(`roleDescriptions.${role}`)}
+          </p>
+        </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button
@@ -149,7 +165,7 @@ export function EditUserDialog({
 
   return (
     <Dialog open={Boolean(user)} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent layout="sticky" className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("editDialog.title")}</DialogTitle>
           <DialogDescription>

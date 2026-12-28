@@ -443,7 +443,6 @@ export function createDrizzleBundlesService(db: DbClient): BundlesService {
             variantId: createdVariant.id,
             onHand: 0,
             reserved: 0,
-            safetyStock: 0,
             stockVersion: 0,
           });
 

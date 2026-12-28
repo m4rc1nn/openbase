@@ -77,11 +77,17 @@ export const queryKeys = {
       integrationId,
       syncRunId,
     ],
-    allegroOAuthConfig: (): readonly [
+    providers: (): readonly ["integrations", "providers"] => [
       "integrations",
-      "allegro",
+      "providers",
+    ],
+    oauthConfig: (
+      provider: string,
+    ): readonly ["integrations", "oauthConfig", string] => [
+      "integrations",
       "oauthConfig",
-    ] => ["integrations", "allegro", "oauthConfig"],
+      provider.trim().toUpperCase(),
+    ],
   },
   shipments: {
     all: (): readonly ["shipments"] => ["shipments"],

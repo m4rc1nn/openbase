@@ -16,4 +16,6 @@ export interface InvoiceAdapter {
     credentials: Record<string, unknown>,
     order: Order,
   ): Promise<InvoiceResult>;
+
+  destroy?(): void;
 }

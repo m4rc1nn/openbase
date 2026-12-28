@@ -3,8 +3,9 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { PasswordInput } from "@/components/openbase/password-input";
+import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,8 +14,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { changeOwnPassword } from "@/lib/api/auth";
 
 export interface ChangePasswordFormProps {
@@ -65,12 +64,6 @@ export function ChangePasswordForm({
   return (
     <Card className="w-full max-w-md shadow-sm">
       <CardHeader className="space-y-1.5">
-        <div className="flex items-center gap-2 text-primary">
-          <KeyRound aria-hidden="true" className="size-5" />
-          <span className="text-xs font-semibold uppercase tracking-wide">
-            OpenBase
-          </span>
-        </div>
         <CardTitle className="text-xl">
           {requiredByPolicy
             ? t("changePassword.requiredTitle")
@@ -93,10 +86,9 @@ export function ChangePasswordForm({
             >
               {t("fields.currentPassword")}
             </label>
-            <Input
+            <PasswordInput
               id="current-password"
               name="currentPassword"
-              type="password"
               required
               autoComplete="current-password"
               value={currentPassword}
@@ -114,10 +106,9 @@ export function ChangePasswordForm({
             >
               {t("fields.newPassword")}
             </label>
-            <Input
+            <PasswordInput
               id="new-password"
               name="newPassword"
-              type="password"
               required
               minLength={12}
               maxLength={128}
@@ -140,10 +131,9 @@ export function ChangePasswordForm({
             >
               {t("fields.confirmPassword")}
             </label>
-            <Input
+            <PasswordInput
               id="confirm-new-password"
               name="confirmPassword"
-              type="password"
               required
               minLength={12}
               maxLength={128}
@@ -156,17 +146,21 @@ export function ChangePasswordForm({
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button type="submit" className="flex-1" disabled={submitting}>
-              {submitting
-                ? t("changePassword.submitting")
-                : t("changePassword.submit")}
-            </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {!requiredByPolicy ? (
               <Button variant="outline" render={<Link href="/" />}>
                 {t("changePassword.cancel")}
               </Button>
             ) : null}
+            <Button
+              type="submit"
+              className={requiredByPolicy ? "w-full" : undefined}
+              disabled={submitting}
+            >
+              {submitting
+                ? t("changePassword.submitting")
+                : t("changePassword.submit")}
+            </Button>
           </div>
         </form>
       </CardContent>

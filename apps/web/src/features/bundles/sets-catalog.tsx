@@ -24,7 +24,6 @@ import {
   DEFAULT_TABLE_PAGE_SIZE,
   DataTableBulkBar,
   DataTableEmptyState,
-  DataTablePageSizeSelect,
   DataTableSkeleton,
   DataTableToolbar,
   FilterChip,
@@ -33,7 +32,6 @@ import {
   resolveQueryLimit,
   serializePageSizeParam,
   useEntitySelection,
-  useTablePageSize,
   type TablePageSizeSetting,
 } from "@/components/data-table";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
@@ -48,7 +46,6 @@ import {
   useDeleteProductMutation,
 } from "@/features/products/use-products-queries";
 import { useInfiniteProducts } from "@/hooks/use-catalog-queries";
-import { isApiProblemError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { CreateSetDialog } from "./create-set-dialog";
 import { SetsTable } from "./sets-table";
@@ -161,15 +158,6 @@ export function SetsCatalog() {
     () => setsQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [setsQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(setsQuery.hasNextPage),
-    isFetchingNextPage: setsQuery.isFetchingNextPage,
-    isFetchNextPageError: setsQuery.isFetchNextPageError,
-    loadedCount: loadedSets.length,
-    fetchNextPage: setsQuery.fetchNextPage,
-  });
 
   const selectedSets = useMemo(
     () =>
@@ -306,6 +294,7 @@ export function SetsCatalog() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus aria-hidden="true" className="size-3.5" />
@@ -324,17 +313,6 @@ export function SetsCatalog() {
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
         filterPanelActiveCount={(status ? 1 : 0) + (integrationId ? 1 : 0)}
-        trailingMeta={
-          <DataTablePageSizeSelect
-            value={pageSize}
-            onChange={(next) => handleFilterChange({ pageSize: next }, "push")}
-            totalCount={totalCount}
-            loadedCount={loadedSets.length}
-            isLoadingAll={isLoadingAll}
-            reachedCap={reachedCap}
-            onStopLoadingAll={stopLoadingAll}
-          />
-        }
         activeFilterChips={
           status || integrationId ? (
             <>
@@ -464,13 +442,9 @@ export function SetsCatalog() {
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
-          title={
-            isApiProblemError(activeError)
-              ? activeError.title
-              : t("loadErrorTitle")
-          }
           action={
             <Button
               type="button"
@@ -500,12 +474,17 @@ export function SetsCatalog() {
       ) : (
         <div
           className={cn(
+            "min-w-0 w-full",
             setsQuery.isPlaceholderData && "opacity-60 transition-opacity",
           )}
         >
           <SetsTable
             sets={loadedSets}
             totalCount={totalCount}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(setsQuery.hasNextPage)}
@@ -594,6 +573,7 @@ export function SetsCatalog() {
 
       <ConfirmActionDialog
         open={Boolean(pendingBulkStatus)}
+        tone="default"
         title={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulk.archiveTitle", { count: selectedActiveCount })
@@ -629,6 +609,7 @@ export function SetsCatalog() {
 
       <ConfirmActionDialog
         open={Boolean(pendingArchive)}
+        tone="default"
         title={
           isArchivingPending
             ? t("archiveConfirmTitle")

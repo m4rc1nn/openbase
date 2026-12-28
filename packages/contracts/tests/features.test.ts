@@ -46,7 +46,7 @@ describe("Feature flags parsing", () => {
       }),
     ).toEqual({
       offerMaxStock: true,
-      purchaseCost: false,
+      purchaseCost: true,
     });
   });
 });

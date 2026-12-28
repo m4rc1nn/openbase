@@ -89,7 +89,7 @@ describe("PackingWorkspace", () => {
     expect(screen.getByText("1 item, 2 units")).toBeDefined();
 
     const markPackedBtn = screen.getByRole("button", {
-      name: /mark order as packed/i,
+      name: /mark as packed/i,
     }) as HTMLButtonElement;
     expect(markPackedBtn.disabled).toBe(false);
 
@@ -131,7 +131,7 @@ describe("PackingWorkspace", () => {
     );
 
     expect(
-      screen.queryByRole("button", { name: /mark order as packed/i }),
+      screen.queryByRole("button", { name: /mark as packed/i }),
     ).toBeNull();
     expect(
       screen.getByText(/order is packed and ready for courier shipment/i),

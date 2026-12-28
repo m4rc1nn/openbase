@@ -7,7 +7,6 @@ import {
 } from "@openbase/contracts";
 import {
   AllegroApiError,
-  AllegroAuthorizationError,
   AllegroMarketplaceAdapter,
   AllegroWzaCourierAdapter,
   extractAllegroPackageWaybills,
@@ -24,6 +23,8 @@ import {
   type orders,
 } from "@openbase/database";
 import {
+  IntegrationAuthorizationError,
+  IntegrationError,
   isRecord,
   resolveEffectiveParentIntegrationId,
 } from "@openbase/integrations-core";
@@ -169,9 +170,10 @@ export async function tryReuseExistingAllegroShipment(params: {
       }
     } catch (err: unknown) {
       const isAllegroAuthError =
-        err instanceof AllegroAuthorizationError ||
+        err instanceof IntegrationAuthorizationError ||
         (err instanceof ApplicationFailure &&
-          err.type === "AllegroAuthorizationError");
+          (err.type === "IntegrationAuthorizationError" ||
+            err.type === "AllegroAuthorizationError"));
       if (isAllegroAuthError) {
         if (!input.courierIntegrationId) {
           throw ApplicationFailure.nonRetryable(
@@ -424,6 +426,23 @@ export async function createWzaShipment(params: {
         );
 
         const senderParty = resolveWzaSenderParty(wzaConfig, suggested?.sender);
+        const receiverEmail =
+          order.deliveryAddress.email?.trim() || order.customerEmail?.trim();
+        if (!receiverEmail) {
+          throw ApplicationFailure.nonRetryable(
+            `Allegro WzA shipment for order '${order.id}' requires a receiver email address.`,
+            "MissingReceiverContactError",
+          );
+        }
+        const receiverPhone =
+          order.deliveryAddress.phoneNumber?.trim() ||
+          order.customerPhone?.trim();
+        if (!receiverPhone) {
+          throw ApplicationFailure.nonRetryable(
+            `Allegro WzA shipment for order '${order.id}' requires a receiver phone number.`,
+            "MissingReceiverContactError",
+          );
+        }
         const receiverParty: AllegroWzaAddressParty = {
           name: order.deliveryAddress.name,
           ...(order.deliveryAddress.company
@@ -433,14 +452,8 @@ export async function createWzaShipment(params: {
           postalCode: order.deliveryAddress.postalCode,
           city: order.deliveryAddress.city,
           countryCode: order.deliveryAddress.countryCode,
-          email:
-            order.deliveryAddress.email ??
-            order.customerEmail ??
-            "buyer@allegro.pl",
-          phone:
-            order.deliveryAddress.phoneNumber ??
-            order.customerPhone ??
-            "+48123456789",
+          email: receiverEmail,
+          phone: receiverPhone,
           ...(order.pickupPointId ? { point: order.pickupPointId } : {}),
         };
 
@@ -666,7 +679,7 @@ export async function createWzaShipment(params: {
             const errMsg =
               wzaErr instanceof Error ? wzaErr.message : String(wzaErr);
             const isDeterministicClientError =
-              wzaErr instanceof AllegroApiError &&
+              wzaErr instanceof IntegrationError &&
               (wzaErr.status === 400 ||
                 wzaErr.status === 404 ||
                 wzaErr.status === 422);
@@ -841,7 +854,7 @@ export async function createWzaShipment(params: {
       },
     );
   } catch (err: unknown) {
-    if (err instanceof AllegroAuthorizationError) {
+    if (err instanceof IntegrationAuthorizationError) {
       throw ApplicationFailure.nonRetryable(
         "Linked Allegro integration lacks 'allegro:api:shipments:read' / 'allegro:api:shipments:write' OAuth scopes. Re-authorize Allegro.",
         "AllegroShipmentScopeError",

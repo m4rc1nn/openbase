@@ -10,8 +10,6 @@ import {
 } from "@openbase/contracts";
 import {
   Clock,
-  Download,
-  ExternalLink,
   MessageSquare,
   PackageCheck,
   Printer,
@@ -32,7 +30,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiProblemError } from "@/lib/api/errors";
 import { getShipmentLabelUrl } from "@/lib/api/shipments";
-import { toSafeExternalUrl } from "@/lib/safe-url";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import { resolveSafeOrdersReturnHref } from "./filters";
 import { OrderHistoryTimeline } from "./order-history-timeline";
@@ -125,14 +122,13 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
         <BackLink href={backHref} label={tOrders("detail.backToOrders")} />
         <ProblemAlert
           error={err}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
             isApiProblemError(err) && err.status === 404
               ? tOrders("detail.notFoundTitle")
-              : isApiProblemError(err)
-                ? err.title
-                : tOrders("detail.loadErrorTitle")
+              : undefined
           }
           action={
             <Button
@@ -236,7 +232,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
               </div>
             </div>
 
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <div className="text-xs text-muted-foreground">
                 {tOrders("table.columns.total")}
               </div>
@@ -249,6 +245,7 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3.5">
             <OrderStatusActions
               order={order}
+              demotePrimary={Boolean(shipment?.hasLabel) || isPackable}
               onRequestStatusTransition={handleRequestTransition}
               emptyContent={
                 <p className="text-xs text-muted-foreground">
@@ -258,61 +255,28 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
             />
 
             <div className="flex flex-wrap items-center gap-2">
-              {isPackable ? (
+              {shipment?.hasLabel ? (
+                <a
+                  href={getShipmentLabelUrl(order.id, "inline")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({
+                    variant: "default",
+                    size: "sm",
+                  })}
+                >
+                  <Printer aria-hidden="true" className="size-3.5" />
+                  <span>{tOrders("detail.openToPrintLabel")}</span>
+                </a>
+              ) : isPackable ? (
                 <Link
                   href={`/packing?orderId=${encodeURIComponent(order.id)}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                  className={buttonVariants({ variant: "default", size: "sm" })}
                 >
                   <PackageCheck aria-hidden="true" className="size-3.5" />
                   <span>{tOrders("table.goToPacking")}</span>
                 </Link>
               ) : null}
-              {shipment?.hasLabel ? (
-                <>
-                  <a
-                    href={getShipmentLabelUrl(order.id, "inline")}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
-                  >
-                    <Printer aria-hidden="true" className="size-3.5" />
-                    <span>{tOrders("detail.openToPrintLabel")}</span>
-                  </a>
-                  <a
-                    href={getShipmentLabelUrl(order.id, "attachment")}
-                    download
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    <Download aria-hidden="true" className="size-3.5" />
-                    <span>
-                      {tOrders("detail.downloadLabel")}
-                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
-                    </span>
-                  </a>
-                </>
-              ) : null}
-              {(() => {
-                const safeTrackingUrl = toSafeExternalUrl(
-                  shipment?.trackingUrl,
-                );
-                return safeTrackingUrl ? (
-                  <a
-                    href={safeTrackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({ variant: "ghost", size: "sm" })}
-                  >
-                    <span>{tOrders("detail.trackAction")}</span>
-                    <ExternalLink aria-hidden="true" className="size-3.5" />
-                  </a>
-                ) : null;
-              })()}
             </div>
           </div>
         </CardContent>
@@ -332,64 +296,74 @@ export function OrderDetailWorkspace({ orderId }: OrderDetailWorkspaceProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-amber-950 dark:text-amber-100">
-            <p className="whitespace-pre-wrap">{buyerMessage}</p>
+            <p className="whitespace-pre-wrap break-words">{buyerMessage}</p>
           </CardContent>
         </Card>
       ) : null}
 
-      {/* Full Items Section */}
-      <section
-        aria-labelledby="order-detail-items-heading"
-        className="space-y-2.5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-5">
+          {/* Full Items Section */}
+          <section
+            aria-labelledby="order-detail-items-heading"
+            className="space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="order-detail-items-heading"
+                className="text-base font-semibold text-foreground"
+              >
+                {tOrders("detail.sections.items", { count: items.length })}
+              </h2>
+              <div className="text-sm tabular-nums text-muted-foreground">
+                {tOrders("table.itemsUnitsBadge", {
+                  items: items.length,
+                  units: totalUnits,
+                })}
+              </div>
+            </div>
+            <OrderItemsTable
+              currency={order.currency}
+              items={items}
+              order={order}
+            />
+          </section>
+
+          {/* Full Status History Section */}
+          <section
+            aria-labelledby="order-detail-history-heading"
+            className="space-y-2.5"
+          >
+            <h2
+              id="order-detail-history-heading"
+              className="text-base font-semibold text-foreground"
+            >
+              {tOrders("detail.sections.history", {
+                count: statusHistory.length,
+              })}
+            </h2>
+            <OrderHistoryTimeline statusHistory={statusHistory} />
+          </section>
+        </div>
+
+        {/* Sticky Customer, Delivery Address, Invoice & Shipment Sidebar */}
+        <section
+          aria-labelledby="order-detail-shipping-heading"
+          className="min-w-0 space-y-2.5 xl:sticky xl:top-[4.5rem] xl:self-start"
+        >
           <h2
-            id="order-detail-items-heading"
+            id="order-detail-shipping-heading"
             className="text-base font-semibold text-foreground"
           >
-            {tOrders("detail.sections.items", { count: items.length })}
+            {tOrders("detail.sections.deliveryAndInvoice")}
           </h2>
-          <div className="text-sm tabular-nums text-muted-foreground">
-            {tOrders("table.itemsUnitsBadge", {
-              items: items.length,
-              units: totalUnits,
-            })}
-          </div>
-        </div>
-        <OrderItemsTable
-          currency={order.currency}
-          items={items}
-          order={order}
-        />
-      </section>
-
-      {/* Full Customer, Delivery Address, Invoice & Shipment Section */}
-      <section
-        aria-labelledby="order-detail-shipping-heading"
-        className="space-y-2.5"
-      >
-        <h2
-          id="order-detail-shipping-heading"
-          className="text-base font-semibold text-foreground"
-        >
-          {tOrders("detail.sections.deliveryAndInvoice")}
-        </h2>
-        <OrderShippingPanel order={order} shipment={shipment} />
-      </section>
-
-      {/* Full Status History Section */}
-      <section
-        aria-labelledby="order-detail-history-heading"
-        className="space-y-2.5"
-      >
-        <h2
-          id="order-detail-history-heading"
-          className="text-base font-semibold text-foreground"
-        >
-          {tOrders("detail.sections.history", { count: statusHistory.length })}
-        </h2>
-        <OrderHistoryTimeline statusHistory={statusHistory} />
-      </section>
+          <OrderShippingPanel
+            order={order}
+            shipment={shipment}
+            layout="stacked"
+          />
+        </section>
+      </div>
 
       <StatusTransitionDialog
         open={Boolean(pendingTargetStatus)}

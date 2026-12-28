@@ -1,16 +1,12 @@
 import type {
   CreateSetFromOfferRequest,
-  ProductListing,
-  ProductSummary,
+  CreateSetFromOfferResponse,
   ProductVariant,
   SetBundleComponentsRequest,
 } from "@openbase/contracts";
 import { apiRequest } from "./client";
 
-export interface CreateSetFromOfferResponse {
-  readonly product: ProductSummary;
-  readonly listing: ProductListing;
-}
+export type { CreateSetFromOfferResponse };
 
 export function updateBundleComponents(
   variantId: string,

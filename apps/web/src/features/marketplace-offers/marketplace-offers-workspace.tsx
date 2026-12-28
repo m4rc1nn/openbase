@@ -28,7 +28,6 @@ import {
   DataTableSkeleton,
   resolveQueryLimit,
   useEntitySelection,
-  useTablePageSize,
 } from "@/components/data-table";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { PageHeader } from "@/components/openbase/page-header";
@@ -38,7 +37,13 @@ import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
 import { isApiProblemError } from "@/lib/api/errors";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
@@ -83,6 +88,7 @@ export function MarketplaceOffersWorkspace() {
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
+  const { presentError } = useHumanError();
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname() ?? "/marketplace-offers";
@@ -247,15 +253,6 @@ export function MarketplaceOffersWorkspace() {
     () => offersQuery.data?.pages.flatMap((p) => p.data) ?? [],
     [offersQuery.data],
   );
-  const { isLoadingAll, reachedCap, stopLoadingAll } = useTablePageSize({
-    setting: pageSize,
-    filtersKey,
-    hasNextPage: Boolean(offersQuery.hasNextPage),
-    isFetchingNextPage: offersQuery.isFetchingNextPage,
-    isFetchNextPageError: offersQuery.isFetchNextPageError,
-    loadedCount: loadedOffers.length,
-    fetchNextPage: offersQuery.fetchNextPage,
-  });
   const summary = offersQuery.data?.pages[0]?.summary ?? {
     total: 0,
     linked: 0,
@@ -356,11 +353,18 @@ export function MarketplaceOffersWorkspace() {
       onError: (err) => {
         toast.error(
           t("syncProgress.failedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "dispatch" }).description,
         );
       },
     });
-  }, [activeSyncIntegration, queryClient, syncMutation, t, toast]);
+  }, [
+    activeSyncIntegration,
+    presentError,
+    queryClient,
+    syncMutation,
+    t,
+    toast,
+  ]);
 
   const handleToggleSyncStock = useCallback(
     (offer: MarketplaceOfferSummary) => {
@@ -388,13 +392,13 @@ export function MarketplaceOffersWorkspace() {
           onError: (err) => {
             toast.error(
               t("toasts.syncToggleFailedTitle"),
-              isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+              presentError(err, { operationKind: "write" }).description,
             );
           },
         },
       );
     },
-    [t, toast, updateListingMutation],
+    [presentError, t, toast, updateListingMutation],
   );
 
   const handleSyncSingleListing = useCallback(
@@ -421,13 +425,13 @@ export function MarketplaceOffersWorkspace() {
           onError: (err) => {
             toast.error(
               t("toasts.stockSyncFailedTitle"),
-              isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+              presentError(err, { operationKind: "dispatch" }).description,
             );
           },
         },
       );
     },
-    [syncListingsMutation, t, toast],
+    [presentError, syncListingsMutation, t, toast],
   );
 
   const handleSyncSelectedListings = useCallback(() => {
@@ -445,11 +449,18 @@ export function MarketplaceOffersWorkspace() {
       onError: (err) => {
         toast.error(
           t("toasts.stockSyncFailedTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : err.message,
+          presentError(err, { operationKind: "dispatch" }).description,
         );
       },
     });
-  }, [selectedSyncableListings, selection, syncListingsMutation, t, toast]);
+  }, [
+    presentError,
+    selectedSyncableListings,
+    selection,
+    syncListingsMutation,
+    t,
+    toast,
+  ]);
 
   const handleConfirmUnpair = useCallback(() => {
     if (!pendingUnpair) return;
@@ -533,6 +544,7 @@ export function MarketplaceOffersWorkspace() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <>
             <Button
@@ -555,6 +567,21 @@ export function MarketplaceOffersWorkspace() {
               )}
               <span>{syncBusy ? t("fetching") : t("fetchButton")}</span>
             </Button>
+            {summary.unlinked > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setAutoPairMode({
+                    open: true,
+                    defaultCreateMissing: false,
+                  })
+                }
+              >
+                <Wand2 aria-hidden="true" className="size-3.5" />
+                <span>{t("autoPairButton")}</span>
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -596,15 +623,34 @@ export function MarketplaceOffersWorkspace() {
               <p className="font-medium">
                 {t(`syncProgress.status.${currentSyncRun.status}`)}
               </p>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {currentSyncRun.error
-                  ? currentSyncRun.error
-                  : t("syncProgress.counters", {
+              <div className="text-xs text-muted-foreground tabular-nums">
+                {currentSyncRun.error ? (
+                  isSafeDomainDetail(currentSyncRun.error) ? (
+                    <p className="break-words text-destructive">
+                      {currentSyncRun.error}
+                    </p>
+                  ) : (
+                    <div className="space-y-1 text-destructive">
+                      <p>{t("syncProgress.failedTitle")}</p>
+                      <TechnicalDetailsDisclosure
+                        details={{
+                          rawDetail: sanitizeDiagnosticText(
+                            currentSyncRun.error,
+                          ),
+                        }}
+                      />
+                    </div>
+                  )
+                ) : (
+                  <p>
+                    {t("syncProgress.counters", {
                       fetched: currentSyncRun.fetchedCount,
                       processed: currentSyncRun.processedCount,
                       failed: currentSyncRun.failedCount,
                     })}
-              </p>
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -636,15 +682,6 @@ export function MarketplaceOffersWorkspace() {
         filters={filters}
         summary={summary}
         marketplaceIntegrations={marketplaceIntegrations}
-        pageSize={pageSize}
-        onPageSizeChange={(next) =>
-          handleFilterChange({ pageSize: next }, "push")
-        }
-        totalCount={totalCount}
-        loadedCount={loadedOffers.length}
-        isLoadingAll={isLoadingAll}
-        reachedCap={reachedCap}
-        onStopLoadingAll={stopLoadingAll}
         onFilterChange={handleFilterChange}
         onClearFilters={handleClearFilters}
       />
@@ -654,14 +691,11 @@ export function MarketplaceOffersWorkspace() {
       ) : activeError ? (
         <ProblemAlert
           error={activeError}
+          operationKind="read"
           showIcon
           className="rounded-xl p-4 text-sm"
           title={
-            isForbiddenError
-              ? t("errors.permissionDeniedTitle")
-              : isApiProblemError(activeError)
-                ? activeError.title
-                : t("errors.loadFailedTitle")
+            isForbiddenError ? t("errors.permissionDeniedTitle") : undefined
           }
           action={
             <Button
@@ -705,6 +739,10 @@ export function MarketplaceOffersWorkspace() {
           <MarketplaceOffersTable
             offers={loadedOffers}
             totalCount={totalCount ?? summary.total}
+            pageSize={pageSize}
+            onPageSizeChange={(next) =>
+              handleFilterChange({ pageSize: next }, "push")
+            }
             rowSelection={selection.rowSelection}
             onRowSelectionChange={selection.onRowSelectionChange}
             hasNextPage={Boolean(offersQuery.hasNextPage)}
@@ -722,21 +760,7 @@ export function MarketplaceOffersWorkspace() {
             isSyncingStock={syncListingsMutation.isPending}
             isTogglingSyncStock={updateListingMutation.isPending}
             expandedOfferId={expandedOfferId}
-            renderExpandedRow={(offer) => (
-              <OfferExpandedRow
-                offer={offer}
-                onPair={setPairingOffer}
-                onSyncStock={handleSyncSingleListing}
-                onSetStockCap={setStockCapOffer}
-                onToggleSyncStock={handleToggleSyncStock}
-                isSyncingStock={syncListingsMutation.isPending}
-                isTogglingSyncStock={updateListingMutation.isPending}
-                onUnpair={(target) => {
-                  unpairMutation.reset();
-                  setPendingUnpair({ kind: "single", offer: target });
-                }}
-              />
-            )}
+            renderExpandedRow={(offer) => <OfferExpandedRow offer={offer} />}
           />
         </div>
       )}
@@ -767,31 +791,9 @@ export function MarketplaceOffersWorkspace() {
               <Link2 aria-hidden="true" className="size-3.5" />
               <span>
                 {t("bulk.pairSelected", {
-                  count: selectedPairableOffers.length,
+                  count: selectedUnlinkedOffers.length,
                 })}
               </span>
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={selectedUnlinkedOffers.length === 0}
-              title={
-                selectedUnlinkedOffers.length === 0
-                  ? t("bulk.noUnlinkedSelected")
-                  : undefined
-              }
-              onClick={() =>
-                setAutoPairMode({
-                  open: true,
-                  selectedOfferIds: selectedUnlinkedOffers.map((o) => o.id),
-                  defaultCreateMissing: false,
-                })
-              }
-            >
-              <Wand2 aria-hidden="true" className="size-3.5" />
-              <span>{t("bulk.autoPairSelected")}</span>
             </Button>
 
             <Button
@@ -812,25 +814,6 @@ export function MarketplaceOffersWorkspace() {
               )}
               <span>{t("bulk.editSelected")}</span>
             </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={
-                selectedSyncableListings.length === 0 ||
-                syncListingsMutation.isPending
-              }
-              title={
-                selectedSyncableListings.length === 0
-                  ? t("bulk.noSyncableSelected")
-                  : undefined
-              }
-              onClick={handleSyncSelectedListings}
-            >
-              <RefreshCw aria-hidden="true" className="size-3.5" />
-              <span>{t("bulk.syncStockSelected")}</span>
-            </Button>
           </>
         }
         operationGroups={[
@@ -838,6 +821,29 @@ export function MarketplaceOffersWorkspace() {
             id: "pairing",
             label: t("bulk.groupPairing"),
             items: [
+              {
+                id: "auto-pair-selected",
+                label: t("bulk.autoPairSelected"),
+                icon: <Wand2 aria-hidden="true" className="size-4" />,
+                disabled: selectedUnlinkedOffers.length === 0,
+                disabledReason: t("bulk.noUnlinkedSelected"),
+                onSelect: () =>
+                  setAutoPairMode({
+                    open: true,
+                    selectedOfferIds: selectedUnlinkedOffers.map((o) => o.id),
+                    defaultCreateMissing: false,
+                  }),
+              },
+              {
+                id: "sync-stock-selected",
+                label: t("bulk.syncStockSelected"),
+                icon: <RefreshCw aria-hidden="true" className="size-4" />,
+                disabled:
+                  selectedSyncableListings.length === 0 ||
+                  syncListingsMutation.isPending,
+                disabledReason: t("bulk.noSyncableSelected"),
+                onSelect: handleSyncSelectedListings,
+              },
               {
                 id: "create-products",
                 label: t("bulk.createProductsSelected"),

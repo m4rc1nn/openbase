@@ -174,7 +174,13 @@ export async function apiRequest<T>(
 
   const text = await response.text();
   if (text.trim().length === 0) {
-    return undefined;
+    throw new ApiProblemError({
+      status: response.status,
+      type: resolveProblemType("invalid-json-response"),
+      title: "Invalid JSON response",
+      detail: "The server returned an empty body for a JSON endpoint.",
+      correlationId: response.headers.get("x-request-id") ?? undefined,
+    });
   }
 
   try {

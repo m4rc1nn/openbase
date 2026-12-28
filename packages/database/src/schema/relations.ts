@@ -12,9 +12,12 @@ import { shipments } from "./shipments";
 import { auditLogs } from "./audit-logs";
 import { outboxEvents } from "./outbox-events";
 import { orderStatusHistory } from "./order-status-history";
-import { products, productVariants } from "./products";
+import { products, productBulkEdits, productVariants } from "./products";
+import { bulkEditSelections } from "./bulk-edit-selections";
+import { productBundleComponents } from "./bundles";
 import {
   variantInventoryRevisions,
+  inventoryBulkAdjustments,
   inventoryLevels,
   inventoryLots,
   inventoryMovements,
@@ -22,7 +25,14 @@ import {
 } from "./inventory";
 import { productListings } from "./product-listings";
 import { deliveries, deliveryItems } from "./deliveries";
+import { importRuns, importRunOffers } from "./import-runs";
+import {
+  marketplaceOffers,
+  marketplaceOfferSyncRuns,
+} from "./marketplace-offers";
 import { orderSyncRuns } from "./order-sync-runs";
+import { shipmentCommands } from "./shipment-commands";
+import { webhookEvents } from "./webhook-events";
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
   users: many(users),
@@ -349,5 +359,150 @@ export const orderSyncRunsRelations = relations(orderSyncRuns, ({ one }) => ({
   outboxEvent: one(outboxEvents, {
     fields: [orderSyncRuns.outboxEventId],
     references: [outboxEvents.id],
+  }),
+}));
+
+export const bulkEditSelectionsRelations = relations(
+  bulkEditSelections,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [bulkEditSelections.accountId],
+      references: [accounts.id],
+    }),
+    createdByUser: one(users, {
+      fields: [bulkEditSelections.createdByUserId],
+      references: [users.id],
+    }),
+  }),
+);
+
+export const productBundleComponentsRelations = relations(
+  productBundleComponents,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [productBundleComponents.accountId],
+      references: [accounts.id],
+    }),
+    bundleVariant: one(productVariants, {
+      fields: [productBundleComponents.bundleVariantId],
+      references: [productVariants.id],
+      relationName: "bundleParent",
+    }),
+    componentVariant: one(productVariants, {
+      fields: [productBundleComponents.componentVariantId],
+      references: [productVariants.id],
+      relationName: "bundleComponent",
+    }),
+  }),
+);
+
+export const importRunsRelations = relations(importRuns, ({ one, many }) => ({
+  account: one(accounts, {
+    fields: [importRuns.accountId],
+    references: [accounts.id],
+  }),
+  integration: one(integrations, {
+    fields: [importRuns.integrationId],
+    references: [integrations.id],
+  }),
+  offers: many(importRunOffers),
+}));
+
+export const importRunOffersRelations = relations(
+  importRunOffers,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [importRunOffers.accountId],
+      references: [accounts.id],
+    }),
+    importRun: one(importRuns, {
+      fields: [importRunOffers.importRunId],
+      references: [importRuns.id],
+    }),
+    integration: one(integrations, {
+      fields: [importRunOffers.integrationId],
+      references: [integrations.id],
+    }),
+    variant: one(productVariants, {
+      fields: [importRunOffers.variantId],
+      references: [productVariants.id],
+    }),
+    listing: one(productListings, {
+      fields: [importRunOffers.listingId],
+      references: [productListings.id],
+    }),
+  }),
+);
+
+export const inventoryBulkAdjustmentsRelations = relations(
+  inventoryBulkAdjustments,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [inventoryBulkAdjustments.accountId],
+      references: [accounts.id],
+    }),
+  }),
+);
+
+export const productBulkEditsRelations = relations(
+  productBulkEdits,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [productBulkEdits.accountId],
+      references: [accounts.id],
+    }),
+  }),
+);
+
+export const marketplaceOffersRelations = relations(
+  marketplaceOffers,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [marketplaceOffers.accountId],
+      references: [accounts.id],
+    }),
+    integration: one(integrations, {
+      fields: [marketplaceOffers.integrationId],
+      references: [integrations.id],
+    }),
+  }),
+);
+
+export const marketplaceOfferSyncRunsRelations = relations(
+  marketplaceOfferSyncRuns,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [marketplaceOfferSyncRuns.accountId],
+      references: [accounts.id],
+    }),
+    integration: one(integrations, {
+      fields: [marketplaceOfferSyncRuns.integrationId],
+      references: [integrations.id],
+    }),
+  }),
+);
+
+export const shipmentCommandsRelations = relations(
+  shipmentCommands,
+  ({ one }) => ({
+    account: one(accounts, {
+      fields: [shipmentCommands.accountId],
+      references: [accounts.id],
+    }),
+    order: one(orders, {
+      fields: [shipmentCommands.orderId],
+      references: [orders.id],
+    }),
+    integration: one(integrations, {
+      fields: [shipmentCommands.integrationId],
+      references: [integrations.id],
+    }),
+  }),
+);
+
+export const webhookEventsRelations = relations(webhookEvents, ({ one }) => ({
+  integration: one(integrations, {
+    fields: [webhookEvents.integrationId],
+    references: [integrations.id],
   }),
 }));

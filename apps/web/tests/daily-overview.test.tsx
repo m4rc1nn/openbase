@@ -2,26 +2,14 @@ import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyOverview } from "@/components/openbase/daily-overview";
-import type { NavItem } from "@/components/layout/navigation";
 import { createTestWrapper } from "./test-utils";
-
-const CATALOG_ITEMS: readonly NavItem[] = [
-  { key: "products", href: "/products", icon: "products" },
-  { key: "sets", href: "/sets", icon: "sets" },
-  { key: "deliveries", href: "/deliveries", icon: "deliveries" },
-  {
-    key: "marketplaceOffers",
-    href: "/marketplace-offers",
-    icon: "marketplace-offers",
-  },
-];
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("DailyOverview", () => {
-  it("renders live priority counts, attention links, catalog tiles, and collapsed technical status without raw endpoints", async () => {
+  it("renders a single consolidated fulfillment card and actionable attention links without duplicating sidebar or infra sections", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/v1/orders")) {
@@ -83,42 +71,33 @@ describe("DailyOverview", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
-      if (url.includes("/health/ready")) {
-        return new Response(
-          JSON.stringify({
-            status: "ready",
-            timestamp: "2026-12-20T12:00:00.000Z",
-            checks: {
-              database: { status: "ok", latencyMs: 4 },
-              temporal: { status: "ok", latencyMs: 11 },
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
       return new Response("{}", { status: 404 });
     });
 
     render(
       <DailyOverview
         scopes={["orders:read", "products:read", "inventory:write"]}
-        catalogItems={CATALOG_ITEMS}
       />,
       { wrapper: createTestWrapper({ locale: "en" }) },
     );
 
     expect(await screen.findByText("1 due today")).toBeDefined();
-    expect(screen.getByText("1 awaiting label · 1 packed")).toBeDefined();
+    expect(screen.getByText("1 to pack · 1 packed")).toBeDefined();
+    expect(
+      screen.getByRole("link", { name: /start packing/i }).getAttribute("href"),
+    ).toBe("/packing");
+    expect(
+      screen.getByRole("link", { name: /orders list/i }).getAttribute("href"),
+    ).toBe("/orders?statusGroup=TO_SHIP");
     expect(screen.getByText("Unpaid orders")).toBeDefined();
     expect(screen.getByText("Unlinked marketplace offers")).toBeDefined();
     expect(screen.getByText("Products near expiry")).toBeDefined();
-    expect(await screen.findByText("All services operational")).toBeDefined();
-
-    // No raw proxy endpoint leaked in operator-facing text
+    expect(screen.queryByText("Catalog & Stock")).toBeNull();
+    expect(screen.queryByText("Everything is working")).toBeNull();
     expect(document.body.textContent).not.toContain("/api/proxy/health/ready");
   });
 
-  it("shows calm all-caught-up state and hides product cards when user lacks products:read", async () => {
+  it("shows calm all-caught-up state when user lacks products:read", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/v1/orders")) {
@@ -138,23 +117,10 @@ describe("DailyOverview", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
-      if (url.includes("/health/ready")) {
-        return new Response(
-          JSON.stringify({
-            status: "ready",
-            timestamp: "2026-12-20T12:00:00.000Z",
-            checks: {
-              database: { status: "ok", latencyMs: 3 },
-              temporal: { status: "ok", latencyMs: 8 },
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
       return new Response("{}", { status: 404 });
     });
 
-    render(<DailyOverview scopes={["orders:read"]} catalogItems={[]} />, {
+    render(<DailyOverview scopes={["orders:read"]} />, {
       wrapper: createTestWrapper({ locale: "en" }),
     });
 

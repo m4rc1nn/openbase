@@ -23,8 +23,10 @@ import {
   QueryErrorCard,
   QueryLoadingCard,
 } from "@/components/openbase/query-state-cards";
+import { StatusBadge } from "@/components/openbase/status-badge";
 import { useToast } from "@/components/openbase/toast-provider";
 import { useAuth } from "@/components/layout/auth-context";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { issueUserPasswordReset, listUsers, updateUser } from "@/lib/api/users";
 import { formatTimestamp } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
@@ -46,6 +48,7 @@ export function UsersWorkspace() {
   const locale = useLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { presentError } = useHumanError();
   const { user: currentUser } = useAuth();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -79,7 +82,7 @@ export function UsersWorkspace() {
     onError: (err) => {
       toast.error(
         t("errors.updateFailed"),
-        err instanceof Error ? err.message : undefined,
+        presentError(err, { operationKind: "write" }).description,
       );
     },
   });
@@ -98,7 +101,7 @@ export function UsersWorkspace() {
     onError: (err) => {
       toast.error(
         t("errors.resetLinkFailed"),
-        err instanceof Error ? err.message : undefined,
+        presentError(err, { operationKind: "write" }).description,
       );
     },
   });
@@ -122,6 +125,7 @@ export function UsersWorkspace() {
       <PageHeader
         title={t("pageTitle")}
         description={t("pageSubtitle")}
+        hideDescriptionOnMobile
         actions={
           <Button
             type="button"
@@ -192,11 +196,14 @@ export function UsersWorkspace() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={isDisabled ? "secondary" : "default"}>
-                            {isDisabled
-                              ? t("statuses.disabled")
-                              : t("statuses.active")}
-                          </Badge>
+                          <StatusBadge
+                            label={
+                              isDisabled
+                                ? t("statuses.disabled")
+                                : t("statuses.active")
+                            }
+                            tone={isDisabled ? "neutral" : "success"}
+                          />
                           {!member.hasPassword && !isDisabled ? (
                             <Badge variant="outline">
                               {t("statuses.pendingInvite")}
@@ -209,7 +216,7 @@ export function UsersWorkspace() {
                           ) : null}
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="text-xs tabular-nums text-muted-foreground">
                         {member.lastLoginAt
                           ? formatTimestamp(member.lastLoginAt, locale)
                           : t("neverLoggedIn")}
@@ -255,7 +262,7 @@ export function UsersWorkspace() {
                                 }
                           }
                           groups={
-                            !isDisabled
+                            !isDisabled && !isSelf
                               ? [
                                   {
                                     id: "destructive",
@@ -330,6 +337,7 @@ export function UsersWorkspace() {
             statusMutation.reset();
           }
         }}
+        tone={statusTarget?.status === "DISABLED" ? "default" : "destructive"}
         title={
           statusTarget?.status === "DISABLED"
             ? t("statusDialog.enableTitle")

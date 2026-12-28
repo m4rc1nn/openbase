@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { OrderSafetyBanners } from "@/components/orders/order-safety-banners";
+import { openPrintablePickingSheet } from "@/lib/print-picking-list";
 import { countTotalOrderUnits } from "./packing-state";
 
 export interface PackingWorkspaceProps {
@@ -107,7 +108,7 @@ export function PackingWorkspace({
             </div>
             <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <CopyableId value={order.externalOrderId} />
-              <span>{order.customerEmail}</span>
+              <span className="break-all">{order.customerEmail}</span>
               {deliveryMethod ? (
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                   <Truck aria-hidden="true" className="size-3.5" />
@@ -115,7 +116,10 @@ export function PackingWorkspace({
                 </span>
               ) : null}
               {order.pickupPointId ? (
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-foreground">
+                <span
+                  translate="no"
+                  className="inline-flex items-center gap-1 font-mono text-xs text-foreground"
+                >
                   <MapPin aria-hidden="true" className="size-3" />
                   <span>{order.pickupPointId}</span>
                 </span>
@@ -137,10 +141,49 @@ export function PackingWorkspace({
               type="button"
               variant="outline"
               size="sm"
+              disabled={items.length === 0}
               onClick={() => {
-                if (typeof window !== "undefined") {
-                  window.print();
-                }
+                openPrintablePickingSheet({
+                  title: `${tOrders("batch.pickingListTitle")} — ${order.externalOrderId}`,
+                  subtitle: [
+                    order.customerName,
+                    deliveryMethod,
+                    order.pickupPointId,
+                  ]
+                    .filter((part): part is string => Boolean(part))
+                    .join(" · "),
+                  columns: [
+                    { header: tOrders("csv.product") },
+                    { header: "SKU" },
+                    { header: "EAN" },
+                    {
+                      header: tOrders("csv.totalUnits"),
+                      align: "right",
+                      bold: true,
+                    },
+                  ],
+                  rows: items.flatMap((item) => {
+                    const snapshot =
+                      item.bundleSnapshot ??
+                      parseOrderItemBundleSnapshot(item.metadata);
+                    if (snapshot && snapshot.components.length > 0) {
+                      return snapshot.components.map((comp) => [
+                        `${item.name} — ${comp.productName || comp.name}`,
+                        comp.sku,
+                        comp.ean ?? "—",
+                        String(comp.quantityPerSet * item.quantity),
+                      ]);
+                    }
+                    return [
+                      [
+                        item.name,
+                        item.sku,
+                        item.ean ?? "—",
+                        String(item.quantity),
+                      ],
+                    ];
+                  }),
+                });
               }}
             >
               <Printer aria-hidden="true" className="size-3.5" />
@@ -162,11 +205,13 @@ export function PackingWorkspace({
               aria-hidden="true"
               className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
             />
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold">
                 {tOrders("detail.buyerMessageHeading")}
               </p>
-              <p className="mt-0.5 whitespace-pre-wrap">{buyerMessage}</p>
+              <p className="mt-0.5 whitespace-pre-wrap break-words">
+                {buyerMessage}
+              </p>
             </div>
           </div>
         ) : null}
@@ -188,13 +233,13 @@ export function PackingWorkspace({
                   key={item.id}
                   className={
                     bundleSnapshot
-                      ? "space-y-3 rounded-lg border border-violet-500/40 bg-violet-500/5 p-3"
+                      ? "space-y-3 rounded-lg border border-l-2 border-l-violet-500 bg-violet-500/[0.03] p-3"
                       : isMultiUnit
                         ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3"
                         : "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
                   }
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <EntityThumbnail
                         src={item.imageUrl}
@@ -248,7 +293,7 @@ export function PackingWorkspace({
                       <p className="text-xs font-semibold text-violet-950 dark:text-violet-200">
                         {tBundles("packingChecklistHeading")}
                       </p>
-                      <ul className="space-y-1.5">
+                      <ul className="divide-y divide-border/70 rounded-md border bg-background">
                         {bundleSnapshot.components.map((comp) => {
                           const pickQty = comp.quantityPerSet * item.quantity;
                           const isCompMulti = pickQty > 1;
@@ -265,10 +310,10 @@ export function PackingWorkspace({
                               key={rowKey}
                               className={
                                 checked
-                                  ? "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-2 opacity-70"
+                                  ? "flex flex-wrap items-center justify-between gap-2 bg-muted/40 px-2.5 py-2 opacity-70"
                                   : isCompMulti
-                                    ? "flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/50 bg-background px-2.5 py-2"
-                                    : "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2"
+                                    ? "flex flex-wrap items-center justify-between gap-2 bg-amber-500/5 px-2.5 py-2"
+                                    : "flex flex-wrap items-center justify-between gap-2 px-2.5 py-2"
                               }
                             >
                               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
@@ -344,6 +389,8 @@ export function PackingWorkspace({
               </p>
               <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={!canMarkPacked || isMarkingPacked}
                 onClick={onMarkAsPacked}
               >

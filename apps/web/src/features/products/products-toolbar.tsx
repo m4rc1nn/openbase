@@ -6,21 +6,20 @@ import {
   ProductStockStatus,
   type Integration,
 } from "@openbase/contracts";
+import { Boxes, Package } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
-  DataTablePageSizeSelect,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
-  type TablePageSizeSetting,
 } from "@/components/data-table";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import type { StorageViewMode } from "@/stores/ui-store";
 import {
   countActiveProductFilters,
   type ProductsUrlFilters,
   type ProductsUrlPatch,
 } from "./filters";
-import { StorageViewToggle } from "./storage-view-toggle";
 
 const STOCK_STATUS_OPTIONS: readonly ProductStockStatus[] = [
   ProductStockStatus.IN_STOCK,
@@ -43,13 +42,6 @@ export interface ProductsToolbarProps {
   readonly nearExpiryProductsCount?: number;
   readonly viewMode?: StorageViewMode;
   readonly onViewModeChange?: (mode: StorageViewMode) => void;
-  readonly pageSize?: TablePageSizeSetting;
-  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
-  readonly totalCount?: number;
-  readonly loadedCount?: number;
-  readonly isLoadingAll?: boolean;
-  readonly reachedCap?: boolean;
-  readonly onStopLoadingAll?: () => void;
   readonly onFilterChange: (
     patch: ProductsUrlPatch,
     mode: "push" | "replace",
@@ -63,13 +55,6 @@ export function ProductsToolbar({
   marketplaceIntegrations,
   viewMode,
   onViewModeChange,
-  pageSize,
-  onPageSizeChange,
-  totalCount,
-  loadedCount,
-  isLoadingAll,
-  reachedCap,
-  onStopLoadingAll,
   onFilterChange,
   onClearFilters,
 }: ProductsToolbarProps) {
@@ -163,6 +148,29 @@ export function ProductsToolbar({
       searchAriaLabel={t("searchPlaceholder")}
       activeFilterCount={activeFilterCount}
       onClearFilters={onClearFilters}
+      pills={
+        viewMode && onViewModeChange ? (
+          <UnderlineTabBar<StorageViewMode>
+            ariaLabel={t("toolbar.viewModeAria")}
+            items={[
+              {
+                id: "variants",
+                label: t("toolbar.viewMode.variants"),
+                icon: <Boxes aria-hidden="true" className="size-3.5" />,
+                active: viewMode === "variants",
+                onSelect: () => onViewModeChange("variants"),
+              },
+              {
+                id: "products",
+                label: t("toolbar.viewMode.products"),
+                icon: <Package aria-hidden="true" className="size-3.5" />,
+                active: viewMode === "products",
+                onSelect: () => onViewModeChange("products"),
+              },
+            ]}
+          />
+        ) : undefined
+      }
       filterPanelActiveCount={panelFilterCount}
       activeFilterChips={activeFilterChips}
       filterPanel={
@@ -315,24 +323,6 @@ export function ProductsToolbar({
                 ))}
               </div>
             </div>
-          ) : null}
-        </div>
-      }
-      trailingMeta={
-        <div className="flex flex-wrap items-center gap-3">
-          {pageSize !== undefined && onPageSizeChange ? (
-            <DataTablePageSizeSelect
-              value={pageSize}
-              onChange={onPageSizeChange}
-              totalCount={totalCount}
-              loadedCount={loadedCount}
-              isLoadingAll={isLoadingAll}
-              reachedCap={reachedCap}
-              onStopLoadingAll={onStopLoadingAll}
-            />
-          ) : null}
-          {viewMode && onViewModeChange ? (
-            <StorageViewToggle value={viewMode} onChange={onViewModeChange} />
           ) : null}
         </div>
       }

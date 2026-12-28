@@ -22,7 +22,7 @@ import { VariantFormFields } from "@/features/products/variant-form-fields";
 import { OrderItemsTable } from "@/features/orders/order-items-table";
 import { OrdersTable } from "@/features/orders/orders-table";
 import * as productsApi from "@/lib/api/products";
-import { createTestWrapper } from "./test-utils";
+import { createTestWrapper, DEFAULT_TEST_USER } from "./test-utils";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -191,7 +191,7 @@ describe("VariantFormFields UX & feature flag gating", () => {
     render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={DEFAULT_TEST_USER}
           features={{ offerMaxStock: false, purchaseCost: true }}
         >
           <VariantFormFields
@@ -226,7 +226,7 @@ describe("OrderItemsTable estimated margin display", () => {
     render(
       <Wrapper>
         <AuthProvider
-          user={null}
+          user={DEFAULT_TEST_USER}
           features={{ offerMaxStock: false, purchaseCost: true }}
         >
           <OrderItemsTable
@@ -314,9 +314,8 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
     );
   });
 
-  it("disables Sync stock now and renders Enable stock sync button in OfferExpandedRow when syncStockEnabled is false", () => {
+  it("renders stock cap diagnostic info in OfferExpandedRow without duplicating row action buttons", () => {
     const Wrapper = createTestWrapper();
-    const onToggleSyncStock = vi.fn();
     const offer: MarketplaceOfferSummary = {
       id: "offer-1",
       accountId: "acc-1",
@@ -358,27 +357,18 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
           user={null}
           features={{ offerMaxStock: true, purchaseCost: false }}
         >
-          <OfferExpandedRow
-            offer={offer}
-            onPair={vi.fn()}
-            onSyncStock={vi.fn()}
-            onUnpair={vi.fn()}
-            onToggleSyncStock={onToggleSyncStock}
-          />
+          <OfferExpandedRow offer={offer} />
         </AuthProvider>
       </Wrapper>,
     );
 
-    const syncNowButton = screen.getByRole("button", {
-      name: /Sync stock now/i,
-    }) as HTMLButtonElement;
-    expect(syncNowButton.disabled).toBe(true);
-
-    const enableButton = screen.getByRole("button", {
-      name: /Enable stock sync/i,
-    });
-    fireEvent.click(enableButton);
-    expect(onToggleSyncStock).toHaveBeenCalledWith(offer);
+    expect(screen.getByText("Limit: max 5")).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: /Sync stock now/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Enable stock sync/i }),
+    ).toBeNull();
   });
 
   it("disables Sync stock and calls updateProductListing when toggling sync in VariantOffersList", async () => {
@@ -408,7 +398,10 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
       totalReserved: 0,
       totalUnreserved: 15,
       totalSellable: 15,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
       listingsCount: 1,
+      usedInBundlesCount: 0,
       nearestExpiresAt: null,
       nearExpiryQuantity: 0,
       createdAt: "2026-12-09T18:00:00.000Z",
@@ -555,6 +548,46 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
       <Wrapper>
         <AuthProvider
           user={pickerUser}
+          features={{ offerMaxStock: true, purchaseCost: true }}
+        >
+          <OrderItemsTable
+            currency="PLN"
+            items={[
+              {
+                id: "item-1",
+                orderId: "ord-1",
+                sku: "SKU-1",
+                ean: null,
+                name: "Item 1",
+                quantity: 1,
+                unitPriceGross: "100.00",
+                unitPurchasePriceGross: "50.00",
+                unitPurchasePriceCurrency: "PLN",
+                purchasePriceSource: "SNAPSHOT",
+                vatRate: "23.00",
+                metadata: {},
+                createdAt: "2026-12-08T10:00:00.000Z",
+              },
+            ]}
+            summary={{
+              totalGross: "100.00",
+              totalUnits: 1,
+              deliveryCostAmount: "0.00",
+            }}
+          />
+        </AuthProvider>
+      </Wrapper>,
+    );
+
+    expect(screen.queryByTestId("order-estimated-margin")).toBeNull();
+    expect(
+      screen.queryByTestId("order-estimated-margin-unavailable"),
+    ).toBeNull();
+
+    rerender(
+      <Wrapper>
+        <AuthProvider
+          user={null}
           features={{ offerMaxStock: true, purchaseCost: true }}
         >
           <OrderItemsTable

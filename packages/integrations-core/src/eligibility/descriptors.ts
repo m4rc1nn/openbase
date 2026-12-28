@@ -33,11 +33,24 @@ const DESCRIPTOR_MAP = new Map<string, CourierProviderDescriptor>([
 ]);
 
 /**
- * Declarative courier binding capabilities keyed by normalized provider ID.
+ * Returns a live snapshot of all registered courier capability descriptors.
  */
+export function getCourierProviderDescriptors(): Readonly<
+  Record<string, CourierProviderDescriptor>
+> {
+  return Object.fromEntries(DESCRIPTOR_MAP.entries());
+}
+
+/**
+ * Declarative courier binding capabilities keyed by normalized provider ID.
+ * Updated dynamically when `registerCourierProviderDescriptor` is called.
+ */
+const DESCRIPTOR_RECORD: Record<string, CourierProviderDescriptor> =
+  Object.fromEntries(DESCRIPTOR_MAP.entries());
+
 export const COURIER_PROVIDER_DESCRIPTORS: Readonly<
   Record<string, CourierProviderDescriptor>
-> = Object.fromEntries(DESCRIPTOR_MAP.entries());
+> = DESCRIPTOR_RECORD;
 
 /**
  * Registers or overrides a courier provider's declarative capability descriptor
@@ -47,7 +60,12 @@ export function registerCourierProviderDescriptor(
   descriptor: CourierProviderDescriptor,
 ): void {
   const normalized = descriptor.provider.trim().toUpperCase();
-  DESCRIPTOR_MAP.set(normalized, { ...descriptor, provider: normalized });
+  const entry: CourierProviderDescriptor = {
+    ...descriptor,
+    provider: normalized,
+  };
+  DESCRIPTOR_MAP.set(normalized, entry);
+  DESCRIPTOR_RECORD[normalized] = entry;
 }
 
 /**

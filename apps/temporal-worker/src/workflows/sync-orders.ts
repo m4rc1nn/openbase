@@ -68,6 +68,41 @@ function readOptionalStringProp(
     : undefined;
 }
 
+const CANONICAL_SYNC_ERROR_CODES: Readonly<Record<string, string>> = {
+  IntegrationAuthenticationError: "INTEGRATION_AUTH_ERROR",
+  IntegrationAuthorizationError: "INTEGRATION_FORBIDDEN",
+  IntegrationNotFoundError: "INTEGRATION_NOT_FOUND",
+  IntegrationRateLimitError: "INTEGRATION_RATE_LIMIT",
+  IntegrationValidationError: "INTEGRATION_VALIDATION_ERROR",
+  IntegrationApiError: "INTEGRATION_API_ERROR",
+  AllegroApiError: "INTEGRATION_API_ERROR",
+  InPostApiError: "INTEGRATION_API_ERROR",
+  IntegrationError: "INTEGRATION_ERROR",
+  INTEGRATION_AUTH_ERROR: "INTEGRATION_AUTH_ERROR",
+  INTEGRATION_FORBIDDEN: "INTEGRATION_FORBIDDEN",
+  INTEGRATION_NOT_FOUND: "INTEGRATION_NOT_FOUND",
+  INTEGRATION_RATE_LIMIT: "INTEGRATION_RATE_LIMIT",
+  INTEGRATION_VALIDATION_ERROR: "INTEGRATION_VALIDATION_ERROR",
+  INTEGRATION_API_ERROR: "INTEGRATION_API_ERROR",
+  INTEGRATION_ERROR: "INTEGRATION_ERROR",
+  WORKFLOW_FAILED: "WORKFLOW_FAILED",
+  WORKFLOW_TERMINATED: "WORKFLOW_TERMINATED",
+  WORKFLOW_TIMED_OUT: "WORKFLOW_TIMED_OUT",
+  WORKFLOW_CANCELLED: "WORKFLOW_CANCELLED",
+  WORKFLOW_NOT_FOUND: "WORKFLOW_NOT_FOUND",
+  OUTBOX_EVENT_MISSING: "OUTBOX_EVENT_MISSING",
+  OUTBOX_DISPATCH_FAILED: "OUTBOX_DISPATCH_FAILED",
+  OUTBOX_DEAD_LETTER: "OUTBOX_DEAD_LETTER",
+  SYNC_WORKFLOW_ERROR: "SYNC_WORKFLOW_ERROR",
+};
+
+function normalizeSyncErrorCode(rawType: string | undefined): string {
+  if (!rawType) {
+    return "SYNC_WORKFLOW_ERROR";
+  }
+  return CANONICAL_SYNC_ERROR_CODES[rawType] ?? "SYNC_WORKFLOW_ERROR";
+}
+
 function extractWorkflowSyncError(err: unknown): {
   errorCode: string;
   errorMessage: string;
@@ -90,21 +125,21 @@ function extractWorkflowSyncError(err: unknown): {
         readOptionalStringProp(nested, "type") ??
         (nested.name && nested.name !== "Error" ? nested.name : undefined);
       return {
-        errorCode: nestedType ?? causeType ?? "SYNC_WORKFLOW_ERROR",
+        errorCode: normalizeSyncErrorCode(nestedType ?? causeType),
         errorMessage: `${cause.message}: ${nested.message}`,
       };
     }
     return {
-      errorCode: causeType ?? "SYNC_WORKFLOW_ERROR",
+      errorCode: normalizeSyncErrorCode(causeType),
       errorMessage: cause.message || err.message,
     };
   }
 
   const directType =
     readOptionalStringProp(err, "type") ??
-    (err.name && err.name !== "Error" ? err.name : "SYNC_WORKFLOW_ERROR");
+    (err.name && err.name !== "Error" ? err.name : undefined);
   return {
-    errorCode: directType,
+    errorCode: normalizeSyncErrorCode(directType),
     errorMessage: err.message || "Order synchronization failed.",
   };
 }

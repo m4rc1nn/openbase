@@ -13,8 +13,10 @@ import {
   type DbClient,
 } from "@openbase/database";
 import type { AuthContext } from "@openbase/authorization";
+import { Value } from "@sinclair/typebox/value";
 import {
   BulkEditEntityType,
+  BulkEditSetsResponseSchema,
   ProductStatus,
   ProductVariantKind,
   type BulkEditSetLatestValues,
@@ -33,22 +35,23 @@ import { isPgUniqueViolation } from "../../lib/inventory/errors";
 import { resolveSelectionEntityIds } from "../bulk-edit/selections.service";
 
 function isBulkEditSetsResponse(value: unknown): value is BulkEditSetsResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "results" in value &&
-    Array.isArray(value.results) &&
-    "updatedCount" in value
-  );
+  return Value.Check(BulkEditSetsResponseSchema, value);
 }
 
 class SetRowConflictError extends Error {}
 class SetRowValidationError extends Error {}
 
-function toProductStatus(raw: string): ProductStatus {
-  return raw === ProductStatus.ARCHIVED
-    ? ProductStatus.ARCHIVED
-    : ProductStatus.ACTIVE;
+const PRODUCT_STATUS_MAP: Readonly<
+  Record<(typeof products.$inferSelect)["status"], ProductStatus>
+> = {
+  ACTIVE: ProductStatus.ACTIVE,
+  ARCHIVED: ProductStatus.ARCHIVED,
+};
+
+function toProductStatus(
+  raw: (typeof products.$inferSelect)["status"],
+): ProductStatus {
+  return PRODUCT_STATUS_MAP[raw];
 }
 
 export async function previewBulkEditSetsOperation(

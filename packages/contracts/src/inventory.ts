@@ -1,6 +1,16 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { CursorPageInfoSchema } from "./common";
+import { AuditActorTypeSchema, CursorPageInfoSchema } from "./common";
+import { OrderStatusSchema } from "./orders";
 
+export const INVENTORY_MOVEMENT_TYPES = [
+  "ADJUSTMENT",
+  "RECEIPT",
+  "OPENING_BALANCE",
+  "RESERVATION",
+  "RELEASE",
+  "DISPATCH",
+  "RETURN",
+] as const;
 export enum InventoryMovementType {
   ADJUSTMENT = "ADJUSTMENT",
   RECEIPT = "RECEIPT",
@@ -12,6 +22,12 @@ export enum InventoryMovementType {
 }
 export const InventoryMovementTypeSchema = Type.Enum(InventoryMovementType);
 
+export const INVENTORY_REFERENCE_TYPES = [
+  "ORDER",
+  "MANUAL",
+  "IMPORT",
+  "DELIVERY",
+] as const;
 export enum InventoryReferenceType {
   ORDER = "ORDER",
   MANUAL = "MANUAL",
@@ -33,7 +49,6 @@ export const InventoryLevelSchema = Type.Object(
     onHand: Type.Integer(),
     reserved: Type.Integer(),
     unreserved: Type.Integer(),
-    safetyStock: Type.Integer(),
     minStockAlert: Type.Optional(
       Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
     ),
@@ -104,9 +119,6 @@ export const SetStockAdjustmentRequestSchema = Type.Object(
     variantId: Type.String({ format: "uuid" }),
     quantity: Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
     expectedStockVersion: Type.Integer({ minimum: 0 }),
-    safetyStock: Type.Optional(
-      Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
-    ),
     minStockAlert: Type.Optional(
       Type.Union([
         Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
@@ -169,7 +181,7 @@ export const InventoryMovementSchema = Type.Object(
     referenceType: InventoryReferenceTypeSchema,
     referenceId: Type.Union([Type.String(), Type.Null()]),
     actorId: Type.String(),
-    actorType: Type.String(),
+    actorType: AuditActorTypeSchema,
     createdAt: Type.String({ format: "date-time" }),
   },
   { additionalProperties: false },
@@ -300,7 +312,7 @@ export const InventoryReservationSchema = Type.Object(
     orderId: Type.String({ format: "uuid" }),
     orderItemId: Type.String({ format: "uuid" }),
     externalOrderId: Type.Optional(Type.String()),
-    orderStatus: Type.Optional(Type.String()),
+    orderStatus: Type.Optional(OrderStatusSchema),
     variantId: Type.String({ format: "uuid" }),
     quantity: Type.Integer(),
     status: Type.Union([
@@ -413,10 +425,6 @@ export function computeUnreservedStock(
   return onHand - reserved;
 }
 
-export function computeSellableStock(
-  onHand: number,
-  reserved: number,
-  safetyStock: number = 0,
-): number {
-  return Math.max(0, onHand - reserved - safetyStock);
+export function computeSellableStock(onHand: number, reserved: number): number {
+  return Math.max(0, onHand - reserved);
 }

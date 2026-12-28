@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatTimestamp } from "@/lib/formatters";
+import { formatInventoryMovementReason } from "@/lib/system-reasons";
 import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
 
@@ -63,6 +64,7 @@ export function ProductMovementsTable({
   movements,
 }: ProductMovementsTableProps) {
   const t = useTranslations("products.movementsTable");
+  const tReasons = useTranslations("products.movementsTable.systemReasons");
   const locale = useLocale();
 
   return (
@@ -126,7 +128,9 @@ export function ProductMovementsTable({
               </TableCell>
               <TableCell className="max-w-[260px] py-2">
                 <div className="truncate text-foreground">
-                  {mov.reason ?? "-"}
+                  {formatInventoryMovementReason(mov.reason, (key, values) =>
+                    tReasons(key, values),
+                  ) ?? "-"}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span>{t(getReferenceTypeKey(mov.referenceType))}</span>

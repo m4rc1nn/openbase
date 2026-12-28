@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,13 +12,21 @@ import {
   type Address,
   type OrderSummary,
 } from "@openbase/contracts";
-import { ArrowUpRight, FileText, MapPin, MessageSquare } from "lucide-react";
+import { OrderStatus } from "@openbase/contracts";
+import {
+  ArrowUpRight,
+  Clock,
+  FileText,
+  MapPin,
+  MessageSquare,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
   isKnownShipmentStatus,
+  mapOrderStatusTone,
   mapPaymentStatusTone,
   mapShipmentStatusTone,
 } from "@/components/openbase/status-badge";
@@ -25,10 +34,12 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getMarginToneClass } from "@/features/products/margin";
-import { formatMoney } from "@/lib/formatters";
+import { formatMoney, formatNumber, formatTimestamp } from "@/lib/formatters";
 import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { computeOrderPricingBreakdown } from "./order-items-table";
+import { OrderRowActions } from "./order-row-actions";
+import { shouldShowPaymentStatusBadge } from "./order-status-badges";
 
 function formatAddressLine(address: Address): string | null {
   const streetPart = [
@@ -54,6 +65,10 @@ export interface OrderBlockCardProps {
   readonly isSelected: boolean;
   readonly onToggleSelect: (checked: boolean) => void;
   readonly detailHref?: string;
+  readonly onRequestStatusTransition?: (
+    order: OrderSummary,
+    nextStatus: OrderStatus,
+  ) => void;
 }
 
 export function OrderBlockCard({
@@ -62,12 +77,13 @@ export function OrderBlockCard({
   isSelected,
   onToggleSelect,
   detailHref,
+  onRequestStatusTransition,
 }: OrderBlockCardProps) {
   const t = useTranslations("orders");
   const locale = useLocale();
   const { user, features } = useAuth();
   const canViewMargin =
-    features.purchaseCost && (!user || user.scopes.includes("analytics:read"));
+    features.purchaseCost && Boolean(user?.scopes.includes("analytics:read"));
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -77,6 +93,23 @@ export function OrderBlockCard({
   const hasMessage = order.hasBuyerMessage ?? signals.hasBuyerMessage;
   const buyerMessage = order.buyerMessage ?? signals.buyerMessage;
   const deliveryMethod = order.deliveryMethod ?? signals.deliveryMethod;
+  const dispatchDeadline = order.dispatchDeadline ?? signals.dispatchDeadline;
+  const showDeadline =
+    Boolean(dispatchDeadline) &&
+    (order.status === OrderStatus.NEW ||
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.PACKED);
+  const [renderedAtMs, setRenderedAtMs] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setRenderedAtMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+  const isOverdue =
+    showDeadline &&
+    dispatchDeadline !== null &&
+    Date.parse(dispatchDeadline) < renderedAtMs;
   const conflict = parseOrderMarketplaceConflict(order.metadata);
   const compensationFailure = parseOrderCompensationFailure(order.metadata);
   const cod = resolveCodAmountDue(order);
@@ -96,7 +129,9 @@ export function OrderBlockCard({
       typeof item.unitPriceGross === "string",
   );
   const breakdown =
-    items.length > 0 && pricedItems.length === items.length
+    items.length > 0 &&
+    items.length === (order.itemsCount ?? items.length) &&
+    pricedItems.length === items.length
       ? computeOrderPricingBreakdown({
           items: pricedItems,
           totalGross: order.totalGross,
@@ -144,6 +179,27 @@ export function OrderBlockCard({
               {integrationName}
             </Badge>
           ) : null}
+          <StatusBadge
+            label={t(`status.${order.status}`)}
+            tone={mapOrderStatusTone(order.status)}
+          />
+          {showDeadline && dispatchDeadline ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs tabular-nums",
+                isOverdue
+                  ? "bg-red-500/10 font-semibold text-red-700 dark:text-red-300"
+                  : "bg-amber-500/10 font-medium text-amber-800 dark:text-amber-300",
+              )}
+            >
+              <Clock aria-hidden="true" className="size-3 shrink-0" />
+              <span>
+                {t("table.dispatchBy", {
+                  timestamp: formatTimestamp(dispatchDeadline, locale),
+                })}
+              </span>
+            </span>
+          ) : null}
           {cod.isCod && cod.status === "RESOLVED" ? (
             <StatusBadge
               label={t("table.codAmountBadge", {
@@ -160,50 +216,42 @@ export function OrderBlockCard({
               showDot={false}
               className="px-1.5 py-0 text-xs font-semibold"
             />
-          ) : (
+          ) : shouldShowPaymentStatusBadge(order.status, order.paymentStatus) ? (
             <StatusBadge
               label={t(`paymentStatus.${order.paymentStatus}`)}
               tone={mapPaymentStatusTone(order.paymentStatus)}
               showDot={false}
               className="px-1.5 py-0 text-xs"
             />
-          )}
-          {shipment ? (
-            <StatusBadge
-              label={
-                shipment.status === "CREATED" && shipment.hasLabel
-                  ? t("table.labelReadyBadge")
-                  : isKnownShipmentStatus(shipment.status)
-                    ? t(`detail.shipmentStatus.${shipment.status}`)
-                    : shipment.status
-              }
-              tone={mapShipmentStatusTone(shipment.status)}
-              showDot={false}
-              className="px-1.5 py-0 text-xs"
-            />
-          ) : (
-            <span className="inline-flex items-center rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
-              {t("blocks.noShipmentYet")}
-            </span>
-          )}
+          ) : null}
         </div>
 
-        <Link
-          href={resolvedDetailHref}
-          onMouseEnter={detailHoverHandlers.onMouseEnter}
-          onMouseLeave={detailHoverHandlers.onMouseLeave}
-          onFocus={detailHoverHandlers.onFocus}
-          aria-label={t("table.openDetailsAria", {
-            externalOrderId: order.externalOrderId,
-          })}
-          className={cn(
-            buttonVariants({ variant: "outline", size: "sm" }),
-            "h-9 shrink-0 gap-1.5 px-3.5 focus-visible:ring-1",
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {onRequestStatusTransition ? (
+            <OrderRowActions
+              order={order}
+              detailHref={resolvedDetailHref}
+              onRequestStatusTransition={onRequestStatusTransition}
+            />
+          ) : (
+            <Link
+              href={resolvedDetailHref}
+              onMouseEnter={detailHoverHandlers.onMouseEnter}
+              onMouseLeave={detailHoverHandlers.onMouseLeave}
+              onFocus={detailHoverHandlers.onFocus}
+              aria-label={t("table.openDetailsAria", {
+                externalOrderId: order.externalOrderId,
+              })}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "h-9 gap-1.5 px-3.5 focus-visible:ring-1",
+              )}
+            >
+              <span>{t("table.detailsShort")}</span>
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Link>
           )}
-        >
-          <span>{t("table.detailsShort")}</span>
-          <ArrowUpRight aria-hidden="true" className="size-3.5" />
-        </Link>
+        </div>
       </div>
 
       {/* 3-column body */}
@@ -391,7 +439,7 @@ export function OrderBlockCard({
               <div
                 title={t("detail.margin.disclaimer")}
                 className={cn(
-                  "mt-1 text-right text-[11px] font-medium whitespace-nowrap tabular-nums",
+                  "mt-1 text-right text-[11px] font-medium tabular-nums",
                   getMarginToneClass(
                     order.estimatedMargin.estimatedProfit,
                     order.estimatedMargin.marginPercent,
@@ -410,13 +458,17 @@ export function OrderBlockCard({
                       ? m.marginPercent !== null
                         ? t("table.marginLoss", {
                             amount: amountStr,
-                            percent: m.marginPercent.toFixed(0),
+                            percent: formatNumber(m.marginPercent, locale, {
+                              maximumFractionDigits: 0,
+                            }),
                           })
                         : t("table.marginLossNoPct", { amount: amountStr })
                       : m.marginPercent !== null
                         ? t("table.marginPositive", {
                             amount: amountStr,
-                            percent: m.marginPercent.toFixed(0),
+                            percent: formatNumber(m.marginPercent, locale, {
+                              maximumFractionDigits: 0,
+                            }),
                           })
                         : t("table.marginPositiveNoPct", { amount: amountStr });
                   return (
@@ -442,16 +494,6 @@ export function OrderBlockCard({
         <div className="min-w-0 space-y-2 lg:col-span-4 lg:border-l lg:border-border/70 lg:pl-4">
           <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
             {t("blocks.addressNotesHeading")}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-sm font-semibold text-foreground">
-              {order.customerName}
-            </span>
-            {buyerHandle ? (
-              <span className="text-xs text-muted-foreground">
-                {buyerHandle}
-              </span>
-            ) : null}
           </div>
           {addressLine || customerPhone ? (
             <div className="space-y-0.5">
@@ -532,6 +574,22 @@ export function OrderBlockCard({
               <div className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <MapPin aria-hidden="true" className="size-3 shrink-0" />
                 <span translate="no">{order.pickupPointId}</span>
+              </div>
+            ) : null}
+            {shipment ? (
+              <div>
+                <StatusBadge
+                  label={
+                    shipment.status === "CREATED" && shipment.hasLabel
+                      ? t("table.labelReadyBadge")
+                      : isKnownShipmentStatus(shipment.status)
+                        ? t(`detail.shipmentStatus.${shipment.status}`)
+                        : shipment.status
+                  }
+                  tone={mapShipmentStatusTone(shipment.status)}
+                  showDot={false}
+                  className="px-1.5 py-0 text-xs"
+                />
               </div>
             ) : null}
             {shipment?.trackingNumber ? (

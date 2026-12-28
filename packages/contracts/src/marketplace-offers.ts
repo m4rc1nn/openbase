@@ -35,6 +35,12 @@ export function computeOfferSyncStatus(params: {
   return OfferSyncStatus.SYNCED;
 }
 
+export const MARKETPLACE_OFFER_SYNC_RUN_STATUSES = [
+  "PENDING",
+  "RUNNING",
+  "COMPLETED",
+  "FAILED",
+] as const;
 export enum MarketplaceOfferSyncRunStatus {
   PENDING = "PENDING",
   RUNNING = "RUNNING",

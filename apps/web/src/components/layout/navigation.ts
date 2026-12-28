@@ -128,7 +128,7 @@ export function filterNavGroupsByScopes(
   scopes: readonly string[] | undefined,
 ): readonly NavGroup[] {
   if (!scopes) {
-    return NAV_GROUPS;
+    return [];
   }
   const scopeSet = new Set(scopes);
   return NAV_GROUPS.map((group) => ({

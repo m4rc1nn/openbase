@@ -23,13 +23,22 @@ import { useFeatureFlags } from "@/components/layout/auth-context";
 import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { QueryLoadingCard } from "@/components/openbase/query-state-cards";
+import {
+  StatusBadge,
+  mapOfferSyncStatusTone,
+} from "@/components/openbase/status-badge";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import {
   useAdjustStockMutation,
   useInfiniteInventoryLevels,
 } from "./use-inventory-queries";
-import { isApiProblemError } from "@/lib/api/errors";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { formatMoney, formatTimestamp } from "@/lib/formatters";
 import {
   useDeleteListingMutation,
@@ -63,6 +72,7 @@ export interface VariantOffersListProps {
   readonly variant: ProductVariant;
   readonly listings: readonly ProductListing[];
   readonly isLoading?: boolean;
+  readonly emptyLabel?: string;
 }
 
 export function VariantOffersList({
@@ -70,10 +80,12 @@ export function VariantOffersList({
   variant,
   listings,
   isLoading = false,
+  emptyLabel,
 }: VariantOffersListProps) {
   const t = useTranslations("products.detail");
   const tProducts = useTranslations("products");
   const tTable = useTranslations("dataTable");
+  const { presentError } = useHumanError();
   const locale = useLocale();
   const toast = useToast();
   const { offerMaxStock: offerMaxStockEnabled } = useFeatureFlags();
@@ -108,7 +120,9 @@ export function VariantOffersList({
   return (
     <>
       {listings.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t("noListings")}</p>
+        <p className="text-xs text-muted-foreground">
+          {emptyLabel ?? t("noListings")}
+        </p>
       ) : (
         <div className="space-y-2">
           {listings.map((listing) => {
@@ -179,35 +193,31 @@ export function VariantOffersList({
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                       {listing.offerPublicationStatus ? (
-                        <Badge
-                          variant={
-                            listing.offerPublicationStatus === "ACTIVE"
-                              ? "secondary"
-                              : "outline"
+                        <StatusBadge
+                          label={
+                            publicationStatusKey
+                              ? tProducts(publicationStatusKey)
+                              : listing.offerPublicationStatus
                           }
-                        >
-                          {publicationStatusKey
-                            ? tProducts(publicationStatusKey)
-                            : listing.offerPublicationStatus}
-                        </Badge>
+                          tone={
+                            listing.offerPublicationStatus === "ACTIVE"
+                              ? "success"
+                              : "neutral"
+                          }
+                        />
                       ) : null}
-                      <Badge
-                        variant={
-                          syncStatus === OfferSyncStatus.FAILED
-                            ? "destructive"
-                            : syncStatus === OfferSyncStatus.SYNCED
-                              ? "secondary"
-                              : "outline"
+                      <StatusBadge
+                        label={
+                          syncStatus === OfferSyncStatus.SYNCED
+                            ? t("syncSynced")
+                            : syncStatus === OfferSyncStatus.FAILED
+                              ? t("syncFailed")
+                              : syncStatus === OfferSyncStatus.DISABLED
+                                ? t("syncDisabled")
+                                : t("syncPending")
                         }
-                      >
-                        {syncStatus === OfferSyncStatus.SYNCED
-                          ? t("syncSynced")
-                          : syncStatus === OfferSyncStatus.FAILED
-                            ? t("syncFailed")
-                            : syncStatus === OfferSyncStatus.DISABLED
-                              ? t("syncDisabled")
-                              : t("syncPending")}
-                      </Badge>
+                        tone={mapOfferSyncStatusTone(syncStatus)}
+                      />
                       <span>
                         {listing.lastSyncedStock !== null
                           ? `${tProducts("columns.sellable")}: ${listing.lastSyncedStock}`
@@ -242,9 +252,22 @@ export function VariantOffersList({
                       ) : null}
                     </div>
                     {listing.lastSyncError ? (
-                      <p className="text-xs text-destructive">
-                        {listing.lastSyncError}
-                      </p>
+                      isSafeDomainDetail(listing.lastSyncError) ? (
+                        <p className="break-words text-xs text-destructive">
+                          {listing.lastSyncError}
+                        </p>
+                      ) : (
+                        <div className="space-y-1 text-xs text-destructive">
+                          <p>{tProducts("toasts.listingSyncFailedTitle")}</p>
+                          <TechnicalDetailsDisclosure
+                            details={{
+                              rawDetail: sanitizeDiagnosticText(
+                                listing.lastSyncError,
+                              ),
+                            }}
+                          />
+                        </div>
+                      )
                     ) : null}
                   </div>
                 </div>
@@ -291,9 +314,9 @@ export function VariantOffersList({
                               onError: (err) => {
                                 toast.error(
                                   tProducts("toasts.listingSyncFailedTitle"),
-                                  isApiProblemError(err)
-                                    ? (err.detail ?? err.title)
-                                    : err.message,
+                                  presentError(err, {
+                                    operationKind: "dispatch",
+                                  }).description,
                                 );
                               },
                             },
@@ -359,9 +382,9 @@ export function VariantOffersList({
                                         tProducts(
                                           "toasts.listingSyncToggleFailedTitle",
                                         ),
-                                        isApiProblemError(err)
-                                          ? (err.detail ?? err.title)
-                                          : err.message,
+                                        presentError(err, {
+                                          operationKind: "write",
+                                        }).description,
                                       );
                                     },
                                   },
@@ -470,9 +493,7 @@ export function VariantOffersList({
               onError: (err) => {
                 toast.error(
                   tProducts("toasts.listingUnlinkFailedTitle"),
-                  isApiProblemError(err)
-                    ? (err.detail ?? err.title)
-                    : err.message,
+                  presentError(err, { operationKind: "write" }).description,
                 );
               },
             },
@@ -518,13 +539,17 @@ export function VariantOffersList({
         isPending={adjustStockMutation.isPending || pullLevelQuery.isLoading}
         onConfirm={() => {
           if (!pendingPullListing) return;
+          if (!pendingPullLevel) {
+            toast.error(t("pullStockErrorTitle"));
+            return;
+          }
           adjustStockMutation.mutate(
             {
               payload: {
                 mode: "SET",
                 variantId: variant.id,
                 quantity: pendingPullListing.offerStock,
-                expectedStockVersion: pendingPullLevel?.stockVersion ?? 0,
+                expectedStockVersion: pendingPullLevel.stockVersion,
                 reason: t("pullStockReason", {
                   offerId: pendingPullListing.externalOfferId,
                 }),
@@ -539,9 +564,7 @@ export function VariantOffersList({
               onError: (err) => {
                 toast.error(
                   t("pullStockErrorTitle"),
-                  isApiProblemError(err)
-                    ? (err.detail ?? err.title)
-                    : err.message,
+                  presentError(err, { operationKind: "dispatch" }).description,
                 );
               },
             },

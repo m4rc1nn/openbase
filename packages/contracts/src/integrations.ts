@@ -1,11 +1,13 @@
 import { Type, type Static } from "@sinclair/typebox";
 
+export const INTEGRATION_TYPES = ["MARKETPLACE", "COURIER", "INVOICE"] as const;
 export enum IntegrationType {
   MARKETPLACE = "MARKETPLACE",
   COURIER = "COURIER",
   INVOICE = "INVOICE",
 }
 
+export const INTEGRATION_STATUSES = ["ACTIVE", "INACTIVE", "ERROR"] as const;
 export enum IntegrationStatus {
   ACTIVE = "ACTIVE",
   INACTIVE = "INACTIVE",
@@ -124,6 +126,17 @@ export function resolveIntegrationBaseUrl(
   }
 
   return undefined;
+}
+
+export interface IntegrationConfig {
+  readonly sandbox?: boolean;
+  readonly authMode?: "oauth" | "manual";
+  readonly hasRefreshToken?: boolean;
+  readonly tokenExpiresAt?: string;
+  readonly authError?: string | null;
+  readonly linkedMarketplaceIntegrationId?: string;
+  readonly allegroLastEventId?: string;
+  readonly [key: string]: unknown;
 }
 
 export type IntegrationProviderId = CoreIntegrationProvider | (string & {});
@@ -258,6 +271,12 @@ export type ListIntegrationSummariesResponse = Static<
   typeof ListIntegrationSummariesResponseSchema
 >;
 
+export const ORDER_SYNC_RUN_STATUSES = [
+  "PENDING",
+  "RUNNING",
+  "COMPLETED",
+  "FAILED",
+] as const;
 export enum OrderSyncRunStatus {
   PENDING = "PENDING",
   RUNNING = "RUNNING",
@@ -266,6 +285,11 @@ export enum OrderSyncRunStatus {
 }
 export const OrderSyncRunStatusSchema = Type.Enum(OrderSyncRunStatus);
 
+export const ORDER_SYNC_TRIGGER_SOURCES = [
+  "MANUAL",
+  "INITIAL",
+  "SCHEDULED",
+] as const;
 export enum OrderSyncTriggerSource {
   MANUAL = "MANUAL",
   INITIAL = "INITIAL",

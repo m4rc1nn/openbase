@@ -1,7 +1,10 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import {
+  AuthUserResponseSchema,
   DEFAULT_FEATURE_FLAGS,
+  isContractValue,
+  SetupStatusResponseSchema,
   type AuthenticatedUser,
   type AuthUserResponse,
   type FeatureFlags,
@@ -17,22 +20,11 @@ export interface ServerAuthState {
 }
 
 function isSetupStatus(value: unknown): value is SetupStatusResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "initialized" in value &&
-    typeof value.initialized === "boolean"
-  );
+  return isContractValue(SetupStatusResponseSchema, value);
 }
 
 function isAuthUserResponse(value: unknown): value is AuthUserResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "user" in value &&
-    typeof value.user === "object" &&
-    value.user !== null
-  );
+  return isContractValue(AuthUserResponseSchema, value);
 }
 
 async function loadServerAuthState(): Promise<ServerAuthState> {

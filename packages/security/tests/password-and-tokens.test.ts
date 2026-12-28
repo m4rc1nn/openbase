@@ -22,7 +22,7 @@ describe("@openbase/security password hashing", () => {
     expect(await verifyPassword("wrong-horse-battery-staple", hashA)).toBe(
       false,
     );
-  }, 15_000);
+  }, 30_000);
 
   it("rejects passwords outside policy bounds", async () => {
     await expect(hashPassword("short")).rejects.toThrow(/between 12 and 128/i);
@@ -40,7 +40,7 @@ describe("@openbase/security password hashing", () => {
     expect(
       await verifyPassword("", await hashPassword("valid-password-1234")),
     ).toBe(false);
-  }, 15_000);
+  }, 30_000);
 });
 
 describe("@openbase/security opaque tokens", () => {

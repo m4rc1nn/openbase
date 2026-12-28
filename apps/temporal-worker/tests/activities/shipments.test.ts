@@ -32,6 +32,7 @@ describe("shipments activities", () => {
       trackingUrl: "https://tracking/TRACK123",
       carrier: "INPOST",
       labelFormat: LabelFormat.PDF,
+      metadata: {},
     };
 
     const mockDb = {
@@ -498,10 +499,11 @@ describe("shipments activities", () => {
                   countryCode: "PL",
                 },
                 metadata: {
-                  allegroTotalToPayAmount: "165.80",
-                  allegroTotalToPayCurrency: "PLN",
-                  allegroPaidAmount: "15.80",
-                  allegroPaidCurrency: "PLN",
+                  codSettlement: {
+                    totalDue: "165.80",
+                    currency: "PLN",
+                    paidAmount: "15.80",
+                  },
                 },
               },
             ])
@@ -851,7 +853,7 @@ describe("shipments activities", () => {
                     city: "Warszawa",
                     countryCode: "PL",
                   },
-                  metadata: { allegroDeliveryMethodId: "method-inpost" },
+                  metadata: { deliveryMethodId: "method-inpost" },
                 },
               ])
               .mockResolvedValueOnce([])

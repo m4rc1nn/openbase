@@ -1,9 +1,9 @@
 import { MAX_LOAD_ALL_ROWS } from "@openbase/contracts";
 
-export const TABLE_PAGE_SIZE_OPTIONS = [50, 100, 250, 500] as const;
+export const TABLE_PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 
 export type TablePageSizeNumber = (typeof TABLE_PAGE_SIZE_OPTIONS)[number];
-export type TablePageSizeSetting = TablePageSizeNumber | "all";
+export type TablePageSizeSetting = TablePageSizeNumber;
 
 export const DEFAULT_TABLE_PAGE_SIZE: TablePageSizeSetting = 50;
 
@@ -13,19 +13,15 @@ export function parsePageSizeParam(
   if (!raw) {
     return DEFAULT_TABLE_PAGE_SIZE;
   }
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === "all") {
-    return "all";
-  }
-  const parsed = Number.parseInt(normalized, 10);
-  if (parsed === 50 || parsed === 100 || parsed === 250 || parsed === 500) {
+  const parsed = Number.parseInt(raw.trim(), 10);
+  if (parsed === 25 || parsed === 50 || parsed === 100) {
     return parsed;
   }
   return DEFAULT_TABLE_PAGE_SIZE;
 }
 
 export function resolveQueryLimit(setting: TablePageSizeSetting): number {
-  return setting === "all" ? 500 : setting;
+  return setting;
 }
 
 export function serializePageSizeParam(

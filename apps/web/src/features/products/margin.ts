@@ -1,3 +1,5 @@
+import { parseDecimalInput } from "@/lib/formatters";
+
 export interface VariantMarginSummary {
   readonly profitPerUnit: number;
   readonly marginPercent: number | null;
@@ -6,10 +8,13 @@ export interface VariantMarginSummary {
 
 function toCents(value: string | number | null | undefined): number | null {
   if (value === null || value === undefined) return null;
-  if (typeof value === "string" && value.trim().length === 0) return null;
-  const numeric = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(numeric) || numeric < 0) return null;
-  return Math.round(numeric * 100);
+  if (typeof value === "string") {
+    const parsed = parseDecimalInput(value);
+    if (parsed === null || parsed < 0) return null;
+    return Math.round(parsed * 100);
+  }
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
 }
 
 /**

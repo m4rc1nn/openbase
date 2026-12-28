@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/openbase/password-input";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
 import { resetPasswordWithToken } from "@/lib/api/auth";
 
@@ -27,7 +28,6 @@ export function ResetPasswordForm({
   const [token, setToken] = useState(initialToken);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -66,11 +66,8 @@ export function ResetPasswordForm({
         <CardHeader className="space-y-1.5">
           <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 aria-hidden="true" className="size-5" />
-            <span className="text-xs font-semibold uppercase tracking-wide">
-              OpenBase
-            </span>
+            <CardTitle className="text-xl">{t("reset.successTitle")}</CardTitle>
           </div>
-          <CardTitle className="text-xl">{t("reset.successTitle")}</CardTitle>
           <CardDescription>{t("reset.successDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -85,12 +82,6 @@ export function ResetPasswordForm({
   return (
     <Card className="w-full max-w-md shadow-sm">
       <CardHeader className="space-y-1.5">
-        <div className="flex items-center gap-2 text-primary">
-          <KeyRound aria-hidden="true" className="size-5" />
-          <span className="text-xs font-semibold uppercase tracking-wide">
-            OpenBase
-          </span>
-        </div>
         <CardTitle className="text-xl">{t("reset.title")}</CardTitle>
         <CardDescription>{t("reset.subtitle")}</CardDescription>
       </CardHeader>
@@ -128,44 +119,20 @@ export function ResetPasswordForm({
             >
               {t("fields.newPassword")}
             </label>
-            <div className="relative">
-              <Input
-                id="reset-new-password"
-                name="newPassword"
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={12}
-                maxLength={128}
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(event) => {
-                  setNewPassword(event.target.value);
-                }}
-                placeholder={t("fields.newPasswordPlaceholder")}
-                disabled={submitting}
-                className="pr-10"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="absolute right-1 top-1/2 size-7 -translate-y-1/2 p-0"
-                onClick={() => {
-                  setShowPassword((prev) => !prev);
-                }}
-                aria-label={
-                  showPassword
-                    ? t("fields.hidePassword")
-                    : t("fields.showPassword")
-                }
-              >
-                {showPassword ? (
-                  <EyeOff aria-hidden="true" className="size-4" />
-                ) : (
-                  <Eye aria-hidden="true" className="size-4" />
-                )}
-              </Button>
-            </div>
+            <PasswordInput
+              id="reset-new-password"
+              name="newPassword"
+              required
+              minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+              }}
+              placeholder={t("fields.newPasswordPlaceholder")}
+              disabled={submitting}
+            />
             <p className="text-xs text-muted-foreground">
               {t("fields.passwordHint")}
             </p>
@@ -178,10 +145,9 @@ export function ResetPasswordForm({
             >
               {t("fields.confirmPassword")}
             </label>
-            <Input
+            <PasswordInput
               id="reset-confirm-password"
               name="confirmPassword"
-              type={showPassword ? "text" : "password"}
               required
               minLength={12}
               maxLength={128}

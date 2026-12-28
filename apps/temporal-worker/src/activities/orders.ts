@@ -140,12 +140,6 @@ export async function fetchMarketplaceOrders(
 }
 
 /**
- * Persists a page of marketplace orders inside an existing database transaction
- * using batched lookups and bulk inserts while preserving exact tenant
- * isolation, OMS protected-status rules, and inventory reservation/release
- * transaction and locking semantics.
-
-/**
  * Fetches, validates, maps, and persists one page of marketplace orders inside
  * a single activity so full order payloads and customer PII never enter
  * Temporal workflow history.

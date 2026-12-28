@@ -6,11 +6,8 @@ import {
   type IntegrationRegistry,
   defaultRegistry,
 } from "@openbase/integrations-core";
-import {
-  AllegroMarketplaceAdapter,
-  AllegroWzaCourierAdapter,
-} from "@openbase/integration-allegro";
-import { InPostCourierAdapter } from "@openbase/integration-inpost";
+import { registerAllegroPlugins } from "@openbase/integration-allegro";
+import { registerInPostPlugins } from "@openbase/integration-inpost";
 import { loadEnv } from "../config/env";
 import { createTemporalClient } from "../client";
 
@@ -78,14 +75,11 @@ export function getActivityContext(): ActivityContext {
 
   const registry = defaultRegistry;
 
-  if (!registry.getMarketplace("ALLEGRO")) {
-    registry.registerMarketplace(new AllegroMarketplaceAdapter());
+  if (!registry.getPlugin("ALLEGRO")) {
+    registerAllegroPlugins(registry);
   }
-  if (!registry.getCourier("INPOST")) {
-    registry.registerCourier(new InPostCourierAdapter());
-  }
-  if (!registry.getCourier("ALLEGRO_WZA")) {
-    registry.registerCourier(new AllegroWzaCourierAdapter());
+  if (!registry.getPlugin("INPOST")) {
+    registerInPostPlugins(registry);
   }
 
   activeContext = {

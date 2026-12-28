@@ -153,8 +153,16 @@ export function useUpdateVariantMutation(productId: string) {
 export function useDeleteVariantMutation(productId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (variantId: string) =>
-      deleteProductVariant(productId, variantId),
+    mutationFn: (
+      input:
+        | string
+        | { readonly variantId: string; readonly unlinkListings?: boolean },
+    ) => {
+      const variantId = typeof input === "string" ? input : input.variantId;
+      const unlinkListings =
+        typeof input === "string" ? undefined : input.unlinkListings;
+      return deleteProductVariant(productId, variantId, { unlinkListings });
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.detail(productId),
@@ -190,13 +198,25 @@ export function useDuplicateProductMutation() {
 export function useDeleteProductMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (productId: string) => deleteProduct(productId),
+    mutationFn: (
+      input:
+        | string
+        | { readonly productId: string; readonly unlinkListings?: boolean },
+    ) => {
+      const productId = typeof input === "string" ? input : input.productId;
+      const unlinkListings =
+        typeof input === "string" ? undefined : input.unlinkListings;
+      return deleteProduct(productId, { unlinkListings });
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.products.all(),
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.inventory.all(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.marketplaceOffers.all(),
       });
     },
   });

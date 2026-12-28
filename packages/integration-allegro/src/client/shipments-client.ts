@@ -120,23 +120,30 @@ export function extractAllegroPackageWaybills(
   });
 }
 
+export async function fetchAllegroOrderShipments(
+  baseClient: AllegroBaseClient,
+  checkoutFormId: string,
+): Promise<readonly AllegroCheckoutFormShipment[]> {
+  const url = `${baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}/shipments`;
+  const response = await baseClient.fetch(url, { method: "GET" });
+
+  await throwIfAllegroErrorResponse(response, "getOrderShipments");
+
+  const data: unknown = await response.json();
+  const parsed = allegroCheckoutFormShipmentsValidator.parse(
+    data,
+    "Allegro checkout-form shipments response",
+  );
+  return parsed.shipments;
+}
+
 export class AllegroShipmentsClient {
   constructor(private readonly baseClient: AllegroBaseClient) {}
 
   async getOrderShipments(
     checkoutFormId: string,
   ): Promise<readonly AllegroCheckoutFormShipment[]> {
-    const url = `${this.baseClient.baseUrl}/order/checkout-forms/${encodeURIComponent(checkoutFormId)}/shipments`;
-    const response = await this.baseClient.fetch(url, { method: "GET" });
-
-    await throwIfAllegroErrorResponse(response, "getOrderShipments");
-
-    const data: unknown = await response.json();
-    const parsed = allegroCheckoutFormShipmentsValidator.parse(
-      data,
-      "Allegro checkout-form shipments response",
-    );
-    return parsed.shipments;
+    return fetchAllegroOrderShipments(this.baseClient, checkoutFormId);
   }
 
   /**

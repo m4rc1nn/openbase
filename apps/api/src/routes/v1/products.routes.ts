@@ -10,6 +10,7 @@ import {
   CreateProductListingRequestSchema,
   CreateProductRequestSchema,
   CreateProductVariantInputSchema,
+  DeleteWithUnlinkQuerySchema,
   ListProductsResponseSchema,
   ListStorageVariantsResponseSchema,
   ProblemDetailsSchema,
@@ -351,6 +352,7 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
         tags: ["Products"],
         summary: "Soft-delete a product",
         params: UuidParamSchema,
+        querystring: DeleteWithUnlinkQuerySchema,
         response: {
           204: Type.Null(),
           401: ProblemDetailsSchema,
@@ -364,7 +366,11 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      await getService().deleteProduct(request.auth, request.params.id);
+      await getService().deleteProduct(
+        request.auth,
+        request.params.id,
+        request.query,
+      );
       return reply.status(204).send(null);
     },
   );
@@ -450,6 +456,7 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
         tags: ["Products"],
         summary: "Soft-delete a product variant",
         params: ProductVariantParamSchema,
+        querystring: DeleteWithUnlinkQuerySchema,
         response: {
           204: Type.Null(),
           401: ProblemDetailsSchema,
@@ -467,6 +474,7 @@ export const productsRoutes: FastifyPluginAsyncTypebox<
         request.auth,
         request.params.id,
         request.params.variantId,
+        request.query,
       );
       return reply.status(204).send(null);
     },

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -10,14 +9,14 @@ import {
   type RowSelectionState,
 } from "@tanstack/react-table";
 import type { ProductSummary } from "@openbase/contracts";
-import { Layers, Pencil } from "lucide-react";
+import { Layers } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
-  DataTableRowActions,
   createExpandColumn,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -25,16 +24,22 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { prefetchProductDetail } from "@/lib/prefetch";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductStock } from "./price-summary";
+import { ProductMobileCards } from "./product-mobile-cards";
+import {
+  ProductRowActions,
+  type ProductRowActionCallbacks,
+} from "./product-row-actions";
 
 const columnHelper = createColumnHelper<ProductSummary>();
 
-export interface ProductsTableProps {
+export interface ProductsTableProps extends ProductRowActionCallbacks {
   readonly products: readonly ProductSummary[];
   readonly totalCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -48,6 +53,8 @@ export interface ProductsTableProps {
 export function ProductsTable({
   products,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   rowSelection,
   onRowSelectionChange,
   hasNextPage,
@@ -56,11 +63,14 @@ export function ProductsTable({
   expandedProductId,
   onToggleExpand,
   renderExpandedRow,
+  onAddVariant,
+  onDuplicateProduct,
+  onToggleArchiveProduct,
+  onDeleteProduct,
 }: ProductsTableProps) {
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
-  const queryClient = useQueryClient();
   const data = useMemo(() => [...products], [products]);
 
   const columns = useMemo(
@@ -95,8 +105,8 @@ export function ProductsTable({
               for (const bundle of variant.usedInBundles) {
                 distinctBundleIds.add(bundle.productId);
               }
-            } else if ((variant.usedInBundlesCount ?? 0) > fallbackMaxBundles) {
-              fallbackMaxBundles = variant.usedInBundlesCount ?? 0;
+            } else if (variant.usedInBundlesCount > fallbackMaxBundles) {
+              fallbackMaxBundles = variant.usedInBundlesCount;
             }
           }
           const setsCount =
@@ -105,7 +115,7 @@ export function ProductsTable({
               : fallbackMaxBundles;
 
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
+            <div className="flex min-w-0 max-w-[230px] items-center gap-2.5 xl:max-w-[280px] 2xl:max-w-md">
               <EntityThumbnail
                 src={product.imageUrl ?? primary?.imageUrl}
                 alt={product.name}
@@ -195,7 +205,7 @@ export function ProductsTable({
         cell: ({ row }) => {
           const stock = summarizeProductStock(row.original.variants);
           const plannedTotal = row.original.variants.reduce(
-            (sum, v) => sum + (v.plannedIncomingQuantity ?? 0),
+            (sum, v) => sum + v.plannedIncomingQuantity,
             0,
           );
           return (
@@ -258,24 +268,28 @@ export function ProductsTable({
         cell: ({ row }) => {
           const product = row.original;
           return (
-            <DataTableRowActions
-              ariaLabel={tTable("rowActionsLabel", { label: product.name })}
-              groups={[]}
-              primaryAction={{
-                id: "edit",
-                label: t("table.detailsTooltip"),
-                ariaLabel: t("table.openDetails", { name: product.name }),
-                icon: <Pencil aria-hidden="true" className="size-4" />,
-                href: `/products/${encodeURIComponent(product.id)}`,
-                onPrefetch: () =>
-                  prefetchProductDetail(queryClient, product.id),
-              }}
+            <ProductRowActions
+              product={product}
+              onAddVariant={onAddVariant}
+              onDuplicateProduct={onDuplicateProduct}
+              onToggleArchiveProduct={onToggleArchiveProduct}
+              onDeleteProduct={onDeleteProduct}
             />
           );
         },
       }),
     ],
-    [expandedProductId, onToggleExpand, queryClient, t, tBundles, tTable],
+    [
+      expandedProductId,
+      onAddVariant,
+      onDeleteProduct,
+      onDuplicateProduct,
+      onToggleArchiveProduct,
+      onToggleExpand,
+      t,
+      tBundles,
+      tTable,
+    ],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -293,16 +307,33 @@ export function ProductsTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("table.caption")}
-        captionId="products-table-caption"
-        expandedRowId={expandedProductId}
-        getRowId={(row) => row.id}
-        getExpandedPanelId={(rowId) => `product-variants-${rowId}`}
-        onRowClick={(product) => onToggleExpand(product.id)}
-        renderExpandedRow={renderExpandedRow}
-      />
+      <div className="md:hidden">
+        <ProductMobileCards
+          products={products}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          expandedProductId={expandedProductId}
+          onToggleExpand={onToggleExpand}
+          renderExpandedRow={renderExpandedRow}
+          onAddVariant={onAddVariant}
+          onDuplicateProduct={onDuplicateProduct}
+          onToggleArchiveProduct={onToggleArchiveProduct}
+          onDeleteProduct={onDeleteProduct}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("table.caption")}
+          captionId="products-table-caption"
+          expandedRowId={expandedProductId}
+          getRowId={(row) => row.id}
+          getExpandedPanelId={(rowId) => `product-variants-${rowId}`}
+          onRowClick={(product) => onToggleExpand(product.id)}
+          renderExpandedRow={renderExpandedRow}
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={products.length}
@@ -310,6 +341,8 @@ export function ProductsTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

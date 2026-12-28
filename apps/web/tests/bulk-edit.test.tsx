@@ -305,7 +305,7 @@ describe("BulkEditWorkspace", () => {
     fireEvent.click(variantsTab);
 
     fireEvent.click(screen.getByRole("button", { name: "Price (gross)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    fireEvent.click(screen.getByRole("button", { name: "In stock" }));
 
     const priceInput = await screen.findByLabelText(
       "Apple iPhone 17 Pro Price (gross)",
@@ -322,9 +322,7 @@ describe("BulkEditWorkspace", () => {
 
     // Fix price and update stock -> Save enabled
     fireEvent.change(priceInput, { target: { value: "5199.00" } });
-    const stockInput = screen.getByLabelText(
-      "Apple iPhone 17 Pro Stock (MAIN)",
-    );
+    const stockInput = screen.getByLabelText("Apple iPhone 17 Pro In stock");
     fireEvent.change(stockInput, { target: { value: "12" } });
     expect(screen.getByText("was 10")).toBeDefined();
     expect((saveButton as HTMLButtonElement).disabled).toBe(false);
@@ -341,9 +339,7 @@ describe("BulkEditWorkspace", () => {
 
     // Conflict banner appears with server baseline apply button
     expect(await screen.findByText("Concurrent edit conflict")).toBeDefined();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Apply server values" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Use saved values" }));
 
     await waitFor(() => {
       expect((priceInput as HTMLInputElement).value).toBe("5099.00");
@@ -391,7 +387,7 @@ describe("BulkEditWorkspace", () => {
     });
     fireEvent.click(variantsTab);
 
-    expect(screen.queryByRole("button", { name: "Stock (MAIN)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "In stock" })).toBeNull();
     expect(screen.queryByText(/items loaded/i)).toBeNull();
     expect(screen.queryByText("Catalog editable")).toBeNull();
     expect(screen.queryByText("Stock editable")).toBeNull();
@@ -492,12 +488,12 @@ describe("BulkEditWorkspace", () => {
     }) as HTMLButtonElement;
     expect(saveDisabledBtn.disabled).toBe(true);
 
-    // Re-enable Category -> original baseline restored, then edit both Name + Category and remove Category
+    // Re-enable Category -> unsaved draft is preserved when toggling visibility off and back on
     fireEvent.click(screen.getByRole("button", { name: "Category" }));
     const restoredCategory = await screen.findByLabelText(
       "Coffee Arabica Category",
     );
-    expect((restoredCategory as HTMLInputElement).value).toBe("Coffee");
+    expect((restoredCategory as HTMLInputElement).value).toBe("Beverages");
 
     fireEvent.change(screen.getByLabelText("Coffee Arabica Product name"), {
       target: { value: "Coffee Arabica Renamed" },
@@ -614,22 +610,25 @@ describe("BulkEditWorkspace", () => {
     const variantNameInput = await screen.findByLabelText(
       "Apple iPhone 17 Pro Variant name",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    fireEvent.click(screen.getByRole("button", { name: "In stock" }));
     fireEvent.click(screen.getByRole("button", { name: "Price (gross)" }));
 
-    // Edit stock -> stock reason input appears
+    // Edit stock -> stock reason input appears inside confirmation dialog
     const stockInput = await screen.findByLabelText(
-      "Apple iPhone 17 Pro Stock (MAIN)",
+      "Apple iPhone 17 Pro In stock",
     );
     fireEvent.change(stockInput, { target: { value: "25" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save changes \(1\)/i }),
+    );
     const reasonInput = await screen.findByLabelText(
       /Stock adjustment reason/i,
     );
     fireEvent.change(reasonInput, { target: { value: "Cycle count" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
 
-    // Remove Stock (MAIN) -> stock reason disappears and Save returns to 0 dirty
-    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
-    expect(screen.queryByLabelText(/Stock adjustment reason/i)).toBeNull();
+    // Remove Stock (MAIN) -> Save returns to 0 dirty
+    fireEvent.click(screen.getByRole("button", { name: "In stock" }));
     expect(
       (
         screen.getByRole("button", {
@@ -638,13 +637,13 @@ describe("BulkEditWorkspace", () => {
       ).disabled,
     ).toBe(true);
 
-    // Re-enable Stock (MAIN) -> baseline value 10 is restored
-    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    // Re-enable Stock (MAIN) -> unsaved draft 25 is preserved
+    fireEvent.click(screen.getByRole("button", { name: "In stock" }));
     const restoredStock = await screen.findByLabelText(
-      "Apple iPhone 17 Pro Stock (MAIN)",
+      "Apple iPhone 17 Pro In stock",
     );
-    expect((restoredStock as HTMLInputElement).value).toBe("10");
-    fireEvent.click(screen.getByRole("button", { name: "Stock (MAIN)" }));
+    expect((restoredStock as HTMLInputElement).value).toBe("25");
+    fireEvent.click(screen.getByRole("button", { name: "In stock" }));
 
     // Enter invalid price + valid variantName, then remove Price (gross) -> validation clears and Save works
     fireEvent.change(variantNameInput, { target: { value: "512GB" } });

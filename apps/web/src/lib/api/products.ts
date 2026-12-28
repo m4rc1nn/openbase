@@ -103,9 +103,13 @@ export function updateProduct(
   );
 }
 
-export function deleteProduct(productId: string): Promise<void> {
+export function deleteProduct(
+  productId: string,
+  options?: { readonly unlinkListings?: boolean },
+): Promise<void> {
   return apiRequest(`/v1/products/${encodeURIComponent(productId)}`, {
     method: "DELETE",
+    query: options?.unlinkListings ? { unlinkListings: true } : undefined,
     parseAs: "void",
   });
 }
@@ -161,11 +165,13 @@ export function updateProductVariant(
 export function deleteProductVariant(
   productId: string,
   variantId: string,
+  options?: { readonly unlinkListings?: boolean },
 ): Promise<void> {
   return apiRequest(
     `/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
     {
       method: "DELETE",
+      query: options?.unlinkListings ? { unlinkListings: true } : undefined,
       parseAs: "void",
     },
   );

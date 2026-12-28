@@ -8,6 +8,12 @@ import {
 } from "@openbase/contracts";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
+}));
 import {
   buildProductsUrl,
   countActiveProductFilters,
@@ -18,6 +24,7 @@ import {
   summarizeProductStock,
 } from "@/features/products/price-summary";
 import { ProductExpandedRow } from "@/features/products/product-expanded-row";
+import { DeleteProductConfirmDialog } from "@/features/products/product-delete-dialogs";
 import { ProductsTable } from "@/features/products/products-table";
 import { ProductsToolbar } from "@/features/products/products-toolbar";
 import { StorageVariantsTable } from "@/features/products/storage-variants-table";
@@ -45,7 +52,11 @@ function makeVariant(overrides: Partial<ProductVariant> = {}): ProductVariant {
     totalReserved: 5,
     totalUnreserved: 20,
     totalSellable: 18,
+    plannedIncomingQuantity: 0,
+    sold30d: 0,
+    nearExpiryQuantity: 0,
     listingsCount: 2,
+    usedInBundlesCount: 0,
     createdAt: "2026-11-28T12:00:00.000Z",
     updatedAt: "2026-11-28T12:00:00.000Z",
     ...overrides,
@@ -90,7 +101,7 @@ function makeProduct(overrides: Partial<ProductSummary> = {}): ProductSummary {
 }
 
 describe("Product price and stock aggregation helpers", () => {
-  it("sums per-variant sellable respecting safetyStock instead of onHand - reserved", () => {
+  it("sums per-variant sellable instead of onHand - reserved", () => {
     const product = makeProduct();
     const stock = summarizeProductStock(product.variants);
     expect(stock).toEqual({
@@ -229,18 +240,19 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
       { wrapper },
     );
 
-    expect(screen.getByText("Allegro Main")).toBeDefined();
-    expect(screen.getByText("2 variants")).toBeDefined();
-    expect(screen.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: /price/i })).toBeNull();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Allegro Main")).toBeDefined();
+    expect(table.getByText("2 variants")).toBeDefined();
+    expect(table.queryByText(/SKU: NIKE-BLK-M/)).toBeNull();
+    expect(table.queryByRole("columnheader", { name: /price/i })).toBeNull();
 
     // Product title is plain text (not a competing anchor over the clickable row)
     expect(
-      screen.queryByRole("link", { name: "Nike Dri-FIT T-Shirt" }),
+      table.queryByRole("link", { name: "Nike Dri-FIT T-Shirt" }),
     ).toBeNull();
 
     // Clicking the product row toggles inline expansion
-    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
+    const productRow = table.getByText("Nike Dri-FIT T-Shirt").closest("tr");
     expect(productRow).toBeTruthy();
     if (productRow) {
       fireEvent.click(productRow);
@@ -249,7 +261,7 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
     expect(onToggleExpand).toHaveBeenCalledWith("prod-1");
 
     // Expand chevron button also calls onToggleExpand cleanly (once)
-    const expandBtn = screen.getByRole("button", {
+    const expandBtn = table.getByRole("button", {
       name: "Expand variants for Nike Dri-FIT T-Shirt",
     });
     fireEvent.click(expandBtn);
@@ -257,12 +269,12 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
 
     // Checkbox click never triggers row expansion
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Select row Nike Dri-FIT T-Shirt" }),
+      table.getByRole("checkbox", { name: "Select row Nike Dri-FIT T-Shirt" }),
     );
     expect(onToggleExpand).toHaveBeenCalledTimes(2);
 
     // Explicit right-edge Edit link navigates to /products/prod-1 without triggering expand
-    const editLink = screen.getByRole("link", {
+    const editLink = table.getByRole("link", {
       name: "Open product details for Nike Dri-FIT T-Shirt",
     });
     expect(editLink.getAttribute("href")).toBe("/products/prod-1");
@@ -273,8 +285,8 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
   });
 });
 
-describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", () => {
-  it("expands a single variant row on click without making the stock cell trigger Adjust Stock", () => {
+describe("ProductExpandedRow (inline variant expansion)", () => {
+  it("expands variant inline with Offers/Stock/Sets/Parameters tabs on row click without navigating or triggering Adjust Stock", () => {
     const onDeleteVariant = vi.fn();
     const onAdjustStock = vi.fn();
     const onConnectOffer = vi.fn();
@@ -295,33 +307,15 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(screen.getByText(/SKU: NIKE-BLK-M/)).toBeDefined();
     expect(screen.getByText("Black / L")).toBeDefined();
 
-    // Clicking stock count expands the variant row rather than opening Adjust Stock
-    const stockValue = screen.getByText("25");
-    fireEvent.click(stockValue);
+    // Clicking stock count expands the inline variant panel rather than navigating or opening Adjust Stock
+    mockPush.mockClear();
+    fireEvent.click(screen.getByText("25"));
     expect(onAdjustStock).not.toHaveBeenCalled();
-    expect(screen.getByRole("tab", { name: "Stock & History" })).toBeDefined();
-    expect(screen.getByRole("tab", { name: "Parameters" })).toBeDefined();
-
-    // Expanding second variant collapses the first (single expanded sibling at Level-3)
-    const secondRow = screen.getByText("Black / L").closest("tr");
-    expect(secondRow).toBeTruthy();
-    if (secondRow) {
-      fireEvent.click(secondRow);
-    }
+    expect(mockPush).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("button", {
-        name: "Collapse details for variant NIKE-BLK-L",
-      }),
+      screen.getByRole("button", { name: "Stock & History" }),
     ).toBeDefined();
-    expect(
-      screen.getByRole("button", {
-        name: "Expand details for variant NIKE-BLK-M",
-      }),
-    ).toBeDefined();
-
-    // Expanded product header does not render Add variant or Product details controls
-    expect(screen.queryByRole("button", { name: /add variant/i })).toBeNull();
-    expect(screen.queryByRole("link", { name: /product details/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Parameters" })).toBeDefined();
 
     // Inline primary actions (Adjust stock, Edit link) + overflow menu (Connect offer, Delete)
     const editVariantLink = screen.getByRole("link", {
@@ -345,7 +339,7 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     expect(onConnectOffer).toHaveBeenCalledWith(product, product.variants[0]);
   });
 
-  it("shows deduplicated set badges on ProductsTable and renders the Sets tab inside ProductExpandedRow", () => {
+  it("shows deduplicated set badges on ProductsTable and deep-links variant set badge to the Sets tab", () => {
     const sharedSet = {
       productId: "01950000-0000-7000-8000-000000000901",
       variantId: "01950000-0000-7000-8000-000000000902",
@@ -406,27 +400,22 @@ describe("ProductExpandedRow (Nested variant DataTable + Level-3 expansion)", ()
     );
 
     // Deduplicated across variants in ProductsTable (2 distinct sets, not 3)
-    const productRow = screen.getByText("Nike Dri-FIT T-Shirt").closest("tr");
-    expect(productRow).toBeTruthy();
-    if (productRow) {
-      expect(within(productRow).getByText("In 2 set(s)")).toBeDefined();
+    const firstTable = screen.getAllByRole("table")[0];
+    expect(firstTable).toBeTruthy();
+    if (firstTable) {
+      const productRow = within(firstTable)
+        .getByText("Nike Dri-FIT T-Shirt")
+        .closest("tr");
+      expect(productRow).toBeTruthy();
+      if (productRow) {
+        expect(within(productRow).getByText("In 2 sets")).toBeDefined();
+      }
     }
 
-    // Clicking the variant badge expands that variant directly to the Sets tab
-    fireEvent.click(screen.getByRole("button", { name: "In 2 set(s)" }));
-    expect(screen.getByRole("tab", { name: "Sets (2)" })).toBeDefined();
-    expect(screen.getByText("Gift Box Set")).toBeDefined();
-    expect(screen.getByText("SET-GIFT-01")).toBeDefined();
-    expect(screen.getByText("2 pcs / set")).toBeDefined();
-    expect(screen.getByText("Up to 5 sets")).toBeDefined();
-    expect(screen.getByText("3-Pack Bundle")).toBeDefined();
-    expect(screen.getByText("Up to 3 sets")).toBeDefined();
-
-    const giftEditLink = screen.getByRole("link", {
-      name: "Edit set Gift Box Set",
-    });
-    expect(giftEditLink.getAttribute("href")).toBe(
-      `/sets/${sharedSet.productId}?variantId=${sharedSet.variantId}`,
+    // Variant set badge links straight to the Sets tab in ProductEditor
+    const setBadgeLink = screen.getByRole("link", { name: "In 2 sets" });
+    expect(setBadgeLink.getAttribute("href")).toBe(
+      "/products/prod-1?variantId=var-1&tab=sets",
     );
   });
 });
@@ -475,13 +464,14 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
       { wrapper },
     );
 
-    expect(screen.getByText("Nike Dri-FIT T-Shirt · Black / M")).toBeDefined();
-    expect(screen.getByText("Min 10")).toBeDefined();
-    expect(screen.getByText("+25 planned")).toBeDefined();
-    expect(screen.getByText("18 sold")).toBeDefined();
-    expect(screen.queryByText("~10 d. left")).toBeNull();
-    expect(screen.queryByText(/PLN/)).toBeNull();
-    expect(screen.getByText("6 avail.")).toBeDefined();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Nike Dri-FIT T-Shirt · Black / M")).toBeDefined();
+    expect(table.getByText("Low stock (below 10)")).toBeDefined();
+    expect(table.getByText("+25 planned")).toBeDefined();
+    expect(table.getByText("18 sold")).toBeDefined();
+    expect(table.queryByText("~10 d. left")).toBeNull();
+    expect(table.queryByText(/PLN/)).toBeNull();
+    expect(table.getByText("6 avail.")).toBeDefined();
   });
 
   it("preserves explicit expiryStatus when clearing nearExpiryOnly in buildProductsUrl", () => {
@@ -498,5 +488,97 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
       { nearExpiryOnly: false },
     );
     expect(cleared).toBe("/products");
+  });
+
+  it("renders linked channel badges in StorageVariantsTable Offers column", () => {
+    const row: StorageVariantRow = {
+      ...makeVariant({ listingsCount: 2 }),
+      productName: "Nike Dri-FIT T-Shirt",
+      productCategory: "Apparel",
+      productImageUrl: null,
+      productStatus: ProductStatus.ACTIVE,
+      productVariantCount: 1,
+      linkedIntegrations: [
+        {
+          integrationId: "int-1",
+          name: "Allegro Main",
+          provider: "ALLEGRO",
+        },
+      ],
+    };
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <StorageVariantsTable
+        variants={[row]}
+        totalCount={1}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedVariantId={null}
+        onToggleExpand={vi.fn()}
+        onAdjustStock={vi.fn()}
+        onConnectOffer={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Allegro Main")).toBeDefined();
+    expect(table.getByText("2 offers")).toBeDefined();
+  });
+
+  it("requires checkbox confirmation in DeleteProductConfirmDialog when product has linked offers", () => {
+    const onConfirm = vi.fn();
+    const product = makeProduct();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DeleteProductConfirmDialog
+        product={product}
+        isPending={false}
+        error={null}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+      { wrapper },
+    );
+
+    const confirmBtn = screen.getByRole("button", { name: "Delete" });
+    expect((confirmBtn as HTMLButtonElement).disabled).toBe(true);
+
+    const checkbox = screen.getByRole("checkbox");
+    fireEvent.click(checkbox);
+    expect((confirmBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(confirmBtn);
+    expect(onConfirm).toHaveBeenCalledWith({ unlinkListings: true });
+  });
+
+  it("renders empty-variants state with Add Variant action in ProductExpandedRow when 0 variants remain", () => {
+    const onAddVariant = vi.fn();
+    const emptyProduct = makeProduct({ variants: [] });
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <ProductExpandedRow
+        product={emptyProduct}
+        onAddVariant={onAddVariant}
+        onDeleteVariant={vi.fn()}
+        onAdjustStock={vi.fn()}
+        onConnectOffer={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    expect(
+      screen.getByText(
+        "This product has no variants yet. Add a variant to manage stock, prices, and marketplace offers.",
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Add Variant" }));
+    expect(onAddVariant).toHaveBeenCalledWith(emptyProduct);
   });
 });

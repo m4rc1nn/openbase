@@ -55,6 +55,49 @@ export function formatTimestamp(
   }).format(date);
 }
 
+export function formatNumber(
+  value: number | string,
+  locale?: string,
+  options?: Intl.NumberFormatOptions,
+): string {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) {
+    return String(value);
+  }
+  try {
+    return new Intl.NumberFormat(locale, options).format(numeric);
+  } catch {
+    return String(numeric);
+  }
+}
+
+export function formatPercent(
+  value: number,
+  locale?: string,
+  fractionDigits = 1,
+): string {
+  if (!Number.isFinite(value)) {
+    return "-";
+  }
+  const formatted = formatNumber(value, locale, {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  });
+  return `${formatted}%`;
+}
+
+export function parseDecimalInput(raw: string): number | null {
+  const normalized = raw.trim().replace(/\s+/g, "").replace(",", ".");
+  if (!normalized) {
+    return null;
+  }
+  if (!/^-?\d+(?:\.\d+)?$/.test(normalized)) {
+    return null;
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function toLocalDateBoundaryIso(
   value: string,
   boundary: "start" | "end",

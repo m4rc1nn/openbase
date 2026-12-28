@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 function ProductsCatalogFallback() {
   return (
     <div aria-busy="true" className="space-y-4">
-      <Skeleton className="h-12 w-72 rounded-lg" />
+      <Skeleton className="h-12 w-72 max-w-full rounded-lg" />
       <Skeleton className="h-9 w-full rounded-lg" />
       <Skeleton className="h-64 w-full rounded-xl" />
     </div>

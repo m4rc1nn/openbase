@@ -13,17 +13,23 @@ import {
 } from "@openbase/contracts";
 import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { PageHeader } from "@/components/openbase/page-header";
+import {
+  ProblemAlert,
+  TechnicalDetailsDisclosure,
+} from "@/components/openbase/problem-alert";
 import { useToast } from "@/components/openbase/toast-provider";
 import { Button } from "@/components/ui/button";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { queryKeys } from "@/lib/query-keys";
 import { DeactivateIntegrationDialog } from "./deactivate-integration-dialog";
 import { IntegrationFormDialog } from "./integration-form-dialog";
 import { IntegrationsList } from "./integrations-list";
-import { isIntegrationsPermissionDenied } from "./integrations-state";
+import { isIntegrationsPermissionDenied } from "./declarative-form-state";
 import {
   useCreateIntegrationMutation,
   useDeactivateIntegrationMutation,
+  useIntegrationProvidersQuery,
   useIntegrationsListQuery,
   useIntegrationSyncRunsQuery,
   useIntegrationSyncStatusQuery,
@@ -33,31 +39,39 @@ import {
 
 export function IntegrationsManager() {
   const t = useTranslations("integrations");
+  const { presentWorkerError } = useHumanError();
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const allegroParam = searchParams.get("allegro");
-  const handledAllegroToastRef = useRef<string | null>(null);
+  const connectedProvider = searchParams.get("connected");
+  const connectedMode = searchParams.get("mode");
+  const handledConnectToastRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const key =
+      connectedProvider && connectedMode
+        ? `${connectedProvider}:${connectedMode}`
+        : null;
     if (
-      (allegroParam === "created" || allegroParam === "reconnected") &&
-      handledAllegroToastRef.current !== allegroParam
+      key &&
+      (connectedMode === "created" || connectedMode === "reconnected") &&
+      handledConnectToastRef.current !== key
     ) {
-      handledAllegroToastRef.current = allegroParam;
+      handledConnectToastRef.current = key;
       toast.success(
-        allegroParam === "reconnected"
+        connectedMode === "reconnected"
           ? t("oauthCallback.reconnectedToastTitle")
           : t("oauthCallback.connectedToastTitle"),
         t("oauthCallback.connectedToastDescription"),
       );
       router.replace("/integrations", { scroll: false });
     }
-  }, [allegroParam, router, t, toast]);
+  }, [connectedMode, connectedProvider, router, t, toast]);
 
   const listQuery = useIntegrationsListQuery();
+  const providersQuery = useIntegrationProvidersQuery();
   const createMutation = useCreateIntegrationMutation();
   const updateMutation = useUpdateIntegrationMutation();
   const deactivateMutation = useDeactivateIntegrationMutation();
@@ -241,42 +255,65 @@ export function IntegrationsManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" onClick={handleOpenCreate} disabled={!canCreate}>
-          <Plus aria-hidden="true" className="size-4" />
-          <span>{t("actions.addIntegration")}</span>
-        </Button>
-      </div>
+      <PageHeader
+        title={t("pageTitle")}
+        description={t("pageSubtitle")}
+        hideDescriptionOnMobile
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleOpenCreate}
+            disabled={!canCreate}
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>{t("actions.addIntegration")}</span>
+          </Button>
+        }
+      />
 
       {effectiveSyncJob ? (
         syncStatus?.status === OrderSyncRunStatus.FAILED ? (
-          <div
-            role="alert"
-            className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            <div className="flex items-start gap-2">
-              <AlertCircle
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0"
-              />
-              <div className="space-y-0.5">
-                <p className="font-medium">
-                  {t("syncFailedTitle", { name: effectiveSyncJob.name })}
-                  {syncStatus.errorCode ? ` (${syncStatus.errorCode})` : ""}
-                </p>
-                <p>{syncStatus.errorMessage ?? t("syncFailedFallback")}</p>
+          (() => {
+            const presented = presentWorkerError(
+              syncStatus.errorCode,
+              syncStatus.errorMessage,
+              { operationKind: "dispatch" },
+            );
+            return (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-medium break-words">
+                      {t("syncFailedTitle", { name: effectiveSyncJob.name })}
+                    </p>
+                    <p className="break-words">{presented.description}</p>
+                    {presented.technicalDetails ? (
+                      <TechnicalDetailsDisclosure
+                        details={presented.technicalDetails}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("actions.dismissSyncNotice")}
+                  onClick={dismissSyncBanner}
+                >
+                  <X aria-hidden="true" className="size-3.5" />
+                </Button>
               </div>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t("actions.dismissSyncNotice")}
-              onClick={dismissSyncBanner}
-            >
-              <X aria-hidden="true" className="size-3.5" />
-            </Button>
-          </div>
+            );
+          })()
         ) : syncStatus?.status === OrderSyncRunStatus.COMPLETED ? (
           <div
             role="status"
@@ -350,11 +387,16 @@ export function IntegrationsManager() {
       ) : null}
 
       {syncMutation.error ? (
-        <ProblemAlert error={syncMutation.error} title={t("syncErrorTitle")} />
+        <ProblemAlert
+          error={syncMutation.error}
+          operationKind="dispatch"
+          title={t("syncErrorTitle")}
+        />
       ) : null}
 
       <IntegrationsList
         integrations={listQuery.data?.data ?? []}
+        providers={providersQuery.data?.data ?? []}
         isPending={listQuery.isPending}
         isFetching={listQuery.isFetching}
         syncingIntegrationId={
@@ -380,6 +422,7 @@ export function IntegrationsManager() {
       <IntegrationFormDialog
         open={formDialogOpen}
         integration={editingIntegration}
+        providers={providersQuery.data?.data ?? []}
         availableIntegrations={listQuery.data?.data ?? []}
         isPending={createMutation.isPending || updateMutation.isPending}
         error={editingIntegration ? updateMutation.error : createMutation.error}

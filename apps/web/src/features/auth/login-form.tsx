@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, LockKeyhole } from "lucide-react";
+import { Check, Copy } from "lucide-react";
+import { PasswordInput } from "@/components/openbase/password-input";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,7 +50,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
   const t = useTranslations("auth");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -81,12 +82,6 @@ export function LoginForm({ nextPath }: LoginFormProps) {
     <>
       <Card className="w-full max-w-md shadow-sm">
         <CardHeader className="space-y-1.5">
-          <div className="flex items-center gap-2 text-primary">
-            <LockKeyhole aria-hidden="true" className="size-5" />
-            <span className="text-xs font-semibold uppercase tracking-wide">
-              OpenBase
-            </span>
-          </div>
           <CardTitle className="text-xl">{t("login.title")}</CardTitle>
           <CardDescription>{t("login.subtitle")}</CardDescription>
         </CardHeader>
@@ -118,7 +113,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="login-password"
                   className="text-sm font-medium text-foreground"
@@ -135,41 +130,17 @@ export function LoginForm({ nextPath }: LoginFormProps) {
                   {t("login.forgotPassword")}
                 </button>
               </div>
-              <div className="relative">
-                <Input
-                  id="login-password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                  }}
-                  disabled={submitting}
-                  className="pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-1 top-1/2 size-7 -translate-y-1/2 p-0"
-                  onClick={() => {
-                    setShowPassword((prev) => !prev);
-                  }}
-                  aria-label={
-                    showPassword
-                      ? t("fields.hidePassword")
-                      : t("fields.showPassword")
-                  }
-                >
-                  {showPassword ? (
-                    <EyeOff aria-hidden="true" className="size-4" />
-                  ) : (
-                    <Eye aria-hidden="true" className="size-4" />
-                  )}
-                </Button>
-              </div>
+              <PasswordInput
+                id="login-password"
+                name="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                }}
+                disabled={submitting}
+              />
             </div>
 
             <Button type="submit" className="w-full" disabled={submitting}>
@@ -180,7 +151,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       </Card>
 
       <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("forgot.title")}</DialogTitle>
             <DialogDescription>{t("forgot.description")}</DialogDescription>
@@ -201,9 +172,31 @@ export function LoginForm({ nextPath }: LoginFormProps) {
               <p className="mt-1 text-xs text-muted-foreground">
                 {t("forgot.adminBody")}
               </p>
-              <pre className="mt-2 overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs text-foreground">
-                pnpm run admin:reset-password
-              </pre>
+              <div className="mt-2 flex items-center gap-2 rounded bg-background px-2.5 py-1.5">
+                <code className="min-w-0 flex-1 overflow-x-auto font-mono text-xs text-foreground">
+                  pnpm run admin:reset-password
+                </code>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("forgot.copyCommand")}
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText("pnpm run admin:reset-password")
+                      .then(() => {
+                        setCopiedCmd(true);
+                        window.setTimeout(() => setCopiedCmd(false), 2000);
+                      });
+                  }}
+                >
+                  {copiedCmd ? (
+                    <Check aria-hidden="true" className="size-3.5" />
+                  ) : (
+                    <Copy aria-hidden="true" className="size-3.5" />
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
           <DialogFooter>

@@ -86,7 +86,11 @@ function makeProduct(
     totalReserved: 0,
     totalUnreserved: 0,
     totalSellable: 0,
+    plannedIncomingQuantity: 0,
+    sold30d: 0,
+    nearExpiryQuantity: 0,
     listingsCount: index % 2 === 0 ? 1 : 0,
+    usedInBundlesCount: 0,
     createdAt: "2026-11-28T12:00:00.000Z",
     updatedAt: "2026-11-28T12:00:00.000Z",
   };
@@ -267,8 +271,10 @@ describe("PairOfferDialog", () => {
       </Wrapper>,
     );
 
-    // Initial error -> retry succeeds
-    expect(await screen.findByText("Catalog load failed")).toBeTruthy();
+    // Initial error -> retry succeeds (raw message stays inside Technical details)
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const details = screen.getByText(/Catalog load failed/).closest("details");
+    expect(details?.hasAttribute("open")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     const longTitleEl = await screen.findByText(/Bardzo Długa Nazwa/);
     expect(longTitleEl.className).toContain("truncate");

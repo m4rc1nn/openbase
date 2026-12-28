@@ -42,7 +42,11 @@ describe("Products and Inventory /api/v1 routes", () => {
       totalReserved: 0,
       totalUnreserved: 10,
       totalSellable: 10,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
+      nearExpiryQuantity: 0,
       listingsCount: 0,
+      usedInBundlesCount: 0,
       createdAt: "2026-11-28T12:00:00.000Z",
       updatedAt: "2026-11-28T12:00:00.000Z",
     };
@@ -170,7 +174,6 @@ describe("Products and Inventory /api/v1 routes", () => {
           onHand: 10,
           reserved: 0,
           unreserved: 10,
-          safetyStock: 0,
           sellable: 10,
           stockVersion: 1,
           aggregateRevision: 1,
@@ -192,7 +195,7 @@ describe("Products and Inventory /api/v1 routes", () => {
           referenceType: InventoryReferenceType.MANUAL,
           referenceId: null,
           actorId: "user-1",
-          actorType: "user",
+          actorType: "USER",
           createdAt: "2026-11-28T12:00:00.000Z",
         },
         replayed: false,
@@ -428,7 +431,31 @@ describe("Products and Inventory /api/v1 routes", () => {
           new UnprocessableEntityError("Idempotency key reused"),
         ),
       bulkAdjustStock: vi.fn(),
-      listInventoryMovements: vi.fn(),
+      listInventoryMovements: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "550e8400-e29b-41d4-a716-446655440071",
+            accountId: ACCOUNT_ID,
+            variantId: VARIANT_ID,
+            sku: "SKU-001",
+            type: InventoryMovementType.OPENING_BALANCE,
+            deltaOnHand: 10,
+            deltaReserved: 0,
+            resultingOnHand: 10,
+            resultingReserved: 0,
+            resultingStockVersion: 1,
+            resultingAggregateRevision: 1,
+            expiresAt: null,
+            reason: "Opening balance on product creation",
+            referenceType: InventoryReferenceType.MANUAL,
+            referenceId: null,
+            actorId: "user-1",
+            actorType: "USER",
+            createdAt: "2026-12-01T12:00:00.000Z",
+          },
+        ],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 20 },
+      }),
       listInventoryReservations: vi.fn(),
       triggerInventorySync: vi.fn(),
     };
@@ -516,13 +543,20 @@ describe("Products and Inventory /api/v1 routes", () => {
       lengthMm: 300,
       widthMm: 200,
       heightMm: 20,
-      attributes: { color: "Black", size: "M" },
+      attributes: {
+        color: { name: "Color", value: "Black" },
+        size: { name: "Size", value: "M" },
+      },
       aggregateRevision: 1,
       totalOnHand: 25,
       totalReserved: 0,
       totalUnreserved: 25,
       totalSellable: 25,
+      plannedIncomingQuantity: 0,
+      sold30d: 0,
+      nearExpiryQuantity: 0,
       listingsCount: 0,
+      usedInBundlesCount: 0,
       createdAt: "2026-12-01T12:00:00.000Z",
       updatedAt: "2026-12-01T12:00:00.000Z",
     };
@@ -575,7 +609,10 @@ describe("Products and Inventory /api/v1 routes", () => {
         lengthMm: 300,
         widthMm: 200,
         heightMm: 20,
-        attributes: { color: "Black", size: "M" },
+        attributes: {
+          color: { name: "Color", value: "Black" },
+          size: { name: "Size", value: "M" },
+        },
         initialStock: 25,
       },
     });
@@ -653,7 +690,6 @@ describe("Products and Inventory /api/v1 routes", () => {
           onHand: 15,
           reserved: 0,
           unreserved: 15,
-          safetyStock: 0,
           sellable: 15,
           stockVersion: 2,
           aggregateRevision: 2,
@@ -676,13 +712,37 @@ describe("Products and Inventory /api/v1 routes", () => {
           referenceType: InventoryReferenceType.MANUAL,
           referenceId: null,
           actorId: "user-1",
-          actorType: "user",
+          actorType: "USER",
           createdAt: "2026-12-03T12:00:00.000Z",
         },
         replayed: false,
       }),
       bulkAdjustStock: vi.fn(),
-      listInventoryMovements: vi.fn(),
+      listInventoryMovements: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "550e8400-e29b-41d4-a716-446655440071",
+            accountId: ACCOUNT_ID,
+            variantId: VARIANT_ID,
+            sku: "SKU-001",
+            type: InventoryMovementType.OPENING_BALANCE,
+            deltaOnHand: 10,
+            deltaReserved: 0,
+            resultingOnHand: 10,
+            resultingReserved: 0,
+            resultingStockVersion: 1,
+            resultingAggregateRevision: 1,
+            expiresAt: null,
+            reason: "Opening balance on product creation",
+            referenceType: InventoryReferenceType.MANUAL,
+            referenceId: null,
+            actorId: "user-1",
+            actorType: "USER",
+            createdAt: "2026-12-01T12:00:00.000Z",
+          },
+        ],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 20 },
+      }),
       listInventoryReservations: vi.fn(),
       listInventoryLots: vi.fn().mockResolvedValue({
         data: [
@@ -750,6 +810,15 @@ describe("Products and Inventory /api/v1 routes", () => {
     expect(lotsRes.json().data).toHaveLength(2);
     expect(lotsRes.json().data[0].isInherited).toBe(true);
     expect(lotsRes.json().data[1].expiresAt).toBe("2027-01-20");
+
+    const movementsRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/inventory/movements?variantId=${VARIANT_ID}&limit=20`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(movementsRes.statusCode).toBe(200);
+    expect(movementsRes.json().data).toHaveLength(1);
+    expect(movementsRes.json().data[0].actorType).toBe("USER");
 
     const adjustRes = await app.inject({
       method: "POST",

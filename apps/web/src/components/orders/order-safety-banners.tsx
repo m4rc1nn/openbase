@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  OrderStatus,
   parseOrderCompensationFailure,
   parseOrderMarketplaceConflict,
   resolveCodAmountDue,
@@ -11,6 +12,15 @@ import { AlertOctagon, AlertTriangle, Banknote } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+
+function findKnownOrderStatus(value: string): OrderStatus | null {
+  for (const status of Object.values(OrderStatus)) {
+    if (status === value) {
+      return status;
+    }
+  }
+  return null;
+}
 
 export interface OrderSafetyBannersProps {
   readonly order: OrderSummary;
@@ -49,6 +59,7 @@ export function OrderSafetyBanners({
   className,
 }: OrderSafetyBannersProps) {
   const t = useTranslations("orders");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
 
   const conflict = parseOrderMarketplaceConflict(order.metadata);
@@ -75,7 +86,10 @@ export function OrderSafetyBanners({
             </p>
             <p className="text-xs leading-relaxed">
               {t("safety.marketplaceConflictDescription", {
-                existingStatus: conflict.existingStatus,
+                existingStatus: (() => {
+                  const known = findKnownOrderStatus(conflict.existingStatus);
+                  return known ? t(`status.${known}`) : conflict.existingStatus;
+                })(),
               })}
             </p>
           </div>
@@ -96,10 +110,16 @@ export function OrderSafetyBanners({
               {t("safety.compensationFailureTitle")}
             </p>
             <p className="text-xs leading-relaxed">
-              {t("safety.compensationFailureDescription", {
-                shipmentId: compensationFailure.shipmentId,
-              })}
+              {t("safety.compensationFailureDescriptionPlain")}
             </p>
+            <details className="text-[11px] opacity-80">
+              <summary className="cursor-pointer font-medium">
+                {tCommon("technicalDetails")}
+              </summary>
+              <span translate="no" className="mt-1 block font-mono break-all">
+                {compensationFailure.shipmentId}
+              </span>
+            </details>
           </div>
         </div>
       ) : null}

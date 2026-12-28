@@ -13,30 +13,20 @@ import {
   foreignKey,
   check,
 } from "drizzle-orm/pg-core";
-import type { BulkStockAdjustmentResponse } from "@openbase/contracts";
+import {
+  AUDIT_ACTOR_TYPES,
+  INVENTORY_MOVEMENT_TYPES,
+  INVENTORY_REFERENCE_TYPES,
+  type BulkStockAdjustmentResponse,
+} from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { productVariants } from "./products";
 import { orders } from "./orders";
 import { orderItems } from "./order-items";
 import { generateUuidV7 } from "../uuid";
 
-export const INVENTORY_MOVEMENT_TYPES = [
-  "ADJUSTMENT",
-  "RECEIPT",
-  "OPENING_BALANCE",
-  "RESERVATION",
-  "RELEASE",
-  "DISPATCH",
-  "RETURN",
-] as const;
+export { INVENTORY_MOVEMENT_TYPES, INVENTORY_REFERENCE_TYPES };
 export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number];
-
-export const INVENTORY_REFERENCE_TYPES = [
-  "ORDER",
-  "MANUAL",
-  "IMPORT",
-  "DELIVERY",
-] as const;
 export type InventoryReferenceType = (typeof INVENTORY_REFERENCE_TYPES)[number];
 
 export const INVENTORY_RESERVATION_STATUSES = [
@@ -86,7 +76,6 @@ export const inventoryLevels = pgTable(
     variantId: uuid("variant_id").notNull(),
     onHand: integer("on_hand").default(0).notNull(),
     reserved: integer("reserved").default(0).notNull(),
-    safetyStock: integer("safety_stock").default(0).notNull(),
     minStockAlert: integer("min_stock_alert"),
     stockVersion: integer("stock_version").default(0).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -110,10 +99,6 @@ export const inventoryLevels = pgTable(
     check(
       "inventory_levels_reserved_non_negative_chk",
       sql`${table.reserved} >= 0`,
-    ),
-    check(
-      "inventory_levels_safety_stock_non_negative_chk",
-      sql`${table.safetyStock} >= 0`,
     ),
     check(
       "inventory_levels_min_stock_alert_non_negative_chk",
@@ -152,7 +137,7 @@ export const inventoryMovements = pgTable(
     idempotencyKey: text("idempotency_key"),
     requestHash: text("request_hash"),
     actorId: text("actor_id").notNull(),
-    actorType: text("actor_type").notNull(),
+    actorType: text("actor_type", { enum: AUDIT_ACTOR_TYPES }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -170,6 +155,10 @@ export const inventoryMovements = pgTable(
       table.accountId,
       table.variantId,
       table.createdAt.desc(),
+    ),
+    check(
+      "inventory_movements_actor_type_chk",
+      sql`${table.actorType} IN ('USER', 'API_KEY', 'SYSTEM', 'WORKFLOW', 'WEBHOOK')`,
     ),
   ],
 );

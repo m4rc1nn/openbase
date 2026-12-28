@@ -5,14 +5,22 @@ import {
   AllegroApiError,
   AllegroAuthenticationError,
   AllegroAuthorizationError,
+  registerAllegroPlugins,
 } from "@openbase/integration-allegro";
-import { SchemaValidationError } from "@openbase/integrations-core";
+import {
+  defaultRegistry,
+  SchemaValidationError,
+} from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
 import {
   resolveFreshIntegrationRuntimeCredentials,
   withFreshIntegrationCredentials,
   type IntegrationCredentialSource,
 } from "../../src/activities/credentials";
+
+if (!defaultRegistry.getPlugin("ALLEGRO")) {
+  registerAllegroPlugins(defaultRegistry);
+}
 
 const SECRET_HEX =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -229,7 +237,7 @@ describe("Allegro DB-locked OAuth2 token refresh & error classification", () => 
         { fetcher },
       ),
     ).rejects.toMatchObject({
-      type: "AllegroAuthorizationError",
+      type: "IntegrationAuthorizationError",
     });
   });
 

@@ -368,7 +368,6 @@ describe("OpenBase Contracts & DTOs Validation", () => {
             totalReserved: 1,
             totalUnreserved: 4,
             totalSellable: 4,
-            safetyStock: 0,
             minStockAlert: 10,
             isBelowMinStock: true,
             plannedIncomingQuantity: 20,
@@ -435,7 +434,7 @@ describe("OpenBase Contracts & DTOs Validation", () => {
           productId: "018d4d7a-1234-7000-8000-000000000001",
           variantId: "018d4d7a-1234-7000-8000-000000000002",
           expectedUpdatedAt: "2026-12-24T10:00:00.000Z",
-          safetyStock: 2_147_483_648,
+          minStockAlert: 2_147_483_648,
         }),
       ).toBe(false);
       expect(Object.values(StorageVariantSort)).toEqual([

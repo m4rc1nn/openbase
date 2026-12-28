@@ -262,7 +262,15 @@ export function createCoreProductFields({
       supportsPaste: false,
       isFieldDirty: (draft, row) => isCoreFieldDirty("description", draft, row),
       getFieldError: (rowId) => getValidationError(rowId, "description"),
-      renderCell: ({ row, rowId, rowIndex, draft, isDirty, errorMessage }) => (
+      renderCell: ({
+        row,
+        rowId,
+        rowIndex,
+        draft,
+        isDirty,
+        errorMessage,
+        onKeyDown,
+      }) => (
         <textarea
           value={draft.description}
           placeholder={labels.descriptionPlaceholder}
@@ -273,6 +281,7 @@ export function createCoreProductFields({
           data-bulk-col="description"
           data-bulk-row-idx={rowIndex}
           onChange={(e) => onUpdateField(rowId, "description", e.target.value)}
+          onKeyDown={onKeyDown}
           className={cn(
             "w-full min-w-0 rounded-lg border border-input bg-background px-3 py-1.5 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             isDirty && "border-primary/70 ring-1 ring-primary/20",

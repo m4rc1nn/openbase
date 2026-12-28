@@ -4,22 +4,22 @@ import {
   BatchShipmentLabelsQuerySchema,
   BatchShipmentLabelsRequestSchema,
   CancelShipmentResponseSchema,
+  CourierProtocolRequestSchema,
+  CreatePickupRequestSchema,
+  CreatePickupResponseSchema,
+  DeliveryProposalsQuerySchema,
+  DeliveryProposalsResponseSchema,
   DispatchIdParamSchema,
   DispatchShipmentHeadersSchema,
   DispatchShipmentRequestSchema,
   DispatchShipmentResponseSchema,
   OrderIdParamSchema,
+  PickupProposalsRequestSchema,
+  PickupProposalsResponseSchema,
   ProblemDetailsSchema,
   ShipmentDispatchStatusResponseSchema,
   ShipmentLabelQuerySchema,
   ShipmentTrackingResponseSchema,
-  WzaCreatePickupRequestSchema,
-  WzaCreatePickupResponseSchema,
-  WzaDeliveryProposalsQuerySchema,
-  WzaDeliveryProposalsResponseSchema,
-  WzaPickupProposalsRequestSchema,
-  WzaPickupProposalsResponseSchema,
-  WzaProtocolRequestSchema,
 } from "@openbase/contracts";
 import type { ShipmentsService } from "../../services/shipments.service";
 import { UnauthorizedError } from "../../lib/errors/domain-errors";
@@ -234,7 +234,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
   );
 
   fastify.get(
-    "/orders/:orderId/wza/delivery-proposals",
+    "/orders/:orderId/delivery-proposals",
     {
       onRequest: [
         fastify.authenticate,
@@ -242,12 +242,11 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Shipments"],
-        summary:
-          "Fetch Allegro WzA delivery proposals and options for a specific order",
+        summary: "Fetch delivery proposals for an order from its bound courier",
         params: OrderIdParamSchema,
-        querystring: WzaDeliveryProposalsQuerySchema,
+        querystring: DeliveryProposalsQuerySchema,
         response: {
-          200: WzaDeliveryProposalsResponseSchema,
+          200: DeliveryProposalsResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
@@ -260,7 +259,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      return getService().getWzaDeliveryProposals(
+      return getService().getDeliveryProposals(
         request.auth,
         request.params.orderId,
         request.query.courierIntegrationId,
@@ -298,7 +297,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
   );
 
   fastify.post(
-    "/shipments/wza/protocol",
+    "/shipments/protocol",
     {
       onRequest: [
         fastify.authenticate,
@@ -306,9 +305,9 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Shipments"],
-        summary: "Download Wysylam z Allegro dispatch protocol PDF",
+        summary: "Download courier dispatch protocol PDF",
         querystring: ShipmentLabelQuerySchema,
-        body: WzaProtocolRequestSchema,
+        body: CourierProtocolRequestSchema,
         response: {
           200: Type.Unknown(),
           400: ProblemDetailsSchema,
@@ -323,7 +322,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      const protocol = await getService().downloadWzaProtocolPdf(
+      const protocol = await getService().downloadProtocolPdf(
         request.auth,
         request.body.orderIds,
       );
@@ -344,7 +343,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
   );
 
   fastify.post(
-    "/shipments/wza/pickup-proposals",
+    "/shipments/pickup-proposals",
     {
       onRequest: [
         fastify.authenticate,
@@ -352,10 +351,10 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Shipments"],
-        summary: "Fetch available courier pickup times for WzA shipments",
-        body: WzaPickupProposalsRequestSchema,
+        summary: "Fetch available courier pickup times for shipments",
+        body: PickupProposalsRequestSchema,
         response: {
-          200: WzaPickupProposalsResponseSchema,
+          200: PickupProposalsResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
@@ -368,12 +367,12 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      return getService().getWzaPickupProposals(request.auth, request.body);
+      return getService().getPickupProposals(request.auth, request.body);
     },
   );
 
   fastify.post(
-    "/shipments/wza/pickups",
+    "/shipments/pickups",
     {
       onRequest: [
         fastify.authenticate,
@@ -381,10 +380,10 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       ],
       schema: {
         tags: ["Shipments"],
-        summary: "Schedule a courier pickup for WzA shipments",
-        body: WzaCreatePickupRequestSchema,
+        summary: "Schedule a courier pickup for shipments",
+        body: CreatePickupRequestSchema,
         response: {
-          200: WzaCreatePickupResponseSchema,
+          200: CreatePickupResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
@@ -397,7 +396,7 @@ export const shipmentsRoutes: FastifyPluginAsyncTypebox<
       if (!request.auth) {
         throw new UnauthorizedError("Authentication credentials are required.");
       }
-      return getService().createWzaPickup(request.auth, request.body);
+      return getService().createPickup(request.auth, request.body);
     },
   );
 };

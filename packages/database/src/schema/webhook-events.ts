@@ -8,15 +8,11 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import { WEBHOOK_STATUSES } from "@openbase/contracts";
 import { integrations } from "./integrations";
 import { generateUuidV7 } from "../uuid";
 
-export const WEBHOOK_STATUSES = [
-  "PENDING",
-  "PROCESSED",
-  "FAILED",
-  "IGNORED",
-] as const;
+export { WEBHOOK_STATUSES };
 
 export const webhookEvents = pgTable(
   "webhook_events",

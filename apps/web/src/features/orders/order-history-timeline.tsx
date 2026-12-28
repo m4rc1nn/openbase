@@ -8,6 +8,7 @@ import {
   mapOrderStatusTone,
 } from "@/components/openbase/status-badge";
 import { formatTimestamp } from "@/lib/formatters";
+import { formatOrderHistoryReason } from "@/lib/system-reasons";
 
 export interface OrderHistoryTimelineProps {
   readonly statusHistory: readonly OrderStatusHistoryEntry[];
@@ -29,6 +30,7 @@ export function OrderHistoryTimeline({
   statusHistory,
 }: OrderHistoryTimelineProps) {
   const tOrders = useTranslations("orders");
+  const tReasons = useTranslations("orders.detail.systemReasons");
   const locale = useLocale();
 
   if (statusHistory.length === 0) {
@@ -86,7 +88,14 @@ export function OrderHistoryTimeline({
               </div>
               {entry.reason ? (
                 <p className="text-xs text-foreground">
-                  {tOrders("detail.reasonLine", { reason: entry.reason })}
+                  {tOrders("detail.reasonLine", {
+                    reason:
+                      formatOrderHistoryReason(
+                        entry.reason,
+                        (key, values) => tReasons(key, values),
+                        (statusKey) => tOrders(`status.${statusKey}`),
+                      ) ?? entry.reason,
+                  })}
                 </p>
               ) : null}
               <details className="text-muted-foreground">
@@ -94,14 +103,14 @@ export function OrderHistoryTimeline({
                   {tOrders("detail.technicalDetails")}
                 </summary>
                 <div className="mt-1 space-y-0.5 pl-2 text-xs">
-                  <p className="font-mono">
+                  <p className="break-all font-mono">
                     {tOrders("detail.actorLine", {
                       actorType: entry.actorType,
                       actorId: entry.actorId,
                     })}
                   </p>
                   {entry.correlationId ? (
-                    <p className="font-mono">
+                    <p className="break-all font-mono">
                       {tOrders("detail.correlationLine", {
                         correlationId: entry.correlationId,
                       })}

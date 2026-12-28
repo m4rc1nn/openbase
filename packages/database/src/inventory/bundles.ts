@@ -2,10 +2,10 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import {
   computeBundleSellableStock,
   computeSellableStock,
-  parseOrderItemBundleSnapshot,
   type BundleComponentSummary,
   type BundleStockBottleneck,
   type OrderItemBundleSnapshot,
+  type OrderItemMetadata,
 } from "@openbase/contracts";
 import { productBundleComponents } from "../schema/bundles";
 import { inventoryLevels } from "../schema/inventory";
@@ -123,7 +123,6 @@ export async function computeBundleSellableInTx(
       variantId: inventoryLevels.variantId,
       onHand: inventoryLevels.onHand,
       reserved: inventoryLevels.reserved,
-      safetyStock: inventoryLevels.safetyStock,
     })
     .from(inventoryLevels)
     .where(
@@ -138,7 +137,7 @@ export async function computeBundleSellableInTx(
     const prev = sellableByVariant.get(lvl.variantId) ?? 0;
     sellableByVariant.set(
       lvl.variantId,
-      prev + computeSellableStock(lvl.onHand, lvl.reserved, lvl.safetyStock),
+      prev + computeSellableStock(lvl.onHand, lvl.reserved),
     );
   }
 
@@ -349,7 +348,7 @@ export async function expandMatchedOrderItemsForBundlesInTx(
     string,
     {
       id: string;
-      metadata: Record<string, unknown>;
+      metadata: OrderItemMetadata;
       unitPurchasePriceGross: string | null;
     }
   >();
@@ -377,9 +376,7 @@ export async function expandMatchedOrderItemsForBundlesInTx(
     }
 
     const orderItemRow = orderItemById.get(match.item.orderItemId);
-    const existingSnapshot = parseOrderItemBundleSnapshot(
-      orderItemRow?.metadata,
-    );
+    const existingSnapshot = orderItemRow?.metadata.bundleSnapshot ?? null;
 
     if (existingSnapshot) {
       for (const comp of existingSnapshot.components) {
@@ -428,13 +425,7 @@ export async function expandMatchedOrderItemsForBundlesInTx(
       })),
     };
 
-    const existingMeta =
-      orderItemRow &&
-      orderItemRow.metadata &&
-      typeof orderItemRow.metadata === "object" &&
-      !Array.isArray(orderItemRow.metadata)
-        ? orderItemRow.metadata
-        : {};
+    const existingMeta: OrderItemMetadata = orderItemRow?.metadata ?? {};
     const aggregatedCost =
       orderItemRow?.unitPurchasePriceGross === null ||
       orderItemRow?.unitPurchasePriceGross === undefined

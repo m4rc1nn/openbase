@@ -23,6 +23,7 @@ export interface ConfirmActionDialogProps {
   readonly errorTitle: string;
   readonly isPending: boolean;
   readonly confirmDisabled?: boolean;
+  readonly tone?: "destructive" | "default";
   readonly error: Error | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onConfirm: () => void;
@@ -38,11 +39,13 @@ export function ConfirmActionDialog({
   errorTitle,
   isPending,
   confirmDisabled = false,
+  tone = "destructive",
   error,
   onOpenChange,
   onConfirm,
   children,
 }: ConfirmActionDialogProps) {
+  const isDestructive = tone === "destructive";
   const tCommon = useTranslations("common");
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -70,10 +73,12 @@ export function ConfirmActionDialog({
       >
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
-            <AlertTriangle
-              aria-hidden="true"
-              className="size-4 shrink-0 text-destructive"
-            />
+            {isDestructive ? (
+              <AlertTriangle
+                aria-hidden="true"
+                className="size-4 shrink-0 text-destructive"
+              />
+            ) : null}
             <span>{title}</span>
           </AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -96,7 +101,12 @@ export function ConfirmActionDialog({
           </Button>
           <Button
             type="button"
-            variant="destructive"
+            variant={isDestructive ? "destructive" : "default"}
+            className={
+              isDestructive
+                ? "bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:bg-destructive dark:text-white dark:hover:bg-destructive/90"
+                : undefined
+            }
             disabled={isPending || confirmDisabled}
             onClick={onConfirm}
           >

@@ -8,6 +8,7 @@ import { ConfirmActionDialog } from "@/components/openbase/confirm-action-dialog
 import { EmptyState } from "@/components/openbase/empty-state";
 import { PageHeader } from "@/components/openbase/page-header";
 import { ProblemAlert } from "@/components/openbase/problem-alert";
+import { StickyActionBar } from "@/components/openbase/sticky-action-bar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -47,6 +48,7 @@ export interface BulkEditShellProps {
   readonly confirmTitle: string;
   readonly confirmDescription: string;
   readonly confirmSubmitLabel: string;
+  readonly confirmChildren?: ReactNode;
   readonly onConfirmSave: () => void;
   readonly children: ReactNode;
 }
@@ -75,6 +77,7 @@ export function BulkEditShell({
   confirmTitle,
   confirmDescription,
   confirmSubmitLabel,
+  confirmChildren,
   onConfirmSave,
   children,
 }: BulkEditShellProps) {
@@ -115,7 +118,6 @@ export function BulkEditShell({
         backLabel={backLabel}
         title={title}
         description={subtitle}
-        actions={saveAction}
       />
 
       {!hasSelection ? (
@@ -137,12 +139,24 @@ export function BulkEditShell({
           {isLoading ? (
             <DataTableSkeleton loadingLabel={loadingLabel} />
           ) : (
-            children
+            <>
+              {children}
+              <StickyActionBar
+                ariaLabel={title}
+                summary={
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {tBulk("dirtySummary", { count: totalSaveCount })}
+                  </span>
+                }
+                primaryActions={saveAction}
+              />
+            </>
           )}
 
           <ConfirmActionDialog
             open={confirmOpen}
             onOpenChange={onConfirmOpenChange}
+            tone="default"
             title={confirmTitle}
             description={confirmDescription}
             confirmLabel={confirmSubmitLabel}
@@ -151,7 +165,9 @@ export function BulkEditShell({
             isPending={isSaving}
             error={saveError}
             onConfirm={onConfirmSave}
-          />
+          >
+            {confirmChildren}
+          </ConfirmActionDialog>
         </>
       )}
     </div>

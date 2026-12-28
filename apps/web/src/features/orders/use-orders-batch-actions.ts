@@ -7,12 +7,13 @@ import {
 } from "@openbase/contracts";
 import { useTranslations } from "next-intl";
 import { useToast } from "@/components/openbase/toast-provider";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import {
   fetchBatchShipmentLabelsPdf,
   fetchWzaProtocolPdf,
 } from "@/lib/api/shipments";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
+import { openPrintablePickingSheet } from "@/lib/print-picking-list";
 
 function openOrDownloadPdf(blob: Blob, fallbackFilename: string): void {
   const objectUrl = URL.createObjectURL(blob);
@@ -28,21 +29,13 @@ function openOrDownloadPdf(blob: Blob, fallbackFilename: string): void {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 export function useOrdersBatchActions(params: {
   readonly selectedOrders: readonly OrderSummary[];
   readonly onOpenWzaPickup: (orderIds: readonly string[]) => void;
 }) {
   const { selectedOrders, onOpenWzaPickup } = params;
   const tOrders = useTranslations("orders");
+  const { presentError } = useHumanError();
   const toast = useToast();
   const [isPrintingLabels, setIsPrintingLabels] = useState(false);
 
@@ -71,16 +64,12 @@ export function useOrdersBatchActions(params: {
     } catch (err) {
       toast.error(
         tOrders("toasts.batchLabelsFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : "",
+        presentError(err, { operationKind: "read" }).description,
       );
     } finally {
       setIsPrintingLabels(false);
     }
-  }, [selectedOrders, tOrders, toast]);
+  }, [presentError, selectedOrders, tOrders, toast]);
 
   const handleDownloadWzaProtocol = useCallback(async () => {
     const orderIds = selectedOrders
@@ -96,14 +85,10 @@ export function useOrdersBatchActions(params: {
     } catch (err: unknown) {
       toast.error(
         tOrders("batch.wzaProtocolFailedTitle"),
-        isApiProblemError(err)
-          ? (err.detail ?? err.title)
-          : err instanceof Error
-            ? err.message
-            : tOrders("batch.wzaProtocolFailedFallback"),
+        presentError(err, { operationKind: "read" }).description,
       );
     }
-  }, [selectedOrders, tOrders, toast]);
+  }, [presentError, selectedOrders, tOrders, toast]);
 
   const handleScheduleWzaPickup = useCallback(() => {
     const orderIds = selectedOrders
@@ -115,12 +100,20 @@ export function useOrdersBatchActions(params: {
   }, [onOpenWzaPickup, selectedOrders]);
 
   const handlePrintPickingList = useCallback(() => {
-    if (selectedOrders.length === 0 || typeof window === "undefined") {
+    if (selectedOrders.length === 0) {
       return;
     }
 
-    const rowsHtml = selectedOrders
-      .map((order) => {
+    openPrintablePickingSheet({
+      title: `${tOrders("batch.pickingListTitle")} (${selectedOrders.length})`,
+      columns: [
+        { header: tOrders("csv.orderId") },
+        { header: tOrders("csv.customer") },
+        { header: tOrders("csv.product") },
+        { header: tOrders("csv.totalUnits"), align: "right", bold: true },
+        { header: tOrders("csv.deliveryMethod") },
+      ],
+      rows: selectedOrders.map((order) => {
         const productText = order.primaryItem
           ? `${order.primaryItem.name}${
               (order.itemsCount ?? 1) > 1
@@ -134,53 +127,15 @@ export function useOrdersBatchActions(params: {
           extractOrderOperationalSignals(order).deliveryMethod ??
           order.shipment?.carrier ??
           "—";
-        return `<tr>
-          <td>${escapeHtml(order.externalOrderId)}</td>
-          <td>${escapeHtml(order.customerName)}</td>
-          <td>${escapeHtml(productText)}</td>
-          <td style="text-align:right;font-weight:700">${units}</td>
-          <td>${escapeHtml(delivery)}</td>
-        </tr>`;
-      })
-      .join("");
-
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      return;
-    }
-    printWindow.opener = null;
-    printWindow.document.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(tOrders("batch.pickingListTitle"))}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; padding: 24px; color: #111; }
-    h1 { font-size: 18px; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
-    th { background: #f4f4f5; }
-  </style>
-</head>
-<body>
-  <h1>${escapeHtml(tOrders("batch.pickingListTitle"))} (${selectedOrders.length})</h1>
-  <table>
-    <thead>
-      <tr>
-        <th>${escapeHtml(tOrders("csv.orderId"))}</th>
-        <th>${escapeHtml(tOrders("csv.customer"))}</th>
-        <th>${escapeHtml(tOrders("csv.product"))}</th>
-        <th>${escapeHtml(tOrders("csv.totalUnits"))}</th>
-        <th>${escapeHtml(tOrders("csv.deliveryMethod"))}</th>
-      </tr>
-    </thead>
-    <tbody>${rowsHtml}</tbody>
-  </table>
-</body>
-</html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+        return [
+          order.externalOrderId,
+          order.customerName,
+          productText,
+          String(units),
+          delivery,
+        ];
+      }),
+    });
   }, [selectedOrders, tOrders]);
 
   const handleExportSelectedCsv = useCallback(() => {

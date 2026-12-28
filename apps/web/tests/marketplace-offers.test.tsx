@@ -1,11 +1,9 @@
 import {
-  IntegrationStatus,
-  IntegrationType,
   OfferLinkFilter,
   OfferSyncStatus,
   type MarketplaceOfferSummary,
 } from "@openbase/contracts";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildMarketplaceOffersUrl,
@@ -89,7 +87,6 @@ describe("Marketplace Offers URL filters", () => {
 describe("MarketplaceOffersToolbar", () => {
   it("renders compact filter pills with inline counts and triggers filter changes", () => {
     const onFilterChange = vi.fn();
-    const onTriggerSync = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
     render(
@@ -103,31 +100,13 @@ describe("MarketplaceOffersToolbar", () => {
           syncFailed: 1,
         }}
         marketplaceIntegrations={[]}
-        activeSyncIntegration={{
-          id: "int-1",
-          accountId: "acc-1",
-          name: "Allegro Sandbox",
-          type: IntegrationType.MARKETPLACE,
-          provider: "ALLEGRO",
-          status: IntegrationStatus.ACTIVE,
-          config: {},
-          createdAt: "2026-11-28T12:00:00.000Z",
-          updatedAt: "2026-11-28T12:00:00.000Z",
-        }}
-        isSyncRunning={false}
-        isTriggeringSync={false}
         onFilterChange={onFilterChange}
         onClearFilters={vi.fn()}
-        onTriggerSync={onTriggerSync}
-        onOpenAutoPairAll={vi.fn()}
       />,
       { wrapper },
     );
 
-    // No top-level pairing underline tabs; pairing & sync filters live inside the Filters popover
-    expect(screen.queryByRole("button", { name: /sync errors/i })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
+    // Pairing & sync tabs are directly visible in UnderlineTabBar
     fireEvent.click(screen.getByRole("button", { name: /sync errors/i }));
     expect(onFilterChange).toHaveBeenCalledWith(
       {
@@ -136,9 +115,6 @@ describe("MarketplaceOffersToolbar", () => {
       },
       "push",
     );
-
-    fireEvent.click(screen.getByRole("button", { name: /fetch offers/i }));
-    expect(onTriggerSync).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -180,15 +156,14 @@ describe("MarketplaceOffersTable", () => {
     );
 
     // Inline expanded panel renders for the active offer
-    expect(screen.getByTestId("expanded-offer-2")).toBeDefined();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByTestId("expanded-offer-2")).toBeDefined();
 
     // Offer title is plain text and clicking the row expands it
     expect(
-      screen.queryByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
+      table.queryByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
     ).toBeNull();
-    const offerRow = screen
-      .getByText("Apple iPhone 17 Pro 256GB")
-      .closest("tr");
+    const offerRow = table.getByText("Apple iPhone 17 Pro 256GB").closest("tr");
     expect(offerRow).toBeTruthy();
     if (offerRow) {
       fireEvent.click(offerRow);
@@ -196,7 +171,7 @@ describe("MarketplaceOffersTable", () => {
     expect(onOpenDetail).toHaveBeenCalledWith("offer-1");
 
     // Linked product cross-links directly to variant workspace URL
-    const productLink = screen.getByRole("link", {
+    const productLink = table.getByRole("link", {
       name: "Apple iPhone 17 Pro",
     });
     expect(productLink.getAttribute("href")).toBe(
@@ -208,12 +183,12 @@ describe("MarketplaceOffersTable", () => {
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
 
     expect(
-      screen
+      table
         .getAllByRole("link", { name: "Open on marketplace" })[0]
         ?.getAttribute("href"),
     ).toBe("https://allegro.pl.allegrosandbox.pl/oferta/7782606620");
 
-    const syncButtons = screen.getAllByRole("button", {
+    const syncButtons = table.getAllByRole("button", {
       name: "Sync stock now",
     });
     expect(syncButtons[0]).toBeDefined();
@@ -224,7 +199,7 @@ describe("MarketplaceOffersTable", () => {
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Operations for 7782606620" }),
+      table.getByRole("button", { name: "Operations for 7782606620" }),
     );
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
     expect(
@@ -268,10 +243,11 @@ describe("MarketplaceOffersTable", () => {
       { wrapper },
     );
 
-    expect(screen.getByText("Archived")).toBeDefined();
-    expect(screen.getByText("Ended")).toBeDefined();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Archived")).toBeDefined();
+    expect(table.getByText("Ended")).toBeDefined();
 
-    const pairButtons = screen.getAllByRole("button", { name: "Pair" });
+    const pairButtons = table.getAllByRole("button", { name: "Pair" });
     expect(pairButtons).toHaveLength(2);
     expect(pairButtons[0]?.getAttribute("aria-disabled")).toBe("true");
     expect(pairButtons[1]?.getAttribute("aria-disabled")).toBeNull();

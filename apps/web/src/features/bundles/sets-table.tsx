@@ -23,6 +23,7 @@ import {
   DataTablePagination,
   DataTableRowActions,
   createSelectionColumn,
+  type TablePageSizeSetting,
 } from "@/components/data-table";
 import { SetThumbnail } from "@/components/openbase/set-thumbnail";
 import {
@@ -33,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { analyzeBundleAvailability } from "./bundle-stock-badge";
+import { SetMobileCards } from "./set-mobile-cards";
 
 interface SetVariantRow {
   readonly id: string;
@@ -57,6 +59,8 @@ function buildSetHref(
 export interface SetsTableProps {
   readonly sets: readonly ProductSummary[];
   readonly totalCount?: number;
+  readonly pageSize?: TablePageSizeSetting;
+  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
   readonly rowSelection?: RowSelectionState;
   readonly onRowSelectionChange?: OnChangeFn<RowSelectionState>;
   readonly hasNextPage: boolean;
@@ -69,6 +73,8 @@ export interface SetsTableProps {
 export function SetsTable({
   sets,
   totalCount,
+  pageSize,
+  onPageSizeChange,
   rowSelection = {},
   onRowSelectionChange,
   hasNextPage,
@@ -365,15 +371,27 @@ export function SetsTable({
 
   return (
     <div className="space-y-3">
-      <DataTable
-        table={table}
-        caption={t("tableCaption")}
-        captionId="sets-table-caption"
-        getRowId={(row) => row.id}
-        onRowClick={(row) =>
-          router.push(buildSetHref(row.product, row.variant))
-        }
-      />
+      <div className="md:hidden">
+        <SetMobileCards
+          sets={sets}
+          rowSelection={rowSelection}
+          onRowSelectionChange={onRowSelectionChange}
+          onToggleArchive={onToggleArchive}
+          onDelete={onDelete}
+        />
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          table={table}
+          caption={t("tableCaption")}
+          captionId="sets-table-caption"
+          getRowId={(row) => row.id}
+          onRowClick={(row) =>
+            router.push(buildSetHref(row.product, row.variant))
+          }
+        />
+      </div>
 
       <DataTablePagination
         loadedCount={sets.length}
@@ -381,6 +399,8 @@ export function SetsTable({
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
+        pageSize={pageSize}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );

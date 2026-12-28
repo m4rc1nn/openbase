@@ -19,30 +19,35 @@ export function VariantStockCounters({
   const tProducts = useTranslations("products");
 
   return (
-    <div className={cn("grid grid-cols-3 gap-3", className)}>
-      <div className="rounded-lg border bg-muted/20 p-3 text-center">
-        <div className="text-xs text-muted-foreground">
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-2 min-[400px]:grid-cols-3 sm:gap-3",
+        className,
+      )}
+    >
+      <div className="min-w-0 rounded-lg border bg-muted/20 p-2 text-center sm:p-3">
+        <div className="break-words text-[11px] leading-tight text-muted-foreground sm:text-xs">
           {tProducts("columns.onHand")}
         </div>
-        <div className="mt-0.5 text-xl font-semibold tabular-nums">
+        <div className="mt-0.5 text-lg font-semibold tabular-nums sm:text-xl">
           {variant.totalOnHand}
         </div>
       </div>
-      <div className="rounded-lg border bg-muted/20 p-3 text-center">
-        <div className="text-xs text-muted-foreground">
+      <div className="min-w-0 rounded-lg border bg-muted/20 p-2 text-center sm:p-3">
+        <div className="break-words text-[11px] leading-tight text-muted-foreground sm:text-xs">
           {tProducts("columns.reserved")}
         </div>
-        <div className="mt-0.5 text-xl font-semibold tabular-nums">
+        <div className="mt-0.5 text-lg font-semibold tabular-nums sm:text-xl">
           {variant.totalReserved}
         </div>
       </div>
-      <div className="rounded-lg border bg-muted/20 p-3 text-center">
-        <div className="text-xs text-muted-foreground">
+      <div className="min-w-0 rounded-lg border bg-muted/20 p-2 text-center sm:p-3">
+        <div className="break-words text-[11px] leading-tight text-muted-foreground sm:text-xs">
           {tProducts("columns.sellable")}
         </div>
         <div
           className={cn(
-            "mt-0.5 text-xl font-semibold tabular-nums",
+            "mt-0.5 text-lg font-semibold tabular-nums sm:text-xl",
             variant.totalSellable <= 0 && "text-destructive",
           )}
         >

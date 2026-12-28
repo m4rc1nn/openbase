@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
+import { ShipmentStatusSchema } from "./common";
 import { LabelFormatSchema, TrackingStatusSchema } from "./couriers";
 
 export const ShipmentPackageTypeSchema = Type.Union([
@@ -160,7 +161,7 @@ export const CreatedShipmentSummarySchema = Type.Object(
     carrier: Type.String(),
     trackingNumber: Type.String(),
     trackingUrl: Type.Union([Type.String(), Type.Null()]),
-    status: Type.String(),
+    status: ShipmentStatusSchema,
     labelFormat: Type.Union([LabelFormatSchema, Type.Null()]),
   },
   { additionalProperties: false },

@@ -78,22 +78,6 @@ function isOfferRowDirty(
   );
 }
 
-function resetOfferDraftField(
-  draft: OfferDraft,
-  row: BulkEditOfferPreviewRow,
-  fieldId: string,
-): OfferDraft {
-  const base = offerRowToDraft(row);
-  switch (fieldId) {
-    case "syncStockEnabled":
-      return { ...draft, syncStockEnabled: base.syncStockEnabled };
-    case "maxPublishedStock":
-      return { ...draft, maxPublishedStock: base.maxPublishedStock };
-    default:
-      return draft;
-  }
-}
-
 function validateOfferDraft(
   draft: OfferDraft,
   offerMaxStockEnabled: boolean,
@@ -203,23 +187,10 @@ export function OffersBulkEditWorkspace() {
       const next = exists
         ? activeFields.filter((id) => id !== fieldId)
         : [...activeFields, fieldId];
+      // Preserve drafts when hiding a column so accidental clicks never lose work.
       setStoredFields("offers", next);
-      if (exists) {
-        setDrafts((prev) => {
-          const nextDrafts: Record<string, OfferDraft> = {};
-          for (const [offerId, draft] of Object.entries(prev)) {
-            const base = rows.find((r) => r.offerId === offerId);
-            if (!base) continue;
-            const reset = resetOfferDraftField(draft, base, fieldId);
-            if (isOfferRowDirty(reset, base, next)) {
-              nextDrafts[offerId] = reset;
-            }
-          }
-          return nextDrafts;
-        });
-      }
     },
-    [activeFields, rows, setStoredFields],
+    [activeFields, setStoredFields],
   );
 
   const dirtyRows = useMemo(

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
   extractOrderOperationalSignals,
   OrderStatus,
@@ -15,8 +14,6 @@ import {
   FileText,
   MapPin,
   Package,
-  PackageCheck,
-  Printer,
   Truck,
   User,
   XCircle,
@@ -53,20 +50,48 @@ function formatAddressLines(
   ];
 }
 
+function formatCarrierName(carrier: string): string {
+  const normalized = carrier.trim().toUpperCase();
+  switch (normalized) {
+    case "INPOST":
+      return "InPost";
+    case "ALLEGRO":
+    case "ALLEGRO_WZA":
+      return "Allegro";
+    case "DPD":
+      return "DPD";
+    case "DHL":
+      return "DHL";
+    case "ORLEN":
+    case "ORLEN_PACZKA":
+      return "Orlen Paczka";
+    case "POCZTA_POLSKA":
+      return "Poczta Polska";
+    case "UPS":
+      return "UPS";
+    case "GLS":
+      return "GLS";
+    case "FEDEX":
+      return "FedEx";
+    default:
+      return carrier;
+  }
+}
+
 export interface OrderShippingPanelProps {
   readonly order: OrderSummary;
   readonly shipment: OrderShipmentSummary | null;
+  readonly layout?: "grid" | "stacked";
 }
 
 export function OrderShippingPanel({
   order,
   shipment,
+  layout = "grid",
 }: OrderShippingPanelProps) {
   const tOrders = useTranslations("orders");
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const cancelMutation = useCancelOrderShipmentMutation();
-  const isPackable =
-    order.status === OrderStatus.PAID || order.status === OrderStatus.PACKED;
   const canCancelShipment =
     Boolean(shipment) &&
     shipment?.status !== "CANCELLED" &&
@@ -91,8 +116,18 @@ export function OrderShippingPanel({
       )
     : null;
 
+  const displayTrackingNumber = shipment
+    ? shipment.trackingNumber === "PENDING"
+      ? tOrders("detail.pendingWaybill")
+      : shipment.trackingNumber
+    : "";
+
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div
+      className={
+        layout === "stacked" ? "space-y-4" : "grid gap-4 lg:grid-cols-2"
+      }
+    >
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
@@ -112,7 +147,7 @@ export function OrderShippingPanel({
                 </Badge>
               ) : null}
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="break-all text-xs text-muted-foreground">
               {order.customerEmail}
             </div>
             {order.customerPhone ? (
@@ -141,7 +176,7 @@ export function OrderShippingPanel({
               ))}
             </address>
             {order.pickupPointId ? (
-              <p className="flex items-center gap-1.5 pt-1 text-xs text-foreground">
+              <p className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-foreground">
                 <MapPin
                   aria-hidden="true"
                   className="size-3.5 shrink-0 text-muted-foreground"
@@ -196,7 +231,7 @@ export function OrderShippingPanel({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-foreground">
-                    {shipment.carrier}
+                    {formatCarrierName(shipment.carrier)}
                   </span>
                   <StatusBadge
                     label={
@@ -209,48 +244,32 @@ export function OrderShippingPanel({
                     tone={mapShipmentStatusTone(shipment.status)}
                   />
                 </div>
-                <p translate="no" className="font-mono text-sm text-foreground">
+                <p
+                  translate="no"
+                  className="break-all font-mono text-sm text-foreground"
+                >
                   {tOrders("detail.trackingLabel", {
-                    trackingNumber:
-                      shipment.trackingNumber === "PENDING"
-                        ? tOrders("detail.pendingWaybill")
-                        : shipment.trackingNumber,
+                    trackingNumber: displayTrackingNumber,
                   })}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 {shipment.hasLabel ? (
-                  <>
-                    <a
-                      href={getShipmentLabelUrl(order.id, "inline")}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonVariants({
-                        variant: "default",
-                        size: "sm",
-                      })}
-                    >
-                      <Printer aria-hidden="true" className="size-3.5" />
-                      <span>{tOrders("detail.openToPrintLabel")}</span>
-                    </a>
-                    <a
-                      href={getShipmentLabelUrl(order.id, "attachment")}
-                      download
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      <Download aria-hidden="true" className="size-3.5" />
-                      <span>
-                        {tOrders("detail.downloadLabel")}
-                        {shipment.labelFormat
-                          ? ` (${shipment.labelFormat})`
-                          : ""}
-                      </span>
-                    </a>
-                  </>
+                  <a
+                    href={getShipmentLabelUrl(order.id, "attachment")}
+                    download
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    <Download aria-hidden="true" className="size-3.5" />
+                    <span>
+                      {tOrders("detail.downloadLabel")}
+                      {shipment.labelFormat ? ` (${shipment.labelFormat})` : ""}
+                    </span>
+                  </a>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {shipment.status === "CANCELLED"
@@ -280,8 +299,9 @@ export function OrderShippingPanel({
                 {canCancelShipment ? (
                   <Button
                     type="button"
-                    variant="destructive"
+                    variant="outline"
                     size="sm"
+                    className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => {
                       cancelMutation.reset();
                       setCancelDialogOpen(true);
@@ -297,7 +317,7 @@ export function OrderShippingPanel({
                 open={cancelDialogOpen}
                 title={tOrders("detail.cancelShipmentDialogTitle")}
                 description={tOrders("detail.cancelShipmentDialogDescription", {
-                  trackingNumber: shipment.trackingNumber,
+                  trackingNumber: displayTrackingNumber,
                 })}
                 confirmLabel={tOrders("detail.cancelShipmentConfirm")}
                 pendingLabel={tOrders("detail.cancelShipmentPending")}
@@ -315,20 +335,9 @@ export function OrderShippingPanel({
               />
             </>
           ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                {tOrders("detail.noShipmentYet")}
-              </p>
-              {isPackable ? (
-                <Link
-                  href={`/packing?orderId=${encodeURIComponent(order.id)}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <PackageCheck aria-hidden="true" className="size-3.5" />
-                  <span>{tOrders("table.goToPacking")}</span>
-                </Link>
-              ) : null}
-            </div>
+            <p className="text-sm text-muted-foreground">
+              {tOrders("detail.noShipmentYet")}
+            </p>
           )}
         </CardContent>
       </Card>

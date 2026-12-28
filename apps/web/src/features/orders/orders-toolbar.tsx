@@ -10,16 +10,17 @@ import {
   type OrderTabCounts,
 } from "@openbase/contracts";
 import { AlertCircle } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
-  DataTablePageSizeSelect,
   DataTableToolbar,
   FilterChip,
   FilterOptionButton,
-  type TablePageSizeSetting,
 } from "@/components/data-table";
+import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
 import { Input } from "@/components/ui/input";
 import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
+import { formatLocalDate } from "@/lib/formatters";
 import type { OrdersViewMode } from "@/stores/ui-store";
 import {
   countActiveOrderFilters,
@@ -103,13 +104,6 @@ export interface OrdersToolbarProps {
   readonly actions?: ReactNode;
   readonly viewMode?: OrdersViewMode;
   readonly onViewModeChange?: (mode: OrdersViewMode) => void;
-  readonly pageSize?: TablePageSizeSetting;
-  readonly onPageSizeChange?: (next: TablePageSizeSetting) => void;
-  readonly totalCount?: number;
-  readonly loadedCount?: number;
-  readonly isLoadingAll?: boolean;
-  readonly reachedCap?: boolean;
-  readonly onStopLoadingAll?: () => void;
   readonly onFilterChange: (
     patch: OrdersUrlPatch,
     mode: "push" | "replace",
@@ -125,18 +119,13 @@ export function OrdersToolbar({
   actions,
   viewMode,
   onViewModeChange,
-  pageSize,
-  onPageSizeChange,
-  totalCount,
-  loadedCount,
-  isLoadingAll,
-  reachedCap,
-  onStopLoadingAll,
   onFilterChange,
   onClearFilters,
 }: OrdersToolbarProps) {
   const t = useTranslations("orders");
   const tTable = useTranslations("dataTable");
+  const locale = useLocale();
+  const { presentError } = useHumanError();
 
   const isIntegrationsForbidden =
     isApiProblemError(integrationsError) &&
@@ -189,12 +178,8 @@ export function OrdersToolbar({
   }, []);
 
   const hasDateFilter = Boolean(filters.createdFrom || filters.createdTo);
-  const hasStatusFilter = Boolean(filters.status || filters.statusGroup);
-  const statusChipLabel = filters.status
-    ? t(`status.${filters.status}`)
-    : activeTabId && activeTabId !== "all"
-      ? t(`toolbar.tabs.${activeTabId}`)
-      : null;
+  const hasStatusFilter = Boolean(filters.status);
+  const statusChipLabel = filters.status ? t(`status.${filters.status}`) : null;
   const panelFilterCount =
     (hasStatusFilter ? 1 : 0) +
     (filters.paymentStatus ? 1 : 0) +
@@ -207,7 +192,7 @@ export function OrdersToolbar({
   );
   const dateChipLabel = matchingPreset
     ? t(`toolbar.datePresets.${matchingPreset.id}`)
-    : `${filters.createdFrom ?? "…"} – ${filters.createdTo ?? "…"}`;
+    : `${filters.createdFrom ? formatLocalDate(`${filters.createdFrom}T12:00:00`, locale) : "…"} – ${filters.createdTo ? formatLocalDate(`${filters.createdTo}T12:00:00`, locale) : "…"}`;
 
   const activeFilterChips =
     panelFilterCount > 0 ? (
@@ -276,43 +261,28 @@ export function OrdersToolbar({
         searchAriaLabel={t("toolbar.searchAriaLabel")}
         activeFilterCount={activeFilterCount}
         onClearFilters={onClearFilters}
+        pills={
+          <UnderlineTabBar
+            ariaLabel={t("toolbar.taskTabsAria")}
+            items={TASK_TABS.map((tab) => ({
+              id: tab.id,
+              label: t(`toolbar.tabs.${tab.id}`),
+              count: counts?.[tab.countKey],
+              active: activeTabId === tab.id,
+              onSelect: () =>
+                onFilterChange(
+                  { status: null, statusGroup: tab.group },
+                  "push",
+                ),
+            }))}
+          />
+        }
         actions={actions}
         filterPanelActiveCount={panelFilterCount}
         activeFilterChips={activeFilterChips}
         filterPanel={
           <div className="space-y-4">
             <div className="space-y-2">
-              <span className="block text-xs font-semibold text-foreground">
-                {t("table.columns.status")}
-              </span>
-              <div
-                role="group"
-                aria-label={t("toolbar.taskTabsAria")}
-                className="flex flex-wrap gap-1.5"
-              >
-                {TASK_TABS.map((tab) => {
-                  const count = counts?.[tab.countKey];
-                  const baseLabel = t(`toolbar.tabs.${tab.id}`);
-                  const label =
-                    count !== undefined ? `${baseLabel} (${count})` : baseLabel;
-                  return (
-                    <FilterOptionButton
-                      key={tab.id}
-                      label={label}
-                      selected={activeTabId === tab.id}
-                      onClick={() =>
-                        onFilterChange(
-                          { status: null, statusGroup: tab.group },
-                          "push",
-                        )
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2 border-t pt-3.5">
               <span className="block text-xs font-semibold text-foreground">
                 {t("toolbar.dateRangeLabel")}
               </span>
@@ -341,7 +311,7 @@ export function OrdersToolbar({
                   );
                 })}
               </div>
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label
                     htmlFor="orders-filter-created-from"
@@ -465,22 +435,9 @@ export function OrdersToolbar({
           </div>
         }
         trailingMeta={
-          viewToggle || (pageSize !== undefined && onPageSizeChange) ? (
-            <div className="flex flex-wrap items-center gap-3">
-              {pageSize !== undefined && onPageSizeChange ? (
-                <DataTablePageSizeSelect
-                  value={pageSize}
-                  onChange={onPageSizeChange}
-                  totalCount={totalCount}
-                  loadedCount={loadedCount}
-                  isLoadingAll={isLoadingAll}
-                  reachedCap={reachedCap}
-                  onStopLoadingAll={onStopLoadingAll}
-                />
-              ) : null}
-              {viewToggle}
-            </div>
-          ) : null
+          viewToggle ? (
+            <div className="hidden md:flex md:items-center">{viewToggle}</div>
+          ) : undefined
         }
       />
 
@@ -492,9 +449,9 @@ export function OrdersToolbar({
           <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
           <span>
             {t("toolbar.integrationsUnavailable", {
-              reason: isApiProblemError(integrationsError)
-                ? (integrationsError.detail ?? integrationsError.title)
-                : (integrationsError?.message ?? ""),
+              reason: presentError(integrationsError, {
+                operationKind: "read",
+              }).description,
             })}
           </span>
         </div>

@@ -10,7 +10,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useToast } from "@/components/openbase/toast-provider";
 import { createBulkEditSelection } from "@/lib/api/bulk-edit";
-import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 
 export interface UseBulkEditHandoffOptions {
   readonly entityType: BulkEditEntityType;
@@ -24,6 +24,7 @@ export function useBulkEditHandoff({
   const router = useRouter();
   const toast = useToast();
   const t = useTranslations("bulkEdit");
+  const { presentError } = useHumanError();
   const [isPreparing, setIsPreparing] = useState(false);
 
   const openBulkEdit = useCallback(
@@ -75,13 +76,13 @@ export function useBulkEditHandoff({
       } catch (err) {
         toast.error(
           t("prepareErrorTitle"),
-          isApiProblemError(err) ? (err.detail ?? err.title) : String(err),
+          presentError(err, { operationKind: "write" }).description,
         );
       } finally {
         setIsPreparing(false);
       }
     },
-    [entityType, router, t, targetPath, toast],
+    [entityType, presentError, router, t, targetPath, toast],
   );
 
   return {

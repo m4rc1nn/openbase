@@ -1,3 +1,4 @@
+import { ScheduleNotFoundError } from "@temporalio/client";
 import { ApplicationFailure } from "@temporalio/activity";
 import { auditLogs, eq, integrations } from "@openbase/database";
 import { deleteOfferSyncSchedule, deleteOrderSyncSchedule } from "../scheduler";
@@ -8,16 +9,13 @@ export interface DeactivateIntegrationActivityInput {
 }
 
 function isScheduleNotFoundError(err: unknown): boolean {
-  if (!(err instanceof Error)) {
-    return false;
+  if (err instanceof ScheduleNotFoundError) {
+    return true;
   }
-  const msg = err.message.toLowerCase();
-  const name = err.name.toLowerCase();
-  return (
-    name.includes("notfound") ||
-    msg.includes("not found") ||
-    msg.includes("does not exist")
-  );
+  if (typeof err === "object" && err !== null && "code" in err) {
+    return err.code === 5;
+  }
+  return false;
 }
 
 export async function deleteIntegrationSchedule(

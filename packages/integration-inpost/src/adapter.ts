@@ -42,8 +42,14 @@ export class InPostCourierAdapter implements CourierAdapter {
           fetcher: options?.fetcher,
         }),
       getKey: (credentials) =>
-        `${credentials.baseUrl || "default"}:${credentials.organizationId}:${credentials.token}`,
+        `${credentials.baseUrl || "default"}:${credentials.organizationId}`,
     });
+  }
+
+  private getClient(validated: InPostCredentials): InPostClient {
+    const client = this.pool.get(validated);
+    client.base.setToken(validated.token);
+    return client;
   }
 
   async validateCredentials(
@@ -60,7 +66,7 @@ export class InPostCourierAdapter implements CourierAdapter {
       credentials,
       "InPost credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
 
     const response = await client.points.searchPoints({
       query: params.query,
@@ -79,7 +85,7 @@ export class InPostCourierAdapter implements CourierAdapter {
       credentials,
       "InPost credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
 
     const inpostRequest = mapCreateShipmentToInPostRequest(payload);
     const shipmentResponse =
@@ -101,7 +107,7 @@ export class InPostCourierAdapter implements CourierAdapter {
       credentials,
       "InPost credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     await client.shipments.cancelShipment(shipmentId);
   }
 
@@ -113,7 +119,7 @@ export class InPostCourierAdapter implements CourierAdapter {
       credentials,
       "InPost credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     const response = await client.tracking.getTracking(trackingNumber);
     return mapInPostTrackingToStatus(response);
   }
@@ -127,7 +133,7 @@ export class InPostCourierAdapter implements CourierAdapter {
       credentials,
       "InPost credentials",
     );
-    const client = this.pool.get(validated);
+    const client = this.getClient(validated);
     let apiFormat: "pdf" | "zpl" | "epl";
     switch (format) {
       case LabelFormat.ZPL:
@@ -140,9 +146,9 @@ export class InPostCourierAdapter implements CourierAdapter {
         apiFormat = "pdf";
         break;
     }
-    const base64 = await client.shipments.getLabelBase64(shipmentId, apiFormat);
+    const buffer = await client.shipments.getLabelBuffer(shipmentId, apiFormat);
     return {
-      buffer: Buffer.from(base64, "base64"),
+      buffer,
       format,
     };
   }

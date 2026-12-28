@@ -44,6 +44,7 @@ export const CreateShipmentPayloadSchema = Type.Object(
 );
 export type CreateShipmentPayload = Static<typeof CreateShipmentPayloadSchema>;
 
+export const LABEL_FORMATS = ["PDF", "ZPL", "EPL"] as const;
 export enum LabelFormat {
   PDF = "PDF",
   ZPL = "ZPL",

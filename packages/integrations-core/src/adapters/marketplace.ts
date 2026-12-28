@@ -60,4 +60,6 @@ export interface MarketplaceAdapter {
     credentials: Record<string, unknown>,
     items: InventoryItemStock[],
   ): Promise<void>;
+
+  destroy?(): void;
 }

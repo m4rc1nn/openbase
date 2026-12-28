@@ -497,8 +497,8 @@ describe("BFF proxy handler", () => {
     }> = [
       {
         method: "GET",
-        segments: ["v1", "orders", "ord-1", "wza", "delivery-proposals"],
-        expectedPath: "/api/v1/orders/ord-1/wza/delivery-proposals",
+        segments: ["v1", "orders", "ord-1", "delivery-proposals"],
+        expectedPath: "/api/v1/orders/ord-1/delivery-proposals",
       },
       {
         method: "POST",
@@ -507,18 +507,18 @@ describe("BFF proxy handler", () => {
       },
       {
         method: "POST",
-        segments: ["v1", "shipments", "wza", "protocol"],
-        expectedPath: "/api/v1/shipments/wza/protocol",
+        segments: ["v1", "shipments", "protocol"],
+        expectedPath: "/api/v1/shipments/protocol",
       },
       {
         method: "POST",
-        segments: ["v1", "shipments", "wza", "pickup-proposals"],
-        expectedPath: "/api/v1/shipments/wza/pickup-proposals",
+        segments: ["v1", "shipments", "pickup-proposals"],
+        expectedPath: "/api/v1/shipments/pickup-proposals",
       },
       {
         method: "POST",
-        segments: ["v1", "shipments", "wza", "pickups"],
-        expectedPath: "/api/v1/shipments/wza/pickups",
+        segments: ["v1", "shipments", "pickups"],
+        expectedPath: "/api/v1/shipments/pickups",
       },
     ];
 
@@ -564,7 +564,7 @@ describe("BFF proxy handler", () => {
   it("rejects oversized proxy request bodies with 413 Payload Too Large", async () => {
     const oversized = new Uint8Array(2 * 1024 * 1024 + 10);
     const request = new Request(
-      "http://localhost:3000/api/proxy/v1/shipments/wza/protocol",
+      "http://localhost:3000/api/proxy/v1/shipments/protocol",
       {
         method: "POST",
         headers: {
@@ -577,7 +577,7 @@ describe("BFF proxy handler", () => {
 
     const response = await handleProxyRequest(
       request,
-      ["v1", "shipments", "wza", "protocol"],
+      ["v1", "shipments", "protocol"],
       {
         env: { NODE_ENV: "development" },
         fetchImpl: vi.fn<typeof fetch>(),

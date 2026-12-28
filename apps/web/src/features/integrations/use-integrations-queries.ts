@@ -3,14 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   OrderSyncRunStatus,
-  type AllegroOAuthConfigResponse,
-  type AllegroOAuthExchangeRequest,
-  type AllegroOAuthExchangeResponse,
-  type AllegroOAuthStartRequest,
-  type AllegroOAuthStartResponse,
   type CreateIntegrationRequest,
   type Integration,
   type ListOrderSyncRunsResponse,
+  type ListProvidersResponse,
+  type OAuthConfigResponse,
+  type OAuthExchangeRequest,
+  type OAuthExchangeResponse,
+  type OAuthStartRequest,
+  type OAuthStartResponse,
   type SyncIntegrationResponse,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
@@ -18,11 +19,12 @@ import { useIntegrationsListQuery } from "@/hooks/use-integration-queries";
 import {
   createIntegration,
   deactivateIntegration,
-  exchangeAllegroOAuth,
-  getAllegroOAuthConfig,
+  exchangeProviderOAuth,
   getIntegrationSyncStatus,
+  getProviderOAuthConfig,
   listIntegrationOrderSyncRuns,
-  startAllegroOAuth,
+  listIntegrationProviders,
+  startProviderOAuth,
   syncIntegrationOrders,
   updateIntegration,
 } from "@/lib/api";
@@ -33,6 +35,15 @@ const STEADY_SYNC_POLL_INTERVAL_MS = 2000;
 const FAST_POLL_WINDOW_MS = 10_000;
 
 export { useIntegrationsListQuery };
+
+export function useIntegrationProvidersQuery(enabled = true) {
+  return useQuery<ListProvidersResponse, Error>({
+    queryKey: queryKeys.integrations.providers(),
+    queryFn: ({ signal }) => listIntegrationProviders(signal),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
 
 export function useCreateIntegrationMutation() {
   const queryClient = useQueryClient();
@@ -146,34 +157,40 @@ export function useIntegrationSyncStatusQuery(
   });
 }
 
-export function useAllegroOAuthConfigQuery(enabled = true) {
-  return useQuery<AllegroOAuthConfigResponse, Error>({
-    queryKey: queryKeys.integrations.allegroOAuthConfig(),
-    queryFn: ({ signal }) => getAllegroOAuthConfig(signal),
-    enabled,
+export function useProviderOAuthConfigQuery(
+  provider: string | null,
+  enabled = true,
+) {
+  const normalized = provider?.trim().toUpperCase() ?? "";
+  return useQuery<OAuthConfigResponse, Error>({
+    queryKey: queryKeys.integrations.oauthConfig(normalized || "__none__"),
+    queryFn: ({ signal }) => getProviderOAuthConfig(normalized, signal),
+    enabled: enabled && normalized.length > 0,
     staleTime: 5 * 60_000,
   });
 }
 
-export function useStartAllegroOAuthMutation() {
+export function useStartProviderOAuthMutation() {
   return useMutation<
-    AllegroOAuthStartResponse,
+    OAuthStartResponse,
     Error,
-    AllegroOAuthStartRequest
+    { readonly provider: string; readonly payload: OAuthStartRequest }
   >({
-    mutationFn: (payload) => startAllegroOAuth(payload),
+    mutationFn: ({ provider, payload }) =>
+      startProviderOAuth(provider, payload),
   });
 }
 
-export function useExchangeAllegroOAuthMutation() {
+export function useExchangeProviderOAuthMutation() {
   const queryClient = useQueryClient();
 
   return useMutation<
-    AllegroOAuthExchangeResponse,
+    OAuthExchangeResponse,
     Error,
-    AllegroOAuthExchangeRequest
+    { readonly provider: string; readonly payload: OAuthExchangeRequest }
   >({
-    mutationFn: (payload) => exchangeAllegroOAuth(payload),
+    mutationFn: ({ provider, payload }) =>
+      exchangeProviderOAuth(provider, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.integrations.all(),

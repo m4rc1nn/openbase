@@ -1,7 +1,9 @@
-import type { OrderLineItemResponse } from "@openbase/contracts";
+import type {
+  OrderEstimatedMarginStatus,
+  OrderLineItemResponse,
+} from "@openbase/contracts";
 
-export type OrderMarginStatus =
-  "COMPLETE" | "ESTIMATED" | "PARTIAL" | "UNAVAILABLE";
+export type OrderMarginStatus = OrderEstimatedMarginStatus;
 
 export interface OrderEstimatedMargin {
   readonly status: OrderMarginStatus;
