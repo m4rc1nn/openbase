@@ -239,7 +239,7 @@ describe("human-errors presenter", () => {
     });
     expect(pl.fieldErrors[1]).toMatchObject({
       field: "Pozycje — Pozycja 1 — Ilość",
-      message: "Wartość musi być co najmniej 1.",
+      message: "Wartość musi wynosić co najmniej 1.",
     });
     expect(pl.fieldErrors[2]).toMatchObject({
       field: plMessages.errors.fields.password,

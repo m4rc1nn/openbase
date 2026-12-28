@@ -314,7 +314,7 @@ describe("Orders list 50-year-old acceptance (status filters in popover and esse
     expect(screen.getByLabelText(/^od$/i)).toBeDefined();
     expect(screen.getByLabelText(/^do$/i)).toBeDefined();
     const codBtn = screen.getByRole("button", {
-      name: /płatność przy odbiorze/i,
+      name: /za pobraniem/i,
     });
     fireEvent.click(codBtn);
     expect(onFilterChange).toHaveBeenCalledWith(

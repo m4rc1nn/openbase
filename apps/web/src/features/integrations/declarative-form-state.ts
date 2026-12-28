@@ -239,9 +239,39 @@ export function isIntegrationsPermissionDenied(error: Error | null): boolean {
   return isApiProblemError(error) && error.status === 403;
 }
 
+export interface IntegrationFormValidationMessages {
+  readonly requiredField: (fieldLabel: string) => string;
+  readonly nameRequired: string;
+  readonly providerRequired: string;
+  readonly jsonObject: (fieldLabel: string) => string;
+  readonly jsonInvalid: (fieldLabel: string) => string;
+  readonly jsonEmptyObject: string;
+  readonly addressRequired: (fieldLabel: string) => string;
+  readonly invalidIban: string;
+  readonly invalidUrl: string;
+  readonly credentialsJsonLabel: string;
+  readonly configJsonLabel: string;
+}
+
+const DEFAULT_VALIDATION_MESSAGES: IntegrationFormValidationMessages = {
+  requiredField: (fieldLabel) => `${fieldLabel} is required.`,
+  nameRequired: "Integration name is required.",
+  providerRequired: "Provider identifier is required.",
+  jsonObject: (fieldLabel) => `${fieldLabel} must be a JSON object.`,
+  jsonInvalid: (fieldLabel) => `${fieldLabel} must be valid JSON.`,
+  jsonEmptyObject: "Credentials JSON must contain at least one property.",
+  addressRequired: (fieldLabel) =>
+    `${fieldLabel}: name, street, building number, postal code, and city are required.`,
+  invalidIban: "Invalid IBAN format or checksum.",
+  invalidUrl: "Enter a valid HTTP or HTTPS URL.",
+  credentialsJsonLabel: "Credentials JSON",
+  configJsonLabel: "Config JSON",
+};
+
 function parseJsonObjectField(
   raw: string,
   fieldLabel: string,
+  messages: IntegrationFormValidationMessages,
 ):
   | { readonly ok: true; readonly value: Record<string, unknown> }
   | { readonly ok: false; readonly error: string } {
@@ -252,11 +282,11 @@ function parseJsonObjectField(
   try {
     const parsed: unknown = JSON.parse(trimmed);
     if (!isPlainRecord(parsed)) {
-      return { ok: false, error: `${fieldLabel} must be a JSON object.` };
+      return { ok: false, error: messages.jsonObject(fieldLabel) };
     }
     return { ok: true, value: parsed };
   } catch {
-    return { ok: false, error: `${fieldLabel} must be valid JSON.` };
+    return { ok: false, error: messages.jsonInvalid(fieldLabel) };
   }
 }
 
@@ -271,13 +301,14 @@ function collectManifestFields(params: {
   readonly state: DeclarativeFormState;
   readonly manifest: ProviderManifest;
   readonly isEditMode: boolean;
+  readonly messages: IntegrationFormValidationMessages;
 }): {
   readonly credentials: Record<string, unknown>;
   readonly config: Record<string, unknown>;
   readonly parentIntegrationId: string | null | undefined;
   readonly errors: Record<string, string>;
 } {
-  const { state, manifest, isEditMode } = params;
+  const { state, manifest, isEditMode, messages } = params;
   const credentials: Record<string, unknown> = {};
   const config: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
@@ -292,7 +323,7 @@ function collectManifestFields(params: {
     if (field.target === "parentIntegrationId") {
       const parentId = typeof rawValue === "string" ? rawValue.trim() : "";
       if (field.required && !parentId) {
-        errors[field.key] = `${field.label} is required.`;
+        errors[field.key] = messages.requiredField(field.label);
       } else if (parentId) {
         parentIntegrationId = parentId;
       }
@@ -314,8 +345,7 @@ function collectManifestFields(params: {
           !rawValue.postalCode.trim() ||
           !rawValue.city.trim()
         ) {
-          errors[field.key] =
-            `${field.label}: name, street, building number, postal code, and city are required.`;
+          errors[field.key] = messages.addressRequired(field.label);
         } else {
           config[field.key] = toAddressPayload(rawValue);
         }
@@ -338,6 +368,7 @@ function collectManifestFields(params: {
       const parsed = parseJsonObjectField(
         typeof rawValue === "string" ? rawValue : "",
         field.label,
+        messages,
       );
       if (!parsed.ok) {
         errors[field.key] = parsed.error;
@@ -350,13 +381,13 @@ function collectManifestFields(params: {
     const strValue = typeof rawValue === "string" ? rawValue.trim() : "";
     if (!strValue) {
       if (field.required && !(isEditMode && field.target === "credentials")) {
-        errors[field.key] = `${field.label} is required.`;
+        errors[field.key] = messages.requiredField(field.label);
       }
       continue;
     }
 
     if (field.key === "codIban" && !isValidIbanSyntax(strValue)) {
-      errors[field.key] = "Invalid IBAN format or checksum.";
+      errors[field.key] = messages.invalidIban;
       continue;
     }
 
@@ -364,11 +395,11 @@ function collectManifestFields(params: {
       try {
         const parsed = new URL(strValue);
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-          errors[field.key] = "Enter a valid HTTP or HTTPS URL.";
+          errors[field.key] = messages.invalidUrl;
           continue;
         }
       } catch {
-        errors[field.key] = "Enter a valid HTTP or HTTPS URL.";
+        errors[field.key] = messages.invalidUrl;
         continue;
       }
     }
@@ -390,31 +421,33 @@ function collectManifestFields(params: {
 export function buildCreatePayloadFromManifest(
   state: DeclarativeFormState,
   manifest: ProviderManifest | null,
+  messages: IntegrationFormValidationMessages = DEFAULT_VALIDATION_MESSAGES,
 ): BuildPayloadResult<CreateIntegrationRequest> {
   const errors: Record<string, string> = {};
   const trimmedName = state.name.trim();
   if (!trimmedName) {
-    errors["name"] = "Integration name is required.";
+    errors["name"] = messages.nameRequired;
   }
 
   if (!manifest) {
     const provider = state.customProvider.trim().toUpperCase();
     if (!provider) {
-      errors["customProvider"] = "Provider identifier is required.";
+      errors["customProvider"] = messages.providerRequired;
     }
     const credsResult = parseJsonObjectField(
       state.customCredentialsJson,
-      "Credentials JSON",
+      messages.credentialsJsonLabel,
+      messages,
     );
     if (!credsResult.ok) {
       errors["customCredentialsJson"] = credsResult.error;
     } else if (Object.keys(credsResult.value).length === 0) {
-      errors["customCredentialsJson"] =
-        "Credentials JSON must contain at least one property.";
+      errors["customCredentialsJson"] = messages.jsonEmptyObject;
     }
     const configResult = parseJsonObjectField(
       state.customConfigJson,
-      "Config JSON",
+      messages.configJsonLabel,
+      messages,
     );
     if (!configResult.ok) {
       errors["customConfigJson"] = configResult.error;
@@ -438,6 +471,7 @@ export function buildCreatePayloadFromManifest(
     state,
     manifest,
     isEditMode: false,
+    messages,
   });
   Object.assign(errors, collected.errors);
 
@@ -463,24 +497,27 @@ export function buildCreatePayloadFromManifest(
 export function buildUpdatePayloadFromManifest(
   state: DeclarativeFormState,
   manifest: ProviderManifest | null,
+  messages: IntegrationFormValidationMessages = DEFAULT_VALIDATION_MESSAGES,
 ): BuildPayloadResult<UpdateIntegrationRequest> {
   const errors: Record<string, string> = {};
   const trimmedName = state.name.trim();
   if (!trimmedName) {
-    errors["name"] = "Integration name is required.";
+    errors["name"] = messages.nameRequired;
   }
 
   if (!manifest) {
     const credsResult = parseJsonObjectField(
       state.customCredentialsJson,
-      "Credentials JSON",
+      messages.credentialsJsonLabel,
+      messages,
     );
     if (!credsResult.ok) {
       errors["customCredentialsJson"] = credsResult.error;
     }
     const configResult = parseJsonObjectField(
       state.customConfigJson,
-      "Config JSON",
+      messages.configJsonLabel,
+      messages,
     );
     if (!configResult.ok) {
       errors["customConfigJson"] = configResult.error;
@@ -505,6 +542,7 @@ export function buildUpdatePayloadFromManifest(
     state,
     manifest,
     isEditMode: true,
+    messages,
   });
   Object.assign(errors, collected.errors);
 

@@ -44,6 +44,7 @@ import {
   isFieldVisibleForMode,
   type DeclarativeFormState,
   type FieldValue,
+  type IntegrationFormValidationMessages,
 } from "./declarative-form-state";
 import {
   useIntegrationProvidersQuery,
@@ -72,11 +73,11 @@ const INTEGRATION_TYPE_BY_VALUE: Readonly<Record<string, IntegrationType>> = {
 };
 
 const INTEGRATION_STATUS_BY_VALUE: Readonly<Record<string, IntegrationStatus>> =
-  {
-    ACTIVE: IntegrationStatus.ACTIVE,
-    INACTIVE: IntegrationStatus.INACTIVE,
-    ERROR: IntegrationStatus.ERROR,
-  };
+{
+  ACTIVE: IntegrationStatus.ACTIVE,
+  INACTIVE: IntegrationStatus.INACTIVE,
+  ERROR: IntegrationStatus.ERROR,
+};
 
 const ADVANCED_FIELD_KEYS = new Set<string>([
   "sandbox",
@@ -205,8 +206,25 @@ function IntegrationFormInner({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const validationMessages: IntegrationFormValidationMessages = {
+      requiredField: (field) => t("validation.fieldRequired", { field }),
+      nameRequired: t("validation.nameRequired"),
+      providerRequired: t("validation.providerRequired"),
+      jsonObject: (field) => t("validation.fieldJsonNotObject", { field }),
+      jsonInvalid: (field) => t("validation.fieldInvalidJson", { field }),
+      jsonEmptyObject: t("validation.credentialsEmptyObject"),
+      addressRequired: (field) => t("validation.addressRequired", { field }),
+      invalidIban: t("validation.invalidIban"),
+      invalidUrl: t("validation.invalidUrl"),
+      credentialsJsonLabel: t("form.customCredentialsJson"),
+      configJsonLabel: t("form.customConfigJson"),
+    };
     if (isEditMode) {
-      const result = buildUpdatePayloadFromManifest(state, selectedManifest);
+      const result = buildUpdatePayloadFromManifest(
+        state,
+        selectedManifest,
+        validationMessages,
+      );
       if (!result.ok) {
         setFieldErrors(result.fieldErrors);
         return;
@@ -216,7 +234,11 @@ function IntegrationFormInner({
       return;
     }
 
-    const result = buildCreatePayloadFromManifest(state, selectedManifest);
+    const result = buildCreatePayloadFromManifest(
+      state,
+      selectedManifest,
+      validationMessages,
+    );
     if (!result.ok) {
       setFieldErrors(result.fieldErrors);
       return;
@@ -227,8 +249,8 @@ function IntegrationFormInner({
 
   const visibleFields = selectedManifest
     ? selectedManifest.fields.filter((field) =>
-        isFieldVisibleForMode(field, state.authMode),
-      )
+      isFieldVisibleForMode(field, state.authMode),
+    )
     : [];
   const basicFields = visibleFields.filter(
     (field) => !isAdvancedField(field.key, state.authMode),
@@ -273,11 +295,7 @@ function IntegrationFormInner({
             onValueChange={handleProviderChange}
           >
             <SelectTrigger id="integration-provider" className="w-full">
-              <SelectValue>
-                {selectedManifest
-                  ? selectedManifest.displayName
-                  : t("form.providers.CUSTOM")}
-              </SelectValue>
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {providers.map((manifest) => (
@@ -560,11 +578,11 @@ function IntegrationFormInner({
             <span>
               {isEditMode
                 ? t("form.reconnectProvider", {
-                    provider: selectedManifest.displayName,
-                  })
+                  provider: selectedManifest.displayName,
+                })
                 : t("form.connectProvider", {
-                    provider: selectedManifest.displayName,
-                  })}
+                  provider: selectedManifest.displayName,
+                })}
             </span>
           </Button>
         ) : (

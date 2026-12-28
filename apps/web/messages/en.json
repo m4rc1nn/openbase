@@ -449,6 +449,18 @@
         "viewShippingDetails": "Shipping & customer",
         "latestActivityTitle": "Latest Status Update",
         "viewFullHistory": "Full history ({count})"
+      },
+      "systemReasons": {
+        "orderImported": "Order imported from {channel} with status {status}.",
+        "orderSynced": "Order synced from {channel} with status {status}.",
+        "syncUpdatedStatus": "Status updated from {channel} sync: {fromStatus} -> {toStatus}.",
+        "conflictReported": "{channel} reported {incomingStatus} while order was already {existingStatus}.",
+        "shipmentCreated": "Shipment {shipmentId} created via {carrier}.",
+        "shipmentMissingOnAllegro": "Shipment no longer present on Allegro checkout form.",
+        "parcelScannedInTransit": "Parcel scanned in transit by carrier.",
+        "allPackagesDelivered": "All packages delivered according to carrier tracking.",
+        "orderCancelledInOpenBase": "Order cancelled in OpenBase.",
+        "orderBatchCancelledInOpenBase": "Order batch-cancelled in OpenBase."
       }
     },
     "safety": {
@@ -828,7 +840,13 @@
       "invalidJson": "Enter valid JSON syntax.",
       "jsonNotObject": "JSON value must be a plain key-value object.",
       "jsonEmptyObject": "Credentials JSON object must include at least one property.",
-      "jsonValuesMustBeStrings": "All values in the JSON object must be strings."
+      "jsonValuesMustBeStrings": "All values in the JSON object must be strings.",
+      "fieldRequired": "{field} is required.",
+      "nameRequired": "Integration name is required.",
+      "fieldJsonNotObject": "{field} must be a JSON object.",
+      "fieldInvalidJson": "{field} must be valid JSON.",
+      "credentialsEmptyObject": "Credentials JSON must contain at least one property.",
+      "addressRequired": "{field}: name, street, building number, postal code, and city are required."
     },
     "deactivateDialog": {
       "title": "Deactivate integration?",
@@ -1365,6 +1383,25 @@
         "ORDER": "Order",
         "IMPORT": "Import",
         "DELIVERY": "Delivery"
+      },
+      "systemReasons": {
+        "deliveryReceived": "Delivery {number}",
+        "deliveryFromDraft": "Delivery {number} (from {draftNumber})",
+        "deliveryEdited": "Delivery {number} edited",
+        "deliveryEditedLineAdded": "Delivery {number} edited (line added)",
+        "deliveryEditedLineRemoved": "Delivery {number} edited (line removed)",
+        "deliveryDeleted": "Delivery {number} deleted",
+        "openingBalanceProduct": "Opening balance on product creation",
+        "openingBalanceVariant": "Opening balance on variant creation",
+        "spreadsheetBulkEdit": "Spreadsheet bulk edit",
+        "openingBalanceFromOffer": "Opening balance initialized from marketplace offer {offerId}",
+        "initialStockFromAllegroOffer": "Initial stock imported from Allegro offer {offerId}",
+        "inboundOrderCancelled": "Inbound marketplace order cancelled.",
+        "orderReservation": "Order reservation ({orderId})",
+        "orderReservationSet": "Order reservation ({orderId}, set {bundleSku})",
+        "orderDispatched": "Order dispatched ({orderId})",
+        "orderQuantityReduction": "Order quantity reduction ({orderId})",
+        "orderItemVariantReassignment": "Order item variant reassignment ({orderId})"
       }
     },
     "offerPicker": {

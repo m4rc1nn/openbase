@@ -979,7 +979,9 @@ describe("IntegrationsManager", () => {
     );
 
     expect(
-      await screen.findByText(/sender address: name, street, building number/i),
+      await screen.findByText(
+        /sender address: nazwa, ulica, numer budynku, kod pocztowy i miasto są wymagane/i,
+      ),
     ).toBeDefined();
   });
 
