@@ -1279,7 +1279,6 @@
       "cannotDeleteReservedVariant": "Zwolnij aktywne rezerwacje zamówień przed usunięciem.",
       "cannotDeleteLinkedVariant": "Odłącz powiązane oferty przed usunięciem wariantu.",
       "variantDetailTabsAria": "Sekcje szczegółów wariantu",
-      "openVariantWorkspace": "Otwórz w widoku szczegółów",
       "tabs": {
         "offers": "Oferty ({count})",
         "stock": "Stan i historia",

@@ -39,6 +39,7 @@ import { getMarginToneClass } from "@/features/products/margin";
 import { formatMoney, formatNumber, formatTimestamp } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { OrderRowActions } from "./order-row-actions";
+import { shouldShowPaymentStatusBadge } from "./order-status-badges";
 
 const columnHelper = createColumnHelper<OrderSummary>();
 
@@ -132,11 +133,6 @@ export function OrdersTable({
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  {primaryItem ? (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {order.externalOrderId}
-                    </span>
-                  ) : null}
                   {extraItemsCount > 0 ? (
                     <Badge variant="outline" className="px-1.5 py-0 text-xs">
                       {t("table.moreItemsBadge", { count: extraItemsCount })}
@@ -289,14 +285,14 @@ export function OrdersTable({
                     showDot={false}
                     className="px-1.5 py-0 text-xs font-semibold"
                   />
-                ) : (
+                ) : shouldShowPaymentStatusBadge(status, paymentStatus) ? (
                   <StatusBadge
                     label={t(`paymentStatus.${paymentStatus}`)}
                     tone={mapPaymentStatusTone(paymentStatus)}
                     showDot={false}
                     className="px-1.5 py-0 text-xs"
                   />
-                )}
+                ) : null}
                 {conflict ? (
                   <StatusBadge
                     label={t("table.conflictBadge")}

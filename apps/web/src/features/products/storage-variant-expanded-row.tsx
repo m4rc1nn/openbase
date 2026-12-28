@@ -1,38 +1,49 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import type { StorageVariantRow } from "@openbase/contracts";
-import { ArrowUpRight, Plus, SlidersHorizontal } from "lucide-react";
+import type { ProductListing, ProductVariant } from "@openbase/contracts";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { UnderlineTabBar } from "@/components/openbase/underline-tab-bar";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { useProductDetail } from "./use-products-queries";
 import { VariantLotsList } from "./variant-lots-list";
 import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOffersList } from "./variant-offers-list";
+import { VariantParametersList } from "./variant-parameters-list";
 import { VariantReservationsList } from "./variant-reservations-list";
 import { VariantSetsList } from "./variant-sets-list";
 import { VariantStockCounters } from "./variant-stock-counters";
 
-type VariantExpandedTab = "offers" | "stock" | "sets";
+export type VariantExpandedTab = "offers" | "stock" | "sets" | "parameters";
 
 export interface StorageVariantExpandedRowProps {
-  readonly variant: StorageVariantRow;
-  readonly onAdjustStock: (variant: StorageVariantRow) => void;
-  readonly onConnectOffer: (variant: StorageVariantRow) => void;
+  readonly productId: string;
+  readonly productName: string;
+  readonly variant: ProductVariant;
+  readonly listings?: readonly ProductListing[];
+  readonly isLoading?: boolean;
+  readonly initialTab?: VariantExpandedTab;
+  readonly onAdjustStock: () => void;
+  readonly onConnectOffer: () => void;
 }
 
 export function StorageVariantExpandedRow({
+  productId,
+  productName,
   variant,
+  listings,
+  isLoading = false,
+  initialTab = "offers",
   onAdjustStock,
   onConnectOffer,
 }: StorageVariantExpandedRowProps) {
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
-  const [activeTab, setActiveTab] = useState<VariantExpandedTab>("offers");
-  const detailQuery = useProductDetail(variant.productId);
+  const [activeTab, setActiveTab] = useState<VariantExpandedTab>(initialTab);
+  const detailQuery = useProductDetail(
+    listings === undefined ? productId : null,
+  );
 
   const hydratedVariant = useMemo(
     () =>
@@ -41,17 +52,21 @@ export function StorageVariantExpandedRow({
     [detailQuery.data?.product.variants, variant],
   );
 
-  const variantListings = useMemo(
-    () =>
-      (detailQuery.data?.listings ?? []).filter(
-        (listing) => listing.variantId === variant.id,
-      ),
-    [detailQuery.data?.listings, variant.id],
-  );
+  const variantListings = useMemo(() => {
+    if (listings !== undefined) {
+      return listings;
+    }
+    return (detailQuery.data?.listings ?? []).filter(
+      (listing) => listing.variantId === variant.id,
+    );
+  }, [detailQuery.data?.listings, listings, variant.id]);
 
-  const offersCount = detailQuery.data
-    ? variantListings.length
-    : variant.listingsCount;
+  const effectiveLoading =
+    listings === undefined ? detailQuery.isLoading : isLoading;
+  const offersCount =
+    listings !== undefined || detailQuery.data
+      ? variantListings.length
+      : variant.listingsCount;
   const setsCount =
     hydratedVariant.usedInBundles?.length ??
     hydratedVariant.usedInBundlesCount ??
@@ -60,14 +75,6 @@ export function StorageVariantExpandedRow({
   return (
     <div className="space-y-4 p-4 text-xs md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-foreground">
-            {variant.productName} · {variant.name}
-          </span>
-          <span translate="no" className="font-mono text-muted-foreground">
-            ({variant.sku})
-          </span>
-        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {activeTab === "offers" ? (
@@ -75,7 +82,7 @@ export function StorageVariantExpandedRow({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => onConnectOffer(variant)}
+              onClick={onConnectOffer}
             >
               <Plus aria-hidden="true" className="size-3.5" />
               <span>{tExpanded("connectOffer")}</span>
@@ -86,19 +93,12 @@ export function StorageVariantExpandedRow({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => onAdjustStock(variant)}
+              onClick={onAdjustStock}
             >
               <SlidersHorizontal aria-hidden="true" className="size-3.5" />
               <span>{t("adjustStock")}</span>
             </Button>
           ) : null}
-          <Link
-            href={`/products/${encodeURIComponent(variant.productId)}?variantId=${encodeURIComponent(variant.id)}&tab=${activeTab}`}
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-          >
-            <span>{tExpanded("openVariantWorkspace")}</span>
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </Link>
         </div>
       </div>
 
@@ -123,21 +123,29 @@ export function StorageVariantExpandedRow({
             active: activeTab === "sets",
             onSelect: () => setActiveTab("sets"),
           },
+          {
+            id: "parameters",
+            label: tExpanded("tabs.parameters"),
+            active: activeTab === "parameters",
+            onSelect: () => setActiveTab("parameters"),
+          },
         ]}
       />
 
       {activeTab === "offers" ? (
         <VariantOffersList
-          productId={variant.productId}
+          productId={productId}
           variant={hydratedVariant}
           listings={variantListings}
-          isLoading={detailQuery.isLoading}
+          isLoading={effectiveLoading}
         />
       ) : activeTab === "sets" ? (
         <VariantSetsList
           variant={hydratedVariant}
-          isLoading={detailQuery.isLoading}
+          isLoading={effectiveLoading}
         />
+      ) : activeTab === "parameters" ? (
+        <VariantParametersList attributes={hydratedVariant.attributes} />
       ) : (
         <div className="space-y-4">
           <VariantStockCounters variant={hydratedVariant} />

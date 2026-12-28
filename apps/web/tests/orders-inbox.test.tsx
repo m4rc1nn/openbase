@@ -1004,8 +1004,8 @@ describe("OrdersBlockList and view toggle", () => {
     expect(screen.getByText("Allegro One Box")).toBeDefined();
     expect(screen.queryByText(/Ref:/)).toBeNull();
     expect(
-      screen.getByText("0d90da50-f3f5-11f1-b824-356a0a55628e"),
-    ).toBeDefined();
+      screen.queryByText("0d90da50-f3f5-11f1-b824-356a0a55628e"),
+    ).toBeNull();
     expect(screen.getByText(/Ship by:/)).toBeDefined();
     expect(screen.queryByRole("link", { name: /^pack$/i })).toBeNull();
     expect(

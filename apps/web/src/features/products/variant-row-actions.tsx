@@ -40,7 +40,6 @@ export function VariantRowActions({
         id: "adjust-stock",
         label: t("adjustStock"),
         ariaLabel: tExpanded("adjustStockAria", { sku: variant.sku }),
-        showLabel: true,
         icon: <SlidersHorizontal aria-hidden="true" className="size-4" />,
         onSelect: () => onAdjustStock(variant),
       }}

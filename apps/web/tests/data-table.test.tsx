@@ -707,7 +707,7 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
       "tbody tr:first-child td:last-child",
     );
     expect(firstRowActionsCell?.className).toContain("md:sticky");
-    expect(firstRowActionsCell?.className).toContain("bg-card");
+    expect(firstRowActionsCell?.className).toContain("bg-inherit");
     expect(firstRowActionsCell?.className).toContain("text-right");
 
     // Clicking interactive descendants does NOT trigger row expansion

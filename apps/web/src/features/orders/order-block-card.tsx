@@ -39,6 +39,7 @@ import { prefetchOrderDetail, useHoverIntent } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { computeOrderPricingBreakdown } from "./order-items-table";
 import { OrderRowActions } from "./order-row-actions";
+import { shouldShowPaymentStatusBadge } from "./order-status-badges";
 
 function formatAddressLine(address: Address): string | null {
   const streetPart = [
@@ -173,12 +174,6 @@ export function OrderBlockCard({
           {buyerHandle ? (
             <span className="text-xs text-muted-foreground">{buyerHandle}</span>
           ) : null}
-          <span
-            translate="no"
-            className="font-mono text-xs text-muted-foreground"
-          >
-            {order.externalOrderId}
-          </span>
           {integrationName ? (
             <Badge variant="secondary" className="px-2 py-0 text-xs">
               {integrationName}
@@ -221,24 +216,10 @@ export function OrderBlockCard({
               showDot={false}
               className="px-1.5 py-0 text-xs font-semibold"
             />
-          ) : (
+          ) : shouldShowPaymentStatusBadge(order.status, order.paymentStatus) ? (
             <StatusBadge
               label={t(`paymentStatus.${order.paymentStatus}`)}
               tone={mapPaymentStatusTone(order.paymentStatus)}
-              showDot={false}
-              className="px-1.5 py-0 text-xs"
-            />
-          )}
-          {shipment ? (
-            <StatusBadge
-              label={
-                shipment.status === "CREATED" && shipment.hasLabel
-                  ? t("table.labelReadyBadge")
-                  : isKnownShipmentStatus(shipment.status)
-                    ? t(`detail.shipmentStatus.${shipment.status}`)
-                    : shipment.status
-              }
-              tone={mapShipmentStatusTone(shipment.status)}
               showDot={false}
               className="px-1.5 py-0 text-xs"
             />
@@ -593,6 +574,22 @@ export function OrderBlockCard({
               <div className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <MapPin aria-hidden="true" className="size-3 shrink-0" />
                 <span translate="no">{order.pickupPointId}</span>
+              </div>
+            ) : null}
+            {shipment ? (
+              <div>
+                <StatusBadge
+                  label={
+                    shipment.status === "CREATED" && shipment.hasLabel
+                      ? t("table.labelReadyBadge")
+                      : isKnownShipmentStatus(shipment.status)
+                        ? t(`detail.shipmentStatus.${shipment.status}`)
+                        : shipment.status
+                  }
+                  tone={mapShipmentStatusTone(shipment.status)}
+                  showDot={false}
+                  className="px-1.5 py-0 text-xs"
+                />
               </div>
             ) : null}
             {shipment?.trackingNumber ? (

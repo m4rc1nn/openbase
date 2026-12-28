@@ -1279,7 +1279,6 @@
       "cannotDeleteReservedVariant": "Release active order reservations before deleting.",
       "cannotDeleteLinkedVariant": "Unlink connected marketplace offers before deleting.",
       "variantDetailTabsAria": "Variant details sections",
-      "openVariantWorkspace": "Open in workspace",
       "tabs": {
         "offers": "Offers ({count})",
         "stock": "Stock & History",

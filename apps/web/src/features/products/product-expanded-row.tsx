@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -10,17 +9,19 @@ import {
 } from "@tanstack/react-table";
 import {
   ProductVariantKind,
+  type ProductListing,
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
 import { Layers, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { DataTable } from "@/components/data-table";
+import { DataTable, createExpandColumn } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useProductDetail } from "./use-products-queries";
 import { ExpiryBadge } from "./expiry-badge";
+import { StorageVariantExpandedRow } from "./storage-variant-expanded-row";
 import { VariantRowActions } from "./variant-row-actions";
 
 const columnHelper = createColumnHelper<ProductVariant>();
@@ -58,7 +59,9 @@ export function ProductExpandedRow({
   const t = useTranslations("products.detail");
   const tExpanded = useTranslations("products.expandedRow");
   const tBundles = useTranslations("bundles");
-  const router = useRouter();
+  const [expandedVariantId, setExpandedVariantId] = useState<string | null>(
+    null,
+  );
 
   const detailQuery = useProductDetail(product.id);
   const variants = useMemo(
@@ -68,9 +71,35 @@ export function ProductExpandedRow({
       ),
     [detailQuery.data?.product.variants, product.variants],
   );
+  const listingsByVariant = useMemo(() => {
+    const map = new Map<string, ProductListing[]>();
+    for (const listing of detailQuery.data?.listings ?? []) {
+      const existing = map.get(listing.variantId);
+      if (existing) {
+        existing.push(listing);
+      } else {
+        map.set(listing.variantId, [listing]);
+      }
+    }
+    return map;
+  }, [detailQuery.data?.listings]);
+
+  const toggleVariantExpand = (variantId: string) => {
+    setExpandedVariantId((prev) => (prev === variantId ? null : variantId));
+  };
 
   const columns = useMemo(
     () => [
+      createExpandColumn<ProductVariant>({
+        headerLabel: tExpanded("expandVariantColumn"),
+        isRowExpanded: (variant) => expandedVariantId === variant.id,
+        onToggleExpand: (variant) => toggleVariantExpand(variant.id),
+        getControlsId: (variant) => `variant-details-${variant.id}`,
+        getAriaLabel: (variant, expanded) =>
+          expanded
+            ? tExpanded("collapseVariantAria", { sku: variant.sku })
+            : tExpanded("expandVariantAria", { sku: variant.sku }),
+      }),
       columnHelper.accessor("name", {
         header: tExpanded("columns.variant"),
         cell: ({ row }) => {
@@ -195,6 +224,7 @@ export function ProductExpandedRow({
       }),
     ],
     [
+      expandedVariantId,
       onAdjustStock,
       onConnectOffer,
       onDeleteVariant,
@@ -242,12 +272,21 @@ export function ProductExpandedRow({
           table={table}
           caption={tExpanded("tableCaption", { name: product.name })}
           captionId={`product-variants-caption-${product.id}`}
+          expandedRowId={expandedVariantId}
           getRowId={(variant) => variant.id}
-          onRowClick={(variant) =>
-            router.push(
-              `/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`,
-            )
-          }
+          getExpandedPanelId={(variantId) => `variant-details-${variantId}`}
+          onRowClick={(variant) => toggleVariantExpand(variant.id)}
+          renderExpandedRow={(variant) => (
+            <StorageVariantExpandedRow
+              productId={product.id}
+              productName={product.name}
+              variant={variant}
+              listings={listingsByVariant.get(variant.id) ?? []}
+              isLoading={detailQuery.isLoading}
+              onAdjustStock={() => onAdjustStock(product, variant)}
+              onConnectOffer={() => onConnectOffer(product, variant)}
+            />
+          )}
         />
       )}
     </div>

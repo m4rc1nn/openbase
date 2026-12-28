@@ -556,21 +556,23 @@ export function ProductsCatalog() {
             }}
             renderExpandedRow={(row) => (
               <StorageVariantExpandedRow
+                productId={row.productId}
+                productName={row.productName}
                 variant={row}
-                onAdjustStock={(target) =>
+                onAdjustStock={() =>
                   setAdjustingStock({
-                    productId: target.productId,
-                    productName: target.productName,
-                    productImageUrl: target.productImageUrl,
-                    variant: target,
+                    productId: row.productId,
+                    productName: row.productName,
+                    productImageUrl: row.productImageUrl,
+                    variant: row,
                   })
                 }
-                onConnectOffer={(target) =>
+                onConnectOffer={() =>
                   setConnectingOffer({
-                    productId: target.productId,
-                    productName: target.productName,
-                    productImageUrl: target.productImageUrl,
-                    variant: target,
+                    productId: row.productId,
+                    productName: row.productName,
+                    productImageUrl: row.productImageUrl,
+                    variant: row,
                   })
                 }
               />

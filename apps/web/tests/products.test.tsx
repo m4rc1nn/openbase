@@ -285,8 +285,8 @@ describe("ProductsTable (Product Core rows + whole-row expand)", () => {
   });
 });
 
-describe("ProductExpandedRow (2-level variant summary)", () => {
-  it("navigates to variant editor on row click without nesting a 3rd table or triggering Adjust Stock", () => {
+describe("ProductExpandedRow (inline variant expansion)", () => {
+  it("expands variant inline with Offers/Stock/Sets/Parameters tabs on row click without navigating or triggering Adjust Stock", () => {
     const onDeleteVariant = vi.fn();
     const onAdjustStock = vi.fn();
     const onConnectOffer = vi.fn();
@@ -307,16 +307,15 @@ describe("ProductExpandedRow (2-level variant summary)", () => {
     expect(screen.getByText(/SKU: NIKE-BLK-M/)).toBeDefined();
     expect(screen.getByText("Black / L")).toBeDefined();
 
-    // Clicking stock count navigates to variant editor rather than opening Adjust Stock
+    // Clicking stock count expands the inline variant panel rather than navigating or opening Adjust Stock
     mockPush.mockClear();
     fireEvent.click(screen.getByText("25"));
     expect(onAdjustStock).not.toHaveBeenCalled();
-    expect(mockPush).toHaveBeenCalledWith("/products/prod-1?variantId=var-1");
-    expect(screen.queryByRole("tab", { name: "Stock & History" })).toBeNull();
-
-    // Expanded product header does not render Add variant or Product details controls
-    expect(screen.queryByRole("button", { name: /add variant/i })).toBeNull();
-    expect(screen.queryByRole("link", { name: /product details/i })).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Stock & History" }),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Parameters" })).toBeDefined();
 
     // Inline primary actions (Adjust stock, Edit link) + overflow menu (Connect offer, Delete)
     const editVariantLink = screen.getByRole("link", {

@@ -36,7 +36,7 @@ function getUtilityHeaderClass(columnId: string): string {
     return "h-10 w-9 min-w-9 max-w-9 px-1 text-xs font-medium text-muted-foreground";
   }
   if (columnId === "actions") {
-    return "md:sticky md:right-0 md:z-10 md:border-l md:border-border/50 md:shadow-[-6px_0_12px_-10px_rgba(0,0,0,0.18)] h-10 w-px whitespace-nowrap bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)] px-3 text-right text-xs font-medium text-muted-foreground";
+    return "md:sticky md:right-0 md:z-10 md:border-l md:border-border/50 md:shadow-[-6px_0_12px_-10px_rgba(0,0,0,0.18)] h-10 w-px whitespace-nowrap bg-inherit px-3 text-right text-xs font-medium text-muted-foreground";
   }
   return "h-10 px-3 text-xs font-medium text-muted-foreground";
 }
@@ -49,7 +49,7 @@ function getUtilityCellClass(columnId: string): string {
     return "w-9 min-w-9 max-w-9 px-1 py-2.5";
   }
   if (columnId === "actions") {
-    return "md:sticky md:right-0 md:z-10 md:border-l md:border-border/50 md:shadow-[-6px_0_12px_-10px_rgba(0,0,0,0.18)] w-px whitespace-nowrap bg-card group-hover/row:bg-[color-mix(in_oklab,var(--card),var(--muted)_50%)] group-data-[state=selected]/row:bg-muted group-data-[expanded=true]/row:bg-[color-mix(in_oklab,var(--card),var(--primary)_5%)] px-3 py-2.5 text-right";
+    return "md:sticky md:right-0 md:z-10 md:border-l md:border-border/50 md:shadow-[-6px_0_12px_-10px_rgba(0,0,0,0.18)] w-px whitespace-nowrap bg-inherit px-3 py-2.5 text-right";
   }
   return "px-3 py-2.5";
 }
