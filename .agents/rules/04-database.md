@@ -90,6 +90,8 @@ In an e-commerce platform processing millions of sync events, unindexed foreign 
   - Replaced loose string/record JSONB columns and enums with canonical TypeBox-aligned Drizzle union types across orders, integrations, shipments, outbox events, products, and inventory.
 - **OAuth2 Nonce Replay Protection (`0027_brainy_roland_deschain.sql`):**
   - `oauth_nonces` stores single-use consumed OAuth state nonces (`nonce` primary key, `expires_at` indexed via `oauth_nonces_expires_at_idx`) for atomic database-backed CSRF replay prevention across API replicas.
+- **Uppercase Audit Actor Type Normalization (`0030_normalize_audit_actor_types.sql`):**
+  - Normalized legacy lowercase `actor_type` values (`user`, `api_key`, `system`, `workflow`, `webhook`) to uppercase across `inventory_movements`, `order_status_history`, and `audit_logs`, and added matching `CHECK` constraints (`inventory_movements_actor_type_chk`, `order_status_history_actor_type_chk`, `audit_logs_actor_type_chk`) enforcing `IN ('USER', 'API_KEY', 'SYSTEM', 'WORKFLOW', 'WEBHOOK')`.
 - **Modular Inventory Domain Layout (`packages/database/src/inventory/`):**
   - Split into `types.ts`, `revisions.ts`, `mappers-and-lots.ts`, `adjustments.ts`, `reservations.ts`, `bundles.ts`, and a thin re-export barrel `domain.ts`.
 

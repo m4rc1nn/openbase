@@ -156,6 +156,10 @@ export const inventoryMovements = pgTable(
       table.variantId,
       table.createdAt.desc(),
     ),
+    check(
+      "inventory_movements_actor_type_chk",
+      sql`${table.actorType} IN ('USER', 'API_KEY', 'SYSTEM', 'WORKFLOW', 'WEBHOOK')`,
+    ),
   ],
 );
 

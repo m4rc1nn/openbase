@@ -431,7 +431,31 @@ describe("Products and Inventory /api/v1 routes", () => {
           new UnprocessableEntityError("Idempotency key reused"),
         ),
       bulkAdjustStock: vi.fn(),
-      listInventoryMovements: vi.fn(),
+      listInventoryMovements: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "550e8400-e29b-41d4-a716-446655440071",
+            accountId: ACCOUNT_ID,
+            variantId: VARIANT_ID,
+            sku: "SKU-001",
+            type: InventoryMovementType.OPENING_BALANCE,
+            deltaOnHand: 10,
+            deltaReserved: 0,
+            resultingOnHand: 10,
+            resultingReserved: 0,
+            resultingStockVersion: 1,
+            resultingAggregateRevision: 1,
+            expiresAt: null,
+            reason: "Opening balance on product creation",
+            referenceType: InventoryReferenceType.MANUAL,
+            referenceId: null,
+            actorId: "user-1",
+            actorType: "USER",
+            createdAt: "2026-12-01T12:00:00.000Z",
+          },
+        ],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 20 },
+      }),
       listInventoryReservations: vi.fn(),
       triggerInventorySync: vi.fn(),
     };
@@ -694,7 +718,31 @@ describe("Products and Inventory /api/v1 routes", () => {
         replayed: false,
       }),
       bulkAdjustStock: vi.fn(),
-      listInventoryMovements: vi.fn(),
+      listInventoryMovements: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: "550e8400-e29b-41d4-a716-446655440071",
+            accountId: ACCOUNT_ID,
+            variantId: VARIANT_ID,
+            sku: "SKU-001",
+            type: InventoryMovementType.OPENING_BALANCE,
+            deltaOnHand: 10,
+            deltaReserved: 0,
+            resultingOnHand: 10,
+            resultingReserved: 0,
+            resultingStockVersion: 1,
+            resultingAggregateRevision: 1,
+            expiresAt: null,
+            reason: "Opening balance on product creation",
+            referenceType: InventoryReferenceType.MANUAL,
+            referenceId: null,
+            actorId: "user-1",
+            actorType: "USER",
+            createdAt: "2026-12-01T12:00:00.000Z",
+          },
+        ],
+        pageInfo: { nextCursor: null, hasMore: false, limit: 20 },
+      }),
       listInventoryReservations: vi.fn(),
       listInventoryLots: vi.fn().mockResolvedValue({
         data: [
@@ -762,6 +810,15 @@ describe("Products and Inventory /api/v1 routes", () => {
     expect(lotsRes.json().data).toHaveLength(2);
     expect(lotsRes.json().data[0].isInherited).toBe(true);
     expect(lotsRes.json().data[1].expiresAt).toBe("2027-01-20");
+
+    const movementsRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/inventory/movements?variantId=${VARIANT_ID}&limit=20`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(movementsRes.statusCode).toBe(200);
+    expect(movementsRes.json().data).toHaveLength(1);
+    expect(movementsRes.json().data[0].actorType).toBe("USER");
 
     const adjustRes = await app.inject({
       method: "POST",

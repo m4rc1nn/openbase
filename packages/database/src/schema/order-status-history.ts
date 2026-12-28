@@ -1,4 +1,12 @@
-import { pgTable, text, timestamp, uuid, index } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  index,
+  check,
+} from "drizzle-orm/pg-core";
 import { AUDIT_ACTOR_TYPES, ORDER_STATUSES } from "@openbase/contracts";
 import { accounts } from "./accounts";
 import { orders } from "./orders";
@@ -28,5 +36,9 @@ export const orderStatusHistory = pgTable(
     index("order_status_history_order_idx").on(table.orderId),
     index("order_status_history_account_idx").on(table.accountId),
     index("order_status_history_created_at_idx").on(table.createdAt),
+    check(
+      "order_status_history_actor_type_chk",
+      sql`${table.actorType} IN ('USER', 'API_KEY', 'SYSTEM', 'WORKFLOW', 'WEBHOOK')`,
+    ),
   ],
 );
