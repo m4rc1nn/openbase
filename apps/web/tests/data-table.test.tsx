@@ -515,24 +515,39 @@ describe("DataTableToolbar, DataTablePagination, and DataTableEmptyState", () =>
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("renders pagination counts and Load more trigger", () => {
+  it("renders pagination counts without Load more button and auto-loads when pageSize is all", () => {
     const onLoadMore = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
-    render(
+    const { rerender } = render(
       <DataTablePagination
         loadedCount={50}
         totalCount={120}
         hasNextPage={true}
         isFetchingNextPage={false}
         onLoadMore={onLoadMore}
+        pageSize={50}
       />,
       { wrapper },
     );
 
     expect(screen.getByText("Showing 50 loaded of 120 total")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: /load more/i }));
+    expect(screen.queryByRole("button", { name: /load more/i })).toBeNull();
+    expect(onLoadMore).not.toHaveBeenCalled();
+
+    rerender(
+      <DataTablePagination
+        loadedCount={50}
+        totalCount={120}
+        hasNextPage={true}
+        isFetchingNextPage={false}
+        onLoadMore={onLoadMore}
+        pageSize="all"
+      />,
+    );
+
     expect(onLoadMore).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Loading 50 of 120…")).toBeDefined();
   });
 
   it("switches DataTableEmptyState between filtered and initial states", () => {
@@ -750,18 +765,19 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     ).toBeDefined();
   });
 
-  it("parses fixed page-size settings (25, 50, 100), drops 'all' auto-fetching, and parses vertical clipboard", () => {
+  it("parses page-size settings (25, 50, 100, all) and parses vertical clipboard", () => {
     expect(parsePageSizeParam(null)).toBe(50);
     expect(parsePageSizeParam("25")).toBe(25);
     expect(parsePageSizeParam("50")).toBe(50);
     expect(parsePageSizeParam("100")).toBe(100);
-    expect(parsePageSizeParam("all")).toBe(50);
+    expect(parsePageSizeParam("all")).toBe("all");
     expect(parsePageSizeParam("250")).toBe(50);
     expect(parsePageSizeParam("500")).toBe(50);
     expect(parsePageSizeParam("999")).toBe(50);
     expect(resolveQueryLimit(25)).toBe(25);
     expect(resolveQueryLimit(50)).toBe(50);
     expect(resolveQueryLimit(100)).toBe(100);
+    expect(resolveQueryLimit("all")).toBe(100);
 
     expect(parseVerticalClipboard("Single")).toEqual([]);
     expect(parseVerticalClipboard("Coffee A\t10\r\nCoffee B\t20\r\n")).toEqual([
@@ -781,7 +797,7 @@ describe("DataTable global row interaction, tight columns, and single-row focus"
     expect(screen.getByRole("option", { name: "25" })).toBeDefined();
     expect(screen.getByRole("option", { name: "50" })).toBeDefined();
     expect(screen.getByRole("option", { name: "100" })).toBeDefined();
-    expect(screen.queryByRole("option", { name: /all/i })).toBeNull();
+    expect(screen.getByRole("option", { name: /all/i })).toBeDefined();
   });
 
   it("supports showLabel on DataTableRowActions primary actions", () => {

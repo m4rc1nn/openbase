@@ -1,8 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -13,11 +13,15 @@ import {
 
 import {
   DEFAULT_TABLE_PAGE_SIZE,
+  MAX_LOAD_ALL_ROWS,
   TABLE_PAGE_SIZE_OPTIONS,
   type TablePageSizeSetting,
 } from "./table-page-size";
 
-export const DEFAULT_PAGE_SIZE_OPTIONS = TABLE_PAGE_SIZE_OPTIONS;
+export const DEFAULT_PAGE_SIZE_OPTIONS: readonly TablePageSizeSetting[] = [
+  ...TABLE_PAGE_SIZE_OPTIONS,
+  "all",
+];
 
 export interface DataTablePaginationProps {
   readonly loadedCount: number;
@@ -41,6 +45,18 @@ export function DataTablePagination({
   onPageSizeChange,
 }: DataTablePaginationProps) {
   const t = useTranslations("dataTable");
+  const isLoadAll = pageSize === "all";
+  const hitLoadAllCap = isLoadAll && loadedCount >= MAX_LOAD_ALL_ROWS;
+
+  useEffect(() => {
+    if (!isLoadAll || !hasNextPage || isFetchingNextPage || hitLoadAllCap) {
+      return;
+    }
+    onLoadMore();
+  }, [isLoadAll, hasNextPage, isFetchingNextPage, hitLoadAllCap, onLoadMore]);
+
+  const formatOption = (option: TablePageSizeSetting) =>
+    option === "all" ? t("showAll") : String(option);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -69,14 +85,14 @@ export function DataTablePagination({
             >
               <SelectTrigger
                 aria-label={t("rowsPerPage")}
-                className="h-7 w-20 text-xs tabular-nums"
+                className="h-7 min-w-20 text-xs tabular-nums"
               >
-                <SelectValue>{String(pageSize)}</SelectValue>
+                <SelectValue>{formatOption(pageSize)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {pageSizeOptions.map((option) => (
                   <SelectItem key={option} value={String(option)}>
-                    {option}
+                    {formatOption(option)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -85,26 +101,23 @@ export function DataTablePagination({
         ) : null}
       </div>
 
-      {hasNextPage ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onLoadMore}
-          disabled={isFetchingNextPage}
-        >
-          {isFetchingNextPage ? (
-            <>
-              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-              <span>{t("loadingMore")}</span>
-            </>
-          ) : (
-            <span>{t("loadMore")}</span>
-          )}
-        </Button>
-      ) : (
+      {isLoadAll && hasNextPage && !hitLoadAllCap ? (
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
+          <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+          <span>
+            {totalCount !== undefined
+              ? t("loadingAllProgressOfTotal", {
+                  loaded: loadedCount,
+                  total: totalCount,
+                })
+              : t("loadingAllProgress", { loaded: loadedCount })}
+          </span>
+        </span>
+      ) : hitLoadAllCap && hasNextPage ? (
+        <span>{t("loadAllCapNotice", { max: MAX_LOAD_ALL_ROWS })}</span>
+      ) : !hasNextPage ? (
         <span>{t("endOfResults")}</span>
-      )}
+      ) : null}
     </div>
   );
 }

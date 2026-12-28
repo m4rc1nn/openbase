@@ -39,9 +39,11 @@ export function DataTablePageSizeSelect({
       >
         <SelectTrigger
           aria-label={t("showRows")}
-          className="h-9 min-w-20 bg-card text-xs font-medium tabular-nums"
+          className="h-9 min-w-24 bg-card text-xs font-medium tabular-nums"
         >
-          <SelectValue>{String(value)}</SelectValue>
+          <SelectValue>
+            {value === "all" ? t("showAll") : String(value)}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent align="end">
           {TABLE_PAGE_SIZE_OPTIONS.map((option) => (
@@ -49,6 +51,7 @@ export function DataTablePageSizeSelect({
               {option}
             </SelectItem>
           ))}
+          <SelectItem value="all">{t("showAll")}</SelectItem>
         </SelectContent>
       </Select>
     </div>
