@@ -17,6 +17,7 @@ import {
   Link2,
   Pencil,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -33,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
+import { getDeleteVariantDisabledReason } from "./product-delete-dialogs";
 import { StorageVariantMobileCards } from "./storage-variant-mobile-cards";
 
 const columnHelper = createColumnHelper<StorageVariantRow>();
@@ -52,6 +54,7 @@ export interface StorageVariantsTableProps {
   readonly onAdjustStock: (row: StorageVariantRow) => void;
   readonly onConnectOffer: (row: StorageVariantRow) => void;
   readonly onDuplicateVariant?: (row: StorageVariantRow) => void;
+  readonly onDeleteVariant?: (row: StorageVariantRow) => void;
   readonly renderExpandedRow?: (row: StorageVariantRow) => ReactNode;
 }
 
@@ -70,9 +73,11 @@ export function StorageVariantsTable({
   onAdjustStock,
   onConnectOffer,
   onDuplicateVariant,
+  onDeleteVariant,
   renderExpandedRow,
 }: StorageVariantsTableProps) {
   const t = useTranslations("products");
+  const tExpanded = useTranslations("products.expandedRow");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
   const queryClient = useQueryClient();
@@ -246,7 +251,7 @@ export function StorageVariantsTable({
         cell: ({ row }) => {
           const v = row.original;
           return (
-            <div className="space-y-0.5 text-xs tabular-nums">
+            <div className="space-y-1 text-xs tabular-nums">
               <div className="flex items-center gap-1 text-foreground">
                 <Link2
                   aria-hidden="true"
@@ -256,6 +261,19 @@ export function StorageVariantsTable({
                   {t("variantsTable.offersCount", { count: v.listingsCount })}
                 </span>
               </div>
+              {v.linkedIntegrations.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {v.linkedIntegrations.map((ch) => (
+                    <Badge
+                      key={ch.integrationId}
+                      variant="secondary"
+                      className="px-1.5 py-0 text-[10px]"
+                    >
+                      {ch.name}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
             </div>
           );
         },
@@ -267,6 +285,11 @@ export function StorageVariantsTable({
         ),
         cell: ({ row }) => {
           const v = row.original;
+          const deleteDisabledReason = getDeleteVariantDisabledReason(
+            v,
+            tExpanded,
+            tBundles,
+          );
           return (
             <DataTableRowActions
               ariaLabel={tTable("rowActionsLabel", { label: v.sku })}
@@ -312,6 +335,29 @@ export function StorageVariantsTable({
                     },
                   ],
                 },
+                ...(onDeleteVariant
+                  ? [
+                      {
+                        id: "destructive",
+                        items: [
+                          {
+                            id: "delete-variant",
+                            label: t("expandedRow.deleteVariant"),
+                            ariaLabel: t("expandedRow.deleteVariantAria", {
+                              sku: v.sku,
+                            }),
+                            icon: (
+                              <Trash2 aria-hidden="true" className="size-4" />
+                            ),
+                            variant: "destructive" as const,
+                            disabled: Boolean(deleteDisabledReason),
+                            disabledReason: deleteDisabledReason,
+                            onSelect: () => onDeleteVariant(v),
+                          },
+                        ],
+                      },
+                    ]
+                  : []),
               ]}
             />
           );
@@ -323,11 +369,13 @@ export function StorageVariantsTable({
       expandedVariantId,
       onAdjustStock,
       onConnectOffer,
+      onDeleteVariant,
       onDuplicateVariant,
       onToggleExpand,
       queryClient,
       t,
       tBundles,
+      tExpanded,
       tTable,
     ],
   );
@@ -353,6 +401,7 @@ export function StorageVariantsTable({
           onAdjustStock={onAdjustStock}
           onConnectOffer={onConnectOffer}
           onDuplicateVariant={onDuplicateVariant}
+          onDeleteVariant={onDeleteVariant}
         />
       </div>
 

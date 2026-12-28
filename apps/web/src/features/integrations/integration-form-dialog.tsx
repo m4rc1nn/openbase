@@ -73,11 +73,11 @@ const INTEGRATION_TYPE_BY_VALUE: Readonly<Record<string, IntegrationType>> = {
 };
 
 const INTEGRATION_STATUS_BY_VALUE: Readonly<Record<string, IntegrationStatus>> =
-{
-  ACTIVE: IntegrationStatus.ACTIVE,
-  INACTIVE: IntegrationStatus.INACTIVE,
-  ERROR: IntegrationStatus.ERROR,
-};
+  {
+    ACTIVE: IntegrationStatus.ACTIVE,
+    INACTIVE: IntegrationStatus.INACTIVE,
+    ERROR: IntegrationStatus.ERROR,
+  };
 
 const ADVANCED_FIELD_KEYS = new Set<string>([
   "sandbox",
@@ -249,8 +249,8 @@ function IntegrationFormInner({
 
   const visibleFields = selectedManifest
     ? selectedManifest.fields.filter((field) =>
-      isFieldVisibleForMode(field, state.authMode),
-    )
+        isFieldVisibleForMode(field, state.authMode),
+      )
     : [];
   const basicFields = visibleFields.filter(
     (field) => !isAdvancedField(field.key, state.authMode),
@@ -578,11 +578,11 @@ function IntegrationFormInner({
             <span>
               {isEditMode
                 ? t("form.reconnectProvider", {
-                  provider: selectedManifest.displayName,
-                })
+                    provider: selectedManifest.displayName,
+                  })
                 : t("form.connectProvider", {
-                  provider: selectedManifest.displayName,
-                })}
+                    provider: selectedManifest.displayName,
+                  })}
             </span>
           </Button>
         ) : (

@@ -13,10 +13,11 @@ import {
   type ProductSummary,
   type ProductVariant,
 } from "@openbase/contracts";
-import { Layers } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTable } from "@/components/data-table";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useProductDetail } from "./use-products-queries";
 import { ExpiryBadge } from "./expiry-badge";
@@ -26,6 +27,7 @@ const columnHelper = createColumnHelper<ProductVariant>();
 
 export interface ProductExpandedRowProps {
   readonly product: ProductSummary;
+  readonly onAddVariant?: (product: ProductSummary) => void;
   readonly onDeleteVariant: (
     product: ProductSummary,
     variant: ProductVariant,
@@ -47,6 +49,7 @@ export interface ProductExpandedRowProps {
 
 export function ProductExpandedRow({
   product,
+  onAddVariant,
   onDeleteVariant,
   onAdjustStock,
   onConnectOffer,
@@ -65,8 +68,6 @@ export function ProductExpandedRow({
       ),
     [detailQuery.data?.product.variants, product.variants],
   );
-
-  const isLastVariant = variants.length <= 1;
 
   const columns = useMemo(
     () => [
@@ -175,7 +176,6 @@ export function ProductExpandedRow({
         cell: ({ row }) => (
           <VariantRowActions
             variant={row.original}
-            isLastVariant={isLastVariant}
             onAdjustStock={(v) => onAdjustStock(product, v)}
             onConnectOffer={(v) => onConnectOffer(product, v)}
             productId={product.id}
@@ -195,7 +195,6 @@ export function ProductExpandedRow({
       }),
     ],
     [
-      isLastVariant,
       onAdjustStock,
       onConnectOffer,
       onDeleteVariant,
@@ -217,21 +216,40 @@ export function ProductExpandedRow({
 
   return (
     <div className="space-y-3 p-4 text-sm md:p-5">
-      <div className="text-xs font-semibold text-muted-foreground">
-        {t("variants")} ({variants.length})
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-muted-foreground">
+          {t("variants")} ({variants.length})
+        </div>
+        {onAddVariant ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onAddVariant(product)}
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>{tExpanded("addVariant")}</span>
+          </Button>
+        ) : null}
       </div>
 
-      <DataTable
-        table={table}
-        caption={tExpanded("tableCaption", { name: product.name })}
-        captionId={`product-variants-caption-${product.id}`}
-        getRowId={(variant) => variant.id}
-        onRowClick={(variant) =>
-          router.push(
-            `/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`,
-          )
-        }
-      />
+      {variants.length === 0 ? (
+        <div className="rounded-lg border border-dashed bg-muted/20 p-4 text-center text-xs text-muted-foreground">
+          {tExpanded("emptyVariants")}
+        </div>
+      ) : (
+        <DataTable
+          table={table}
+          caption={tExpanded("tableCaption", { name: product.name })}
+          captionId={`product-variants-caption-${product.id}`}
+          getRowId={(variant) => variant.id}
+          onRowClick={(variant) =>
+            router.push(
+              `/products/${encodeURIComponent(product.id)}?variantId=${encodeURIComponent(variant.id)}`,
+            )
+          }
+        />
+      )}
     </div>
   );
 }

@@ -432,6 +432,7 @@ export async function deleteProductOperation(
   db: DbClient,
   auth: AuthContext,
   id: string,
+  options?: { readonly unlinkListings?: boolean },
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const [existing] = await tx
@@ -483,6 +484,13 @@ export async function deleteProductOperation(
         );
       }
 
+      await assertVariantsNotUsedInActiveBundlesInTx(
+        tx,
+        auth.accountId,
+        variantIds,
+        variantIds,
+      );
+
       const [linkedListing] = await tx
         .select({ id: productListings.id })
         .from(productListings)
@@ -495,17 +503,20 @@ export async function deleteProductOperation(
         .limit(1);
 
       if (linkedListing) {
-        throw new ConflictError(
-          "Cannot delete product with linked marketplace listings. Unlink listings or archive it instead.",
-        );
+        if (!options?.unlinkListings) {
+          throw new ConflictError(
+            "Cannot delete product with linked marketplace listings. Unlink listings or confirm unlinking before deleting.",
+          );
+        }
+        await tx
+          .delete(productListings)
+          .where(
+            and(
+              eq(productListings.accountId, auth.accountId),
+              inArray(productListings.variantId, variantIds),
+            ),
+          );
       }
-
-      await assertVariantsNotUsedInActiveBundlesInTx(
-        tx,
-        auth.accountId,
-        variantIds,
-        variantIds,
-      );
     }
 
     const now = new Date();

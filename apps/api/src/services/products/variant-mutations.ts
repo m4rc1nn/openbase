@@ -295,6 +295,7 @@ export async function deleteVariantOperation(
   auth: AuthContext,
   productId: string,
   variantId: string,
+  options?: { readonly unlinkListings?: boolean },
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const activeVariants = await tx
@@ -316,12 +317,6 @@ export async function deleteVariantOperation(
       throw new NotFoundError(`Variant '${variantId}' not found.`);
     }
 
-    if (activeVariants.length <= 1) {
-      throw new ConflictError(
-        "Cannot delete the last remaining variant of a product. Archive or delete the product instead.",
-      );
-    }
-
     const [activeRes] = await tx
       .select({ id: inventoryReservations.id })
       .from(inventoryReservations)
@@ -340,6 +335,10 @@ export async function deleteVariantOperation(
       );
     }
 
+    await assertVariantsNotUsedInActiveBundlesInTx(tx, auth.accountId, [
+      variantId,
+    ]);
+
     const [linkedListing] = await tx
       .select({ id: productListings.id })
       .from(productListings)
@@ -352,14 +351,20 @@ export async function deleteVariantOperation(
       .limit(1);
 
     if (linkedListing) {
-      throw new ConflictError(
-        "Cannot delete variant with linked marketplace listings.",
-      );
+      if (!options?.unlinkListings) {
+        throw new ConflictError(
+          "Cannot delete variant with linked marketplace listings. Confirm unlinking before deleting.",
+        );
+      }
+      await tx
+        .delete(productListings)
+        .where(
+          and(
+            eq(productListings.accountId, auth.accountId),
+            eq(productListings.variantId, variantId),
+          ),
+        );
     }
-
-    await assertVariantsNotUsedInActiveBundlesInTx(tx, auth.accountId, [
-      variantId,
-    ]);
 
     const now = new Date();
     await tx

@@ -848,3 +848,11 @@ export const CreateSetFromOfferResponseSchema = Type.Object(
 export type CreateSetFromOfferResponse = Static<
   typeof CreateSetFromOfferResponseSchema
 >;
+
+export const DeleteWithUnlinkQuerySchema = Type.Object(
+  {
+    unlinkListings: Type.Optional(Type.Boolean()),
+  },
+  { additionalProperties: false },
+);
+export type DeleteWithUnlinkQuery = Static<typeof DeleteWithUnlinkQuerySchema>;

@@ -1006,7 +1006,10 @@
       "duplicate": "Duplicate product",
       "archive": "Archive product",
       "restore": "Restore product",
-      "delete": "Delete product"
+      "delete": "Delete product",
+      "cannotDeleteReservedProduct": "Release active order reservations before deleting.",
+      "cannotDeleteUsedInSetProduct": "Remove this product's variants from active sets before deleting.",
+      "cannotDuplicateEmptyProduct": "Add at least one variant before duplicating."
     },
     "bulk": {
       "groupCatalog": "Catalog & Export",
@@ -1020,14 +1023,20 @@
     },
     "deleteConfirm": {
       "title": "Delete product?",
-      "description": "Product “{name}” will be removed from your catalog. Products with active reservations or linked offers cannot be deleted — archive them instead.",
+      "description": "Product “{name}” will be removed from your catalog.",
+      "variantsWarning": "This product has {count, plural, one {# variant, which will also be deleted} other {# variants, which will also be deleted}}.",
+      "offersWarning": "{count, plural, one {# linked marketplace offer will be unlinked from this product. The offer itself will remain on your marketplace and in Offers.} other {# linked marketplace offers will be unlinked from this product. The offers themselves will remain on your marketplaces and in Offers.}}",
+      "acknowledgeOffers": "I understand that {count, plural, one {# linked offer} other {# linked offers}} will be unlinked",
       "confirm": "Delete",
       "pending": "Deleting…",
       "errorTitle": "Failed to delete product"
     },
     "deleteVariantConfirm": {
       "title": "Delete variant?",
-      "description": "Variant “{name}” ({sku}) will be removed. The last remaining variant of a product and variants with active reservations or linked offers cannot be deleted.",
+      "description": "Variant “{name}” ({sku}) will be removed.",
+      "lastVariantWarning": "This is the last remaining variant of this product. After deleting it, the product will stay in your catalog with 0 variants until you add a new one.",
+      "offersWarning": "{count, plural, one {# linked marketplace offer will be unlinked from this variant. The offer itself will remain on your marketplace and in Offers.} other {# linked marketplace offers will be unlinked from this variant. The offers themselves will remain on your marketplaces and in Offers.}}",
+      "acknowledgeOffers": "I understand that {count, plural, one {# linked offer} other {# linked offers}} will be unlinked",
       "confirm": "Delete variant",
       "pending": "Deleting…",
       "errorTitle": "Failed to delete variant"
@@ -1265,6 +1274,7 @@
       "deleteVariantAria": "Delete variant {sku}",
       "offersDrawerTitle": "Connected offers for {sku}",
       "adjustStockAria": "Adjust stock for variant {sku}",
+      "emptyVariants": "This product has no variants yet. Add a variant to manage stock, prices, and marketplace offers.",
       "cannotDeleteLastVariant": "A product must keep at least one variant.",
       "cannotDeleteReservedVariant": "Release active order reservations before deleting.",
       "cannotDeleteLinkedVariant": "Unlink connected marketplace offers before deleting.",

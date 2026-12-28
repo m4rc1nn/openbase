@@ -10,6 +10,7 @@ import {
   type CreateProductListingRequest,
   type CreateProductRequest,
   type CreateProductVariantInput,
+  type DeleteWithUnlinkQuery,
   type FeatureFlags,
   type ListProductsResponse,
   type ListStorageVariantsResponse,
@@ -88,7 +89,11 @@ export interface ProductsService {
     idempotencyKey?: string,
   ): Promise<BulkEditProductsResponse>;
   duplicateProduct(auth: AuthContext, id: string): Promise<ProductSummary>;
-  deleteProduct(auth: AuthContext, id: string): Promise<void>;
+  deleteProduct(
+    auth: AuthContext,
+    id: string,
+    options?: DeleteWithUnlinkQuery,
+  ): Promise<void>;
   createVariant(
     auth: AuthContext,
     productId: string,
@@ -104,6 +109,7 @@ export interface ProductsService {
     auth: AuthContext,
     productId: string,
     variantId: string,
+    options?: DeleteWithUnlinkQuery,
   ): Promise<void>;
   createListing(
     auth: AuthContext,
@@ -165,7 +171,8 @@ export function createDrizzleProductsService(
         id,
       );
     },
-    deleteProduct: (auth, id) => deleteProductOperation(db, auth, id),
+    deleteProduct: (auth, id, options) =>
+      deleteProductOperation(db, auth, id, options),
     createVariant(auth, productId, input) {
       return createVariantOperation(
         db,
@@ -187,8 +194,8 @@ export function createDrizzleProductsService(
         input,
       );
     },
-    deleteVariant: (auth, productId, variantId) =>
-      deleteVariantOperation(db, auth, productId, variantId),
+    deleteVariant: (auth, productId, variantId, options) =>
+      deleteVariantOperation(db, auth, productId, variantId, options),
     createListing: (auth, variantId, input) =>
       createProductListingOperation(
         db,

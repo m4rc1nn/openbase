@@ -59,7 +59,19 @@ export async function listProductsOperation(
     conditions.push(eq(products.status, query.status));
   }
 
-  if (query.kind) {
+  if (query.kind === ProductVariantKind.STANDARD) {
+    const bundleProductIds = db
+      .select({ productId: productVariants.productId })
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.accountId, auth.accountId),
+          isNull(productVariants.deletedAt),
+          eq(productVariants.kind, ProductVariantKind.BUNDLE),
+        ),
+      );
+    conditions.push(sql`${products.id} NOT IN (${bundleProductIds})`);
+  } else if (query.kind) {
     const kindProductIds = db
       .select({ productId: productVariants.productId })
       .from(productVariants)

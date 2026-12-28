@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/layout/auth-context";
 import { useIntegrationsListQuery } from "@/features/integrations/use-integrations-queries";
 import { isApiProblemError } from "@/lib/api/errors";
+import { useHumanError } from "@/lib/api/use-human-error";
 import { downloadCsv, serializeCsv } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
@@ -49,23 +50,27 @@ import {
   type ProductsUrlPatch,
 } from "./filters";
 import { summarizeProductStock } from "./price-summary";
+import {
+  DeleteProductConfirmDialog,
+  DeleteVariantConfirmDialog,
+} from "./product-delete-dialogs";
 import { ProductExpandedRow } from "./product-expanded-row";
 import { ProductFormDialog } from "./product-form-dialog";
 import { ProductsTable } from "./products-table";
 import { ProductsToolbar } from "./products-toolbar";
+import { StorageVariantExpandedRow } from "./storage-variant-expanded-row";
 import { StorageVariantsTable } from "./storage-variants-table";
 import {
   useBulkUpdateProductStatusMutation,
+  useDeleteProductMutation,
   useDeleteVariantMutation,
+  useDuplicateProductMutation,
   useInfiniteProducts,
   useInfiniteStorageVariants,
 } from "./use-products-queries";
 import { VariantFormDialog } from "./variant-form-dialog";
-import { VariantLotsList } from "./variant-lots-list";
-import { VariantMovementsSection } from "./variant-movements-section";
 import { VariantOfferPickerDialog } from "./variant-offer-picker-dialog";
 import { VariantStockAdjustmentDialog } from "./variant-stock-adjustment-dialog";
-import { VariantStockCounters } from "./variant-stock-counters";
 
 type PendingBulkStatus = {
   readonly status: ProductStatus;
@@ -85,6 +90,7 @@ export function ProductsCatalog() {
   const tTable = useTranslations("dataTable");
   const tCommon = useTranslations("common");
   const toast = useToast();
+  const { presentError } = useHumanError();
   const { user } = useAuth();
   const canWriteInventory = Boolean(user?.scopes.includes("inventory:write"));
   const router = useRouter();
@@ -119,10 +125,14 @@ export function ProductsCatalog() {
     useState<ActiveVariantAction | null>(null);
   const [connectingOffer, setConnectingOffer] =
     useState<ActiveVariantAction | null>(null);
+  const [addingVariantForProduct, setAddingVariantForProduct] =
+    useState<ProductSummary | null>(null);
   const [duplicatingVariant, setDuplicatingVariant] =
     useState<ActiveVariantAction | null>(null);
   const [pendingDeleteVariant, setPendingDeleteVariant] =
     useState<ActiveVariantAction | null>(null);
+  const [pendingDeleteProduct, setPendingDeleteProduct] =
+    useState<ProductSummary | null>(null);
   const [pendingBulkStatus, setPendingBulkStatus] =
     useState<PendingBulkStatus | null>(null);
 
@@ -157,20 +167,22 @@ export function ProductsCatalog() {
   );
   const integrationsQuery = useIntegrationsListQuery();
   const bulkStatusMutation = useBulkUpdateProductStatusMutation();
+  const duplicateProductMutation = useDuplicateProductMutation();
+  const deleteProductMutation = useDeleteProductMutation();
   const deleteVariantMutation = useDeleteVariantMutation(
     pendingDeleteVariant?.productId ?? "",
   );
 
   const loadedProducts = useMemo(
     () =>
-      (productsQuery.data?.pages.flatMap((p) => p.data) ?? [])
-        .map((product) => ({
+      (productsQuery.data?.pages.flatMap((p) => p.data) ?? []).map(
+        (product) => ({
           ...product,
           variants: product.variants.filter(
             (v) => v.kind !== ProductVariantKind.BUNDLE,
           ),
-        }))
-        .filter((product) => product.variants.length > 0),
+        }),
+      ),
     [productsQuery.data],
   );
   const loadedVariants = useMemo(
@@ -208,20 +220,20 @@ export function ProductsCatalog() {
     () =>
       isVariantsMode
         ? selectedVariants.filter(
-          (v) => v.productStatus === ProductStatus.ACTIVE,
-        ).length
+            (v) => v.productStatus === ProductStatus.ACTIVE,
+          ).length
         : selectedProducts.filter((p) => p.status === ProductStatus.ACTIVE)
-          .length,
+            .length,
     [isVariantsMode, selectedProducts, selectedVariants],
   );
   const selectedArchivedCount = useMemo(
     () =>
       isVariantsMode
         ? selectedVariants.filter(
-          (v) => v.productStatus === ProductStatus.ARCHIVED,
-        ).length
+            (v) => v.productStatus === ProductStatus.ARCHIVED,
+          ).length
         : selectedProducts.filter((p) => p.status === ProductStatus.ARCHIVED)
-          .length,
+            .length,
     [isVariantsMode, selectedProducts, selectedVariants],
   );
 
@@ -261,15 +273,64 @@ export function ProductsCatalog() {
     );
   }, []);
 
-  const handleConfirmDeleteVariant = useCallback(() => {
-    if (!pendingDeleteVariant) return;
-    deleteVariantMutation.mutate(pendingDeleteVariant.variant.id, {
-      onSuccess: () => {
-        setPendingDeleteVariant(null);
-        toast.success(t("toasts.variantDeletedTitle"));
-      },
-    });
-  }, [deleteVariantMutation, pendingDeleteVariant, t, toast]);
+  const handleConfirmDeleteVariant = useCallback(
+    ({ unlinkListings }: { readonly unlinkListings: boolean }) => {
+      if (!pendingDeleteVariant) return;
+      deleteVariantMutation.mutate(
+        {
+          variantId: pendingDeleteVariant.variant.id,
+          unlinkListings,
+        },
+        {
+          onSuccess: () => {
+            setPendingDeleteVariant(null);
+            toast.success(t("toasts.variantDeletedTitle"));
+          },
+        },
+      );
+    },
+    [deleteVariantMutation, pendingDeleteVariant, t, toast],
+  );
+
+  const handleConfirmDeleteProduct = useCallback(
+    ({ unlinkListings }: { readonly unlinkListings: boolean }) => {
+      if (!pendingDeleteProduct) return;
+      deleteProductMutation.mutate(
+        {
+          productId: pendingDeleteProduct.id,
+          unlinkListings,
+        },
+        {
+          onSuccess: () => {
+            setPendingDeleteProduct(null);
+            toast.success(t("toasts.deletedTitle"));
+          },
+        },
+      );
+    },
+    [deleteProductMutation, pendingDeleteProduct, t, toast],
+  );
+
+  const handleDuplicateProduct = useCallback(
+    (product: ProductSummary) => {
+      duplicateProductMutation.mutate(product.id, {
+        onSuccess: (copy) => {
+          toast.success(
+            t("toasts.duplicatedTitle"),
+            t("toasts.duplicatedDescription", { name: copy.name }),
+          );
+          router.push(`/products/${encodeURIComponent(copy.id)}`);
+        },
+        onError: (err) => {
+          toast.error(
+            t("toasts.duplicateFailedTitle"),
+            presentError(err, { operationKind: "write" }).description,
+          );
+        },
+      });
+    },
+    [duplicateProductMutation, presentError, router, t, toast],
+  );
 
   const handleConfirmBulkStatus = useCallback(() => {
     if (!pendingBulkStatus) return;
@@ -473,54 +534,46 @@ export function ProductsCatalog() {
             onDuplicateVariant={
               canWriteInventory
                 ? (row: StorageVariantRow) =>
-                  setDuplicatingVariant({
-                    productId: row.productId,
-                    productName: row.productName,
-                    productImageUrl: row.productImageUrl,
-                    variant: row,
-                    existingSkus: loadedVariants
-                      .filter((item) => item.productId === row.productId)
-                      .map((item) => item.sku),
-                  })
+                    setDuplicatingVariant({
+                      productId: row.productId,
+                      productName: row.productName,
+                      productImageUrl: row.productImageUrl,
+                      variant: row,
+                      existingSkus: loadedVariants
+                        .filter((item) => item.productId === row.productId)
+                        .map((item) => item.sku),
+                    })
                 : undefined
             }
+            onDeleteVariant={(row: StorageVariantRow) => {
+              deleteVariantMutation.reset();
+              setPendingDeleteVariant({
+                productId: row.productId,
+                productName: row.productName,
+                productImageUrl: row.productImageUrl,
+                variant: row,
+              });
+            }}
             renderExpandedRow={(row) => (
-              <div className="space-y-4 p-4 text-xs md:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-foreground">
-                    {t("detail.stockHeading")} —{" "}
-                    <span translate="no" className="font-mono">
-                      {row.sku}
-                    </span>
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setAdjustingStock({
-                        productId: row.productId,
-                        productName: row.productName,
-                        productImageUrl: row.productImageUrl,
-                        variant: row,
-                      })
-                    }
-                  >
-                    {t("detail.adjustStock")}
-                  </Button>
-                </div>
-                <VariantStockCounters variant={row} />
-                <div className="border-t pt-3">
-                  <VariantLotsList
-                    variantId={row.id}
-                    variantSku={row.sku}
-                    plannedIncomingQuantity={row.plannedIncomingQuantity}
-                  />
-                </div>
-                <div className="border-t pt-3">
-                  <VariantMovementsSection variantId={row.id} limit={10} />
-                </div>
-              </div>
+              <StorageVariantExpandedRow
+                variant={row}
+                onAdjustStock={(target) =>
+                  setAdjustingStock({
+                    productId: target.productId,
+                    productName: target.productName,
+                    productImageUrl: target.productImageUrl,
+                    variant: target,
+                  })
+                }
+                onConnectOffer={(target) =>
+                  setConnectingOffer({
+                    productId: target.productId,
+                    productName: target.productName,
+                    productImageUrl: target.productImageUrl,
+                    variant: target,
+                  })
+                }
+              />
             )}
           />
         </div>
@@ -544,9 +597,26 @@ export function ProductsCatalog() {
             onLoadMore={() => void productsQuery.fetchNextPage()}
             expandedProductId={expandedProductId}
             onToggleExpand={handleToggleExpandProduct}
+            onAddVariant={(product) => setAddingVariantForProduct(product)}
+            onDuplicateProduct={handleDuplicateProduct}
+            onToggleArchiveProduct={(product) => {
+              bulkStatusMutation.reset();
+              setPendingBulkStatus({
+                status:
+                  product.status === ProductStatus.ARCHIVED
+                    ? ProductStatus.ACTIVE
+                    : ProductStatus.ARCHIVED,
+                products: [product],
+              });
+            }}
+            onDeleteProduct={(product) => {
+              deleteProductMutation.reset();
+              setPendingDeleteProduct(product);
+            }}
             renderExpandedRow={(product) => (
               <ProductExpandedRow
                 product={product}
+                onAddVariant={(p) => setAddingVariantForProduct(p)}
                 onDeleteVariant={(p, v) => {
                   deleteVariantMutation.reset();
                   setPendingDeleteVariant({
@@ -575,13 +645,13 @@ export function ProductsCatalog() {
                 onDuplicateVariant={
                   canWriteInventory
                     ? (p, v, existingSkus) =>
-                      setDuplicatingVariant({
-                        productId: p.id,
-                        productName: p.name,
-                        productImageUrl: p.imageUrl,
-                        variant: v,
-                        existingSkus,
-                      })
+                        setDuplicatingVariant({
+                          productId: p.id,
+                          productName: p.name,
+                          productImageUrl: p.imageUrl,
+                          variant: v,
+                          existingSkus,
+                        })
                     : undefined
                 }
               />
@@ -607,7 +677,7 @@ export function ProductsCatalog() {
                   const selectedVariantIds = selectedVariants.map((v) => v.id);
                   const extra =
                     selectedVariantIds.length > 0 &&
-                      selectedVariantIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT
+                    selectedVariantIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT
                       ? { variantIds: selectedVariantIds.join(",") }
                       : undefined;
                   void openBulkEdit(selectedProductIdsForBulkEdit, extra);
@@ -639,37 +709,37 @@ export function ProductsCatalog() {
               ...(isVariantsMode
                 ? []
                 : [
-                  {
-                    id: "archive",
-                    label: t("bulk.archiveSelected"),
-                    icon: <Archive aria-hidden="true" className="size-4" />,
-                    disabled: selectedActiveCount === 0,
-                    disabledReason: t("bulk.noActiveSelected"),
-                    onSelect: () => {
-                      bulkStatusMutation.reset();
-                      setPendingBulkStatus({
-                        status: ProductStatus.ARCHIVED,
-                        products: selectedProducts,
-                      });
+                    {
+                      id: "archive",
+                      label: t("bulk.archiveSelected"),
+                      icon: <Archive aria-hidden="true" className="size-4" />,
+                      disabled: selectedActiveCount === 0,
+                      disabledReason: t("bulk.noActiveSelected"),
+                      onSelect: () => {
+                        bulkStatusMutation.reset();
+                        setPendingBulkStatus({
+                          status: ProductStatus.ARCHIVED,
+                          products: selectedProducts,
+                        });
+                      },
                     },
-                  },
-                  {
-                    id: "restore",
-                    label: t("bulk.restoreSelected"),
-                    icon: (
-                      <ArchiveRestore aria-hidden="true" className="size-4" />
-                    ),
-                    disabled: selectedArchivedCount === 0,
-                    disabledReason: t("bulk.noArchivedSelected"),
-                    onSelect: () => {
-                      bulkStatusMutation.reset();
-                      setPendingBulkStatus({
-                        status: ProductStatus.ACTIVE,
-                        products: selectedProducts,
-                      });
+                    {
+                      id: "restore",
+                      label: t("bulk.restoreSelected"),
+                      icon: (
+                        <ArchiveRestore aria-hidden="true" className="size-4" />
+                      ),
+                      disabled: selectedArchivedCount === 0,
+                      disabledReason: t("bulk.noArchivedSelected"),
+                      onSelect: () => {
+                        bulkStatusMutation.reset();
+                        setPendingBulkStatus({
+                          status: ProductStatus.ACTIVE,
+                          products: selectedProducts,
+                        });
+                      },
                     },
-                  },
-                ]),
+                  ]),
             ],
           },
         ]}
@@ -678,14 +748,28 @@ export function ProductsCatalog() {
       <ProductFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       <VariantFormDialog
-        open={Boolean(duplicatingVariant)}
-        productId={duplicatingVariant?.productId ?? ""}
-        productName={duplicatingVariant?.productName ?? ""}
-        productImageUrl={duplicatingVariant?.productImageUrl}
+        open={Boolean(duplicatingVariant ?? addingVariantForProduct)}
+        productId={
+          duplicatingVariant?.productId ?? addingVariantForProduct?.id ?? ""
+        }
+        productName={
+          duplicatingVariant?.productName ?? addingVariantForProduct?.name ?? ""
+        }
+        productImageUrl={
+          duplicatingVariant?.productImageUrl ??
+          addingVariantForProduct?.imageUrl
+        }
         duplicateSource={duplicatingVariant?.variant ?? null}
-        existingSkus={duplicatingVariant?.existingSkus ?? []}
+        existingSkus={
+          duplicatingVariant?.existingSkus ??
+          addingVariantForProduct?.variants.map((v) => v.sku) ??
+          []
+        }
         onOpenChange={(open) => {
-          if (!open) setDuplicatingVariant(null);
+          if (!open) {
+            setDuplicatingVariant(null);
+            setAddingVariantForProduct(null);
+          }
         }}
       />
 
@@ -708,16 +792,8 @@ export function ProductsCatalog() {
         }}
       />
 
-      <ConfirmActionDialog
-        open={Boolean(pendingDeleteVariant)}
-        title={t("deleteVariantConfirm.title")}
-        description={t("deleteVariantConfirm.description", {
-          name: pendingDeleteVariant?.variant.name ?? "",
-          sku: pendingDeleteVariant?.variant.sku ?? "",
-        })}
-        confirmLabel={t("deleteVariantConfirm.confirm")}
-        pendingLabel={t("deleteVariantConfirm.pending")}
-        errorTitle={t("deleteVariantConfirm.errorTitle")}
+      <DeleteVariantConfirmDialog
+        variant={pendingDeleteVariant?.variant ?? null}
         isPending={deleteVariantMutation.isPending}
         error={deleteVariantMutation.error}
         onOpenChange={(open) => {
@@ -726,26 +802,36 @@ export function ProductsCatalog() {
         onConfirm={handleConfirmDeleteVariant}
       />
 
+      <DeleteProductConfirmDialog
+        product={pendingDeleteProduct}
+        isPending={deleteProductMutation.isPending}
+        error={deleteProductMutation.error}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteProduct(null);
+        }}
+        onConfirm={handleConfirmDeleteProduct}
+      />
+
       <ConfirmActionDialog
         open={Boolean(pendingBulkStatus)}
         tone="default"
         title={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulkConfirm.archiveTitle", {
-              count: pendingBulkStatus.products.length,
-            })
+                count: pendingBulkStatus.products.length,
+              })
             : t("bulkConfirm.restoreTitle", {
-              count: pendingBulkStatus?.products.length ?? 0,
-            })
+                count: pendingBulkStatus?.products.length ?? 0,
+              })
         }
         description={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulkConfirm.archiveDescription", {
-              count: pendingBulkStatus.products.length,
-            })
+                count: pendingBulkStatus.products.length,
+              })
             : t("bulkConfirm.restoreDescription", {
-              count: pendingBulkStatus?.products.length ?? 0,
-            })
+                count: pendingBulkStatus?.products.length ?? 0,
+              })
         }
         confirmLabel={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED

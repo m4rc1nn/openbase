@@ -1006,7 +1006,10 @@
       "duplicate": "Duplikuj produkt",
       "archive": "Archiwizuj produkt",
       "restore": "Przywróć produkt",
-      "delete": "Usuń produkt"
+      "delete": "Usuń produkt",
+      "cannotDeleteReservedProduct": "Zwolnij aktywne rezerwacje zamówień przed usunięciem.",
+      "cannotDeleteUsedInSetProduct": "Usuń warianty tego produktu z aktywnych zestawów przed usunięciem.",
+      "cannotDuplicateEmptyProduct": "Dodaj co najmniej jeden wariant przed duplikowaniem."
     },
     "bulk": {
       "groupCatalog": "Katalog i eksport",
@@ -1020,14 +1023,20 @@
     },
     "deleteConfirm": {
       "title": "Usunąć produkt?",
-      "description": "Produkt „{name}” zostanie usunięty. Produkty z aktywnymi rezerwacjami lub powiązanymi ofertami należy zarchiwizować.",
+      "description": "Produkt „{name}” zostanie usunięty z katalogu.",
+      "variantsWarning": "Ten produkt posiada {count, plural, one {# wariant, który również zostanie usunięty} few {# warianty, które również zostaną usunięte} many {# wariantów, które również zostaną usunięte} other {# wariantu, które również zostaną usunięte}}.",
+      "offersWarning": "{count, plural, one {# powiązana oferta zostanie odłączona od tego produktu. Sama oferta pozostanie w zakładce Oferty oraz na marketplace.} few {# powiązane oferty zostaną odłączone od tego produktu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} many {# powiązanych ofert zostanie odłączonych od tego produktu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} other {# powiązanej oferty zostanie odłączone od tego produktu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.}}",
+      "acknowledgeOffers": "Rozumiem, że {count, plural, one {# powiązana oferta zostanie odłączona} few {# powiązane oferty zostaną odłączone} many {# powiązanych ofert zostanie odłączonych} other {# powiązanej oferty zostanie odłączone}}",
       "confirm": "Usuń",
       "pending": "Usuwanie…",
       "errorTitle": "Nie udało się usunąć produktu"
     },
     "deleteVariantConfirm": {
       "title": "Usunąć wariant?",
-      "description": "Wariant „{name}” ({sku}) zostanie usunięty. Nie można usunąć ostatniego wariantu produktu ani wariantu z aktywnymi rezerwacjami lub powiązanymi ofertami.",
+      "description": "Wariant „{name}” ({sku}) zostanie usunięty.",
+      "lastVariantWarning": "To jest ostatni wariant tego produktu. Po usunięciu produkt pozostanie w katalogu z 0 wariantami, dopóki nie dodasz nowego.",
+      "offersWarning": "{count, plural, one {# powiązana oferta zostanie odłączona od tego wariantu. Sama oferta pozostanie w zakładce Oferty oraz na marketplace.} few {# powiązane oferty zostaną odłączone od tego wariantu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} many {# powiązanych ofert zostanie odłączonych od tego wariantu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.} other {# powiązanej oferty zostanie odłączone od tego wariantu. Same oferty pozostaną w zakładce Oferty oraz na marketplace.}}",
+      "acknowledgeOffers": "Rozumiem, że {count, plural, one {# powiązana oferta zostanie odłączona} few {# powiązane oferty zostaną odłączone} many {# powiązanych ofert zostanie odłączonych} other {# powiązanej oferty zostanie odłączone}}",
       "confirm": "Usuń wariant",
       "pending": "Usuwanie…",
       "errorTitle": "Nie udało się usunąć wariantu"
@@ -1265,6 +1274,7 @@
       "deleteVariantAria": "Usuń wariant {sku}",
       "offersDrawerTitle": "Powiązane oferty dla {sku}",
       "adjustStockAria": "Koryguj stan wariantu {sku}",
+      "emptyVariants": "Ten produkt nie ma jeszcze żadnych wariantów. Dodaj wariant, aby zarządzać stanem, cenami i ofertami.",
       "cannotDeleteLastVariant": "Produkt musi posiadać co najmniej jeden wariant.",
       "cannotDeleteReservedVariant": "Zwolnij aktywne rezerwacje zamówień przed usunięciem.",
       "cannotDeleteLinkedVariant": "Odłącz powiązane oferty przed usunięciem wariantu.",

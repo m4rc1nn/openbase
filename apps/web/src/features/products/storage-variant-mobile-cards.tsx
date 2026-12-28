@@ -12,6 +12,7 @@ import {
   Link2,
   MoreHorizontal,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
@@ -23,11 +24,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
+import { getDeleteVariantDisabledReason } from "./product-delete-dialogs";
 
 export interface StorageVariantMobileCardsProps {
   readonly variants: readonly StorageVariantRow[];
@@ -36,6 +39,7 @@ export interface StorageVariantMobileCardsProps {
   readonly onAdjustStock: (row: StorageVariantRow) => void;
   readonly onConnectOffer: (row: StorageVariantRow) => void;
   readonly onDuplicateVariant?: (row: StorageVariantRow) => void;
+  readonly onDeleteVariant?: (row: StorageVariantRow) => void;
 }
 
 export function StorageVariantMobileCards({
@@ -45,8 +49,10 @@ export function StorageVariantMobileCards({
   onAdjustStock,
   onConnectOffer,
   onDuplicateVariant,
+  onDeleteVariant,
 }: StorageVariantMobileCardsProps) {
   const t = useTranslations("products");
+  const tExpanded = useTranslations("products.expandedRow");
   const tBundles = useTranslations("bundles");
   const tOrders = useTranslations("orders");
   const tTable = useTranslations("dataTable");
@@ -224,6 +230,19 @@ export function StorageVariantMobileCards({
                         })}
                       </span>
                     </div>
+                    {v.linkedIntegrations.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {v.linkedIntegrations.map((ch) => (
+                          <Badge
+                            key={ch.integrationId}
+                            variant="secondary"
+                            className="px-1.5 py-0 text-[10px]"
+                          >
+                            {ch.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 
@@ -317,6 +336,29 @@ export function StorageVariantMobileCards({
                       <Link2 aria-hidden="true" className="size-4" />
                       <span>{t("expandedRow.connectOffer")}</span>
                     </DropdownMenuItem>
+                    {onDeleteVariant
+                      ? (() => {
+                          const deleteDisabledReason =
+                            getDeleteVariantDisabledReason(
+                              v,
+                              tExpanded,
+                              tBundles,
+                            );
+                          return (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                disabled={Boolean(deleteDisabledReason)}
+                                onClick={() => onDeleteVariant(v)}
+                              >
+                                <Trash2 aria-hidden="true" className="size-4" />
+                                <span>{t("expandedRow.deleteVariant")}</span>
+                              </DropdownMenuItem>
+                            </>
+                          );
+                        })()
+                      : null}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

@@ -32,7 +32,9 @@ describe("ProblemAlert", () => {
       screen.getByText(plMessages.errors.validation.formatEmail),
     ).toBeTruthy();
     expect(screen.getByText("Pozycje — Pozycja 2 — Ilość:")).toBeTruthy();
-    expect(screen.getByText("Wartość musi wynosić co najmniej 1.")).toBeTruthy();
+    expect(
+      screen.getByText("Wartość musi wynosić co najmniej 1."),
+    ).toBeTruthy();
 
     const details = screen
       .getByText(plMessages.common.technicalDetails)

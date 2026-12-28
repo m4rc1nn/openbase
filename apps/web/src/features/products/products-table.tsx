@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -10,12 +9,11 @@ import {
   type RowSelectionState,
 } from "@tanstack/react-table";
 import type { ProductSummary } from "@openbase/contracts";
-import { Layers, Pencil } from "lucide-react";
+import { Layers } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   DataTable,
   DataTablePagination,
-  DataTableRowActions,
   createExpandColumn,
   createSelectionColumn,
   type TablePageSizeSetting,
@@ -26,15 +24,18 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { prefetchProductDetail } from "@/lib/prefetch";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductStock } from "./price-summary";
 import { ProductMobileCards } from "./product-mobile-cards";
+import {
+  ProductRowActions,
+  type ProductRowActionCallbacks,
+} from "./product-row-actions";
 
 const columnHelper = createColumnHelper<ProductSummary>();
 
-export interface ProductsTableProps {
+export interface ProductsTableProps extends ProductRowActionCallbacks {
   readonly products: readonly ProductSummary[];
   readonly totalCount?: number;
   readonly pageSize?: TablePageSizeSetting;
@@ -62,11 +63,14 @@ export function ProductsTable({
   expandedProductId,
   onToggleExpand,
   renderExpandedRow,
+  onAddVariant,
+  onDuplicateProduct,
+  onToggleArchiveProduct,
+  onDeleteProduct,
 }: ProductsTableProps) {
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
   const tTable = useTranslations("dataTable");
-  const queryClient = useQueryClient();
   const data = useMemo(() => [...products], [products]);
 
   const columns = useMemo(
@@ -264,24 +268,28 @@ export function ProductsTable({
         cell: ({ row }) => {
           const product = row.original;
           return (
-            <DataTableRowActions
-              ariaLabel={tTable("rowActionsLabel", { label: product.name })}
-              groups={[]}
-              primaryAction={{
-                id: "edit",
-                label: t("table.detailsTooltip"),
-                ariaLabel: t("table.openDetails", { name: product.name }),
-                icon: <Pencil aria-hidden="true" className="size-4" />,
-                href: `/products/${encodeURIComponent(product.id)}`,
-                onPrefetch: () =>
-                  prefetchProductDetail(queryClient, product.id),
-              }}
+            <ProductRowActions
+              product={product}
+              onAddVariant={onAddVariant}
+              onDuplicateProduct={onDuplicateProduct}
+              onToggleArchiveProduct={onToggleArchiveProduct}
+              onDeleteProduct={onDeleteProduct}
             />
           );
         },
       }),
     ],
-    [expandedProductId, onToggleExpand, queryClient, t, tBundles, tTable],
+    [
+      expandedProductId,
+      onAddVariant,
+      onDeleteProduct,
+      onDuplicateProduct,
+      onToggleArchiveProduct,
+      onToggleExpand,
+      t,
+      tBundles,
+      tTable,
+    ],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -307,6 +315,10 @@ export function ProductsTable({
           expandedProductId={expandedProductId}
           onToggleExpand={onToggleExpand}
           renderExpandedRow={renderExpandedRow}
+          onAddVariant={onAddVariant}
+          onDuplicateProduct={onDuplicateProduct}
+          onToggleArchiveProduct={onToggleArchiveProduct}
+          onDeleteProduct={onDeleteProduct}
         />
       </div>
 

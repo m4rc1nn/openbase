@@ -4,10 +4,10 @@ import type { ProductVariant } from "@openbase/contracts";
 import { Copy, Link2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableRowActions } from "@/components/data-table";
+import { getDeleteVariantDisabledReason } from "./product-delete-dialogs";
 
 export interface VariantRowActionsProps {
   readonly variant: ProductVariant;
-  readonly isLastVariant: boolean;
   readonly onAdjustStock: (variant: ProductVariant) => void;
   readonly onConnectOffer: (variant: ProductVariant) => void;
   readonly productId: string;
@@ -17,7 +17,6 @@ export interface VariantRowActionsProps {
 
 export function VariantRowActions({
   variant,
-  isLastVariant,
   onAdjustStock,
   onConnectOffer,
   productId,
@@ -28,17 +27,11 @@ export function VariantRowActions({
   const tExpanded = useTranslations("products.expandedRow");
   const tTable = useTranslations("dataTable");
   const tBundles = useTranslations("bundles");
-  const deleteDisabledReason = isLastVariant
-    ? tExpanded("cannotDeleteLastVariant")
-    : variant.totalReserved > 0
-      ? tExpanded("cannotDeleteReservedVariant")
-      : variant.listingsCount > 0
-        ? tExpanded("cannotDeleteLinkedVariant")
-        : variant.usedInBundlesCount > 0
-          ? tBundles("cannotDeleteUsedInSet", {
-              count: variant.usedInBundlesCount,
-            })
-          : undefined;
+  const deleteDisabledReason = getDeleteVariantDisabledReason(
+    variant,
+    tExpanded,
+    tBundles,
+  );
 
   return (
     <DataTableRowActions

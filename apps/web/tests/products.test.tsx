@@ -24,6 +24,7 @@ import {
   summarizeProductStock,
 } from "@/features/products/price-summary";
 import { ProductExpandedRow } from "@/features/products/product-expanded-row";
+import { DeleteProductConfirmDialog } from "@/features/products/product-delete-dialogs";
 import { ProductsTable } from "@/features/products/products-table";
 import { ProductsToolbar } from "@/features/products/products-toolbar";
 import { StorageVariantsTable } from "@/features/products/storage-variants-table";
@@ -488,5 +489,97 @@ describe("StorageVariantsTable (Flat variants view with planned stock, min alert
       { nearExpiryOnly: false },
     );
     expect(cleared).toBe("/products");
+  });
+
+  it("renders linked channel badges in StorageVariantsTable Offers column", () => {
+    const row: StorageVariantRow = {
+      ...makeVariant({ listingsCount: 2 }),
+      productName: "Nike Dri-FIT T-Shirt",
+      productCategory: "Apparel",
+      productImageUrl: null,
+      productStatus: ProductStatus.ACTIVE,
+      productVariantCount: 1,
+      linkedIntegrations: [
+        {
+          integrationId: "int-1",
+          name: "Allegro Main",
+          provider: "ALLEGRO",
+        },
+      ],
+    };
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <StorageVariantsTable
+        variants={[row]}
+        totalCount={1}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        onLoadMore={vi.fn()}
+        expandedVariantId={null}
+        onToggleExpand={vi.fn()}
+        onAdjustStock={vi.fn()}
+        onConnectOffer={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Allegro Main")).toBeDefined();
+    expect(table.getByText("2 offers")).toBeDefined();
+  });
+
+  it("requires checkbox confirmation in DeleteProductConfirmDialog when product has linked offers", () => {
+    const onConfirm = vi.fn();
+    const product = makeProduct();
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <DeleteProductConfirmDialog
+        product={product}
+        isPending={false}
+        error={null}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+      { wrapper },
+    );
+
+    const confirmBtn = screen.getByRole("button", { name: "Delete" });
+    expect((confirmBtn as HTMLButtonElement).disabled).toBe(true);
+
+    const checkbox = screen.getByRole("checkbox");
+    fireEvent.click(checkbox);
+    expect((confirmBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(confirmBtn);
+    expect(onConfirm).toHaveBeenCalledWith({ unlinkListings: true });
+  });
+
+  it("renders empty-variants state with Add Variant action in ProductExpandedRow when 0 variants remain", () => {
+    const onAddVariant = vi.fn();
+    const emptyProduct = makeProduct({ variants: [] });
+    const wrapper = createTestWrapper({ locale: "en" });
+
+    render(
+      <ProductExpandedRow
+        product={emptyProduct}
+        onAddVariant={onAddVariant}
+        onDeleteVariant={vi.fn()}
+        onAdjustStock={vi.fn()}
+        onConnectOffer={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    expect(
+      screen.getByText(
+        "This product has no variants yet. Add a variant to manage stock, prices, and marketplace offers.",
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Add Variant" }));
+    expect(onAddVariant).toHaveBeenCalledWith(emptyProduct);
   });
 });

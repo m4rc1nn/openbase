@@ -53,6 +53,12 @@ import { cn } from "@/lib/utils";
 import { ExpiryBadge } from "./expiry-badge";
 import { ProductCoreCard } from "./product-core-card";
 import {
+  DeleteProductConfirmDialog,
+  DeleteVariantConfirmDialog,
+  getDeleteProductDisabledReason,
+  getDeleteVariantDisabledReason,
+} from "./product-delete-dialogs";
+import {
   useBulkUpdateProductStatusMutation,
   useDeleteProductMutation,
   useDeleteVariantMutation,
@@ -240,16 +246,13 @@ export function ProductEditor({ productId }: ProductEditorProps) {
   }
 
   const isArchived = product.status === ProductStatus.ARCHIVED;
-  const isLastVariant = product.variants.length <= 1;
-
+  const isLastVariant = standardVariants.length <= 1;
+  const deleteProductDisabledReason = getDeleteProductDisabledReason(
+    product,
+    tProducts,
+  );
   const deleteVariantDisabledReason = activeVariant
-    ? isLastVariant
-      ? tExpanded("cannotDeleteLastVariant")
-      : activeVariant.totalReserved > 0
-        ? tExpanded("cannotDeleteReservedVariant")
-        : activeVariant.listingsCount > 0
-          ? tExpanded("cannotDeleteLinkedVariant")
-          : undefined
+    ? getDeleteVariantDisabledReason(activeVariant, tExpanded, tBundles)
     : undefined;
 
   const handleDuplicate = () => {
@@ -322,7 +325,9 @@ export function ProductEditor({ productId }: ProductEditorProps) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-44">
                 <DropdownMenuItem
-                  disabled={duplicateMutation.isPending}
+                  disabled={
+                    duplicateMutation.isPending || standardVariants.length === 0
+                  }
                   onClick={handleDuplicate}
                 >
                   <Copy aria-hidden="true" className="size-4" />
@@ -349,6 +354,7 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
+                  disabled={Boolean(deleteProductDisabledReason)}
                   onClick={() => {
                     deleteProductMutation.reset();
                     setPendingDeleteProduct(true);
@@ -395,6 +401,11 @@ export function ProductEditor({ productId }: ProductEditorProps) {
           ) : null}
 
           <CardContent className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
+            {standardVariants.length === 0 ? (
+              <div className="rounded-lg border border-dashed bg-muted/20 p-4 text-center text-xs text-muted-foreground">
+                {tExpanded("emptyVariants")}
+              </div>
+            ) : null}
             {filteredSidebarVariants.map((variant) => {
               const isSelected = activeVariant?.id === variant.id;
               return (
@@ -733,7 +744,23 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                 )}
               </CardContent>
             </Card>
-          ) : null}
+          ) : (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  {tExpanded("emptyVariants")}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setAddVariantOpen(true)}
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  <span>{tExpanded("addVariant")}</span>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -776,36 +803,38 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         </>
       ) : null}
 
-      <ConfirmActionDialog
-        open={Boolean(pendingDeleteVariant)}
-        title={tProducts("deleteVariantConfirm.title")}
-        description={tProducts("deleteVariantConfirm.description", {
-          name: pendingDeleteVariant?.name ?? "",
-          sku: pendingDeleteVariant?.sku ?? "",
-        })}
-        confirmLabel={tProducts("deleteVariantConfirm.confirm")}
-        pendingLabel={tProducts("deleteVariantConfirm.pending")}
-        errorTitle={tProducts("deleteVariantConfirm.errorTitle")}
+      <DeleteVariantConfirmDialog
+        variant={pendingDeleteVariant}
+        isLastVariant={isLastVariant}
         isPending={deleteVariantMutation.isPending}
         error={deleteVariantMutation.error}
         onOpenChange={(open) => {
           if (!open) setPendingDeleteVariant(null);
         }}
-        onConfirm={() => {
+        onConfirm={({ unlinkListings }) => {
           if (!pendingDeleteVariant) return;
           const deletedId = pendingDeleteVariant.id;
-          deleteVariantMutation.mutate(deletedId, {
-            onSuccess: () => {
-              setPendingDeleteVariant(null);
-              toast.success(tProducts("toasts.variantDeletedTitle"));
-              const nextVariant = product.variants.find(
-                (v) => v.id !== deletedId,
-              );
-              if (nextVariant) {
-                updateUrlState({ variantId: nextVariant.id });
-              }
+          deleteVariantMutation.mutate(
+            { variantId: deletedId, unlinkListings },
+            {
+              onSuccess: () => {
+                setPendingDeleteVariant(null);
+                toast.success(tProducts("toasts.variantDeletedTitle"));
+                const nextVariant = standardVariants.find(
+                  (v) => v.id !== deletedId,
+                );
+                if (nextVariant) {
+                  updateUrlState({ variantId: nextVariant.id });
+                } else {
+                  const next = new URLSearchParams(searchParams.toString());
+                  next.delete("variantId");
+                  router.replace(`${pathname}?${next.toString()}`, {
+                    scroll: false,
+                  });
+                }
+              },
             },
-          });
+          );
         }}
       />
 
@@ -835,26 +864,22 @@ export function ProductEditor({ productId }: ProductEditorProps) {
         onConfirm={handleToggleArchive}
       />
 
-      <ConfirmActionDialog
-        open={pendingDeleteProduct}
-        title={tProducts("deleteConfirm.title")}
-        description={tProducts("deleteConfirm.description", {
-          name: product.name,
-        })}
-        confirmLabel={tProducts("deleteConfirm.confirm")}
-        pendingLabel={tProducts("deleteConfirm.pending")}
-        errorTitle={tProducts("deleteConfirm.errorTitle")}
+      <DeleteProductConfirmDialog
+        product={pendingDeleteProduct ? product : null}
         isPending={deleteProductMutation.isPending}
         error={deleteProductMutation.error}
         onOpenChange={setPendingDeleteProduct}
-        onConfirm={() => {
-          deleteProductMutation.mutate(product.id, {
-            onSuccess: () => {
-              setPendingDeleteProduct(false);
-              toast.success(tProducts("toasts.deletedTitle"));
-              router.push("/products");
+        onConfirm={({ unlinkListings }) => {
+          deleteProductMutation.mutate(
+            { productId: product.id, unlinkListings },
+            {
+              onSuccess: () => {
+                setPendingDeleteProduct(false);
+                toast.success(tProducts("toasts.deletedTitle"));
+                router.push("/products");
+              },
             },
-          });
+          );
         }}
       />
     </div>

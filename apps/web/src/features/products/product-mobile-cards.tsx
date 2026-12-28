@@ -2,10 +2,9 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import type { ProductSummary } from "@openbase/contracts";
-import { ArrowUpRight, ChevronDown, ChevronRight, Layers } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
@@ -13,15 +12,18 @@ import {
   mapProductStatusTone,
 } from "@/components/openbase/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { prefetchProductDetail } from "@/lib/prefetch";
 import { cn } from "@/lib/utils";
 import { summarizeProductExpiry } from "./expiry";
 import { ExpiryBadge } from "./expiry-badge";
 import { summarizeProductPrices, summarizeProductStock } from "./price-summary";
+import {
+  ProductRowActions,
+  type ProductRowActionCallbacks,
+} from "./product-row-actions";
 
-export interface ProductMobileCardsProps {
+export interface ProductMobileCardsProps extends ProductRowActionCallbacks {
   readonly products: readonly ProductSummary[];
   readonly rowSelection: RowSelectionState;
   readonly onRowSelectionChange: OnChangeFn<RowSelectionState>;
@@ -37,13 +39,15 @@ export function ProductMobileCards({
   expandedProductId,
   onToggleExpand,
   renderExpandedRow,
+  onAddVariant,
+  onDuplicateProduct,
+  onToggleArchiveProduct,
+  onDeleteProduct,
 }: ProductMobileCardsProps) {
   const t = useTranslations("products");
   const tBundles = useTranslations("bundles");
-  const tOrders = useTranslations("orders");
   const tTable = useTranslations("dataTable");
   const locale = useLocale();
-  const queryClient = useQueryClient();
 
   const selectedCount = products.reduce(
     (count, product) => count + (rowSelection[product.id] ? 1 : 0),
@@ -143,9 +147,6 @@ export function ProductMobileCards({
                 <div className="min-w-0 flex-1 space-y-1">
                   <Link
                     href={detailHref}
-                    onFocus={() =>
-                      prefetchProductDetail(queryClient, product.id)
-                    }
                     className="line-clamp-2 text-sm leading-snug font-semibold text-foreground hover:underline"
                   >
                     {product.name}
@@ -231,7 +232,7 @@ export function ProductMobileCards({
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-2 border-t border-border/70 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2 border-t border-border/70 px-3.5 py-2.5">
                 {renderExpandedRow ? (
                   <Button
                     type="button"
@@ -252,19 +253,16 @@ export function ProductMobileCards({
                       })}
                     </span>
                   </Button>
-                ) : null}
-                <Link
-                  href={detailHref}
-                  onFocus={() => prefetchProductDetail(queryClient, product.id)}
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "sm" }),
-                    "h-9 shrink-0 gap-1 px-3",
-                    !renderExpandedRow && "flex-1",
-                  )}
-                >
-                  <span>{tOrders("table.detailsShort")}</span>
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                </Link>
+                ) : (
+                  <div className="flex-1" />
+                )}
+                <ProductRowActions
+                  product={product}
+                  onAddVariant={onAddVariant}
+                  onDuplicateProduct={onDuplicateProduct}
+                  onToggleArchiveProduct={onToggleArchiveProduct}
+                  onDeleteProduct={onDeleteProduct}
+                />
               </div>
 
               {isExpanded && renderExpandedRow ? (
