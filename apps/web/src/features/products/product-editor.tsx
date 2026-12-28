@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,7 +15,6 @@ import {
   Layers,
   Link2,
   MoreHorizontal,
-  PackagePlus,
   Plus,
   SlidersHorizontal,
   Trash2,
@@ -655,40 +653,18 @@ export function ProductEditor({ productId }: ProductEditorProps) {
                       <h3 className="text-sm font-semibold text-foreground">
                         {t("stockHeading")}
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {canWriteInventory && !isArchived ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            nativeButton={false}
-                            render={
-                              <Link
-                                href={`/deliveries/new?variantIds=${encodeURIComponent(
-                                  activeVariant.id,
-                                )}`}
-                              />
-                            }
-                          >
-                            <PackagePlus
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
-                            <span>{t("receiveDelivery")}</span>
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setAdjustStockOpen(true)}
-                        >
-                          <SlidersHorizontal
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
-                          <span>{t("adjustStock")}</span>
-                        </Button>
-                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setAdjustStockOpen(true)}
+                      >
+                        <SlidersHorizontal
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                        <span>{t("adjustStock")}</span>
+                      </Button>
                     </div>
 
                     <VariantStockCounters variant={activeVariant} />

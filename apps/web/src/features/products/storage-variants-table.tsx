@@ -15,7 +15,6 @@ import {
   Copy,
   Layers,
   Link2,
-  PackagePlus,
   Pencil,
   SlidersHorizontal,
 } from "lucide-react";
@@ -311,21 +310,6 @@ export function StorageVariantsTable({
                       icon: <Link2 aria-hidden="true" className="size-4" />,
                       onSelect: () => onConnectOffer(v),
                     },
-                    ...(canWriteInventory
-                      ? [
-                          {
-                            id: "plan-delivery",
-                            label: t("variantsTable.planDeliveryAction"),
-                            icon: (
-                              <PackagePlus
-                                aria-hidden="true"
-                                className="size-4"
-                              />
-                            ),
-                            href: `/deliveries/new?variantIds=${encodeURIComponent(v.id)}`,
-                          },
-                        ]
-                      : []),
                   ],
                 },
               ]}

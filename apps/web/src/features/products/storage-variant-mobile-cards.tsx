@@ -11,7 +11,6 @@ import {
   Layers,
   Link2,
   MoreHorizontal,
-  PackagePlus,
   SlidersHorizontal,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -318,18 +317,6 @@ export function StorageVariantMobileCards({
                       <Link2 aria-hidden="true" className="size-4" />
                       <span>{t("expandedRow.connectOffer")}</span>
                     </DropdownMenuItem>
-                    {canWriteInventory ? (
-                      <DropdownMenuItem
-                        render={
-                          <Link
-                            href={`/deliveries/new?variantIds=${encodeURIComponent(v.id)}`}
-                          />
-                        }
-                      >
-                        <PackagePlus aria-hidden="true" className="size-4" />
-                        <span>{t("variantsTable.planDeliveryAction")}</span>
-                      </DropdownMenuItem>
-                    ) : null}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

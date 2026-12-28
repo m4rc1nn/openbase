@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BULK_EDIT_DIRECT_URL_IDS_LIMIT,
@@ -18,7 +17,6 @@ import {
   Download,
   Loader2,
   Package,
-  PackagePlus,
   Plus,
   RefreshCw,
   TableProperties,
@@ -210,20 +208,20 @@ export function ProductsCatalog() {
     () =>
       isVariantsMode
         ? selectedVariants.filter(
-            (v) => v.productStatus === ProductStatus.ACTIVE,
-          ).length
+          (v) => v.productStatus === ProductStatus.ACTIVE,
+        ).length
         : selectedProducts.filter((p) => p.status === ProductStatus.ACTIVE)
-            .length,
+          .length,
     [isVariantsMode, selectedProducts, selectedVariants],
   );
   const selectedArchivedCount = useMemo(
     () =>
       isVariantsMode
         ? selectedVariants.filter(
-            (v) => v.productStatus === ProductStatus.ARCHIVED,
-          ).length
+          (v) => v.productStatus === ProductStatus.ARCHIVED,
+        ).length
         : selectedProducts.filter((p) => p.status === ProductStatus.ARCHIVED)
-            .length,
+          .length,
     [isVariantsMode, selectedProducts, selectedVariants],
   );
 
@@ -376,25 +374,6 @@ export function ProductsCatalog() {
     ? Array.from(new Set(selectedVariants.map((v) => v.productId)))
     : selectedProducts.map((p) => p.id);
 
-  const deliveryLinkHref = useMemo(() => {
-    if (isVariantsMode) {
-      const ids = selectedVariants
-        .filter((v) => v.productStatus === ProductStatus.ACTIVE)
-        .map((v) => v.id);
-      if (ids.length === 0 || ids.length > 100) return null;
-      return `/deliveries/new?variantIds=${encodeURIComponent(ids.join(","))}`;
-    }
-    const ids = Array.from(
-      new Set(
-        selectedProducts
-          .filter((p) => p.status === ProductStatus.ACTIVE)
-          .map((p) => p.id),
-      ),
-    );
-    if (ids.length === 0 || ids.length > 100) return null;
-    return `/deliveries/new?productIds=${encodeURIComponent(ids.join(","))}`;
-  }, [isVariantsMode, selectedProducts, selectedVariants]);
-
   return (
     <div className={cn("space-y-6", selectedCount > 0 && "pb-20")}>
       <PageHeader
@@ -494,15 +473,15 @@ export function ProductsCatalog() {
             onDuplicateVariant={
               canWriteInventory
                 ? (row: StorageVariantRow) =>
-                    setDuplicatingVariant({
-                      productId: row.productId,
-                      productName: row.productName,
-                      productImageUrl: row.productImageUrl,
-                      variant: row,
-                      existingSkus: loadedVariants
-                        .filter((item) => item.productId === row.productId)
-                        .map((item) => item.sku),
-                    })
+                  setDuplicatingVariant({
+                    productId: row.productId,
+                    productName: row.productName,
+                    productImageUrl: row.productImageUrl,
+                    variant: row,
+                    existingSkus: loadedVariants
+                      .filter((item) => item.productId === row.productId)
+                      .map((item) => item.sku),
+                  })
                 : undefined
             }
             renderExpandedRow={(row) => (
@@ -596,13 +575,13 @@ export function ProductsCatalog() {
                 onDuplicateVariant={
                   canWriteInventory
                     ? (p, v, existingSkus) =>
-                        setDuplicatingVariant({
-                          productId: p.id,
-                          productName: p.name,
-                          productImageUrl: p.imageUrl,
-                          variant: v,
-                          existingSkus,
-                        })
+                      setDuplicatingVariant({
+                        productId: p.id,
+                        productName: p.name,
+                        productImageUrl: p.imageUrl,
+                        variant: v,
+                        existingSkus,
+                      })
                     : undefined
                 }
               />
@@ -628,7 +607,7 @@ export function ProductsCatalog() {
                   const selectedVariantIds = selectedVariants.map((v) => v.id);
                   const extra =
                     selectedVariantIds.length > 0 &&
-                    selectedVariantIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT
+                      selectedVariantIds.length <= BULK_EDIT_DIRECT_URL_IDS_LIMIT
                       ? { variantIds: selectedVariantIds.join(",") }
                       : undefined;
                   void openBulkEdit(selectedProductIdsForBulkEdit, extra);
@@ -644,31 +623,6 @@ export function ProductsCatalog() {
               )}
               <span>{t("bulk.editSelected")}</span>
             </Button>
-
-            {canWriteInventory && selectedActiveCount > 0 ? (
-              deliveryLinkHref ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href={deliveryLinkHref} />}
-                >
-                  <PackagePlus aria-hidden="true" className="size-3.5" />
-                  <span>{t("bulk.receiveDelivery")}</span>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled
-                  title={t("bulk.receiveDeliveryLimit", { max: 100 })}
-                >
-                  <PackagePlus aria-hidden="true" className="size-3.5" />
-                  <span>{t("bulk.receiveDelivery")}</span>
-                </Button>
-              )
-            ) : null}
           </>
         }
         operationGroups={[
@@ -685,37 +639,37 @@ export function ProductsCatalog() {
               ...(isVariantsMode
                 ? []
                 : [
-                    {
-                      id: "archive",
-                      label: t("bulk.archiveSelected"),
-                      icon: <Archive aria-hidden="true" className="size-4" />,
-                      disabled: selectedActiveCount === 0,
-                      disabledReason: t("bulk.noActiveSelected"),
-                      onSelect: () => {
-                        bulkStatusMutation.reset();
-                        setPendingBulkStatus({
-                          status: ProductStatus.ARCHIVED,
-                          products: selectedProducts,
-                        });
-                      },
+                  {
+                    id: "archive",
+                    label: t("bulk.archiveSelected"),
+                    icon: <Archive aria-hidden="true" className="size-4" />,
+                    disabled: selectedActiveCount === 0,
+                    disabledReason: t("bulk.noActiveSelected"),
+                    onSelect: () => {
+                      bulkStatusMutation.reset();
+                      setPendingBulkStatus({
+                        status: ProductStatus.ARCHIVED,
+                        products: selectedProducts,
+                      });
                     },
-                    {
-                      id: "restore",
-                      label: t("bulk.restoreSelected"),
-                      icon: (
-                        <ArchiveRestore aria-hidden="true" className="size-4" />
-                      ),
-                      disabled: selectedArchivedCount === 0,
-                      disabledReason: t("bulk.noArchivedSelected"),
-                      onSelect: () => {
-                        bulkStatusMutation.reset();
-                        setPendingBulkStatus({
-                          status: ProductStatus.ACTIVE,
-                          products: selectedProducts,
-                        });
-                      },
+                  },
+                  {
+                    id: "restore",
+                    label: t("bulk.restoreSelected"),
+                    icon: (
+                      <ArchiveRestore aria-hidden="true" className="size-4" />
+                    ),
+                    disabled: selectedArchivedCount === 0,
+                    disabledReason: t("bulk.noArchivedSelected"),
+                    onSelect: () => {
+                      bulkStatusMutation.reset();
+                      setPendingBulkStatus({
+                        status: ProductStatus.ACTIVE,
+                        products: selectedProducts,
+                      });
                     },
-                  ]),
+                  },
+                ]),
             ],
           },
         ]}
@@ -778,20 +732,20 @@ export function ProductsCatalog() {
         title={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulkConfirm.archiveTitle", {
-                count: pendingBulkStatus.products.length,
-              })
+              count: pendingBulkStatus.products.length,
+            })
             : t("bulkConfirm.restoreTitle", {
-                count: pendingBulkStatus?.products.length ?? 0,
-              })
+              count: pendingBulkStatus?.products.length ?? 0,
+            })
         }
         description={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
             ? t("bulkConfirm.archiveDescription", {
-                count: pendingBulkStatus.products.length,
-              })
+              count: pendingBulkStatus.products.length,
+            })
             : t("bulkConfirm.restoreDescription", {
-                count: pendingBulkStatus?.products.length ?? 0,
-              })
+              count: pendingBulkStatus?.products.length ?? 0,
+            })
         }
         confirmLabel={
           pendingBulkStatus?.status === ProductStatus.ARCHIVED
