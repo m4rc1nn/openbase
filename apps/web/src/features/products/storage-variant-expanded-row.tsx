@@ -19,7 +19,6 @@ export type VariantExpandedTab = "offers" | "stock" | "sets" | "parameters";
 
 export interface StorageVariantExpandedRowProps {
   readonly productId: string;
-  readonly productName: string;
   readonly variant: ProductVariant;
   readonly listings?: readonly ProductListing[];
   readonly isLoading?: boolean;
@@ -30,7 +29,6 @@ export interface StorageVariantExpandedRowProps {
 
 export function StorageVariantExpandedRow({
   productId,
-  productName,
   variant,
   listings,
   isLoading = false,
