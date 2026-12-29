@@ -1585,7 +1585,7 @@
       "externalSku": "Sygnatura (SKU)",
       "stock": "Stan na kanale",
       "price": "Cena",
-      "linkedVariant": "Produkt OpenBase"
+      "linkedVariant": "Produkt"
     },
     "toolbar": {
       "channelLabel": "Kanał sprzedaży",
@@ -1617,14 +1617,10 @@
     "table": {
       "caption": "Tabela ofert marketplace",
       "notLinked": "Niepowiązana",
-      "syncedStock": "Wysłano: {stock}",
       "costLabel": "Koszt: {cost}",
       "setCostLabel": "Koszt zestawu: {cost}",
       "marginTooltip": "Szacowana marża brutto przed prowizją marketplace i wysyłką.",
-      "currencyMismatch": "Inna waluta kosztu",
-      "expandColumn": "Rozwiń szczegóły oferty",
-      "expandOffer": "Rozwiń szczegóły oferty {id}",
-      "collapseOffer": "Zwiń szczegóły oferty {id}"
+      "currencyMismatch": "Inna waluta kosztu"
     },
     "actions": {
       "linkToProduct": "Powiąż z produktem",

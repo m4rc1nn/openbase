@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import {
   createColumnHelper,
@@ -28,10 +28,10 @@ import {
   DataTable,
   DataTablePagination,
   DataTableRowActions,
-  createExpandColumn,
   createSelectionColumn,
   type TablePageSizeSetting,
 } from "@/components/data-table";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
 import {
   StatusBadge,
@@ -72,7 +72,6 @@ export interface MarketplaceOffersTableProps {
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onLoadMore: () => void;
-  readonly onOpenDetail: (offerId: string) => void;
   readonly onPairOffer: (offer: MarketplaceOfferSummary) => void;
   readonly onRequestUnpair: (offer: MarketplaceOfferSummary) => void;
   readonly onSyncListingStock: (offer: MarketplaceOfferSummary) => void;
@@ -80,8 +79,6 @@ export interface MarketplaceOffersTableProps {
   readonly onToggleSyncStock?: (offer: MarketplaceOfferSummary) => void;
   readonly isSyncingStock: boolean;
   readonly isTogglingSyncStock?: boolean;
-  readonly expandedOfferId?: string | null;
-  readonly renderExpandedRow?: (offer: MarketplaceOfferSummary) => ReactNode;
 }
 
 export function MarketplaceOffersTable({
@@ -94,7 +91,6 @@ export function MarketplaceOffersTable({
   hasNextPage,
   isFetchingNextPage,
   onLoadMore,
-  onOpenDetail,
   onPairOffer,
   onRequestUnpair,
   onSyncListingStock,
@@ -102,8 +98,6 @@ export function MarketplaceOffersTable({
   onToggleSyncStock,
   isSyncingStock,
   isTogglingSyncStock = false,
-  expandedOfferId = null,
-  renderExpandedRow,
 }: MarketplaceOffersTableProps) {
   const t = useTranslations("marketplaceOffers");
   const tTable = useTranslations("dataTable");
@@ -120,16 +114,6 @@ export function MarketplaceOffersTable({
         selectAllAriaLabel: tTable("selectAllVisible"),
         getRowAriaLabel: (offer) =>
           tTable("selectRow", { label: offer.externalOfferId }),
-      }),
-      createExpandColumn<MarketplaceOfferSummary>({
-        headerLabel: t("table.expandColumn"),
-        isRowExpanded: (offer) => expandedOfferId === offer.id,
-        onToggleExpand: (offer) => onOpenDetail(offer.id),
-        getControlsId: (offer) => `offer-expanded-${offer.id}`,
-        getAriaLabel: (offer, expanded) =>
-          expanded
-            ? t("table.collapseOffer", { id: offer.externalOfferId })
-            : t("table.expandOffer", { id: offer.externalOfferId }),
       }),
       columnHelper.accessor("name", {
         header: t("columns.offer"),
@@ -171,24 +155,42 @@ export function MarketplaceOffersTable({
           const offer = row.original;
           const linked = offer.linkedVariant;
           return (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {linked ? (
-                <StatusBadge
-                  label={t(`syncStatus.${linked.syncStatus}`)}
-                  tone={mapOfferSyncStatusTone(linked.syncStatus)}
-                />
-              ) : (
-                <StatusBadge
-                  label={t("filterUnlinked")}
-                  tone={mapOfferLinkStatusTone("UNLINKED")}
-                />
-              )}
-              {offer.publicationStatus !== "ACTIVE" ? (
-                <Badge variant="outline" className="text-[11px]">
-                  {isKnownPublicationStatus(offer.publicationStatus)
-                    ? t(`publicationStatus.${offer.publicationStatus}`)
-                    : offer.publicationStatus}
-                </Badge>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {linked ? (
+                  <StatusBadge
+                    label={t(`syncStatus.${linked.syncStatus}`)}
+                    tone={mapOfferSyncStatusTone(linked.syncStatus)}
+                  />
+                ) : (
+                  <StatusBadge
+                    label={t("filterUnlinked")}
+                    tone={mapOfferLinkStatusTone("UNLINKED")}
+                  />
+                )}
+                {offer.publicationStatus !== "ACTIVE" ? (
+                  <Badge variant="outline" className="text-[11px]">
+                    {isKnownPublicationStatus(offer.publicationStatus)
+                      ? t(`publicationStatus.${offer.publicationStatus}`)
+                      : offer.publicationStatus}
+                  </Badge>
+                ) : null}
+              </div>
+              {linked?.lastSyncError ? (
+                isSafeDomainDetail(linked.lastSyncError) ? (
+                  <p className="max-w-[220px] break-words text-xs text-destructive">
+                    {linked.lastSyncError}
+                  </p>
+                ) : (
+                  <div className="space-y-1 text-xs text-destructive">
+                    <p>{t("syncStatus.FAILED")}</p>
+                    <TechnicalDetailsDisclosure
+                      details={{
+                        rawDetail: sanitizeDiagnosticText(linked.lastSyncError),
+                      }}
+                    />
+                  </div>
+                )
               ) : null}
             </div>
           );
@@ -208,7 +210,7 @@ export function MarketplaceOffersTable({
           }
 
           return (
-            <div className="min-w-0 max-w-[155px] space-y-0.5 xl:max-w-[170px] 2xl:max-w-xs">
+            <div className="min-w-0 max-w-[185px] xl:max-w-[210px] 2xl:max-w-xs">
               <Link
                 href={
                   linked.kind === ProductVariantKind.BUNDLE
@@ -217,38 +219,8 @@ export function MarketplaceOffersTable({
                 }
                 className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                {linked.productName}
+                {linked.variantName}
               </Link>
-              <div className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground">
-                <span translate="no" className="truncate font-mono">
-                  {linked.sku}
-                </span>
-                {linked.lastSyncedStock !== null ? (
-                  <span className="shrink-0 tabular-nums">
-                    {t("table.syncedStock", {
-                      stock: linked.lastSyncedStock,
-                    })}
-                  </span>
-                ) : null}
-                {linked.maxPublishedStock !== null ? (
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 px-1.5 py-0 text-[11px] tabular-nums"
-                  >
-                    {t("stockCap.badge", { max: linked.maxPublishedStock })}
-                  </Badge>
-                ) : null}
-              </div>
-              {linked.lastSyncError ? (
-                <p
-                  title={sanitizeDiagnosticText(linked.lastSyncError)}
-                  className="truncate text-xs text-destructive"
-                >
-                  {isSafeDomainDetail(linked.lastSyncError)
-                    ? linked.lastSyncError
-                    : t("syncStatus.FAILED")}
-                </p>
-              ) : null}
             </div>
           );
         },
@@ -496,12 +468,10 @@ export function MarketplaceOffersTable({
     ],
     [
       canViewMargin,
-      expandedOfferId,
       isSyncingStock,
       isTogglingSyncStock,
       locale,
       offerMaxStockEnabled,
-      onOpenDetail,
       onPairOffer,
       onRequestUnpair,
       onSetStockCap,
@@ -550,11 +520,6 @@ export function MarketplaceOffersTable({
           table={table}
           caption={t("table.caption")}
           captionId="marketplace-offers-table-caption"
-          expandedRowId={expandedOfferId}
-          getRowId={(row) => row.id}
-          getExpandedPanelId={(rowId) => `offer-expanded-${rowId}`}
-          onRowClick={(offer) => onOpenDetail(offer.id)}
-          renderExpandedRow={renderExpandedRow}
         />
       </div>
 

@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { parseVerticalClipboard } from "./clipboard";
 import type { BulkEditFieldDef, BulkEditRowConflict } from "./types";
@@ -86,6 +87,7 @@ export function BulkEditGrid<TRow, TDraft>({
   totalRowCount,
 }: BulkEditGridProps<TRow, TDraft>) {
   const t = useTranslations("bulkEdit");
+  const isMobile = useIsMobile();
 
   const activeSet = new Set(activeFieldIds);
   const visibleFields = fields.filter(
@@ -193,7 +195,7 @@ export function BulkEditGrid<TRow, TDraft>({
           )}
 
           {hasPasteableField ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="hidden items-center gap-1.5 text-xs text-muted-foreground md:inline-flex">
               <ClipboardPaste
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
@@ -208,6 +210,155 @@ export function BulkEditGrid<TRow, TDraft>({
         <div className="p-8 text-center text-sm text-muted-foreground">
           {emptyMessage ?? t("noMatchingItems")}
         </div>
+      ) : isMobile ? (
+        <div
+          role="region"
+          aria-label={t("gridRegionLabel")}
+          className="divide-y"
+        >
+          {rows.map((row, rowIndex) => {
+            const rowId = getRowId(row);
+            const identity = getIdentity(row);
+            const draft = getDraft(row);
+            const dirty = isRowDirty(row);
+            const conflict = getRowConflict?.(rowId);
+            const savedNotice = getRowSavedNotice?.(rowId) ?? false;
+            const rowError = getRowValidationError?.(rowId);
+
+            return (
+              <article
+                key={rowId}
+                className={cn(
+                  "p-3.5 transition-colors",
+                  rows.length > 50 &&
+                    "[content-visibility:auto] [contain-intrinsic-size:auto_180px]",
+                  dirty && "bg-primary/[0.03]",
+                  conflict && "bg-amber-500/8",
+                  rowError && !conflict && "bg-destructive/5",
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <EntityThumbnail
+                      src={identity.imageUrl}
+                      alt={identity.title}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      {identity.eyebrow ? (
+                        <div className="truncate text-xs text-muted-foreground">
+                          {identity.eyebrow}
+                        </div>
+                      ) : null}
+                      <div className="break-words text-sm font-medium text-foreground">
+                        {identity.title}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {identity.subtitle ? (
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {identity.subtitle}
+                          </span>
+                        ) : null}
+                        {identity.statusLabel ? (
+                          <StatusBadge
+                            tone={identity.statusTone ?? "neutral"}
+                            label={identity.statusLabel}
+                          />
+                        ) : null}
+                        {identity.extraBadge}
+                      </div>
+                    </div>
+                  </div>
+
+                  {dirty ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => onRevertRow(rowId)}
+                      aria-label={t("revertRowAria", {
+                        title: identity.title,
+                      })}
+                      title={t("revertRow")}
+                      className="shrink-0"
+                    >
+                      <RotateCcw aria-hidden="true" className="size-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+
+                {conflict ? (
+                  <div className="mt-2.5 space-y-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+                    <div className="flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300">
+                      <AlertTriangle
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
+                      <span>{conflict.message}</span>
+                    </div>
+                    <p className="text-muted-foreground">
+                      {conflict.serverSummary}
+                    </p>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={conflict.onApplyServer}
+                    >
+                      {t("applyServerBaseline")}
+                    </Button>
+                  </div>
+                ) : null}
+
+                {rowError ? (
+                  <p className="mt-2 text-xs font-medium text-destructive">
+                    {rowError}
+                  </p>
+                ) : null}
+
+                {savedNotice && !dirty && !conflict && !rowError ? (
+                  <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                    <span>{t("rowSaved")}</span>
+                  </span>
+                ) : null}
+
+                {visibleFields.length > 0 ? (
+                  <div className="mt-3 space-y-3 border-t border-border/60 pt-3">
+                    {visibleFields.map((field) => {
+                      const fieldDirty = field.isFieldDirty(draft, row);
+                      const fieldError = field.getFieldError?.(rowId);
+                      return (
+                        <div key={field.id} className="space-y-1">
+                          <div className="text-xs font-medium text-muted-foreground">
+                            {field.label}
+                          </div>
+                          {field.renderCell({
+                            row,
+                            rowId,
+                            rowIndex,
+                            draft,
+                            isDirty: fieldDirty,
+                            errorMessage: fieldError,
+                            onKeyDown: (event) =>
+                              handleCellKeyDown(event, field.id, rowIndex),
+                            onPaste: (event) =>
+                              handleCellPaste(event, field, rowIndex),
+                          })}
+                          {fieldError ? (
+                            <p className="text-xs text-destructive">
+                              {fieldError}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
       ) : (
         <Table
           containerProps={{
@@ -219,7 +370,7 @@ export function BulkEditGrid<TRow, TDraft>({
         >
           <TableHeader className="sticky top-0 z-20 bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)]">
             <TableRow>
-              <TableHead className="sticky left-0 z-30 min-w-56 border-r border-border/50 bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)] px-4 py-3 text-xs font-medium text-muted-foreground sm:min-w-64">
+              <TableHead className="sticky left-0 z-30 min-w-56 max-w-xs whitespace-normal border-r border-border/50 bg-[color-mix(in_oklab,var(--card),var(--muted)_40%)] px-4 py-3 text-xs font-medium text-muted-foreground sm:min-w-64">
                 {itemColumnLabel ?? t("itemColumn")}
               </TableHead>
               {visibleFields.map((field) => (
@@ -263,7 +414,7 @@ export function BulkEditGrid<TRow, TDraft>({
                 >
                   <TableCell
                     className={cn(
-                      "sticky left-0 z-10 border-r border-border/50 px-4 py-3",
+                      "sticky left-0 z-10 max-w-xs whitespace-normal border-r border-border/50 px-4 py-3",
                       conflict
                         ? "bg-[color-mix(in_oklab,var(--card),rgb(245_158_11)_8%)]"
                         : rowError
@@ -285,7 +436,7 @@ export function BulkEditGrid<TRow, TDraft>({
                             {identity.eyebrow}
                           </div>
                         ) : null}
-                        <div className="text-sm font-medium text-foreground">
+                        <div className="break-words text-sm font-medium text-foreground">
                           {identity.title}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">

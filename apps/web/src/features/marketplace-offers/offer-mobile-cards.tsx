@@ -18,6 +18,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/layout/auth-context";
 import { EntityThumbnail } from "@/components/openbase/entity-thumbnail";
+import { TechnicalDetailsDisclosure } from "@/components/openbase/problem-alert";
 import {
   StatusBadge,
   mapOfferLinkStatusTone,
@@ -33,6 +34,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  isSafeDomainDetail,
+  sanitizeDiagnosticText,
+} from "@/lib/api/human-errors";
 import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
@@ -184,9 +189,22 @@ export function OfferMobileCards({
 
               <div className="space-y-2 border-t border-border/60 px-3 py-2.5 text-xs tabular-nums">
                 {linked?.lastSyncError ? (
-                  <p className="break-words rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
-                    {linked.lastSyncError}
-                  </p>
+                  isSafeDomainDetail(linked.lastSyncError) ? (
+                    <p className="break-words rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+                      {linked.lastSyncError}
+                    </p>
+                  ) : (
+                    <div className="space-y-1 rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+                      <p>{t("syncStatus.FAILED")}</p>
+                      <TechnicalDetailsDisclosure
+                        details={{
+                          rawDetail: sanitizeDiagnosticText(
+                            linked.lastSyncError,
+                          ),
+                        }}
+                      />
+                    </div>
+                  )
                 ) : null}
                 <div
                   translate="no"
@@ -202,7 +220,7 @@ export function OfferMobileCards({
                     className="inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-primary hover:underline"
                   >
                     <Package aria-hidden="true" className="size-3.5 shrink-0" />
-                    <span className="truncate">{linked.productName}</span>
+                    <span className="truncate">{linked.variantName}</span>
                   </Link>
                 ) : null}
 
@@ -222,12 +240,6 @@ export function OfferMobileCards({
                     <div className="text-sm font-semibold text-foreground">
                       {offer.availableStock}
                     </div>
-                    {linked?.maxPublishedStock !== null &&
-                    linked?.maxPublishedStock !== undefined ? (
-                      <div className="text-[11px] text-muted-foreground">
-                        {t("stockCap.badge", { max: linked.maxPublishedStock })}
-                      </div>
-                    ) : null}
                   </div>
                 </div>
               </div>

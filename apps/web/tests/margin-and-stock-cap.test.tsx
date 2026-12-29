@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   OrderStatus,
   PaymentStatus,
@@ -12,7 +18,6 @@ import {
   type ProductVariant,
 } from "@openbase/contracts";
 import { AuthProvider } from "@/components/layout/auth-context";
-import { OfferExpandedRow } from "@/features/marketplace-offers/offer-expanded-row";
 import { MarketplaceOffersTable } from "@/features/marketplace-offers/marketplace-offers-table";
 import { ListingStockCapDialog } from "@/components/catalog/listing-stock-cap-dialog";
 import { computeVariantMargin } from "@/features/products/margin";
@@ -314,8 +319,9 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
     );
   });
 
-  it("renders stock cap diagnostic info in OfferExpandedRow without duplicating row action buttons", () => {
+  it("omits stock cap badge from MarketplaceOffersTable while keeping stock cap row action", () => {
     const Wrapper = createTestWrapper();
+    const onSetStockCap = vi.fn();
     const offer: MarketplaceOfferSummary = {
       id: "offer-1",
       accountId: "acc-1",
@@ -357,18 +363,31 @@ describe("Listing stock sync toggle & disabled-sync guards", () => {
           user={null}
           features={{ offerMaxStock: true, purchaseCost: false }}
         >
-          <OfferExpandedRow offer={offer} />
+          <MarketplaceOffersTable
+            offers={[offer]}
+            totalCount={1}
+            rowSelection={{}}
+            onRowSelectionChange={vi.fn()}
+            hasNextPage={false}
+            isFetchingNextPage={false}
+            onLoadMore={vi.fn()}
+            onPairOffer={vi.fn()}
+            onRequestUnpair={vi.fn()}
+            onSyncListingStock={vi.fn()}
+            onSetStockCap={onSetStockCap}
+            isSyncingStock={false}
+          />
         </AuthProvider>
       </Wrapper>,
     );
 
-    expect(screen.getByText("Limit: max 5")).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: /Sync stock now/i }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /Enable stock sync/i }),
-    ).toBeNull();
+    const table = within(screen.getByRole("table"));
+    expect(screen.queryByText("Limit: max 5")).toBeNull();
+    fireEvent.click(
+      table.getByRole("button", { name: "Operations for 7782653110" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /Stock limit: 5/i }));
+    expect(onSetStockCap).toHaveBeenCalledWith(offer);
   });
 
   it("disables Sync stock and calls updateProductListing when toggling sync in VariantOffersList", async () => {
@@ -679,7 +698,6 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
             hasNextPage={false}
             isFetchingNextPage={false}
             onLoadMore={vi.fn()}
-            onOpenDetail={vi.fn()}
             onPairOffer={vi.fn()}
             onRequestUnpair={vi.fn()}
             onSyncListingStock={vi.fn()}
@@ -706,7 +724,6 @@ describe("RBAC-gated profit & margin visibility across surfaces", () => {
             hasNextPage={false}
             isFetchingNextPage={false}
             onLoadMore={vi.fn()}
-            onOpenDetail={vi.fn()}
             onPairOffer={vi.fn()}
             onRequestUnpair={vi.fn()}
             onSyncListingStock={vi.fn()}
