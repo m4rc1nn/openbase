@@ -1585,7 +1585,7 @@
       "externalSku": "External SKU",
       "stock": "Channel Stock",
       "price": "Price",
-      "linkedVariant": "OpenBase Product"
+      "linkedVariant": "Product"
     },
     "toolbar": {
       "channelLabel": "Sales channel",
@@ -1617,14 +1617,10 @@
     "table": {
       "caption": "Marketplace offers table",
       "notLinked": "Not linked",
-      "syncedStock": "Synced: {stock}",
       "costLabel": "Cost: {cost}",
       "setCostLabel": "Set cost: {cost}",
       "marginTooltip": "Estimated gross margin before marketplace fees and shipping.",
-      "currencyMismatch": "Different cost currency",
-      "expandColumn": "Expand offer details",
-      "expandOffer": "Expand details for offer {id}",
-      "collapseOffer": "Collapse details for offer {id}"
+      "currencyMismatch": "Different cost currency"
     },
     "actions": {
       "linkToProduct": "Link to product",

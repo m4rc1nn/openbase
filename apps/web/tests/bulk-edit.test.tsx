@@ -810,4 +810,92 @@ describe("BulkEditWorkspace", () => {
     )) as HTMLInputElement;
     expect(variantNameInput.value).toBe("Coffee Arabica Gold");
   });
+
+  it("renders stacked mobile cards with selected editable fields when viewport is mobile", async () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 375,
+    });
+
+    try {
+      mockPreviewBulkEditProducts.mockResolvedValue({
+        canEditCatalog: true,
+        canEditStock: true,
+        purchaseCostEnabled: false,
+        totalProductsCount: 1,
+        coreProducts: [
+          {
+            productId: "prod-1",
+            name: "Coffee Arabica",
+            category: "Coffee",
+            description: null,
+            imageUrl: null,
+            status: ProductStatus.ACTIVE,
+            variantCount: 1,
+            singleVariantId: "var-1",
+            singleVariantName: "Coffee Arabica",
+            singleVariantUpdatedAt: "2026-12-22T12:00:00.000Z",
+            updatedAt: "2026-12-22T12:00:00.000Z",
+          },
+        ],
+        rows: [
+          {
+            productId: "prod-1",
+            productName: "Coffee Arabica",
+            productStatus: ProductStatus.ACTIVE,
+            productImageUrl: null,
+            variantId: "var-1",
+            variantName: "Coffee Arabica",
+            variantImageUrl: null,
+            sku: "SKU-1",
+            ean: null,
+            vatRate: "23.00",
+            purchasePriceGross: null,
+            priceGross: "49.99",
+            currency: "PLN",
+            updatedAt: "2026-12-22T12:00:00.000Z",
+            stockOnHand: 10,
+            stockReserved: 0,
+            stockVersion: 1,
+          },
+        ],
+      });
+
+      render(
+        <ToastProvider>
+          <BulkEditWorkspace />
+        </ToastProvider>,
+        { wrapper: createTestWrapper({ locale: "en" }) },
+      );
+
+      const nameInput = (await screen.findByLabelText(
+        "Coffee Arabica Product name",
+      )) as HTMLInputElement;
+      expect(nameInput.value).toBe("Coffee Arabica");
+      expect(screen.queryByRole("table")).toBeNull();
+
+      // Selecting another field pill immediately shows its input inside the mobile card
+      fireEvent.click(screen.getByRole("button", { name: "Category" }));
+      const categoryInput = (await screen.findByLabelText(
+        "Coffee Arabica Category",
+      )) as HTMLInputElement;
+      expect(categoryInput.value).toBe("Coffee");
+
+      fireEvent.change(categoryInput, { target: { value: "Specialty" } });
+      expect(categoryInput.value).toBe("Specialty");
+      expect(
+        screen.getByRole("button", {
+          name: /Revert changes for Coffee Arabica/i,
+        }),
+      ).toBeDefined();
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
 });

@@ -12,6 +12,7 @@ import {
 } from "@/features/marketplace-offers/filters";
 import { MarketplaceOffersTable } from "@/features/marketplace-offers/marketplace-offers-table";
 import { MarketplaceOffersToolbar } from "@/features/marketplace-offers/marketplace-offers-toolbar";
+import { OfferMobileCards } from "@/features/marketplace-offers/offer-mobile-cards";
 import { createTestWrapper } from "./test-utils";
 
 function makeOffer(
@@ -119,13 +120,30 @@ describe("MarketplaceOffersToolbar", () => {
 });
 
 describe("MarketplaceOffersTable", () => {
-  it("expands inline offer details on whole-row click, deep-links to variant, and isolates interactive controls", () => {
-    const onOpenDetail = vi.fn();
+  it("renders variant name in Product column without SKU, synced stock, or stock cap badge, and isolates interactive controls", () => {
     const onSyncListingStock = vi.fn();
     const onRequestUnpair = vi.fn();
     const wrapper = createTestWrapper({ locale: "en" });
 
-    const linkedOffer = makeOffer();
+    const linkedOffer = makeOffer({
+      linkedVariant: {
+        listingId: "listing-1",
+        variantId: "var-1",
+        productId: "prod-1",
+        productName: "Apple iPhone 17 Pro",
+        variantName: "256GB Silver",
+        sku: "INTERNAL-SKU-ONLY",
+        ean: "5901234567890",
+        syncStockEnabled: true,
+        maxPublishedStock: 5,
+        requestedVersion: 2,
+        lastSyncedStock: 10,
+        lastSyncedVersion: 2,
+        lastSyncedAt: "2026-11-28T12:00:00.000Z",
+        lastSyncError: "Insufficient stock on channel",
+        syncStatus: OfferSyncStatus.FAILED,
+      },
+    });
     const unlinkedOffer = makeOffer({
       id: "offer-2",
       externalOfferId: "9988776655",
@@ -142,11 +160,6 @@ describe("MarketplaceOffersTable", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        expandedOfferId="offer-2"
-        renderExpandedRow={(offer) => (
-          <div data-testid={`expanded-${offer.id}`}>Expanded {offer.name}</div>
-        )}
-        onOpenDetail={onOpenDetail}
         onPairOffer={vi.fn()}
         onRequestUnpair={onRequestUnpair}
         onSyncListingStock={onSyncListingStock}
@@ -155,32 +168,23 @@ describe("MarketplaceOffersTable", () => {
       { wrapper },
     );
 
-    // Inline expanded panel renders for the active offer
     const table = within(screen.getByRole("table"));
-    expect(table.getByTestId("expanded-offer-2")).toBeDefined();
+    expect(table.getByRole("columnheader", { name: "Product" })).toBeDefined();
 
-    // Offer title is plain text and clicking the row expands it
-    expect(
-      table.queryByRole("button", { name: "Apple iPhone 17 Pro 256GB" }),
-    ).toBeNull();
-    const offerRow = table.getByText("Apple iPhone 17 Pro 256GB").closest("tr");
-    expect(offerRow).toBeTruthy();
-    if (offerRow) {
-      fireEvent.click(offerRow);
-    }
-    expect(onOpenDetail).toHaveBeenCalledWith("offer-1");
-
-    // Linked product cross-links directly to variant workspace URL
+    // Linked product cross-links directly to variant workspace URL using variantName only
     const productLink = table.getByRole("link", {
-      name: "Apple iPhone 17 Pro",
+      name: "256GB Silver",
     });
     expect(productLink.getAttribute("href")).toBe(
       "/products/prod-1?variantId=var-1",
     );
+    expect(table.queryByText("Apple iPhone 17 Pro")).toBeNull();
+    expect(table.queryByText("INTERNAL-SKU-ONLY")).toBeNull();
+    expect(table.queryByText(/Synced:/i)).toBeNull();
+    expect(table.queryByText(/Limit:/i)).toBeNull();
 
-    // Clicking inline actions or Operations menu does not fire whole-row expand again
-    fireEvent.click(productLink);
-    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+    // Sync error renders in the status cell without an expanded row
+    expect(table.getByText("Insufficient stock on channel")).toBeDefined();
 
     expect(
       table
@@ -196,12 +200,10 @@ describe("MarketplaceOffersTable", () => {
       fireEvent.click(syncButtons[0]);
     }
     expect(onSyncListingStock).toHaveBeenCalledWith(linkedOffer);
-    expect(onOpenDetail).toHaveBeenCalledTimes(1);
 
     fireEvent.click(
       table.getByRole("button", { name: "Operations for 7782606620" }),
     );
-    expect(onOpenDetail).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("menuitem", { name: "Unlink offer" }),
     ).toBeDefined();
@@ -234,7 +236,6 @@ describe("MarketplaceOffersTable", () => {
         hasNextPage={false}
         isFetchingNextPage={false}
         onLoadMore={vi.fn()}
-        onOpenDetail={vi.fn()}
         onPairOffer={onPairOffer}
         onRequestUnpair={vi.fn()}
         onSyncListingStock={vi.fn()}
@@ -257,5 +258,51 @@ describe("MarketplaceOffersTable", () => {
 
     if (pairButtons[1]) fireEvent.click(pairButtons[1]);
     expect(onPairOffer).toHaveBeenCalledWith(endedOffer);
+  });
+
+  it("renders variantName without stock cap badge in OfferMobileCards and shows sync errors safely", () => {
+    const wrapper = createTestWrapper({ locale: "en" });
+    const offer = makeOffer({
+      linkedVariant: {
+        listingId: "listing-1",
+        variantId: "var-1",
+        productId: "prod-1",
+        productName: "Apple iPhone 17 Pro",
+        variantName: "256GB Silver",
+        sku: "INTERNAL-SKU-ONLY",
+        ean: null,
+        syncStockEnabled: true,
+        maxPublishedStock: 5,
+        requestedVersion: 2,
+        lastSyncedStock: 10,
+        lastSyncedVersion: 2,
+        lastSyncedAt: "2026-11-28T12:00:00.000Z",
+        lastSyncError:
+          "TypeError: Cannot read properties of undefined (reading 'stock') at sync.ts:42",
+        syncStatus: OfferSyncStatus.FAILED,
+      },
+    });
+
+    render(
+      <OfferMobileCards
+        offers={[offer]}
+        rowSelection={{}}
+        onRowSelectionChange={vi.fn()}
+        onPairOffer={vi.fn()}
+        onRequestUnpair={vi.fn()}
+        onSyncListingStock={vi.fn()}
+        isSyncingStock={false}
+      />,
+      { wrapper },
+    );
+
+    const productLink = screen.getByRole("link", { name: "256GB Silver" });
+    expect(productLink.getAttribute("href")).toBe(
+      "/products/prod-1?variantId=var-1",
+    );
+    expect(screen.queryByText("Apple iPhone 17 Pro")).toBeNull();
+    expect(screen.queryByText(/Limit:/i)).toBeNull();
+    expect(screen.getByText("Technical details")).toBeDefined();
+    expect(screen.getAllByText("Sync failed").length).toBeGreaterThan(0);
   });
 });

@@ -57,7 +57,6 @@ import {
 } from "./filters";
 import { MarketplaceOffersTable } from "./marketplace-offers-table";
 import { MarketplaceOffersToolbar } from "./marketplace-offers-toolbar";
-import { OfferExpandedRow } from "./offer-expanded-row";
 import { PairOfferDialog } from "./pair-offer-dialog";
 import {
   useBulkUnpairMarketplaceOffersMutation,
@@ -95,7 +94,7 @@ export function MarketplaceOffersWorkspace() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const { filters, pageSize, offerId } = useMemo(
+  const { filters, pageSize } = useMemo(
     () => parseMarketplaceOffersSearchParams(searchParams),
     [searchParams],
   );
@@ -318,17 +317,8 @@ export function MarketplaceOffersWorkspace() {
     router.push(nextUrl, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const [expandedOfferId, setExpandedOfferId] = useState<string | null>(
-    () => offerId ?? null,
-  );
   const [stockCapOffer, setStockCapOffer] =
     useState<MarketplaceOfferSummary | null>(null);
-
-  const handleOpenDetail = useCallback((targetOfferId: string) => {
-    setExpandedOfferId((prev) =>
-      prev === targetOfferId ? null : targetOfferId,
-    );
-  }, []);
 
   const handleTriggerSync = useCallback(() => {
     if (!activeSyncIntegration) return;
@@ -748,7 +738,6 @@ export function MarketplaceOffersWorkspace() {
             hasNextPage={Boolean(offersQuery.hasNextPage)}
             isFetchingNextPage={offersQuery.isFetchingNextPage}
             onLoadMore={() => void offersQuery.fetchNextPage()}
-            onOpenDetail={handleOpenDetail}
             onPairOffer={setPairingOffer}
             onRequestUnpair={(offer) => {
               unpairMutation.reset();
@@ -759,8 +748,6 @@ export function MarketplaceOffersWorkspace() {
             onToggleSyncStock={handleToggleSyncStock}
             isSyncingStock={syncListingsMutation.isPending}
             isTogglingSyncStock={updateListingMutation.isPending}
-            expandedOfferId={expandedOfferId}
-            renderExpandedRow={(offer) => <OfferExpandedRow offer={offer} />}
           />
         </div>
       )}
