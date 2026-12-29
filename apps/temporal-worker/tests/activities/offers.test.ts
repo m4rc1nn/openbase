@@ -202,4 +202,87 @@ describe("offer sync activities", () => {
     );
     expect(closeMock).not.toHaveBeenCalled();
   });
+
+  it("preserves opaque non-numeric string cursors without NaN nextOffset in syncMarketplaceOffersPage", async () => {
+    const syncRunUpdates: Array<Record<string, unknown>> = [];
+    const mockDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "int-erli",
+                accountId: "acc-1",
+                type: "MARKETPLACE",
+                status: "ACTIVE",
+                provider: "ERLI",
+                encryptedCredentials: vault.encrypt({ apiKey: "erli-key" }),
+                config: {},
+              },
+            ]),
+          }),
+        }),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoUpdate: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+      update: vi.fn().mockImplementation((table: unknown) => ({
+        set: vi.fn().mockImplementation((values: Record<string, unknown>) => {
+          if (table === marketplaceOfferSyncRuns) {
+            syncRunUpdates.push(values);
+          }
+          return { where: vi.fn().mockResolvedValue([]) };
+        }),
+      })),
+    } as unknown as ActivityContext["db"];
+
+    const fetchOffers = vi.fn().mockResolvedValue({
+      offers: [
+        {
+          externalOfferId: "EXT-200",
+          externalSku: "SKU-200",
+          name: "Erli Offer",
+          ean: null,
+          priceGross: "49.00",
+          currency: "PLN",
+          vatRate: "23",
+          stock: 3,
+          publicationStatus: "ACTIVE",
+          imageUrl: null,
+        },
+      ],
+      nextCursor: "EXT-200",
+    });
+
+    const result = await syncMarketplaceOffersPage(
+      {
+        db: mockDb,
+        vault,
+        registry: {
+          getMarketplace: vi.fn().mockReturnValue({ fetchOffers }),
+          getPlugin: vi.fn().mockReturnValue(undefined),
+        } as unknown as ActivityContext["registry"],
+      },
+      {
+        integrationId: "int-erli",
+        syncRunId: "sync-run-1",
+        offset: 0,
+        cursor: "EXT-100",
+      },
+    );
+
+    expect(fetchOffers).toHaveBeenCalledWith(
+      expect.objectContaining({ apiKey: "erli-key" }),
+      "EXT-100",
+    );
+    expect(result.hasMore).toBe(true);
+    expect(result.nextCursor).toBe("EXT-200");
+    expect(result.nextOffset).toBe(1);
+    expect(Number.isNaN(result.nextOffset)).toBe(false);
+    expect(syncRunUpdates[1]).toMatchObject({
+      lastProcessedCursor: "EXT-200",
+    });
+  });
 });

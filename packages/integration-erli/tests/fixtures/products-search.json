@@ -1,0 +1,39 @@
+[
+  {
+    "externalId": "EXT-101",
+    "marketplaceId": 55001,
+    "name": "Kubek termiczny",
+    "ean": "5901234567890",
+    "sku": "KUBEK-01",
+    "price": 5500,
+    "currency": "PLN",
+    "taxRate": "TAX_23",
+    "stock": 14,
+    "status": "active",
+    "archived": false,
+    "slug": "kubek-termiczny",
+    "images": [
+      {
+        "url": "https://shop.example/kubek.jpg",
+        "internalUrl": "https://cdn.erli.pl/kubek.jpg"
+      }
+    ],
+    "baseMarket": "pl"
+  },
+  {
+    "externalId": 202,
+    "marketplaceId": 55002,
+    "name": "Woda mineralna",
+    "ean": null,
+    "sku": null,
+    "price": 7000,
+    "currency": "EUR",
+    "taxRate": "TAX_ZW",
+    "stock": 0,
+    "status": "inactive",
+    "archived": true,
+    "slug": "woda-mineralna",
+    "images": [],
+    "baseMarket": "de"
+  }
+]

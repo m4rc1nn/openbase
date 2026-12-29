@@ -733,6 +733,7 @@
       "providers": {
         "ALLEGRO": "Allegro (Marketplace)",
         "ALLEGRO_WZA": "Ship with Allegro (Courier)",
+        "ERLI": "Erli (Marketplace)",
         "INPOST": "InPost (Courier)",
         "CUSTOM": "Custom provider"
       },
@@ -885,6 +886,18 @@
       "inpostSandbox": {
         "label": "Use InPost Sandbox",
         "description": "Connect to the InPost test environment."
+      },
+      "erliApiKey": {
+        "label": "Erli API Key",
+        "description": "Found in Erli Seller Panel under Integration method -> Custom API integration."
+      },
+      "erliSandbox": {
+        "label": "Use Erli Sandbox",
+        "description": "Connect to the Erli test environment."
+      },
+      "erliOverrideFrozenStock": {
+        "label": "Overwrite manually locked stock on Erli",
+        "description": "Keep OpenBase stock levels in sync even if an offer stock was edited manually in Erli."
       },
       "clientId": {
         "label": "Client ID",
@@ -1405,6 +1418,7 @@
         "spreadsheetBulkEdit": "Spreadsheet bulk edit",
         "openingBalanceFromOffer": "Opening balance initialized from marketplace offer {offerId}",
         "initialStockFromAllegroOffer": "Initial stock imported from Allegro offer {offerId}",
+        "initialStockFromMarketplaceOffer": "Initial stock imported from {channel} offer {offerId}",
         "inboundOrderCancelled": "Inbound marketplace order cancelled.",
         "orderReservation": "Order reservation ({orderId})",
         "orderReservationSet": "Order reservation ({orderId}, set {bundleSku})",

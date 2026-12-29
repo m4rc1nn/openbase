@@ -30,6 +30,7 @@ openbase/
 │   ├── security/               # CredentialVault (AES-256-GCM), SHA-256 hashing, HMAC webhooks, error sanitization
 │   ├── integrations-core/      # IntegrationPlugin SDK, unified IntegrationError hierarchy, ClientPool, RateLimiter, Registry
 │   ├── integration-allegro/    # Allegro marketplace & WzA courier plugin (registerAllegroPlugins)
+│   ├── integration-erli/       # Erli marketplace plugin (registerErliPlugins)
 │   ├── integration-inpost/     # InPost courier plugin (registerInPostPlugins)
 │   ├── eslint-config/          # Shared strict typescript-eslint configuration
 │   └── typescript-config/      # Shared tsconfig definitions (ESNext + bundler)

@@ -7,6 +7,7 @@ import {
   defaultRegistry,
 } from "@openbase/integrations-core";
 import { registerAllegroPlugins } from "@openbase/integration-allegro";
+import { registerErliPlugins } from "@openbase/integration-erli";
 import { registerInPostPlugins } from "@openbase/integration-inpost";
 import { loadEnv } from "../config/env";
 import { createTemporalClient } from "../client";
@@ -77,6 +78,9 @@ export function getActivityContext(): ActivityContext {
 
   if (!registry.getPlugin("ALLEGRO")) {
     registerAllegroPlugins(registry);
+  }
+  if (!registry.getPlugin("ERLI")) {
+    registerErliPlugins(registry);
   }
   if (!registry.getPlugin("INPOST")) {
     registerInPostPlugins(registry);

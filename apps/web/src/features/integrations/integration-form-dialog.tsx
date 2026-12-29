@@ -7,6 +7,7 @@ import {
   type CreateIntegrationRequest,
   type Integration,
   type ProviderAuthMode,
+  type ProviderField,
   type ProviderManifest,
   type UpdateIntegrationRequest,
 } from "@openbase/contracts";
@@ -88,15 +89,18 @@ const ADVANCED_FIELD_KEYS = new Set<string>([
 ]);
 
 function isAdvancedField(
-  fieldKey: string,
+  field: ProviderField,
   authMode: ProviderAuthMode,
 ): boolean {
-  if (ADVANCED_FIELD_KEYS.has(fieldKey)) {
+  if (field.advanced !== undefined) {
+    return field.advanced;
+  }
+  if (ADVANCED_FIELD_KEYS.has(field.key)) {
     return true;
   }
   return (
     authMode === "oauth2" &&
-    (fieldKey === "clientId" || fieldKey === "clientSecret")
+    (field.key === "clientId" || field.key === "clientSecret")
   );
 }
 
@@ -253,10 +257,10 @@ function IntegrationFormInner({
       )
     : [];
   const basicFields = visibleFields.filter(
-    (field) => !isAdvancedField(field.key, state.authMode),
+    (field) => !isAdvancedField(field, state.authMode),
   );
   const advancedFields = visibleFields.filter((field) =>
-    isAdvancedField(field.key, state.authMode),
+    isAdvancedField(field, state.authMode),
   );
   const hasAdvancedError = advancedFields.some((field) =>
     Boolean(fieldErrors[field.key]),
@@ -266,7 +270,9 @@ function IntegrationFormInner({
     advancedFields.some((field) => {
       const val = state.fieldValues[field.key];
       if (field.kind === "boolean") {
-        return val === true && field.defaultValue !== true;
+        return typeof field.defaultValue === "boolean"
+          ? val !== field.defaultValue
+          : val === true;
       }
       if (typeof val === "string") {
         return val.trim().length > 0;

@@ -63,6 +63,13 @@ function attachRuntimeFields(
     result.baseUrl = resolvedBaseUrl;
   }
 
+  if (plugin?.enrichRuntimeCredentials) {
+    return {
+      ...result,
+      ...plugin.enrichRuntimeCredentials(result, config),
+    };
+  }
+
   return result;
 }
 

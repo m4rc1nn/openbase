@@ -22,6 +22,7 @@
     "@openbase/contracts": "workspace:*",
     "@openbase/database": "workspace:*",
     "@openbase/integration-allegro": "workspace:*",
+    "@openbase/integration-erli": "workspace:*",
     "@openbase/integration-inpost": "workspace:*",
     "@openbase/integrations-core": "workspace:*",
     "@openbase/security": "workspace:*",

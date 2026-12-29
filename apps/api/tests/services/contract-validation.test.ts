@@ -3,6 +3,7 @@ import { PERMISSIONS, type AuthContext } from "@openbase/authorization";
 import { IntegrationType } from "@openbase/contracts";
 import type { DbClient } from "@openbase/database";
 import { registerAllegroPlugins } from "@openbase/integration-allegro";
+import { registerErliPlugins } from "@openbase/integration-erli";
 import { registerInPostPlugins } from "@openbase/integration-inpost";
 import { IntegrationRegistry } from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
@@ -33,6 +34,7 @@ describe("API service contract boundary validation", () => {
   it("rejects mismatched provider/type and invalid credentials in createIntegration", async () => {
     const registry = new IntegrationRegistry();
     registerAllegroPlugins(registry);
+    registerErliPlugins(registry);
     registerInPostPlugins(registry);
     const service = createDrizzleIntegrationsService(
       MOCK_DB,
@@ -41,6 +43,26 @@ describe("API service contract boundary validation", () => {
         registry,
       },
     );
+
+    expect(service.listProviders().map((p) => p.id)).toContain("ERLI");
+
+    await expect(
+      service.createIntegration(ADMIN_USER_AUTH, {
+        name: "Misconfigured Erli",
+        type: IntegrationType.COURIER,
+        provider: "ERLI",
+        credentials: { apiKey: "erli-key" },
+      }),
+    ).rejects.toThrow(UnprocessableEntityError);
+
+    await expect(
+      service.createIntegration(ADMIN_USER_AUTH, {
+        name: "Invalid Erli Creds",
+        type: IntegrationType.MARKETPLACE,
+        provider: "ERLI",
+        credentials: { webhookSecret: "only-secret" },
+      }),
+    ).rejects.toThrow(UnprocessableEntityError);
 
     await expect(
       service.createIntegration(ADMIN_USER_AUTH, {

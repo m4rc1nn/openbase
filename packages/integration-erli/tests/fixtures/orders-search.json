@@ -1,0 +1,119 @@
+[
+  {
+    "id": "123456x0001",
+    "status": "purchased",
+    "sellerStatus": "created",
+    "totalPrice": 12499,
+    "currency": "PLN",
+    "market": "pl",
+    "created": "2026-12-01T10:00:00.000Z",
+    "updated": "2026-12-01T10:05:00.000Z",
+    "purchasedAt": "2026-12-01T10:01:00.000Z",
+    "cursor": "1796119500;123456x0001",
+    "comment": "Prosze zapakowac ostroznie",
+    "user": {
+      "email": "buyer-proxy@erli.pl",
+      "deliveryAddress": {
+        "firstName": "Jan",
+        "lastName": "Kowalski",
+        "companyName": "ACME Sp. z o.o.",
+        "address": "Marszalkowska 10/5",
+        "street": "Marszalkowska",
+        "buildingNumber": "10",
+        "flatNumber": "5",
+        "city": "Warszawa",
+        "country": "pl",
+        "zip": "00-001",
+        "phone": "500600700"
+      },
+      "invoiceAddress": {
+        "type": "company",
+        "address": "Zlota 44",
+        "street": "Zlota",
+        "buildingNumber": "44",
+        "city": "Warszawa",
+        "country": "pl",
+        "zip": "00-020",
+        "companyName": "ACME Sp. z o.o.",
+        "nip": "1234567890"
+      }
+    },
+    "delivery": {
+      "name": "Paczkomat InPost",
+      "typeId": "erliPaczkomat",
+      "price": 1499,
+      "cod": false,
+      "currency": "PLN",
+      "pickupPlace": {
+        "externalId": "WAW01A",
+        "name": "Paczkomat WAW01A",
+        "provider": "inpost"
+      }
+    },
+    "payment": {
+      "id": 9001,
+      "status": "COMPLETED"
+    },
+    "paymentMethod": {
+      "methodCode": "PAYU.blik",
+      "methodName": "BLIK"
+    },
+    "items": [
+      {
+        "id": 101,
+        "externalId": "EXT-101",
+        "quantity": 2,
+        "unitPrice": 5500,
+        "name": "Kubek termiczny",
+        "slug": "kubek-termiczny",
+        "ean": "5901234567890",
+        "sku": "KUBEK-01",
+        "taxRate": "TAX_23"
+      }
+    ]
+  },
+  {
+    "id": "123456x0002",
+    "status": "pending",
+    "sellerStatus": "inProgress",
+    "totalPrice": 8900,
+    "currency": "EUR",
+    "market": "de",
+    "created": "2026-12-01T11:00:00.000Z",
+    "updated": "2026-12-01T11:05:00.000Z",
+    "cursor": "1796123100;123456x0002",
+    "user": {
+      "email": "de-buyer@erli.de",
+      "deliveryAddress": {
+        "firstName": "Max",
+        "lastName": "Mustermann",
+        "address": "Friedrichstr 100",
+        "street": "Friedrichstr",
+        "buildingNumber": "100",
+        "addressLine2": "Etage 2",
+        "city": "Berlin",
+        "country": "de",
+        "zip": "10117",
+        "phone": "+4930123456"
+      }
+    },
+    "delivery": {
+      "name": "Kurier DPD DE COD",
+      "typeId": "erliDPDDE5kg",
+      "price": 1900,
+      "cod": true,
+      "currency": "EUR"
+    },
+    "items": [
+      {
+        "id": 102,
+        "externalId": "EXT-102",
+        "quantity": 1,
+        "unitPrice": 7000,
+        "name": "Woda mineralna",
+        "slug": "woda-mineralna",
+        "taxRate": "TAX_7"
+      }
+    ]
+  }
+]

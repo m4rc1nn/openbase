@@ -224,10 +224,34 @@ const WORKER_CODE_TO_KEY: Readonly<Record<string, ErrorWorkerKey>> = {
   IntegrationRateLimitError: "integration-rate-limit",
   IntegrationValidationError: "integration-validation-error",
   IntegrationApiError: "integration-api-error",
-  AllegroApiError: "integration-api-error",
-  InPostApiError: "integration-api-error",
   IntegrationError: "integration-error",
 };
+
+function resolveWorkerErrorKey(code: string): ErrorWorkerKey | undefined {
+  const direct = WORKER_CODE_TO_KEY[code];
+  if (direct) {
+    return direct;
+  }
+  if (code.endsWith("AuthenticationError")) {
+    return "integration-auth-error";
+  }
+  if (code.endsWith("AuthorizationError")) {
+    return "integration-forbidden";
+  }
+  if (code.endsWith("RateLimitError")) {
+    return "integration-rate-limit";
+  }
+  if (code.endsWith("ValidationError")) {
+    return "integration-validation-error";
+  }
+  if (code.endsWith("NotFoundError")) {
+    return "integration-not-found";
+  }
+  if (code.endsWith("ApiError")) {
+    return "integration-api-error";
+  }
+  return undefined;
+}
 
 const HTTP_STATUS_TO_SLUG: Readonly<Record<number, ErrorProblemKey>> = {
   400: "bad-request",
@@ -324,7 +348,7 @@ const UNSAFE_DETAIL_PATTERNS: readonly RegExp[] = [
   /\b(ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET|EPIPE)\b/,
   /\b(TypeError|ReferenceError|SyntaxError|RangeError|FastifyError|DatabaseError|PostgresError|ApplicationFailure|ActivityFailure|WorkflowFailure)\b/,
   /\bIntegration[A-Za-z]*Error\b/,
-  /\b(Allegro|InPost)ApiError\b/,
+  /\b[A-Z][A-Za-z0-9]*(Api|Authentication|Authorization|RateLimit)Error\b/,
   /\bBearer\s+\S+/i,
   /\b(access_token|refresh_token|client_secret|id_token|api_key|authorization)\b/i,
   /\bpassword\s*[:=]/i,
@@ -744,7 +768,7 @@ export function formatWorkerError(
   const operationKind = options.operationKind ?? "dispatch";
   const normalizedCode = errorCode?.trim() || undefined;
   const key: ErrorWorkerKey =
-    (normalizedCode ? WORKER_CODE_TO_KEY[normalizedCode] : undefined) ??
+    (normalizedCode ? resolveWorkerErrorKey(normalizedCode) : undefined) ??
     "unknown-worker-error";
 
   const title = t(`worker.${key}.title`);

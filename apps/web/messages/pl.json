@@ -733,6 +733,7 @@
       "providers": {
         "ALLEGRO": "Allegro (Marketplace)",
         "ALLEGRO_WZA": "Wysyłam z Allegro (Kurier)",
+        "ERLI": "Erli (Marketplace)",
         "INPOST": "InPost (Kurier)",
         "CUSTOM": "Niestandardowy dostawca"
       },
@@ -885,6 +886,18 @@
       "inpostSandbox": {
         "label": "Użyj InPost Sandbox",
         "description": "Połącz z testowym środowiskiem InPost."
+      },
+      "erliApiKey": {
+        "label": "Klucz API Erli",
+        "description": "Wygenerujesz go w panelu sprzedawcy Erli: Metoda integracji -> Własna integracja po API."
+      },
+      "erliSandbox": {
+        "label": "Użyj Erli Sandbox",
+        "description": "Połącz z testowym środowiskiem Erli."
+      },
+      "erliOverrideFrozenStock": {
+        "label": "Nadpisuj zablokowane stany magazynowe w Erli",
+        "description": "Aktualizuj stan w Erli z OpenBase nawet wtedy, gdy stan oferty był wcześniej zmieniony ręcznie w panelu Erli."
       },
       "clientId": {
         "label": "Client ID",
@@ -1405,6 +1418,7 @@
         "spreadsheetBulkEdit": "Edycja zbiorcza",
         "openingBalanceFromOffer": "Stan początkowy pobrany z oferty {offerId}",
         "initialStockFromAllegroOffer": "Stan początkowy pobrany z oferty Allegro {offerId}",
+        "initialStockFromMarketplaceOffer": "Stan początkowy pobrany z oferty {channel} {offerId}",
         "inboundOrderCancelled": "Anulowanie zamówienia w serwisie sprzedaży.",
         "orderReservation": "Rezerwacja do zamówienia ({orderId})",
         "orderReservationSet": "Rezerwacja do zamówienia ({orderId}, zestaw {bundleSku})",

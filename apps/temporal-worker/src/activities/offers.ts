@@ -130,6 +130,9 @@ export async function importOffersPage(
   }
 
   const currentOffset = run.lastProcessedOffset;
+  const effectiveCursor =
+    run.lastProcessedCursor ??
+    (currentOffset > 0 ? String(currentOffset) : undefined);
   const fetchOffers = adapter.fetchOffers;
   if (!fetchOffers) {
     throw new Error(
@@ -141,7 +144,7 @@ export async function importOffersPage(
     db,
     vault,
     integration,
-    (decrypted) => fetchOffers.call(adapter, decrypted, String(currentOffset)),
+    (decrypted) => fetchOffers.call(adapter, decrypted, effectiveCursor),
   );
 
   let createdProductsDelta = 0;
@@ -168,6 +171,7 @@ export async function importOffersPage(
           accountId: run.accountId,
           integrationId: integration.id,
           importRunId: run.id,
+          provider: integration.provider,
           skuMappingPolicy: policy,
           offer: {
             externalOfferId: offer.externalOfferId,
@@ -205,9 +209,10 @@ export async function importOffersPage(
     }
   }
 
-  const nextOffset = page.nextCursor
-    ? Number.parseInt(page.nextCursor, 10)
-    : currentOffset + page.offers.length;
+  const nextOffset =
+    page.nextCursor && /^\d+$/.test(page.nextCursor)
+      ? Number.parseInt(page.nextCursor, 10)
+      : currentOffset + page.offers.length;
   const hasMore = Boolean(page.nextCursor);
 
   const [latestRun] = await db
@@ -243,6 +248,7 @@ export async function importOffersPage(
       conflictCount: mergedConflicts.length,
       conflicts: mergedConflicts,
       lastProcessedOffset: nextOffset,
+      lastProcessedCursor: page.nextCursor ?? null,
       updatedAt: new Date(),
     })
     .where(eq(importRuns.id, run.id));
@@ -284,10 +290,27 @@ export async function reconcileImportRunStockOutcome(
     );
   }
 
+  const [integration] = await db
+    .select({ provider: integrations.provider })
+    .from(integrations)
+    .where(
+      and(
+        eq(integrations.id, input.integrationId),
+        eq(integrations.accountId, run.accountId),
+      ),
+    )
+    .limit(1);
+
+  const providerDisplayName = integration
+    ? context.registry?.getPlugin(integration.provider)?.manifest.displayName
+    : undefined;
+
   const { conflicts: stockConflicts } = await reconcileImportRunStock(db, {
     accountId: run.accountId,
     importRunId: run.id,
     importInitialStock: run.importInitialStock,
+    provider: integration?.provider,
+    providerDisplayName,
   });
 
   const allConflicts = [...run.conflicts, ...stockConflicts];
@@ -350,12 +373,14 @@ export interface SyncMarketplaceOffersPageInput {
   integrationId: string;
   syncRunId?: string;
   offset: number;
+  cursor?: string;
   syncStartedAtIso?: string;
 }
 
 export interface SyncMarketplaceOffersPageOutput {
   hasMore: boolean;
   nextOffset: number;
+  nextCursor?: string;
   fetchedCount: number;
   syncStartedAtIso: string;
 }
@@ -465,11 +490,13 @@ export async function syncMarketplaceOffersPage(
 
   const pageStartMs = Date.now();
   const apiStartMs = Date.now();
+  const effectiveCursor =
+    input.cursor ?? (input.offset > 0 ? String(input.offset) : undefined);
   const page = await withFreshIntegrationCredentials(
     db,
     vault,
     integration,
-    (decrypted) => fetchOffers.call(adapter, decrypted, String(input.offset)),
+    (decrypted) => fetchOffers.call(adapter, decrypted, effectiveCursor),
   );
   const allegroApiMs = Date.now() - apiStartMs;
   const dbStartMs = Date.now();
@@ -525,9 +552,10 @@ export async function syncMarketplaceOffersPage(
       });
   }
 
-  const nextOffset = page.nextCursor
-    ? Number.parseInt(page.nextCursor, 10)
-    : input.offset + page.offers.length;
+  const nextOffset =
+    page.nextCursor && /^\d+$/.test(page.nextCursor)
+      ? Number.parseInt(page.nextCursor, 10)
+      : input.offset + page.offers.length;
 
   if (input.syncRunId) {
     await db
@@ -565,6 +593,7 @@ export async function syncMarketplaceOffersPage(
   return {
     hasMore: Boolean(page.nextCursor),
     nextOffset,
+    ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
     fetchedCount: page.offers.length,
     syncStartedAtIso: syncStartedAt.toISOString(),
   };

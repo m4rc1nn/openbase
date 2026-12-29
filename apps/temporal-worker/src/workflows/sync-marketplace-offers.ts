@@ -9,6 +9,7 @@ export interface SyncMarketplaceOffersInput {
   integrationId: string;
   syncRunId?: string;
   offset?: number;
+  cursor?: string;
   syncStartedAtIso?: string;
   ensureSchedule?: boolean;
 }
@@ -60,13 +61,19 @@ export async function syncMarketplaceOffersWorkflow(
   input: SyncMarketplaceOffersInput,
 ): Promise<void> {
   let offset = input.offset ?? 0;
+  let cursor = input.cursor;
   let syncStartedAtIso = input.syncStartedAtIso;
   let pagesProcessed = 0;
   let hasMore = true;
 
   try {
     // Schedules are reconciled on worker startup and ensured explicitly on initial integration activation.
-    if (input.ensureSchedule === true && offset === 0 && !syncStartedAtIso) {
+    if (
+      input.ensureSchedule === true &&
+      offset === 0 &&
+      !cursor &&
+      !syncStartedAtIso
+    ) {
       await ensureOfferSyncScheduleActivity({
         integrationId: input.integrationId,
       });
@@ -77,11 +84,13 @@ export async function syncMarketplaceOffersWorkflow(
         integrationId: input.integrationId,
         syncRunId: input.syncRunId,
         offset,
+        cursor,
         syncStartedAtIso,
       });
       syncStartedAtIso = result.syncStartedAtIso;
       hasMore = result.hasMore;
       offset = result.nextOffset;
+      cursor = result.nextCursor;
       pagesProcessed += 1;
     }
 
@@ -90,6 +99,7 @@ export async function syncMarketplaceOffersWorkflow(
         integrationId: input.integrationId,
         syncRunId: input.syncRunId,
         offset,
+        cursor,
         syncStartedAtIso,
       });
       return;

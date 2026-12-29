@@ -62,6 +62,7 @@ export const ProviderFieldSchema = Type.Object(
     placeholder: Type.Optional(Type.String()),
     required: Type.Optional(Type.Boolean()),
     secret: Type.Optional(Type.Boolean()),
+    advanced: Type.Optional(Type.Boolean()),
     defaultValue: Type.Optional(Type.Union([Type.String(), Type.Boolean()])),
     options: Type.Optional(Type.Array(ProviderFieldOptionSchema)),
     parentProvider: Type.Optional(Type.String()),

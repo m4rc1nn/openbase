@@ -25,6 +25,10 @@ export interface IntegrationPlugin {
     credentials: Readonly<Record<string, unknown>>,
     config?: IntegrationConfig | null,
   ): string | undefined;
+  enrichRuntimeCredentials?(
+    credentials: Readonly<Record<string, unknown>>,
+    config?: IntegrationConfig | null,
+  ): Record<string, unknown>;
   readonly marketplaceAdapter?: MarketplaceAdapter;
   readonly courierAdapter?: CourierAdapter;
   readonly invoiceAdapter?: InvoiceAdapter;
