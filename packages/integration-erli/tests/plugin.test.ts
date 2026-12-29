@@ -23,6 +23,15 @@ describe("Erli Plugin, Webhooks & MarketplaceExtras", () => {
     expect(
       plugin?.enrichRuntimeCredentials?.({}, { overrideFrozenStock: false }),
     ).toEqual({ overrideFrozenStock: false });
+    expect(
+      plugin?.enrichRuntimeCredentials?.({ overrideFrozenStock: false }, {}),
+    ).toEqual({ overrideFrozenStock: false });
+    expect(
+      plugin?.enrichRuntimeCredentials?.(
+        { overrideFrozenStock: false },
+        { overrideFrozenStock: true },
+      ),
+    ).toEqual({ overrideFrozenStock: true });
     expect(plugin?.enrichRuntimeCredentials?.({}, {})).toEqual({
       overrideFrozenStock: true,
     });

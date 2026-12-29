@@ -30,6 +30,12 @@ type IntegrationFieldMessageKey =
   | "fields.allegroSandbox.description"
   | "fields.inpostSandbox.label"
   | "fields.inpostSandbox.description"
+  | "fields.erliApiKey.label"
+  | "fields.erliApiKey.description"
+  | "fields.erliSandbox.label"
+  | "fields.erliSandbox.description"
+  | "fields.erliOverrideFrozenStock.label"
+  | "fields.erliOverrideFrozenStock.description"
   | "fields.clientId.label"
   | "fields.clientId.description"
   | "fields.clientSecret.label"
@@ -57,6 +63,14 @@ const KNOWN_FIELD_MESSAGE_KEYS: Readonly<
   "fields.allegroSandbox.description": "fields.allegroSandbox.description",
   "fields.inpostSandbox.label": "fields.inpostSandbox.label",
   "fields.inpostSandbox.description": "fields.inpostSandbox.description",
+  "fields.erliApiKey.label": "fields.erliApiKey.label",
+  "fields.erliApiKey.description": "fields.erliApiKey.description",
+  "fields.erliSandbox.label": "fields.erliSandbox.label",
+  "fields.erliSandbox.description": "fields.erliSandbox.description",
+  "fields.erliOverrideFrozenStock.label":
+    "fields.erliOverrideFrozenStock.label",
+  "fields.erliOverrideFrozenStock.description":
+    "fields.erliOverrideFrozenStock.description",
   "fields.clientId.label": "fields.clientId.label",
   "fields.clientId.description": "fields.clientId.description",
   "fields.clientSecret.label": "fields.clientSecret.label",

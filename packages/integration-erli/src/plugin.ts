@@ -240,12 +240,19 @@ export function createErliMarketplacePlugin(options?: {
     validateCredentials: (credentials) => validateErliCredentials(credentials),
     validateConfig: (config) => validateErliConfig(config),
     resolveBaseUrl: resolveErliBaseUrl,
-    enrichRuntimeCredentials: (_credentials, config) => ({
-      overrideFrozenStock:
-        isRecord(config) && config["overrideFrozenStock"] === false
-          ? false
-          : true,
-    }),
+    enrichRuntimeCredentials: (credentials, config) => {
+      const configOverride =
+        isRecord(config) && typeof config["overrideFrozenStock"] === "boolean"
+          ? config["overrideFrozenStock"]
+          : undefined;
+      const credentialOverride =
+        typeof credentials["overrideFrozenStock"] === "boolean"
+          ? credentials["overrideFrozenStock"]
+          : undefined;
+      return {
+        overrideFrozenStock: configOverride ?? credentialOverride ?? true,
+      };
+    },
     marketplaceAdapter: adapter,
     webhooks: createErliWebhookCapability(),
     marketplaceExtras: {
