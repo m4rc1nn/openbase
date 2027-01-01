@@ -346,17 +346,6 @@ export const ERLI_SHIPPING_COURIER_MANIFEST: ProviderManifest = {
       advanced: true,
       placeholder: "{{orderNumber}}",
     },
-    {
-      key: "sandbox",
-      target: "config",
-      kind: "boolean",
-      label: "Use Erli Sandbox",
-      labelKey: "fields.erliSandbox.label",
-      description: "Connect to sandbox.erli.dev/svc/shop-api for testing.",
-      descriptionKey: "fields.erliSandbox.description",
-      advanced: true,
-      defaultValue: false,
-    },
   ],
 };
 

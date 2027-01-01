@@ -8,6 +8,7 @@ import { IntegrationRegistry } from "@openbase/integrations-core";
 import { CredentialVault } from "@openbase/security";
 import { cancelOrderShipment } from "../../src/services/shipments/cancel";
 import { fetchLiveShipmentLabel } from "../../src/services/shipments/fetch-live-label";
+import { getShipmentTrackingStatus } from "../../src/services/shipments/tracking";
 import { downloadProtocolPdfOperation } from "../../src/services/shipments/wza-operations";
 
 const ACCOUNT_ID = "01900000-0000-7000-8000-000000000010";
@@ -55,11 +56,35 @@ function makeDbWithRows(rowsByCall: unknown[][]): DbClient {
         }),
       })),
     })),
+    update: vi.fn(() => ({
+      set: vi.fn(() => ({
+        where: vi.fn(async () => []),
+      })),
+    })),
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
+      let txSelectIdx = 0;
       const tx = {
+        select: vi.fn(() => {
+          const rows =
+            txSelectIdx++ === 0
+              ? [{ id: ORDER_ID, status: OrderStatus.DISPATCHED }]
+              : [{ id: "ship-1", status: "DELIVERED", cancelledAt: null }];
+          const chain: Record<string, unknown> = {};
+          const resolved = Promise.resolve(rows);
+          chain["from"] = vi.fn(() => chain);
+          chain["where"] = vi.fn(() => chain);
+          chain["for"] = vi.fn(() => chain);
+          chain["limit"] = vi.fn(async () => rows);
+          chain["then"] = resolved.then.bind(resolved);
+          return chain;
+        }),
         update: vi.fn(() => ({
           set: vi.fn(() => ({
-            where: vi.fn(async () => []),
+            where: vi.fn(() =>
+              Object.assign(Promise.resolve([]), {
+                returning: vi.fn(async () => [{ id: "ship-1" }]),
+              }),
+            ),
           })),
         })),
         insert: vi.fn(() => ({
@@ -284,5 +309,146 @@ describe("API ERLI_SHIPPING label merge, cancel & protocol", () => {
     );
     expect(protocolStream.contentType).toBe("application/pdf");
     expect(protocolStream.contentLength).toBeGreaterThan(0);
+  });
+
+  it("uses saved linkedMarketplaceIntegrationId, combines same-account ERLI_SHIPPING + ERLI_EXISTING protocols, and tracks via getBatchParcelTracking", async () => {
+    const usedKeys: string[] = [];
+    const protocolPdf = await createSamplePdf("COMBINED-PROTOCOL");
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const authHeader = new Headers(init?.headers).get("Authorization");
+      if (authHeader) {
+        usedKeys.push(authHeader);
+      }
+      const url = String(input);
+      if (url.includes("/shipping/pickupProtocols")) {
+        return new Response(
+          JSON.stringify({ url: "https://cdn.erli.test/protocol.pdf" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "https://cdn.erli.test/protocol.pdf") {
+        return new Response(protocolPdf, {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
+      if (url.endsWith("/shipping/parcels/_search")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 201,
+              type: "internal",
+              orderId: "260101x2",
+              dimensions: {
+                width: 100,
+                height: 100,
+                length: 100,
+                weight: 1000,
+              },
+              status: "delivered",
+              trackingNumber: "TRK-201",
+              shipping: { typeId: "erliPaczkomat" },
+              createdAt: "2027-01-01T10:00:00.000Z",
+              updatedAt: "2027-01-02T10:00:00.000Z",
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/shipping/parcels/201") && init?.method === "DELETE") {
+        return new Response(
+          JSON.stringify({
+            id: 201,
+            type: "internal",
+            dimensions: { width: 100, height: 100, length: 100, weight: 1000 },
+            status: "canceled",
+            shipping: { typeId: "erliPaczkomat" },
+            createdAt: "2027-01-01T10:00:00.000Z",
+            updatedAt: "2027-01-01T10:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const registry = new IntegrationRegistry();
+    registerErliPlugins(registry, { fetcher });
+
+    const originalMp = {
+      id: ERLI_MP_ID,
+      accountId: ACCOUNT_ID,
+      type: "MARKETPLACE",
+      provider: "ERLI",
+      status: "ACTIVE",
+      encryptedCredentials: VAULT.encrypt({ apiKey: "original-mp-key" }),
+      config: {},
+    };
+    const rowShipping = {
+      id: "01900000-0000-7000-8000-000000000051",
+      accountId: ACCOUNT_ID,
+      orderId: ORDER_ID,
+      integrationId: ERLI_SHIP_ID,
+      externalShipmentId: "201",
+      carrier: "INPOST",
+      trackingNumber: "PENDING",
+      status: "CREATED",
+      cancelledAt: null,
+      updatedAt: new Date("2027-01-01T10:00:00.000Z"),
+      metadata: {
+        source: "ERLI_SHIPPING",
+        linkedMarketplaceIntegrationId: ERLI_MP_ID,
+        createdShipmentIds: ["201"],
+      },
+    };
+    const rowExisting = {
+      id: "01900000-0000-7000-8000-000000000052",
+      accountId: ACCOUNT_ID,
+      orderId: "01900000-0000-7000-8000-000000000021",
+      integrationId: ERLI_MP_ID,
+      externalShipmentId: "202",
+      carrier: "INPOST",
+      trackingNumber: "TRK-202",
+      status: "CREATED",
+      cancelledAt: null,
+      updatedAt: new Date("2027-01-01T10:00:00.000Z"),
+      metadata: {
+        source: "ERLI_EXISTING",
+        linkedMarketplaceIntegrationId: ERLI_MP_ID,
+        createdShipmentIds: ["202"],
+      },
+    };
+
+    const protocolDb = makeDbWithRows([
+      [rowShipping, rowExisting],
+      [originalMp],
+    ]);
+    const protocolStream = await downloadProtocolPdfOperation(
+      { db: protocolDb, getVault: () => VAULT, registry },
+      AUTH,
+      [ORDER_ID, "01900000-0000-7000-8000-000000000021"],
+    );
+    expect(protocolStream.contentLength).toBeGreaterThan(0);
+
+    const cancelDb = makeDbWithRows([
+      [{ id: ORDER_ID, status: OrderStatus.PACKED }],
+      [rowShipping],
+      [originalMp],
+    ]);
+    await cancelOrderShipment(
+      { db: cancelDb, getVault: () => VAULT, registry },
+      AUTH,
+      ORDER_ID,
+    );
+    expect(usedKeys).toContain("Bearer original-mp-key");
+
+    const trackingDb = makeDbWithRows([[rowShipping], [originalMp]]);
+    const trackingRes = await getShipmentTrackingStatus(
+      { db: trackingDb, getVault: () => VAULT, registry },
+      AUTH,
+      ORDER_ID,
+    );
+    expect(trackingRes.tracking.isDelivered).toBe(true);
+    expect(trackingRes.tracking.trackingNumber).toBe("TRK-201");
   });
 });

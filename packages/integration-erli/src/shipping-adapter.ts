@@ -38,14 +38,30 @@ const MAX_DIMENSION_MM = 2000;
 const MIN_WEIGHT_G = 10;
 const MAX_WEIGHT_G = 700000;
 
-function clampDimensionMm(cm: number): number {
+function toErliDimensionMm(cm: number, label: string): number {
   const mm = Math.round(cm * 10);
-  return Math.max(MIN_DIMENSION_MM, Math.min(MAX_DIMENSION_MM, mm));
+  if (!Number.isFinite(mm) || mm < MIN_DIMENSION_MM || mm > MAX_DIMENSION_MM) {
+    throw new ErliApiError(
+      "createBoundShipments",
+      422,
+      "Unprocessable Entity",
+      `Parcel ${label} (${cm} cm) is outside Erli limits (${MIN_DIMENSION_MM}-${MAX_DIMENSION_MM} mm).`,
+    );
+  }
+  return mm;
 }
 
-function clampWeightG(kg: number): number {
+function toErliWeightG(kg: number): number {
   const g = Math.round(kg * 1000);
-  return Math.max(MIN_WEIGHT_G, Math.min(MAX_WEIGHT_G, g));
+  if (!Number.isFinite(g) || g < MIN_WEIGHT_G || g > MAX_WEIGHT_G) {
+    throw new ErliApiError(
+      "createBoundShipments",
+      422,
+      "Unprocessable Entity",
+      `Parcel weight (${kg} kg) is outside Erli limits (${MIN_WEIGHT_G}-${MAX_WEIGHT_G} g).`,
+    );
+  }
+  return g;
 }
 
 function parsePostingPointId(
@@ -102,14 +118,14 @@ function toErliParcelPayload(
   return input.packages.map((pkg) => {
     const dimensions = pkg.dimensions
       ? {
-          width: clampDimensionMm(pkg.dimensions.widthCm),
-          length: clampDimensionMm(pkg.dimensions.lengthCm),
-          height: clampDimensionMm(pkg.dimensions.heightCm),
-          weight: clampWeightG(pkg.weightKg),
+          width: toErliDimensionMm(pkg.dimensions.widthCm, "width"),
+          length: toErliDimensionMm(pkg.dimensions.lengthCm, "length"),
+          height: toErliDimensionMm(pkg.dimensions.heightCm, "height"),
+          weight: toErliWeightG(pkg.weightKg),
         }
       : {
           ...DEFAULT_PACKAGE_DIMENSIONS_MM,
-          weight: clampWeightG(pkg.weightKg),
+          weight: toErliWeightG(pkg.weightKg),
         };
 
     return {
@@ -123,18 +139,6 @@ function toErliParcelPayload(
       integrationSource: "shopApi",
     };
   });
-}
-
-function extractPrimaryTrackingNumber(
-  parcels: readonly ErliParcel[],
-): string | null {
-  for (const parcel of parcels) {
-    const trimmed = parcel.trackingNumber?.trim();
-    if (trimmed && trimmed.length > 0) {
-      return trimmed;
-    }
-  }
-  return null;
 }
 
 export class ErliShippingCourierAdapter implements CourierAdapter {
@@ -221,7 +225,21 @@ export class ErliShippingCourierAdapter implements CourierAdapter {
     }
 
     let parcelsWithTracking: readonly ErliParcel[] = created;
-    let primaryTracking = extractPrimaryTrackingNumber(parcelsWithTracking);
+    const firstId = createdIds[0];
+    if (firstId === undefined) {
+      throw new ErliApiError(
+        "createBoundShipments",
+        502,
+        "Bad Gateway",
+        "Erli did not return a primary parcel ID.",
+      );
+    }
+
+    const findPrimaryTracking = (list: readonly ErliParcel[]): string | null =>
+      list.find((parcel) => parcel.id === firstId)?.trackingNumber?.trim() ||
+      null;
+
+    let primaryTracking = findPrimaryTracking(parcelsWithTracking);
 
     for (
       let attempt = 0;
@@ -231,14 +249,19 @@ export class ErliShippingCourierAdapter implements CourierAdapter {
       if (this.pollDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, this.pollDelayMs));
       }
-      const searched = await client.shipping.searchParcels({
-        field: "id",
-        operator: "in",
-        value: createdIds,
-      });
-      if (searched.length > 0) {
-        parcelsWithTracking = searched;
-        primaryTracking = extractPrimaryTrackingNumber(searched);
+      try {
+        const searched = await client.shipping.searchParcels({
+          field: "id",
+          operator: "in",
+          value: createdIds,
+        });
+        if (searched.length > 0) {
+          parcelsWithTracking = searched;
+          primaryTracking = findPrimaryTracking(searched);
+        }
+      } catch {
+        // Parcels are already created on Erli; never fail dispatch on a transient tracking poll error.
+        break;
       }
     }
 
@@ -247,16 +270,6 @@ export class ErliShippingCourierAdapter implements CourierAdapter {
       if (typeof parcel.id === "number") {
         byId.set(parcel.id, parcel);
       }
-    }
-
-    const firstId = createdIds[0];
-    if (firstId === undefined) {
-      throw new ErliApiError(
-        "createBoundShipments",
-        502,
-        "Bad Gateway",
-        "Erli did not return a primary parcel ID.",
-      );
     }
 
     return {
@@ -328,21 +341,37 @@ export class ErliShippingCourierAdapter implements CourierAdapter {
             value: numericIds,
           });
 
-    const waybillUrls: string[] = [];
+    const uniqueIds = [...new Set(numericIds)];
+    const parcelsById = new Map<number, ErliParcel>();
     for (const parcel of parcels) {
-      for (const url of parcel.shipping.waybills ?? []) {
-        const trimmed = url.trim();
-        if (trimmed.length > 0 && !waybillUrls.includes(trimmed)) {
-          waybillUrls.push(trimmed);
+      if (typeof parcel.id === "number") {
+        parcelsById.set(parcel.id, parcel);
+      }
+    }
+
+    const missingOrUnready: number[] = [];
+    const waybillUrls: string[] = [];
+    for (const id of uniqueIds) {
+      const parcel = parcelsById.get(id);
+      const urls = (parcel?.shipping.waybills ?? [])
+        .map((url) => url.trim())
+        .filter((url) => url.length > 0);
+      if (!parcel || urls.length === 0) {
+        missingOrUnready.push(id);
+        continue;
+      }
+      for (const url of urls) {
+        if (!waybillUrls.includes(url)) {
+          waybillUrls.push(url);
         }
       }
     }
 
-    if (waybillUrls.length === 0) {
+    if (missingOrUnready.length > 0 || waybillUrls.length === 0) {
       throw new IntegrationNotFoundError(
         "ERLI_SHIPPING",
         "downloadLabelBuffers",
-        "Erli has not generated a shipping label for this parcel yet. Please try again in a moment.",
+        `Erli has not generated shipping labels for all parcels yet (missing: ${missingOrUnready.join(", ")}). Please try again in a moment.`,
       );
     }
 

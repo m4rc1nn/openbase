@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import {
   erliParcelArrayValidator,
   erliParcelValidator,
@@ -15,29 +16,93 @@ import {
 import type { ErliBaseClient } from "./base-client";
 import { ErliApiError, throwIfErliErrorResponse } from "./errors";
 
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "::1" || lower === "[::1]") {
+const DOCUMENT_DOWNLOAD_TIMEOUT_MS = 30_000;
+const MAX_DOCUMENT_REDIRECTS = 5;
+
+function isDisallowedIpv4(address: string): boolean {
+  const parts = address.split(".").map((segment) => Number(segment));
+  if (
+    parts.length !== 4 ||
+    parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+  ) {
     return true;
   }
-  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (ipv4Match) {
-    const a = Number(ipv4Match[1]);
-    const b = Number(ipv4Match[2]);
-    if (a === 127 || a === 10 || a === 0) {
-      return true;
+  const a = parts[0] ?? 0;
+  const b = parts[1] ?? 0;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) {
+    return true;
+  }
+  if (a === 100 && b >= 64 && b <= 127) {
+    return true;
+  }
+  if (a === 169 && b === 254) {
+    return true;
+  }
+  if (a === 172 && b >= 16 && b <= 31) {
+    return true;
+  }
+  if (a === 192 && b === 168) {
+    return true;
+  }
+  return false;
+}
+
+function isDisallowedIpv6(address: string): boolean {
+  const lower = address.toLowerCase();
+  if (lower === "::" || lower === "::1") {
+    return true;
+  }
+  if (lower.startsWith("::ffff:")) {
+    const mapped = lower.slice("::ffff:".length);
+    if (isIP(mapped) === 4) {
+      return isDisallowedIpv4(mapped);
     }
-    if (a === 169 && b === 254) {
-      return true;
+    const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
+    if (hexMatch) {
+      const hi = Number.parseInt(hexMatch[1] ?? "0", 16);
+      const lo = Number.parseInt(hexMatch[2] ?? "0", 16);
+      const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isDisallowedIpv4(ipv4);
     }
-    if (a === 172 && b >= 16 && b <= 31) {
-      return true;
-    }
-    if (a === 192 && b === 168) {
+    return true;
+  }
+  const firstHextet = lower.split(":")[0] ?? "";
+  if (/^[0-9a-f]{1,4}$/.test(firstHextet)) {
+    const value = Number.parseInt(firstHextet, 16);
+    // Unique local fc00::/7 (0xfc00..0xfdff) and link-local fe80::/10 (0xfe80..0xfebf)
+    if ((value & 0xfe00) === 0xfc00 || (value & 0xffc0) === 0xfe80) {
       return true;
     }
   }
-  return lower.startsWith("fc") || lower.startsWith("fd");
+  return false;
+}
+
+export function isDisallowedDocumentHost(hostname: string): boolean {
+  const trimmed = hostname.trim().toLowerCase();
+  if (!trimmed) {
+    return true;
+  }
+  const unwrapped =
+    trimmed.startsWith("[") && trimmed.endsWith("]")
+      ? trimmed.slice(1, -1)
+      : trimmed;
+
+  if (
+    unwrapped === "localhost" ||
+    unwrapped.endsWith(".localhost") ||
+    unwrapped.endsWith(".local")
+  ) {
+    return true;
+  }
+
+  const ipVersion = isIP(unwrapped);
+  if (ipVersion === 4) {
+    return isDisallowedIpv4(unwrapped);
+  }
+  if (ipVersion === 6) {
+    return isDisallowedIpv6(unwrapped);
+  }
+  return false;
 }
 
 function tryParseUrl(value: string): URL | null {
@@ -72,7 +137,7 @@ function assertSafeDocumentUrl(rawUrl: string, apiBaseUrl: string): URL {
     );
   }
 
-  if (isPrivateOrLoopbackHost(parsed.hostname) && !sameHostAsConfiguredBase) {
+  if (isDisallowedDocumentHost(parsed.hostname) && !sameHostAsConfiguredBase) {
     throw new ErliApiError(
       "downloadDocumentPdf",
       400,
@@ -164,6 +229,7 @@ export class ErliShippingClient {
     );
 
     const errors: string[] = [];
+    const createdIds: number[] = [];
     for (const parcel of parcels) {
       if (parcel.errors && parcel.errors.length > 0) {
         for (const err of parcel.errors) {
@@ -171,10 +237,21 @@ export class ErliShippingClient {
         }
       } else if (typeof parcel.id !== "number") {
         errors.push("Erli did not return a parcel ID for a created shipment.");
+      } else {
+        createdIds.push(parcel.id);
       }
     }
 
     if (errors.length > 0) {
+      if (createdIds.length > 0) {
+        for (const parcelId of createdIds) {
+          try {
+            await this.cancelParcel(String(parcelId));
+          } catch {
+            // Best-effort cleanup of partially created parcels in a failed batch.
+          }
+        }
+      }
       throw new ErliApiError(
         "createParcels",
         422,
@@ -243,21 +320,72 @@ export class ErliShippingClient {
   }
 
   async downloadDocumentPdf(rawUrl: string): Promise<Buffer> {
-    const safeUrl = assertSafeDocumentUrl(rawUrl, this.base.baseUrl);
     const baseUrl = tryParseUrl(this.base.baseUrl);
-    const sameOriginAsApi =
-      baseUrl !== null && safeUrl.origin === baseUrl.origin;
-    const response = sameOriginAsApi
-      ? await this.base.fetch(safeUrl, {
-          method: "GET",
-          headers: { Accept: "application/pdf" },
-        })
-      : await this.rawFetcher(safeUrl, {
-          method: "GET",
-          headers: { Accept: "application/pdf" },
-        });
-    await throwIfErliErrorResponse(response, "downloadDocumentPdf");
-    const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    let currentUrl = assertSafeDocumentUrl(rawUrl, this.base.baseUrl);
+
+    for (
+      let redirects = 0;
+      redirects <= MAX_DOCUMENT_REDIRECTS;
+      redirects += 1
+    ) {
+      const sameOriginAsApi =
+        baseUrl !== null && currentUrl.origin === baseUrl.origin;
+      const controller = new AbortController();
+      const timeout = setTimeout(
+        () => controller.abort(),
+        DOCUMENT_DOWNLOAD_TIMEOUT_MS,
+      );
+      try {
+        const response = sameOriginAsApi
+          ? await this.base.fetch(currentUrl, {
+              method: "GET",
+              headers: { Accept: "application/pdf" },
+              redirect: "manual",
+              signal: controller.signal,
+            })
+          : await this.rawFetcher(currentUrl, {
+              method: "GET",
+              headers: { Accept: "application/pdf" },
+              redirect: "manual",
+              signal: controller.signal,
+            });
+
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get("location")?.trim();
+          if (!location) {
+            throw new ErliApiError(
+              "downloadDocumentPdf",
+              502,
+              "Bad Gateway",
+              "Erli document redirect response is missing a Location header.",
+            );
+          }
+          if (redirects === MAX_DOCUMENT_REDIRECTS) {
+            throw new ErliApiError(
+              "downloadDocumentPdf",
+              502,
+              "Bad Gateway",
+              "Erli document download exceeded maximum redirect limit.",
+            );
+          }
+          const nextTarget = new URL(location, currentUrl).toString();
+          currentUrl = assertSafeDocumentUrl(nextTarget, this.base.baseUrl);
+          continue;
+        }
+
+        await throwIfErliErrorResponse(response, "downloadDocumentPdf");
+        const arrayBuffer = await response.arrayBuffer();
+        return Buffer.from(arrayBuffer);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    throw new ErliApiError(
+      "downloadDocumentPdf",
+      502,
+      "Bad Gateway",
+      "Erli document download exceeded maximum redirect limit.",
+    );
   }
 }

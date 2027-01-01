@@ -95,14 +95,19 @@ export async function cancelOrderShipment(
       : [shipmentRow.externalShipmentId];
 
   if (isBoundCourierShipmentSource(source)) {
+    const savedMarketplaceId =
+      source === "ERLI_SHIPPING" &&
+      shipmentRow.metadata.linkedMarketplaceIntegrationId?.trim()
+        ? shipmentRow.metadata.linkedMarketplaceIntegrationId.trim()
+        : undefined;
     const { decryptedCredentials: decrypted, courierAdapter } =
       await resolveWzaContextByIntegrationId({
         db,
         getVault,
         registry,
         accountId: auth.accountId,
-        integrationId: shipmentRow.integrationId,
-        mode: "wza",
+        integrationId: savedMarketplaceId ?? shipmentRow.integrationId,
+        mode: savedMarketplaceId ? "marketplace" : "wza",
         allowInactiveCourier: true,
         env: deps.env,
       });

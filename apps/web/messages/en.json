@@ -905,7 +905,7 @@
       },
       "erliAdditionalInformationTemplate": {
         "label": "Note Printed on Label",
-        "description": "Optional note printed on shipping labels. Use {{orderNumber}} to insert the order number."
+        "description": "Optional note printed on shipping labels. Use '{{orderNumber}}' to insert the order number."
       },
       "clientId": {
         "label": "Client ID",

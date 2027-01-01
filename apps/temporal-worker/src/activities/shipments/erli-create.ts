@@ -135,9 +135,15 @@ export async function tryReuseExistingErliShipment(params: {
       throw err;
     }
     if (err instanceof IntegrationAuthorizationError) {
-      return null;
+      if (params.input.courierIntegrationId) {
+        return null;
+      }
+      throw ApplicationFailure.nonRetryable(
+        "Erli integration lacks permission to inspect existing parcels. Check your API key in Integrations.",
+        "ErliAuthorizationError",
+      );
     }
-    return null;
+    throw err;
   }
 }
 

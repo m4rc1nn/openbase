@@ -155,6 +155,9 @@ describe("Erli Plugin, Webhooks & MarketplaceExtras", () => {
       supportsMultiPackage: true,
     });
     expect(
+      shippingPlugin?.manifest.fields.some((f) => f.key === "sandbox"),
+    ).toBe(false);
+    expect(
       shippingPlugin?.validateCredentials({ mode: "LINKED_MARKETPLACE" }).valid,
     ).toBe(true);
     expect(

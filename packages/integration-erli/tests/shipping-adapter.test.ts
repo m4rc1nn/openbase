@@ -13,6 +13,11 @@ import {
   parseErliParcelStatus,
   type ErliParcel,
 } from "../src/schemas/shipping";
+import {
+  ErliShippingClient,
+  isDisallowedDocumentHost,
+} from "../src/client/shipping-client";
+import { ErliBaseClient } from "../src/client/base-client";
 import { ErliShippingCourierAdapter } from "../src/shipping-adapter";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -386,6 +391,178 @@ describe("ErliShippingCourierAdapter", () => {
       "DELETE https://erli.pl/svc/shop-api/shipping/parcels/501",
     );
     adapter.destroy();
+  });
+
+  it("classifies private/loopback/IPv6-mapped hosts and blocks unsafe redirects while attaching an abort signal", async () => {
+    expect(isDisallowedDocumentHost("[fc00::1]")).toBe(true);
+    expect(isDisallowedDocumentHost("[fd12:3456::1]")).toBe(true);
+    expect(isDisallowedDocumentHost("[fe80::1]")).toBe(true);
+    expect(isDisallowedDocumentHost("[::1]")).toBe(true);
+    expect(isDisallowedDocumentHost("[::ffff:127.0.0.1]")).toBe(true);
+    expect(isDisallowedDocumentHost("[::ffff:7f00:1]")).toBe(true);
+    expect(isDisallowedDocumentHost("100.64.0.1")).toBe(true);
+    expect(isDisallowedDocumentHost("sub.localhost")).toBe(true);
+    expect(isDisallowedDocumentHost("cdn.erli.pl")).toBe(false);
+    expect(isDisallowedDocumentHost("203.0.113.10")).toBe(false);
+
+    let capturedSignal: AbortSignal | null | undefined;
+    let capturedRedirect: RequestRedirect | undefined;
+    const redirectFetcher = vi.fn<typeof fetch>(async (input, init) => {
+      capturedSignal = init?.signal;
+      capturedRedirect = init?.redirect;
+      const url = String(input);
+      if (url === "https://cdn.erli-labels.example/start.pdf") {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://127.0.0.1/internal" },
+        });
+      }
+      return pdfResponse();
+    });
+    const base = new ErliBaseClient({
+      apiKey: "secret",
+      fetcher: redirectFetcher,
+    });
+    const client = new ErliShippingClient(base, { fetcher: redirectFetcher });
+    await expect(
+      client.downloadDocumentPdf("https://cdn.erli-labels.example/start.pdf"),
+    ).rejects.toThrow(/disallowed host/i);
+    expect(capturedRedirect).toBe("manual");
+    expect(capturedSignal).toBeDefined();
+    base.destroy();
+  });
+
+  it("rejects out-of-range dimensions/weight, cancels partial batch creations, preserves primary tracking, and requires all parcel labels", async () => {
+    const adapter = new ErliShippingCourierAdapter({
+      fetcher: vi.fn<typeof fetch>(),
+    });
+    await expect(
+      adapter.createBoundShipments(
+        { apiKey: "k" },
+        {
+          externalOrderId: "260101x1",
+          deliveryMethodId: "erliPaczkomat",
+          packages: [
+            {
+              weightKg: 1,
+              dimensions: { lengthCm: 250, widthCm: 10, heightCm: 10 },
+            },
+          ],
+        },
+      ),
+    ).rejects.toThrow(/outside Erli limits/i);
+
+    await expect(
+      adapter.createBoundShipments(
+        { apiKey: "k" },
+        {
+          externalOrderId: "260101x1",
+          deliveryMethodId: "erliPaczkomat",
+          packages: [{ weightKg: 800 }],
+        },
+      ),
+    ).rejects.toThrow(/outside Erli limits/i);
+    adapter.destroy();
+
+    const deletedUrls: string[] = [];
+    const partialBatchFetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/shipping/parcels/") && init?.method === "POST") {
+        return jsonResponse([
+          makeParcel({ id: 901 }),
+          makeParcel({
+            id: null,
+            errors: [{ errorCode: 1211, errorMessage: "Too heavy" }],
+          }),
+        ]);
+      }
+      if (init?.method === "DELETE") {
+        deletedUrls.push(url);
+        return jsonResponse(makeParcel({ id: 901, status: "canceled" }));
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const partialAdapter = new ErliShippingCourierAdapter({
+      fetcher: partialBatchFetcher,
+      pollAttempts: 1,
+      pollDelayMs: 0,
+    });
+    await expect(
+      partialAdapter.createBoundShipments(
+        { apiKey: "k" },
+        {
+          externalOrderId: "260101x1",
+          deliveryMethodId: "erliPaczkomat",
+          packages: [{ weightKg: 1 }, { weightKg: 2 }],
+        },
+      ),
+    ).rejects.toThrow(/weight or dimensions/i);
+    expect(deletedUrls).toEqual([
+      "https://erli.pl/svc/shop-api/shipping/parcels/901",
+    ]);
+    partialAdapter.destroy();
+
+    // Secondary parcel has tracking, primary does not -> must return PENDING, and poll failure must not throw.
+    const pollFailFetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/shipping/parcels/") && init?.method === "POST") {
+        return jsonResponse([
+          makeParcel({ id: 1001, trackingNumber: null }),
+          makeParcel({ id: 1002, trackingNumber: "TRK-OTHER-PARCEL" }),
+        ]);
+      }
+      if (url.endsWith("/shipping/parcels/_search")) {
+        return new Response("gateway error", { status: 502 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const pollFailAdapter = new ErliShippingCourierAdapter({
+      fetcher: pollFailFetcher,
+      pollAttempts: 2,
+      pollDelayMs: 0,
+    });
+    const created = await pollFailAdapter.createBoundShipments(
+      { apiKey: "k" },
+      {
+        externalOrderId: "260101x1",
+        deliveryMethodId: "erliPaczkomat",
+        packages: [{ weightKg: 1 }, { weightKg: 1 }],
+      },
+    );
+    expect(created.shipmentId).toBe("1001");
+    expect(created.trackingNumber).toBe("PENDING");
+    pollFailAdapter.destroy();
+
+    // Partial waybills (only 1 of 2 parcels ready) -> IntegrationNotFoundError.
+    const partialLabelsFetcher = vi.fn<typeof fetch>(async () =>
+      jsonResponse([
+        makeParcel({
+          id: 1001,
+          shipping: {
+            typeId: "erliPaczkomat",
+            registeredAt: "2027-01-01T10:00:00.000Z",
+            waybills: ["https://cdn.erli-labels.example/1001.pdf"],
+          },
+        }),
+        makeParcel({
+          id: 1002,
+          shipping: {
+            typeId: "erliPaczkomat",
+            registeredAt: "2027-01-01T10:00:00.000Z",
+          },
+        }),
+      ]),
+    );
+    const partialLabelsAdapter = new ErliShippingCourierAdapter({
+      fetcher: partialLabelsFetcher,
+    });
+    await expect(
+      partialLabelsAdapter.downloadLabelBuffers({ apiKey: "k" }, [
+        "1001",
+        "1002",
+      ]),
+    ).rejects.toBeInstanceOf(IntegrationNotFoundError);
+    partialLabelsAdapter.destroy();
   });
 
   it("filters out canceled and error parcels in ErliMarketplaceAdapter.getExistingOrderShipments", async () => {

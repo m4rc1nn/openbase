@@ -73,14 +73,20 @@ export async function fetchLiveShipmentLabel(params: {
       parsedMeta.createdShipmentIds.length > 0
         ? parsedMeta.createdShipmentIds
         : [shipmentRow.externalShipmentId];
+    const savedMarketplaceId =
+      shipmentRow.metadata.linkedMarketplaceIntegrationId?.trim() || undefined;
     const { decryptedCredentials, courierAdapter, courierExtras } =
       await resolveWzaContextByIntegrationId({
         db,
         getVault,
         registry,
         accountId,
-        integrationId: shipmentRow.integrationId,
-        mode: isBoundCourierShipmentSource(source) ? "wza" : "marketplace",
+        integrationId: savedMarketplaceId ?? shipmentRow.integrationId,
+        mode: savedMarketplaceId
+          ? "marketplace"
+          : isBoundCourierShipmentSource(source)
+            ? "wza"
+            : "marketplace",
         allowInactiveCourier: true,
         env,
       });

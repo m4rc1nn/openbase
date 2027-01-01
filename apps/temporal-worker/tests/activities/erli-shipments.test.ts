@@ -112,14 +112,25 @@ function makeDb(rowsBySelect: unknown[][]): {
       }),
     })),
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
+      let txSelectIdx = 0;
       const tx = {
         select: vi.fn(() => {
+          const rows =
+            txSelectIdx++ === 0
+              ? [{ id: ORDER_ID, status: OrderStatus.DISPATCHED }]
+              : [
+                  {
+                    id: "ship-row-1",
+                    status: "DELIVERED",
+                    cancelledAt: null,
+                  },
+                ];
           const chain: Record<string, unknown> = {};
-          const resolved = Promise.resolve([]);
+          const resolved = Promise.resolve(rows);
           chain["from"] = vi.fn(() => chain);
           chain["where"] = vi.fn(() => chain);
           chain["for"] = vi.fn(() => chain);
-          chain["limit"] = vi.fn(async () => []);
+          chain["limit"] = vi.fn(async () => rows);
           chain["then"] = resolved.then.bind(resolved);
           return chain;
         }),
@@ -487,6 +498,8 @@ describe("Temporal ERLI_SHIPPING & ERLI_EXISTING activities", () => {
     );
 
     expect(result.checkedShipments).toBe(1);
+    expect(result.updatedShipments).toBe(1);
+    expect(result.deliveredOrders).toBe(1);
     expect(
       updatedSets.some(
         (s) =>
@@ -496,6 +509,139 @@ describe("Temporal ERLI_SHIPPING & ERLI_EXISTING activities", () => {
           (s as { trackingNumber: string }).trackingNumber === "TRK-BACKFILLED",
       ),
     ).toBe(true);
-    expect(OrderStatus.DISPATCHED).toBe("DISPATCHED");
+    expect(
+      updatedSets.some(
+        (s) =>
+          typeof s === "object" &&
+          s !== null &&
+          "status" in s &&
+          (s as { status: string }).status === "DELIVERED",
+      ),
+    ).toBe(true);
+  });
+
+  it("propagates transient 5xx failures from existing-parcel lookup so Temporal retries", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => {
+      return new Response("upstream error", { status: 503 });
+    });
+    const registry = new IntegrationRegistry();
+    registerErliPlugins(registry, { fetcher });
+
+    const { db } = makeDb([
+      [makeOrder("erliPaczkomat")],
+      [],
+      [],
+      [makeErliMarketplace()],
+    ]);
+
+    await expect(
+      createCourierShipment(
+        { db, vault: VAULT, registry },
+        {
+          orderId: ORDER_ID,
+          idempotencyKey: "idem-retry",
+          dimensions: {
+            lengthMm: 200,
+            widthMm: 150,
+            heightMm: 100,
+            weightKg: 1.5,
+          },
+        },
+      ),
+    ).rejects.toThrow(/503/);
+  });
+
+  it("waits until all multi-parcel Erli items are delivered and backfills tracking even when status stays IN_TRANSIT", async () => {
+    const fetcher = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify([
+            {
+              id: 777,
+              type: "internal",
+              orderId: "260101x5555",
+              dimensions: {
+                width: 100,
+                height: 100,
+                length: 100,
+                weight: 1000,
+              },
+              status: "delivered",
+              trackingNumber: "TRK-777-BACKFILL",
+              shipping: { typeId: "erliPaczkomat" },
+              createdAt: "2027-01-01T10:00:00.000Z",
+              updatedAt: "2027-01-02T10:00:00.000Z",
+            },
+            {
+              id: 778,
+              type: "internal",
+              orderId: "260101x5555",
+              dimensions: {
+                width: 100,
+                height: 100,
+                length: 100,
+                weight: 1000,
+              },
+              status: "onTheWay",
+              trackingNumber: "TRK-778",
+              shipping: { typeId: "erliPaczkomat" },
+              createdAt: "2027-01-01T10:00:00.000Z",
+              updatedAt: "2027-01-02T10:00:00.000Z",
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+    const registry = new IntegrationRegistry();
+    registerErliPlugins(registry, { fetcher });
+
+    const { db, updatedSets } = makeDb([
+      [
+        {
+          id: "ship-row-1",
+          accountId: ACCOUNT_ID,
+          orderId: ORDER_ID,
+          integrationId: ERLI_SHIP_ID,
+          externalShipmentId: "777",
+          carrier: "INPOST",
+          trackingNumber: "PENDING",
+          status: "IN_TRANSIT",
+          metadata: {
+            source: "ERLI_SHIPPING",
+            createdShipmentIds: ["777", "778"],
+          },
+          orderIntegrationId: ERLI_MP_ID,
+        },
+      ],
+      [makeErliShipping(), makeErliMarketplace()],
+    ]);
+
+    const result = await syncCarrierTrackingBatch(
+      { db, vault: VAULT, registry },
+      { accountId: ACCOUNT_ID },
+    );
+
+    expect(result.checkedShipments).toBe(1);
+    expect(result.deliveredOrders).toBe(0);
+    expect(
+      updatedSets.some(
+        (s) =>
+          typeof s === "object" &&
+          s !== null &&
+          "trackingNumber" in s &&
+          (s as { trackingNumber: string }).trackingNumber ===
+            "TRK-777-BACKFILL",
+      ),
+    ).toBe(true);
+    expect(
+      updatedSets.some(
+        (s) =>
+          typeof s === "object" &&
+          s !== null &&
+          "status" in s &&
+          (s as { status: string }).status === "DELIVERED",
+      ),
+    ).toBe(false);
   });
 });

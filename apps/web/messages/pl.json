@@ -905,7 +905,7 @@
       },
       "erliAdditionalInformationTemplate": {
         "label": "Notatka na etykiecie",
-        "description": "Opcjonalna notatka drukowana na etykiecie przesyłki. Możesz użyć {{orderNumber}}, aby wstawić numer zamówienia."
+        "description": "Opcjonalna notatka drukowana na etykiecie przesyłki. Możesz użyć '{{orderNumber}}', aby wstawić numer zamówienia."
       },
       "clientId": {
         "label": "Client ID",

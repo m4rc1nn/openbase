@@ -266,7 +266,7 @@ export async function syncCarrierTrackingBatch(
   const trackingOutcomeByShipmentId = new Map<
     string,
     {
-      readonly nextStatus: SyncableShipmentStatus;
+      readonly nextStatus: SyncableShipmentStatus | null;
       readonly trackingCode: string;
       readonly isDelivered: boolean;
       readonly backfilledTrackingNumber?: string;
@@ -303,68 +303,102 @@ export async function syncCarrierTrackingBatch(
           continue;
         }
 
-        const rowChunks = chunkArray(group.rows, 50);
-        for (const chunk of rowChunks) {
-          const parcelIds = [
-            ...new Set(chunk.map((r) => r.externalShipmentId)),
+        const rowParcelIds = new Map<string, readonly string[]>();
+        const allUniqueParcelIds = new Set<string>();
+        for (const row of group.rows) {
+          const parsedMeta = parseShipmentMetadata(row.metadata);
+          const ids = [
+            ...new Set(
+              parsedMeta.createdShipmentIds.length > 0
+                ? parsedMeta.createdShipmentIds
+                : [row.externalShipmentId],
+            ),
           ];
-          checkedShipments += chunk.length;
+          rowParcelIds.set(row.id, ids);
+          for (const id of ids) {
+            allUniqueParcelIds.add(id);
+          }
+        }
+
+        const idChunks = chunkArray([...allUniqueParcelIds], 50);
+        const byParcelId = new Map<
+          string,
+          {
+            readonly shipmentId: string;
+            readonly trackingNumber: string | null;
+            readonly status: string;
+            readonly isDelivered: boolean;
+          }
+        >();
+        let groupFailed = false;
+
+        for (const idChunk of idChunks) {
           try {
             const items = await withFreshIntegrationCredentials(
               db,
               vault,
               marketplaceIntegration,
-              (decrypted) => getBatchParcelTracking(decrypted, parcelIds),
+              (decrypted) => getBatchParcelTracking(decrypted, idChunk),
             );
-            const byParcelId = new Map(
-              items.map((item) => [item.shipmentId, item]),
-            );
-            for (const row of chunk) {
-              const entry = byParcelId.get(row.externalShipmentId);
-              if (!entry) {
-                continue;
-              }
-              const mapped = mapCarrierTrackingToShipmentStatus(
-                entry.status,
-                entry.isDelivered,
-              );
-              const backfilled =
-                row.trackingNumber === "PENDING" &&
-                entry.trackingNumber &&
-                entry.trackingNumber.trim().length > 0
-                  ? entry.trackingNumber.trim()
-                  : undefined;
-              if (mapped) {
-                trackingOutcomeByShipmentId.set(row.id, {
-                  nextStatus: mapped,
-                  trackingCode: entry.status,
-                  isDelivered: entry.isDelivered,
-                  ...(backfilled
-                    ? { backfilledTrackingNumber: backfilled }
-                    : {}),
-                });
-              } else if (backfilled) {
-                await db
-                  .update(shipments)
-                  .set({ trackingNumber: backfilled, updatedAt: new Date() })
-                  .where(
-                    and(
-                      eq(shipments.id, row.id),
-                      eq(shipments.accountId, row.accountId),
-                    ),
-                  );
-              }
+            for (const item of items) {
+              byParcelId.set(item.shipmentId, item);
             }
           } catch (err) {
-            errors += chunk.length;
+            groupFailed = true;
+            errors += group.rows.length;
             logger.warn(
               {
                 err,
                 marketplaceIntegrationId: group.marketplaceIntegrationId,
-                parcelCount: parcelIds.length,
+                parcelCount: idChunk.length,
               },
               "Failed to fetch Erli parcel tracking batch",
             );
+            break;
+          }
+        }
+
+        if (groupFailed) {
+          continue;
+        }
+
+        for (const row of group.rows) {
+          checkedShipments += 1;
+          const ids = rowParcelIds.get(row.id) ?? [row.externalShipmentId];
+          const primaryEntry = byParcelId.get(row.externalShipmentId);
+          const allDelivered =
+            ids.length > 0 &&
+            ids.every((id) => byParcelId.get(id)?.isDelivered === true);
+          const anyInTransit =
+            !allDelivered &&
+            ids.some((id) => {
+              const entry = byParcelId.get(id);
+              return (
+                entry?.status === "IN_TRANSIT" || entry?.isDelivered === true
+              );
+            });
+          const aggregatedCode = allDelivered
+            ? "DELIVERED"
+            : anyInTransit
+              ? "IN_TRANSIT"
+              : (primaryEntry?.status ?? "");
+          const mapped = aggregatedCode
+            ? mapCarrierTrackingToShipmentStatus(aggregatedCode, allDelivered)
+            : null;
+          const backfilled =
+            row.trackingNumber === "PENDING" &&
+            primaryEntry?.trackingNumber &&
+            primaryEntry.trackingNumber.trim().length > 0
+              ? primaryEntry.trackingNumber.trim()
+              : undefined;
+
+          if (mapped || backfilled) {
+            trackingOutcomeByShipmentId.set(row.id, {
+              nextStatus: mapped,
+              trackingCode: aggregatedCode || row.status,
+              isDelivered: allDelivered,
+              ...(backfilled ? { backfilledTrackingNumber: backfilled } : {}),
+            });
           }
         }
       }
@@ -500,6 +534,7 @@ export async function syncCarrierTrackingBatch(
   const rowsToUpdate = activeRows.filter((row) => {
     const outcome = trackingOutcomeByShipmentId.get(row.id);
     if (!outcome) return false;
+    if (outcome.backfilledTrackingNumber) return true;
     if (row.status === "DELIVERED") return false;
     if (row.status === "IN_TRANSIT" && outcome.nextStatus === "IN_TRANSIT") {
       return false;

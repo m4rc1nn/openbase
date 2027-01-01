@@ -93,10 +93,12 @@ export async function cancelCourierShipment(
         targetShipmentIds.length > 0
           ? and(
               eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
               inArray(shipments.externalShipmentId, targetShipmentIds),
             )
           : and(
               eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
               eq(shipments.idempotencyKey, input.dispatchIdempotencyKey ?? ""),
             );
 
@@ -238,10 +240,12 @@ export async function cancelCourierShipment(
         targetShipmentIds.length > 0
           ? and(
               eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
               inArray(shipments.externalShipmentId, targetShipmentIds),
             )
           : and(
               eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
               eq(shipments.idempotencyKey, input.dispatchIdempotencyKey ?? ""),
             );
 
@@ -317,6 +321,7 @@ export async function cancelCourierShipment(
         .where(
           and(
             eq(shipments.accountId, order.accountId),
+            eq(shipments.orderId, order.id),
             inArray(shipments.externalShipmentId, targetShipmentIds),
           ),
         );
