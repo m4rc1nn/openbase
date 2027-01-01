@@ -134,9 +134,6 @@ export function MarketplaceOffersTable({
                   <span className="truncate font-medium">
                     {offer.integrationName}
                   </span>
-                  <span translate="no" className="shrink-0 font-mono">
-                    #{offer.externalOfferId}
-                  </span>
                   {offer.externalSku ? (
                     <span translate="no" className="truncate font-mono">
                       SKU: {offer.externalSku}

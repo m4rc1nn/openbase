@@ -206,13 +206,14 @@ export function OfferMobileCards({
                     </div>
                   )
                 ) : null}
-                <div
-                  translate="no"
-                  className="break-all font-mono text-[11px] text-muted-foreground"
-                >
-                  ID: {offer.externalOfferId}
-                  {offer.externalSku ? ` · ${offer.externalSku}` : ""}
-                </div>
+                {offer.externalSku ? (
+                  <div
+                    translate="no"
+                    className="break-all font-mono text-[11px] text-muted-foreground"
+                  >
+                    SKU: {offer.externalSku}
+                  </div>
+                ) : null}
 
                 {linked && linkedHref ? (
                   <Link
