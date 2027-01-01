@@ -1,5 +1,8 @@
 import { ApplicationFailure } from "@temporalio/activity";
-import { OrderStatus } from "@openbase/contracts";
+import {
+  OrderStatus,
+  isMarketplaceManagedShipmentSource,
+} from "@openbase/contracts";
 import {
   and,
   auditLogs,
@@ -133,9 +136,9 @@ export async function updateMarketplaceFulfillment(
     );
   }
 
-  const shouldAttachTracking =
-    input.shipmentSource !== "ALLEGRO_WZA" &&
-    input.shipmentSource !== "ALLEGRO_EXISTING";
+  const shouldAttachTracking = !isMarketplaceManagedShipmentSource(
+    input.shipmentSource,
+  );
 
   await withFreshIntegrationCredentials(db, vault, integration, (decrypted) =>
     adapter.updateOrderStatus(

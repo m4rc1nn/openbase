@@ -54,6 +54,7 @@ export const importRuns = pgTable(
     failedOffers: integer("failed_offers").default(0).notNull(),
     conflictCount: integer("conflict_count").default(0).notNull(),
     lastProcessedOffset: integer("last_processed_offset").default(0).notNull(),
+    lastProcessedCursor: text("last_processed_cursor"),
     conflicts: jsonb("conflicts")
       .$type<ImportRunConflict[]>()
       .default([])

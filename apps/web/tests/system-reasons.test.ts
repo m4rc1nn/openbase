@@ -45,6 +45,18 @@ describe("system reason localization", () => {
       ),
     ).toBe("Stan początkowy pobrany z oferty 7782653108");
     expect(
+      formatInventoryMovementReason(
+        "Initial stock imported from Erli offer EXT-101",
+        tPl,
+      ),
+    ).toBe("Stan początkowy pobrany z oferty Erli EXT-101");
+    expect(
+      formatInventoryMovementReason(
+        "Initial stock imported from Erli offer EXT-101",
+        tEn,
+      ),
+    ).toBe("Initial stock imported from Erli offer EXT-101");
+    expect(
       formatInventoryMovementReason("Opening balance on product creation", tPl),
     ).toBe("Stan początkowy przy tworzeniu produktu");
     expect(formatInventoryMovementReason("Spreadsheet bulk edit", tPl)).toBe(

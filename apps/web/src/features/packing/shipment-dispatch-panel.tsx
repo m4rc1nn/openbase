@@ -109,9 +109,17 @@ export function ShipmentDispatchPanel({
   const orderIntegration = allIntegrations.find(
     (item) => item.id === detail.order.integrationId,
   );
+  const orderDeliveryMethodId =
+    detail.order.metadata &&
+    typeof detail.order.metadata === "object" &&
+    "deliveryMethodId" in detail.order.metadata &&
+    typeof detail.order.metadata["deliveryMethodId"] === "string"
+      ? detail.order.metadata["deliveryMethodId"]
+      : null;
   const eligibility = resolveEligibleCouriersForOrder({
     orderIntegration,
     orderIntegrationId: detail.order.integrationId,
+    deliveryMethodId: orderDeliveryMethodId,
     couriers: allIntegrations,
   });
   const activeCouriers = eligibility.eligibleCouriers;

@@ -1,6 +1,7 @@
 import pino from "pino";
 import { ApplicationFailure } from "@temporalio/activity";
 import {
+  CoreIntegrationProvider,
   OrderStatus,
   parseShipmentMetadata,
   readLinkedMarketplaceIntegrationId,
@@ -39,11 +40,27 @@ interface ActiveShipmentRow {
   readonly accountId: string;
   readonly orderId: string;
   readonly integrationId: string;
+  readonly externalShipmentId: string;
   readonly carrier: string;
   readonly trackingNumber: string;
   readonly status: "CREATED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED";
   readonly metadata: ShipmentMetadata;
   readonly orderIntegrationId: string;
+}
+
+function isErliParcelTrackedShipment(
+  row: ActiveShipmentRow,
+  integrationProvider: string | undefined,
+): boolean {
+  const provider = integrationProvider?.trim().toUpperCase();
+  if (
+    provider === CoreIntegrationProvider.ERLI ||
+    provider === CoreIntegrationProvider.ERLI_SHIPPING
+  ) {
+    return true;
+  }
+  const { source } = parseShipmentMetadata(row.metadata);
+  return source === "ERLI_SHIPPING" || source === "ERLI_EXISTING";
 }
 
 function isMarketplaceCarrierTrackedShipment(
@@ -122,6 +139,7 @@ export async function syncCarrierTrackingBatch(
       accountId: shipments.accountId,
       orderId: shipments.orderId,
       integrationId: shipments.integrationId,
+      externalShipmentId: shipments.externalShipmentId,
       carrier: shipments.carrier,
       trackingNumber: shipments.trackingNumber,
       status: shipments.status,
@@ -178,6 +196,14 @@ export async function syncCarrierTrackingBatch(
       rows: ActiveShipmentRow[];
     }
   >();
+  const erliGroups = new Map<
+    string,
+    {
+      accountId: string;
+      marketplaceIntegrationId: string;
+      rows: ActiveShipmentRow[];
+    }
+  >();
   const directRows: ActiveShipmentRow[] = [];
 
   for (const row of activeRows) {
@@ -197,7 +223,22 @@ export async function syncCarrierTrackingBatch(
       continue;
     }
 
-    if (
+    if (isErliParcelTrackedShipment(row, shipmentIntegration?.provider)) {
+      const marketplaceIntegrationId =
+        shipmentIntegration?.parentIntegrationId?.trim() ||
+        resolveLinkedMarketplaceIntegrationId(row, shipmentIntegration?.config);
+      const groupKey = `${row.accountId}::${marketplaceIntegrationId}`;
+      const existingGroup = erliGroups.get(groupKey);
+      if (existingGroup) {
+        existingGroup.rows.push(row);
+      } else {
+        erliGroups.set(groupKey, {
+          accountId: row.accountId,
+          marketplaceIntegrationId,
+          rows: [row],
+        });
+      }
+    } else if (
       isMarketplaceCarrierTrackedShipment(row, shipmentIntegration?.provider)
     ) {
       const marketplaceIntegrationId = resolveLinkedMarketplaceIntegrationId(
@@ -225,13 +266,144 @@ export async function syncCarrierTrackingBatch(
   const trackingOutcomeByShipmentId = new Map<
     string,
     {
-      readonly nextStatus: SyncableShipmentStatus;
+      readonly nextStatus: SyncableShipmentStatus | null;
       readonly trackingCode: string;
       readonly isDelivered: boolean;
+      readonly backfilledTrackingNumber?: string;
     }
   >();
   let checkedShipments = 0;
   let errors = 0;
+
+  if (erliGroups.size > 0) {
+    const erliPlugin = registry.getPlugin(
+      CoreIntegrationProvider.ERLI_SHIPPING,
+    );
+    const getBatchParcelTracking =
+      erliPlugin?.courierExtras?.getBatchParcelTracking;
+    if (!getBatchParcelTracking) {
+      for (const group of erliGroups.values()) {
+        errors += group.rows.length;
+      }
+      logger.warn(
+        "Batch-capable courier plugin 'ERLI_SHIPPING' is not registered; skipping Erli parcel tracking.",
+      );
+    } else {
+      for (const group of erliGroups.values()) {
+        tryHeartbeat({ stage: "erli-parcel-tracking" });
+        const marketplaceIntegration = integrationById.get(
+          group.marketplaceIntegrationId,
+        );
+        if (
+          !marketplaceIntegration ||
+          marketplaceIntegration.accountId !== group.accountId ||
+          marketplaceIntegration.status !== "ACTIVE"
+        ) {
+          errors += group.rows.length;
+          continue;
+        }
+
+        const rowParcelIds = new Map<string, readonly string[]>();
+        const allUniqueParcelIds = new Set<string>();
+        for (const row of group.rows) {
+          const parsedMeta = parseShipmentMetadata(row.metadata);
+          const ids = [
+            ...new Set(
+              parsedMeta.createdShipmentIds.length > 0
+                ? parsedMeta.createdShipmentIds
+                : [row.externalShipmentId],
+            ),
+          ];
+          rowParcelIds.set(row.id, ids);
+          for (const id of ids) {
+            allUniqueParcelIds.add(id);
+          }
+        }
+
+        const idChunks = chunkArray([...allUniqueParcelIds], 50);
+        const byParcelId = new Map<
+          string,
+          {
+            readonly shipmentId: string;
+            readonly trackingNumber: string | null;
+            readonly status: string;
+            readonly isDelivered: boolean;
+          }
+        >();
+        let groupFailed = false;
+
+        for (const idChunk of idChunks) {
+          try {
+            const items = await withFreshIntegrationCredentials(
+              db,
+              vault,
+              marketplaceIntegration,
+              (decrypted) => getBatchParcelTracking(decrypted, idChunk),
+            );
+            for (const item of items) {
+              byParcelId.set(item.shipmentId, item);
+            }
+          } catch (err) {
+            groupFailed = true;
+            errors += group.rows.length;
+            logger.warn(
+              {
+                err,
+                marketplaceIntegrationId: group.marketplaceIntegrationId,
+                parcelCount: idChunk.length,
+              },
+              "Failed to fetch Erli parcel tracking batch",
+            );
+            break;
+          }
+        }
+
+        if (groupFailed) {
+          continue;
+        }
+
+        for (const row of group.rows) {
+          checkedShipments += 1;
+          const ids = rowParcelIds.get(row.id) ?? [row.externalShipmentId];
+          const primaryEntry = byParcelId.get(row.externalShipmentId);
+          const allDelivered =
+            ids.length > 0 &&
+            ids.every((id) => byParcelId.get(id)?.isDelivered === true);
+          const anyInTransit =
+            !allDelivered &&
+            ids.some((id) => {
+              const entry = byParcelId.get(id);
+              return (
+                entry?.status === "IN_TRANSIT" || entry?.isDelivered === true
+              );
+            });
+          const aggregatedCode = allDelivered
+            ? "DELIVERED"
+            : anyInTransit
+              ? "IN_TRANSIT"
+              : (primaryEntry?.status ?? "");
+          const mapped = aggregatedCode
+            ? mapCarrierTrackingToShipmentStatus(aggregatedCode, allDelivered)
+            : null;
+          const backfilled =
+            row.trackingNumber === "PENDING" &&
+            primaryEntry?.trackingNumber &&
+            primaryEntry.trackingNumber.trim().length > 0
+              ? primaryEntry.trackingNumber.trim()
+              : undefined;
+
+          if (mapped || backfilled) {
+            trackingOutcomeByShipmentId.set(row.id, {
+              nextStatus: mapped,
+              trackingCode: aggregatedCode || row.status,
+              isDelivered: allDelivered,
+              ...(backfilled ? { backfilledTrackingNumber: backfilled } : {}),
+            });
+          }
+        }
+      }
+    }
+  }
 
   if (marketplaceGroups.size > 0) {
     const batchAdapter = registry.getCourier("ALLEGRO_WZA");
@@ -362,6 +534,7 @@ export async function syncCarrierTrackingBatch(
   const rowsToUpdate = activeRows.filter((row) => {
     const outcome = trackingOutcomeByShipmentId.get(row.id);
     if (!outcome) return false;
+    if (outcome.backfilledTrackingNumber) return true;
     if (row.status === "DELIVERED") return false;
     if (row.status === "IN_TRANSIT" && outcome.nextStatus === "IN_TRANSIT") {
       return false;
@@ -401,6 +574,21 @@ export async function syncCarrierTrackingBatch(
       for (const row of orderRows) {
         const outcome = trackingOutcomeByShipmentId.get(row.id);
         if (!outcome) continue;
+
+        if (outcome.backfilledTrackingNumber) {
+          await tx
+            .update(shipments)
+            .set({
+              trackingNumber: outcome.backfilledTrackingNumber,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(shipments.id, row.id),
+                eq(shipments.accountId, row.accountId),
+              ),
+            );
+        }
 
         const res = await persistShipmentTrackingProgressInTx(tx, {
           accountId: row.accountId,

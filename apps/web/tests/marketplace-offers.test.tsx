@@ -171,6 +171,11 @@ describe("MarketplaceOffersTable", () => {
     const table = within(screen.getByRole("table"));
     expect(table.getByRole("columnheader", { name: "Product" })).toBeDefined();
 
+    // Subtitle shows integration name and SKU without external offer ID
+    expect(table.getAllByText("Allegro Sandbox").length).toBeGreaterThan(0);
+    expect(table.getAllByText("SKU: SKU-IP17").length).toBeGreaterThan(0);
+    expect(table.queryByText("#7782606620")).toBeNull();
+
     // Linked product cross-links directly to variant workspace URL using variantName only
     const productLink = table.getByRole("link", {
       name: "256GB Silver",
@@ -300,6 +305,9 @@ describe("MarketplaceOffersTable", () => {
     expect(productLink.getAttribute("href")).toBe(
       "/products/prod-1?variantId=var-1",
     );
+    expect(screen.getByText("Allegro Sandbox")).toBeDefined();
+    expect(screen.getByText("SKU: SKU-IP17")).toBeDefined();
+    expect(screen.queryByText(/ID:\s*7782606620/)).toBeNull();
     expect(screen.queryByText("Apple iPhone 17 Pro")).toBeNull();
     expect(screen.queryByText(/Limit:/i)).toBeNull();
     expect(screen.getByText("Technical details")).toBeDefined();

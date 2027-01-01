@@ -38,6 +38,7 @@ openbase/
 │   ├── security/                # CredentialVault (AES-256-GCM), SHA-256 hashing, HMAC webhooks, error sanitization
 │   ├── integrations-core/       # Adapter interfaces, courier capabilities, LRU ClientPool, RateLimiter, Registry
 │   ├── integration-allegro/     # Allegro marketplace & WzA courier connector (orders, inventory, fulfillment)
+│   ├── integration-erli/        # Erli marketplace connector (orders, products, stock sync, external tracking, webhooks)
 │   ├── integration-inpost/      # InPost courier connector (ShipX, Paczkomaty APM, tracking, waybills)
 │   ├── eslint-config/           # Shared ESLint configuration
 │   └── typescript-config/       # Base TypeScript compiler configurations
@@ -183,6 +184,16 @@ Allegro marketplace connector with domain-driven modular architecture:
 - Creates and fetches _Wysyłam z Allegro_ (WzA) shipments and downloads 100x150 mm (`pageSize: "A6"`) PDF labels
 - Updates order fulfillment states (`READY_FOR_SHIPMENT`, `SENT`, `CANCELLED`)
 - Propagates stock inventory quantity adjustments via offer change commands
+
+### `@openbase/integration-erli`
+
+Erli marketplace connector with domain-driven modular architecture:
+
+- Implements `MarketplaceAdapter` (`ERLI`) and `CourierAdapter` (`ERLI_SHIPPING` — _Przesyłki z ERLI_) using `ClientPool` and modular domain clients (`shop`, `orders`, `products`, `fulfillment`, `shipping`)
+- 100% TypeBox schema validation for Erli Shop API orders, products, batch stock updates, native parcels, external shipments, pickup protocols, and Bearer-token webhooks
+- Syncs orders and product catalogs using cursor-based pagination (`POST /orders/_search`, `POST /products/_search`)
+- Propagates stock inventory adjustments via `PATCH /products/batch-update` (configurable `overrideFrozen: ["stock"]`)
+- Creates, cancels, tracks, and streams PDF labels and pickup protocols for _Przesyłki z ERLI_ parcels (`/shipping/parcels/`, `/shipping/pickupProtocols`), reuses pre-existing Erli parcels (`ERLI_EXISTING`), and registers external courier tracking (`POST /shipping/external`) for non-Erli shipments
 
 ### `@openbase/integration-inpost`
 

@@ -20,6 +20,7 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  isBoundCourierShipmentSource,
   parseShipmentMetadata,
   type Address,
   type CreatePickupRequest,
@@ -76,13 +77,15 @@ async function resolveBoundCourierBatchContext(
     }
   }
 
-  const isNative = registry.getPlugin(CoreIntegrationProvider.ALLEGRO_WZA)
-    ?.courierExtras?.isNativeShipmentId;
+  const isAllegroNative = registry.getPlugin(
+    CoreIntegrationProvider.ALLEGRO_WZA,
+  )?.courierExtras?.isNativeShipmentId;
   const matchingRows = Array.from(latestByOrder.values()).filter((row) => {
     const parsedMeta = parseShipmentMetadata(row.metadata);
     return (
-      parsedMeta.source === "ALLEGRO_WZA" ||
-      (isNative ? isNative(row.externalShipmentId) : false)
+      isBoundCourierShipmentSource(parsedMeta.source) ||
+      parsedMeta.source === "ERLI_EXISTING" ||
+      (isAllegroNative ? isAllegroNative(row.externalShipmentId) : false)
     );
   });
 
@@ -92,35 +95,74 @@ async function resolveBoundCourierBatchContext(
     );
   }
 
-  const integrationIds = new Set(matchingRows.map((r) => r.integrationId));
-  if (integrationIds.size > 1) {
-    throw new UnprocessableEntityError(
-      "Selected shipments belong to different courier integrations. Select orders from the same integration.",
-    );
-  }
-
   const firstRow = matchingRows[0];
   if (!firstRow) {
     throw new NotFoundError(
       "No active courier-managed shipments were found for the selected orders.",
     );
   }
-  const integrationId = firstRow.integrationId;
+
+  const contextByKey = new Map<
+    string,
+    Awaited<ReturnType<typeof resolveWzaContextByIntegrationId>>
+  >();
+  let primaryCtx:
+    | Awaited<ReturnType<typeof resolveWzaContextByIntegrationId>>
+    | undefined;
+  let primaryIntegrationId = firstRow.integrationId;
+
+  for (const row of matchingRows) {
+    const meta = row.metadata;
+    const savedMarketplaceId =
+      (meta.source === "ERLI_SHIPPING" || meta.source === "ERLI_EXISTING") &&
+        meta.linkedMarketplaceIntegrationId?.trim()
+        ? meta.linkedMarketplaceIntegrationId.trim()
+        : undefined;
+    const targetIntegrationId = savedMarketplaceId ?? row.integrationId;
+    const mode = savedMarketplaceId ? "marketplace" : "auto";
+    const key = `${mode}:${targetIntegrationId}`;
+
+    let resolved = contextByKey.get(key);
+    if (!resolved) {
+      resolved = await resolveWzaContextByIntegrationId({
+        db,
+        getVault,
+        registry,
+        accountId: auth.accountId,
+        integrationId: targetIntegrationId,
+        mode,
+        allowInactiveCourier: true,
+        env,
+      });
+      contextByKey.set(key, resolved);
+    }
+
+    if (!primaryCtx) {
+      primaryCtx = resolved;
+      primaryIntegrationId = row.integrationId;
+    } else if (
+      resolved.linkedMarketplace.id !== primaryCtx.linkedMarketplace.id ||
+      resolved.courierAdapter.id !== primaryCtx.courierAdapter.id
+    ) {
+      throw new UnprocessableEntityError(
+        "Selected shipments belong to different courier integrations or marketplace accounts. Select orders from the same account.",
+      );
+    }
+  }
+
+  if (!primaryCtx) {
+    throw new NotFoundError(
+      "No active courier-managed shipments were found for the selected orders.",
+    );
+  }
+
   const {
     decryptedCredentials,
     courierExtras,
     defaultPickupAddress,
     senderAddress,
-  } = await resolveWzaContextByIntegrationId({
-    db,
-    getVault,
-    registry,
-    accountId: auth.accountId,
-    integrationId,
-    mode: "auto",
-    allowInactiveCourier: true,
-    env,
-  });
+  } = primaryCtx;
+  const integrationId = primaryIntegrationId;
 
   const isRowNativeId = courierExtras.isNativeShipmentId;
   const shipmentIdSet = new Set<string>();
@@ -214,19 +256,19 @@ export async function getDeliveryProposalsOperation(
     .where(
       courierIntegrationId
         ? and(
-            eq(integrations.id, courierIntegrationId),
-            eq(integrations.accountId, auth.accountId),
-            eq(integrations.type, IntegrationType.COURIER),
-          )
+          eq(integrations.id, courierIntegrationId),
+          eq(integrations.accountId, auth.accountId),
+          eq(integrations.type, IntegrationType.COURIER),
+        )
         : and(
-            eq(integrations.accountId, auth.accountId),
-            eq(integrations.type, IntegrationType.COURIER),
-            eq(integrations.status, IntegrationStatus.ACTIVE),
-            eq(integrations.parentIntegrationId, order.integrationId),
-            ...(proposalProviders.length > 0
-              ? [inArray(integrations.provider, proposalProviders)]
-              : []),
-          ),
+          eq(integrations.accountId, auth.accountId),
+          eq(integrations.type, IntegrationType.COURIER),
+          eq(integrations.status, IntegrationStatus.ACTIVE),
+          eq(integrations.parentIntegrationId, order.integrationId),
+          ...(proposalProviders.length > 0
+            ? [inArray(integrations.provider, proposalProviders)]
+            : []),
+        ),
     )
     .limit(1);
 
@@ -264,6 +306,12 @@ export async function getDeliveryProposalsOperation(
     preloadedIntegration: courierIntegration,
     env,
   });
+
+  if (!courierExtras.getDeliveryProposals) {
+    throw new UnprocessableEntityError(
+      "Selected courier integration does not support delivery proposals.",
+    );
+  }
 
   let proposals;
   try {

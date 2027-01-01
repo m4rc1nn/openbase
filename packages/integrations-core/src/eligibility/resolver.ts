@@ -28,6 +28,7 @@ export interface ResolveEligibleCouriersInput<
 > {
   readonly orderIntegration: EligibilityIntegrationRef | null | undefined;
   readonly orderIntegrationId?: string | null;
+  readonly deliveryMethodId?: string | null;
   readonly couriers: readonly T[];
 }
 
@@ -190,7 +191,15 @@ export function resolveEligibleCouriersForOrder<
   );
 
   const eligibleCouriers = [...boundCouriers, ...independentCouriers];
-  const recommendedCourier = boundCouriers[0] ?? independentCouriers[0] ?? null;
+  const supportedBoundCourier = boundCouriers.find((candidate) => {
+    const descriptor = getCourierProviderDescriptor(candidate.provider);
+    if (!descriptor.isDeliveryMethodSupported) {
+      return true;
+    }
+    return descriptor.isDeliveryMethodSupported(input.deliveryMethodId);
+  });
+  const recommendedCourier =
+    supportedBoundCourier ?? independentCouriers[0] ?? null;
 
   return {
     boundCouriers,

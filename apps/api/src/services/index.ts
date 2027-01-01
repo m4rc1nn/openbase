@@ -1,6 +1,7 @@
 import { parseFeatureFlagsFromEnv } from "@openbase/contracts";
 import { defaultRegistry } from "@openbase/integrations-core";
 import { registerAllegroPlugins } from "@openbase/integration-allegro";
+import { registerErliPlugins } from "@openbase/integration-erli";
 import { registerInPostPlugins } from "@openbase/integration-inpost";
 import type { DbClient } from "@openbase/database";
 import { CredentialVault } from "@openbase/security";
@@ -103,6 +104,9 @@ export function createAppServices(
 
   if (!defaultRegistry.getPlugin("ALLEGRO")) {
     registerAllegroPlugins(defaultRegistry);
+  }
+  if (!defaultRegistry.getPlugin("ERLI")) {
+    registerErliPlugins(defaultRegistry);
   }
   if (!defaultRegistry.getPlugin("INPOST")) {
     registerInPostPlugins(defaultRegistry);

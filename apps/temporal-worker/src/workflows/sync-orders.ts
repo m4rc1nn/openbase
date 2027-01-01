@@ -75,8 +75,6 @@ const CANONICAL_SYNC_ERROR_CODES: Readonly<Record<string, string>> = {
   IntegrationRateLimitError: "INTEGRATION_RATE_LIMIT",
   IntegrationValidationError: "INTEGRATION_VALIDATION_ERROR",
   IntegrationApiError: "INTEGRATION_API_ERROR",
-  AllegroApiError: "INTEGRATION_API_ERROR",
-  InPostApiError: "INTEGRATION_API_ERROR",
   IntegrationError: "INTEGRATION_ERROR",
   INTEGRATION_AUTH_ERROR: "INTEGRATION_AUTH_ERROR",
   INTEGRATION_FORBIDDEN: "INTEGRATION_FORBIDDEN",
@@ -100,7 +98,29 @@ function normalizeSyncErrorCode(rawType: string | undefined): string {
   if (!rawType) {
     return "SYNC_WORKFLOW_ERROR";
   }
-  return CANONICAL_SYNC_ERROR_CODES[rawType] ?? "SYNC_WORKFLOW_ERROR";
+  const direct = CANONICAL_SYNC_ERROR_CODES[rawType];
+  if (direct) {
+    return direct;
+  }
+  if (rawType.endsWith("AuthenticationError")) {
+    return "INTEGRATION_AUTH_ERROR";
+  }
+  if (rawType.endsWith("AuthorizationError")) {
+    return "INTEGRATION_FORBIDDEN";
+  }
+  if (rawType.endsWith("RateLimitError")) {
+    return "INTEGRATION_RATE_LIMIT";
+  }
+  if (rawType.endsWith("ValidationError")) {
+    return "INTEGRATION_VALIDATION_ERROR";
+  }
+  if (rawType.endsWith("NotFoundError")) {
+    return "INTEGRATION_NOT_FOUND";
+  }
+  if (rawType.endsWith("ApiError")) {
+    return "INTEGRATION_API_ERROR";
+  }
+  return "SYNC_WORKFLOW_ERROR";
 }
 
 function extractWorkflowSyncError(err: unknown): {

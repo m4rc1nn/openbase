@@ -46,6 +46,7 @@ export function resolveImportVariantSku(params: {
   externalOfferId: string;
   externalSku: string | null;
   skuMappingPolicy: SkuMappingPolicy;
+  provider?: string;
 }): { sku: string; skuGenerated: boolean } {
   if (
     params.skuMappingPolicy === SkuMappingPolicy.USE_EXTERNAL_ID_AS_SKU &&
@@ -55,8 +56,9 @@ export function resolveImportVariantSku(params: {
     return { sku: params.externalSku.trim(), skuGenerated: false };
   }
 
+  const prefix = params.provider?.trim().toUpperCase() || "ALLEGRO";
   return {
-    sku: `ALLEGRO-OFFER-${params.externalOfferId}`,
+    sku: `${prefix}-OFFER-${params.externalOfferId}`,
     skuGenerated: true,
   };
 }
@@ -71,12 +73,19 @@ export async function persistImportedOfferInTx(
     accountId: string;
     integrationId: string;
     importRunId: string;
+    provider?: string;
     skuMappingPolicy: SkuMappingPolicy;
     offer: ImportedOfferInput;
   },
 ): Promise<PersistOfferOutcome> {
-  const { accountId, integrationId, importRunId, skuMappingPolicy, offer } =
-    params;
+  const {
+    accountId,
+    integrationId,
+    importRunId,
+    provider,
+    skuMappingPolicy,
+    offer,
+  } = params;
 
   const [alreadyStaged] = await tx
     .select({
@@ -152,6 +161,7 @@ export async function persistImportedOfferInTx(
     externalOfferId: offer.externalOfferId,
     externalSku: offer.externalSku,
     skuMappingPolicy,
+    provider,
   });
 
   const lookupSkus = skuGenerated
@@ -285,6 +295,21 @@ export async function persistImportedOfferInTx(
   };
 }
 
+function formatMarketplaceLabel(
+  providerDisplayName?: string,
+  provider?: string,
+): string {
+  const display = providerDisplayName?.trim();
+  if (display) {
+    return display.replace(/\s+Marketplace$/i, "").trim() || display;
+  }
+  const rawProvider = provider?.trim();
+  if (rawProvider) {
+    return rawProvider;
+  }
+  return "Allegro";
+}
+
 /**
  * Pass 2: Groups all staged `import_run_offers` by `variantId`, detects
  * multi-offer SKU stock conflicts before writing any initial stock, initializes
@@ -297,9 +322,18 @@ export async function reconcileImportRunStock(
     accountId: string;
     importRunId: string;
     importInitialStock: boolean;
+    provider?: string;
+    providerDisplayName?: string;
   },
 ): Promise<{ conflicts: ImportRunConflict[] }> {
-  const { accountId, importRunId, importInitialStock } = params;
+  const {
+    accountId,
+    importRunId,
+    importInitialStock,
+    provider,
+    providerDisplayName,
+  } = params;
+  const providerLabel = formatMarketplaceLabel(providerDisplayName, provider);
 
   const staged = await db
     .select()
@@ -345,7 +379,7 @@ export async function reconcileImportRunStock(
             type: "STOCK_CONFLICT",
             variantId,
             sku,
-            message: `Multiple Allegro offers (${group.map((g) => g.externalOfferId).join(", ")}) map to SKU '${sku}'; initial stock was not applied automatically.`,
+            message: `Multiple ${providerLabel} offers (${group.map((g) => g.externalOfferId).join(", ")}) map to SKU '${sku}'; initial stock was not applied automatically.`,
             details: {
               offers: group.map((g) => ({
                 externalOfferId: g.externalOfferId,
@@ -380,7 +414,7 @@ export async function reconcileImportRunStock(
             variantId,
             movementType: InventoryMovementType.RECEIPT,
             delta: single.stockAvailable,
-            reason: `Initial stock imported from Allegro offer ${single.externalOfferId}`,
+            reason: `Initial stock imported from ${providerLabel} offer ${single.externalOfferId}`,
           },
         });
       }
@@ -441,7 +475,7 @@ export async function reconcileImportRunStock(
           externalOfferId: single.externalOfferId,
           variantId,
           sku,
-          message: `OpenBase sellable (${currentSellable}) differs from Allegro available (${single.stockAvailable}) for SKU '${sku}'.`,
+          message: `OpenBase sellable (${currentSellable}) differs from ${providerLabel} available (${single.stockAvailable}) for SKU '${sku}'.`,
           details: {
             openbaseSellable: currentSellable,
             allegroAvailable: single.stockAvailable,

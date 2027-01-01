@@ -353,6 +353,119 @@ export async function getShipmentTrackingStatus(
     };
   }
 
+  if (source === "ERLI_SHIPPING" || source === "ERLI_EXISTING") {
+    const savedMarketplaceId =
+      shipmentRow.metadata.linkedMarketplaceIntegrationId?.trim() || undefined;
+    const { decryptedCredentials: decrypted, courierExtras } =
+      await resolveWzaContextByIntegrationId({
+        db,
+        getVault,
+        registry,
+        accountId: auth.accountId,
+        integrationId: savedMarketplaceId ?? shipmentRow.integrationId,
+        mode: savedMarketplaceId
+          ? "marketplace"
+          : source === "ERLI_SHIPPING"
+            ? "wza"
+            : "marketplace",
+        allowInactiveCourier: true,
+        env,
+      });
+
+    if (!courierExtras.getBatchParcelTracking) {
+      throw new UnprocessableEntityError(
+        "Batch parcel tracking is not supported for Erli Shipping.",
+      );
+    }
+
+    const parcelIds = [
+      ...new Set(
+        parsedMeta.createdShipmentIds.length > 0
+          ? parsedMeta.createdShipmentIds
+          : [shipmentRow.externalShipmentId],
+      ),
+    ];
+
+    let items;
+    try {
+      items = await courierExtras.getBatchParcelTracking(decrypted, parcelIds);
+    } catch (err: unknown) {
+      if (err instanceof IntegrationAuthorizationError) {
+        throw new UnprocessableEntityError(
+          "Linked Erli integration lacks permission to read parcel tracking. Check your API key in Integrations.",
+        );
+      }
+      throw err;
+    }
+
+    const byParcelId = new Map(items.map((item) => [item.shipmentId, item]));
+    const primaryItem = byParcelId.get(shipmentRow.externalShipmentId);
+    const isDelivered =
+      parcelIds.length > 0 &&
+      parcelIds.every((id) => byParcelId.get(id)?.isDelivered === true);
+    const anyInTransit = parcelIds.some((id) => {
+      const entry = byParcelId.get(id);
+      return entry?.status === "IN_TRANSIT" || entry?.isDelivered === true;
+    });
+    const backfilledTracking =
+      shipmentRow.trackingNumber.trim() === "PENDING" &&
+      primaryItem?.trackingNumber &&
+      primaryItem.trackingNumber.trim().length > 0
+        ? primaryItem.trackingNumber.trim()
+        : undefined;
+
+    if (backfilledTracking) {
+      await db
+        .update(shipments)
+        .set({
+          trackingNumber: backfilledTracking,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(shipments.id, shipmentRow.id),
+            eq(shipments.accountId, auth.accountId),
+          ),
+        );
+    }
+
+    const trackingCode = isDelivered
+      ? "DELIVERED"
+      : anyInTransit
+        ? "IN_TRANSIT"
+        : (primaryItem?.status ?? "CREATED");
+
+    await persistShipmentTrackingProgress(db, {
+      accountId: auth.accountId,
+      shipmentId: shipmentRow.id,
+      orderId: shipmentRow.orderId,
+      currentShipmentStatus: shipmentRow.status,
+      trackingCode,
+      isDelivered,
+      actorId: "carrier-tracking-sync",
+      actorType: "SYSTEM",
+    });
+
+    return {
+      orderId,
+      shipmentId: shipmentRow.externalShipmentId,
+      carrier: shipmentRow.carrier,
+      tracking: {
+        trackingNumber:
+          backfilledTracking ??
+          primaryItem?.trackingNumber ??
+          shipmentRow.trackingNumber,
+        status: trackingCode,
+        ...(primaryItem?.statusDescription
+          ? { statusDescription: primaryItem.statusDescription }
+          : {}),
+        timestamp:
+          primaryItem?.timestamp ?? shipmentRow.updatedAt.toISOString(),
+        isDelivered,
+      },
+    };
+  }
+
   const [courier] = await db
     .select()
     .from(integrations)

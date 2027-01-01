@@ -16,10 +16,16 @@ import {
 import {
   evaluateCourierEligibilityForOrder,
   formatCourierIneligibilityMessage,
+  getCourierProviderDescriptor,
+  isRecord,
 } from "@openbase/integrations-core";
 import { getActivityContext, type ActivityContext } from "./context";
 import { cancelCourierShipment } from "./shipments/cancel";
 import { createDirectCourierShipment } from "./shipments/direct-courier";
+import {
+  createBoundErliShipment,
+  tryReuseExistingErliShipment,
+} from "./shipments/erli-create";
 import {
   mapExistingShipmentToResult,
   resolveSenderAddress,
@@ -174,6 +180,19 @@ export async function createCourierShipment(
     return existingResult;
   }
 
+  const existingErliResult = await tryReuseExistingErliShipment({
+    db,
+    vault,
+    registry,
+    order,
+    orderIntegration,
+    input,
+    effectiveIdempotencyKey,
+  });
+  if (existingErliResult) {
+    return existingErliResult;
+  }
+
   // Priority 2: Dedicated ALLEGRO_WZA COURIER integration (using linked Marketplace OAuth2)
   const fallbackProvider = (input.courierProvider || "INPOST").toUpperCase();
   let prefetchedCourierIntegration:
@@ -260,6 +279,79 @@ export async function createCourierShipment(
       registry,
       order,
       wzaIntegration,
+      input,
+      effectiveIdempotencyKey,
+    });
+  }
+
+  let erliShippingIntegration: typeof integrations.$inferSelect | undefined =
+    prefetchedCourierIntegration?.provider.toUpperCase() ===
+    CoreIntegrationProvider.ERLI_SHIPPING
+      ? prefetchedCourierIntegration
+      : undefined;
+
+  const hasExplicitOtherCourier =
+    Boolean(input.courierIntegrationId) ||
+    (Boolean(input.courierProvider) &&
+      input.courierProvider?.toUpperCase() !==
+        CoreIntegrationProvider.ERLI_SHIPPING);
+
+  if (
+    !erliShippingIntegration &&
+    !hasExplicitOtherCourier &&
+    (input.courierProvider?.toUpperCase() ===
+      CoreIntegrationProvider.ERLI_SHIPPING ||
+      orderIntegration?.provider.toUpperCase() === CoreIntegrationProvider.ERLI)
+  ) {
+    const orderDeliveryMethodId =
+      isRecord(order.metadata) &&
+      typeof order.metadata["deliveryMethodId"] === "string"
+        ? order.metadata["deliveryMethodId"]
+        : null;
+    const descriptor = getCourierProviderDescriptor(
+      CoreIntegrationProvider.ERLI_SHIPPING,
+    );
+    const shouldAutoSelectErli =
+      input.courierProvider?.toUpperCase() ===
+        CoreIntegrationProvider.ERLI_SHIPPING ||
+      (descriptor.isDeliveryMethodSupported
+        ? descriptor.isDeliveryMethodSupported(orderDeliveryMethodId)
+        : false);
+
+    if (shouldAutoSelectErli) {
+      const [defaultErliShipping] = await db
+        .select()
+        .from(integrations)
+        .where(
+          and(
+            eq(integrations.accountId, order.accountId),
+            eq(integrations.type, IntegrationType.COURIER),
+            eq(integrations.provider, CoreIntegrationProvider.ERLI_SHIPPING),
+            eq(integrations.status, IntegrationStatus.ACTIVE),
+            eq(integrations.parentIntegrationId, order.integrationId),
+          ),
+        );
+      if (defaultErliShipping) {
+        erliShippingIntegration = defaultErliShipping;
+      } else if (
+        input.courierProvider?.toUpperCase() ===
+        CoreIntegrationProvider.ERLI_SHIPPING
+      ) {
+        throw ApplicationFailure.nonRetryable(
+          `No active ERLI_SHIPPING courier integration is linked to Erli marketplace '${order.integrationId}' for account '${order.accountId}'.`,
+          "CourierNotFoundError",
+        );
+      }
+    }
+  }
+
+  if (erliShippingIntegration) {
+    return createBoundErliShipment({
+      db,
+      vault,
+      registry,
+      order,
+      courierIntegration: erliShippingIntegration,
       input,
       effectiveIdempotencyKey,
     });

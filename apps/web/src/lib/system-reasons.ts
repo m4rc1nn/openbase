@@ -10,6 +10,7 @@ export type InventoryMovementReasonKey =
   | "spreadsheetBulkEdit"
   | "openingBalanceFromOffer"
   | "initialStockFromAllegroOffer"
+  | "initialStockFromMarketplaceOffer"
   | "inboundOrderCancelled"
   | "orderReservation"
   | "orderReservationSet"
@@ -153,6 +154,15 @@ export function formatInventoryMovementReason(
   );
   if (importFromAllegro?.[1]) {
     return t("initialStockFromAllegroOffer", { offerId: importFromAllegro[1] });
+  }
+  const importFromMarketplace = trimmed.match(
+    /^Initial stock imported from\s+(.+?)\s+offer\s+(.+)$/,
+  );
+  if (importFromMarketplace?.[1] && importFromMarketplace[2]) {
+    return t("initialStockFromMarketplaceOffer", {
+      channel: importFromMarketplace[1],
+      offerId: importFromMarketplace[2],
+    });
   }
 
   // Order-related stock movements

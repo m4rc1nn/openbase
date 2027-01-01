@@ -60,3 +60,15 @@ No task is considered complete until verified with:
 - `pnpm run lint` (Zero strict `typescript-eslint` errors or warnings; no `any`, no `!` non-null assertions, no `as` type assertions in `src/`)
 - `pnpm run format` (Prettier clean)
 - No code stubs, placeholder comments, or unverified shortcuts.
+
+---
+
+## 6. Strict Type Safety and Boundary-Only Defensive Coding
+
+Treat untrusted inputs (external HTTP API responses, webhooks, request bodies, environment variables) strictly at system boundaries using TypeBox (`createSchemaValidator`) and explicit narrowing parsers (`parseX(raw: string): KnownUnion | null`).
+
+Once data crosses the validated boundary into internal domain or mapper code, rely on TypeScript's static types instead of redundant defensive code:
+
+- **Exhaustive Lookup Maps:** Never type lookup tables over known unions as `Record<string, V>`; use `Readonly<Record<KnownUnion, V>>` so TypeScript enforces compile-time exhaustiveness.
+- **Exhaustive `switch` Statements:** Never add catch-all `default:` branches to `switch` statements over closed internal enums or validated union literals (`OrderStatus`, `IntegrationType`, narrowed provider status unions).
+- **No Redundant Fallbacks on Required Schema Fields:** Never add `??` fallback values, optional chaining (`?.`), or `Number.isFinite` guards on fields already guaranteed by required TypeBox schemas. Keep optional/nullable checks strictly for fields that are genuinely optional or nullable in the external contract.

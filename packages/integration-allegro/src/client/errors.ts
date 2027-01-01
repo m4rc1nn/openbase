@@ -1,9 +1,30 @@
+import { Type } from "@sinclair/typebox";
 import {
+  createSchemaValidator,
   IntegrationApiError,
   IntegrationAuthenticationError,
   IntegrationAuthorizationError,
-  isRecord,
 } from "@openbase/integrations-core";
+
+const AllegroErrorItemSchema = Type.Object({
+  userMessage: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  message: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+});
+
+const AllegroErrorsBodySchema = Type.Object({
+  errors: Type.Array(AllegroErrorItemSchema, { minItems: 1 }),
+});
+
+const AllegroOAuthErrorBodySchema = Type.Object({
+  error_description: Type.String({ minLength: 1 }),
+});
+
+const allegroErrorsBodyValidator = createSchemaValidator(
+  AllegroErrorsBodySchema,
+);
+const allegroOAuthErrorBodyValidator = createSchemaValidator(
+  AllegroOAuthErrorBodySchema,
+);
 
 /**
  * Thrown when Allegro rejects the request with HTTP 401 (expired or invalid access token).
@@ -63,33 +84,26 @@ export class AllegroApiError extends IntegrationApiError {
 async function extractAllegroErrorDetail(
   response: Response,
 ): Promise<string | undefined> {
-  const raw = await response.text().catch(() => "");
-  if (!raw.trim()) {
+  const trimmed = (await response.text().catch(() => "")).trim();
+  if (!trimmed) {
     return undefined;
   }
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (isRecord(parsed) && Array.isArray(parsed["errors"])) {
-      const first = parsed["errors"][0];
-      if (isRecord(first)) {
-        const msg =
-          typeof first["userMessage"] === "string"
-            ? first["userMessage"]
-            : typeof first["message"] === "string"
-              ? first["message"]
-              : undefined;
-        if (msg) {
-          return msg;
-        }
+    const parsed: unknown = JSON.parse(trimmed);
+    if (allegroErrorsBodyValidator.check(parsed)) {
+      const first = parsed.errors[0];
+      const msg = first?.userMessage ?? first?.message;
+      if (msg) {
+        return msg;
       }
     }
-    if (isRecord(parsed) && typeof parsed["error_description"] === "string") {
-      return parsed["error_description"];
+    if (allegroOAuthErrorBodyValidator.check(parsed)) {
+      return parsed.error_description;
     }
   } catch {
-    // Fall back to truncated plain text
+    // Non-JSON error body (e.g. HTML from a proxy/gateway); fall back to plain text.
   }
-  return raw.trim().slice(0, 240);
+  return trimmed.slice(0, 240);
 }
 
 /**

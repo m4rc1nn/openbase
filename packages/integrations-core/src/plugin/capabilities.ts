@@ -140,6 +140,46 @@ export interface CourierShipmentPackageWaybill {
   readonly carrierWaybill: string | null;
 }
 
+export interface CourierBoundShipmentPackageInput {
+  readonly weightKg: number;
+  readonly dimensions?: {
+    readonly lengthCm: number;
+    readonly widthCm: number;
+    readonly heightCm: number;
+  };
+}
+
+export interface CourierCreateBoundShipmentsInput {
+  readonly externalOrderId: string;
+  readonly deliveryMethodId: string;
+  readonly packages: readonly CourierBoundShipmentPackageInput[];
+  readonly reference?: string;
+  readonly config?: IntegrationConfig;
+}
+
+export interface CourierCreatedBoundShipment {
+  readonly shipmentId: string;
+  readonly trackingNumber: string;
+  readonly carrier: string;
+  readonly labelFormat: LabelFormat;
+  readonly packages: readonly {
+    readonly packageIndex: number;
+    readonly shipmentId: string;
+    readonly waybill: string | null;
+  }[];
+}
+
+export interface CourierParcelTrackingItem {
+  readonly shipmentId: string;
+  readonly trackingNumber: string | null;
+  readonly status: string;
+  readonly statusDescription?: string;
+  readonly timestamp: string;
+  readonly isDelivered: boolean;
+  readonly isReturned: boolean;
+  readonly isCancelled: boolean;
+}
+
 export interface CourierProposalAndPickupCapability {
   isNativeShipmentId?(externalShipmentId: string): boolean;
   downloadBatchLabels?(
@@ -147,13 +187,26 @@ export interface CourierProposalAndPickupCapability {
     shipmentIds: readonly string[],
     format?: LabelFormat,
   ): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }>;
-  getDeliveryProposals(
+  downloadLabelBuffers?(
+    credentials: Record<string, unknown>,
+    shipmentIds: readonly string[],
+    format?: LabelFormat,
+  ): Promise<readonly Buffer[]>;
+  getDeliveryProposals?(
     credentials: Record<string, unknown>,
     input: {
       readonly externalOrderId: string;
       readonly config?: IntegrationConfig;
     },
   ): Promise<CourierDeliveryProposalsResult>;
+  createBoundShipments?(
+    credentials: Record<string, unknown>,
+    input: CourierCreateBoundShipmentsInput,
+  ): Promise<CourierCreatedBoundShipment>;
+  getBatchParcelTracking?(
+    credentials: Record<string, unknown>,
+    parcelIds: readonly string[],
+  ): Promise<readonly CourierParcelTrackingItem[]>;
   getShipmentCommandStatus?(
     credentials: Record<string, unknown>,
     commandId: string,

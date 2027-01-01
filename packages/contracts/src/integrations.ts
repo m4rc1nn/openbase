@@ -29,6 +29,9 @@ export interface CourierProviderDescriptor {
   readonly supportsDeliveryProposals?: boolean;
   readonly supportsProtocolPdf?: boolean;
   readonly supportsPickupScheduling?: boolean;
+  readonly isDeliveryMethodSupported?: (
+    deliveryMethodId: string | null | undefined,
+  ) => boolean;
 }
 
 export type CourierEligibilityReason =
@@ -55,6 +58,8 @@ export interface EligibilityIntegrationRef {
 export enum CoreIntegrationProvider {
   ALLEGRO = "ALLEGRO",
   ALLEGRO_WZA = "ALLEGRO_WZA",
+  ERLI = "ERLI",
+  ERLI_SHIPPING = "ERLI_SHIPPING",
   INPOST = "INPOST",
 }
 
@@ -72,6 +77,14 @@ export const PROVIDER_BASE_URLS: Readonly<
     production: "https://api.allegro.pl",
     sandbox: "https://api.allegro.pl.allegrosandbox.pl",
   },
+  [CoreIntegrationProvider.ERLI]: {
+    production: "https://erli.pl/svc/shop-api",
+    sandbox: "https://sandbox.erli.dev/svc/shop-api",
+  },
+  [CoreIntegrationProvider.ERLI_SHIPPING]: {
+    production: "https://erli.pl/svc/shop-api",
+    sandbox: "https://sandbox.erli.dev/svc/shop-api",
+  },
   [CoreIntegrationProvider.INPOST]: {
     production: "https://api-shipx-pl.easypack24.net",
     sandbox: "https://sandbox-api-shipx-pl.easypack24.net",
@@ -83,6 +96,8 @@ export const CORE_PROVIDER_TYPES: Readonly<
 > = {
   [CoreIntegrationProvider.ALLEGRO]: IntegrationType.MARKETPLACE,
   [CoreIntegrationProvider.ALLEGRO_WZA]: IntegrationType.COURIER,
+  [CoreIntegrationProvider.ERLI]: IntegrationType.MARKETPLACE,
+  [CoreIntegrationProvider.ERLI_SHIPPING]: IntegrationType.COURIER,
   [CoreIntegrationProvider.INPOST]: IntegrationType.COURIER,
 };
 
@@ -95,6 +110,12 @@ export function getExpectedIntegrationTypeForProvider(
   }
   if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
     return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ALLEGRO_WZA];
+  }
+  if (normalized === CoreIntegrationProvider.ERLI) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ERLI];
+  }
+  if (normalized === CoreIntegrationProvider.ERLI_SHIPPING) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ERLI_SHIPPING];
   }
   if (normalized === CoreIntegrationProvider.INPOST) {
     return CORE_PROVIDER_TYPES[CoreIntegrationProvider.INPOST];
@@ -120,6 +141,12 @@ export function resolveIntegrationBaseUrl(
     if (normalized === CoreIntegrationProvider.ALLEGRO_WZA) {
       return PROVIDER_BASE_URLS[CoreIntegrationProvider.ALLEGRO_WZA].sandbox;
     }
+    if (normalized === CoreIntegrationProvider.ERLI) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.ERLI].sandbox;
+    }
+    if (normalized === CoreIntegrationProvider.ERLI_SHIPPING) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.ERLI_SHIPPING].sandbox;
+    }
     if (normalized === CoreIntegrationProvider.INPOST) {
       return PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox;
     }
@@ -136,6 +163,7 @@ export interface IntegrationConfig {
   readonly authError?: string | null;
   readonly linkedMarketplaceIntegrationId?: string;
   readonly allegroLastEventId?: string;
+  readonly overrideFrozenStock?: boolean;
   readonly [key: string]: unknown;
 }
 

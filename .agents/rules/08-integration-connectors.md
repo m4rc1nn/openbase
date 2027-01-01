@@ -250,6 +250,29 @@ Verified against the Allegro REST API specification (`developer.allegro.pl`):
 
 ---
 
+## 5b. Erli Shipping API (_Przesyłki z ERLI_)
+
+Verified against the Erli Shop API OpenAPI specification (`https://erli.pl/svc/shop-api/doc/swagger.json`):
+
+1. **Dedicated `ERLI_SHIPPING` Courier Integration & Shared API Key:**
+   - `ERLI_SHIPPING` is modeled as a `IntegrationType.COURIER` plugin (`createErliShippingCourierPlugin` registered via `registerErliPlugins`) with `CourierBindingMode.MARKETPLACE_BOUND`, `requiredParentProvider: CoreIntegrationProvider.ERLI`, `inheritsParentCredentials: true`, and `maxActivePerParent: 1`.
+   - Credentials use `{ mode: "LINKED_MARKETPLACE" }` and reuse the parent `ACTIVE` `ERLI` marketplace integration's static Bearer API key via `integrations.parent_integration_id`.
+   - `ERLI_SHIPPING` configuration (`config`) supports optional `defaultPostingPointId` (positive integer or numeric string; omitted lets Erli use the seller's default posting point), `additionalInformationTemplate` (3..100 chars, supports `{{orderNumber}}`), and `sandbox`.
+   - Auto-recommendation in `resolveEligibleCouriersForOrder` and auto-routing in Temporal only select `ERLI_SHIPPING` when the order's `deliveryMethodId` matches an Erli-brokered method (`^(?:erli|internal)[A-Z]`, from `/dictionaries/shippingMethods`). Non-Erli methods fall through to direct couriers.
+2. **Parcel Creation (`POST /shipping/parcels/`), Units, and Async Waybills:**
+   - Dimensions are sent in **millimeters** (`width`, `height`, `length`, 1..2000) and weight in **grams** (integer, 10..700000), converted from OpenBase `cm`/`kg` inside `ErliShippingCourierAdapter`.
+   - `shipping.receiver` is intentionally omitted by default so Erli uses the order's buyer/pickup data and avoids error `1109` across multi-package shipments.
+   - `POST /shipping/parcels/` supports multi-package dispatch in a single array request and does NOT return `waybills` immediately. The adapter polls `POST /shipping/parcels/_search` (bounded attempts) to capture `trackingNumber` and falls back to `"PENDING"` if still generating.
+   - `createErliMarketplacePlugin().marketplaceExtras.getExistingOrderShipments` queries `POST /shipping/parcels/_search` by `orderId` (excluding `canceled` and `error` parcels) so pre-existing parcels are reused as `source: "ERLI_EXISTING"` (`createdByOperation: false`) and never cancelled during saga compensation.
+   - `updateMarketplaceFulfillment` skips `POST /shipping/external` for both `ERLI_SHIPPING` and `ERLI_EXISTING` because Erli binds native parcel tracking automatically.
+3. **Stateless Live Labels, Pickup Protocols, Cancellation & Batch Tracking:**
+   - Live label retrieval (`fetchLiveShipmentLabel`) re-fetches parcel `shipping.waybills[]` URLs, validates HTTPS/SSRF safety (and never sends the Erli Bearer API key to third-party storage origins), and merges multi-parcel PDFs in `apps/api` via `pdf-lib` (`courierExtras.downloadLabelBuffers`).
+   - Cancellation calls `DELETE /shipping/parcels/{id}` directly (treating 404/already-cancelled idempotently), resolving creation-time `metadata.linkedMarketplaceIntegrationId` when present during Temporal saga compensation.
+   - Pickup protocols use `GET /shipping/pickupProtocols?parcelIds=...` via `plugin.courierExtras.downloadProtocolPdf` (`supportsProtocolPdf: true`, `supportsDeliveryProposals: false`, `supportsPickupScheduling: false`).
+   - Scheduled tracking sync (`syncCarrierTrackingBatch`) polls active `ERLI_SHIPPING` / `ERLI_EXISTING` parcels via `POST /shipping/parcels/_search` (`field: "id", operator: "in"`), normalizes Erli camelCase statuses inside `packages/integration-erli` to OpenBase tracking codes (`IN_TRANSIT`, `DELIVERED`, `RETURNED`, `CANCELLED`, `CREATED`), backfills `"PENDING"` tracking numbers, and transitions `DISPATCHED` orders to `DELIVERED` when all non-cancelled shipments are delivered.
+
+---
+
 ## 6. Modular Connector Architecture & Boundary Validation Standards
 
 To ensure long-term scalability and prevent monolithic single-file decay as integrations expand, every connector package MUST follow this domain-modular layout:
@@ -273,17 +296,20 @@ packages/integration-<provider>/src/
 
 ### Core Connector Rules:
 
-1. **TypeBox Boundary Validation (No Leaky Type Guards):**
+1. **TypeBox Boundary Validation & Exhaustive Mappers (No Leaky Type Guards):**
    - External API payloads are untrusted boundaries. Never write ad-hoc boolean type predicates with partial checks.
    - Always declare schemas with `Type.Object(...)` from `@sinclair/typebox` and validate using `createSchemaValidator(schema).parse(raw)`.
    - Derive static types using `type T = Static<typeof TSchema>`.
+   - Open external enum strings that may gain future values (e.g. Allegro `fulfillment.status`, Erli `sellerStatus`) must stay `Type.String()` at the TypeBox boundary so unknown future values never break sync, and must be narrowed once via an explicit parser (`parseAllegroFulfillmentStatus`, `parseErliSellerStatus`) into a strict union before entering exhaustive `switch` statements or `Readonly<Record<KnownUnion, number>>` rank maps.
+   - HTTP error-body extraction (`extract*ErrorDetail`) must also use TypeBox `.check()` schemas (falling back to truncated plain text for non-JSON proxy/gateway responses) instead of manual `isRecord`/`typeof` chains.
+   - Never add redundant fallback defaults (`??`), optional chaining (`?.`), or `Number.isFinite` checks inside mappers on fields already guaranteed by required TypeBox schemas.
 
 2. **Persistent Rate Limiter Lifecycle (`ClientPool`):**
    - Connectors must not recreate and destroy clients on every method invocation, as doing so destroys `RateLimiter` token bucket memory.
    - Adapters must manage client instances using `ClientPool` from `@openbase/integrations-core` keyed by credentials, ensuring persistent rate limiting across requests and clean resource teardown.
 
 3. **Shared Provider Credentials & Sandbox URL Resolution (`@openbase/contracts`):**
-   - Core provider credential schemas and provider-specific DTOs (`AllegroCredentialsSchema`, `InPostCredentialsSchema`, validation helpers, expected provider types, and `PROVIDER_BASE_URLS` / `resolveIntegrationBaseUrl`) live under `packages/contracts/src/providers/{allegro,inpost}.ts` (re-exported from `@openbase/contracts`) and are enforced at both the UI form and `apps/api` boundaries.
+   - Core provider credential schemas and provider-specific DTOs (`AllegroCredentialsSchema`, `ErliCredentialsSchema`, `InPostCredentialsSchema`, validation helpers, expected provider types, and `PROVIDER_BASE_URLS` / `resolveIntegrationBaseUrl`) live under `packages/contracts/src/providers/{allegro,erli,inpost}.ts` (re-exported from `@openbase/contracts`) and are enforced at both the UI form and `apps/api` boundaries.
    - Courier capability descriptors (`supportedCodCurrencies`, `supportsDeliveryProposals`, `supportsProtocolPdf`, `supportsPickupScheduling`) are registered declaratively in `packages/integrations-core/src/eligibility/descriptors.ts` via `registerCourierProviderDescriptor()`.
    - `credentials.baseUrl` overrides are validated against SSRF at the API boundary (`assertSafeIntegrationBaseUrl` requires HTTPS and blocks loopback, private, and link-local hosts in production).
    - Runtime credential decryption in `apps/api` and `apps/temporal-worker` resolves `baseUrl` via `resolveIntegrationBaseUrl(provider, decryptedCredentials, integration.config)` so explicit `credentials.baseUrl` overrides take precedence, `config.sandbox: true` routes to the official provider sandbox URL, and unset values fall back to production defaults.
@@ -292,7 +318,18 @@ packages/integration-<provider>/src/
    - `createSchemaValidator` in `@openbase/integrations-core` raises typed `SchemaValidationError` failures; `packages/integration-allegro` schemas model legitimate Allegro API nullable/optional fields (`Nullable` / `OptionalNullable` for auction/draft `sellingMode.price`, `stock`, `publication`, B2B/guest `buyer.firstName`/`lastName`/`email`, `payment`, `codBookedPayments`, `delivery`, `invoice.address.company.taxId`, and `summary`) while keeping required fields strict and keeping personal name fields (`customerName`, `deliveryAddress.name`) free of company names. `mapAllegroPaymentStatus` maps `CASH_ON_DELIVERY` orders to `PaymentStatus.CASH_ON_DELIVERY` until positive settlement is reported via `codBookedPayments` (or `payment.paidAmount`), while persisting `allegroPaymentType` (and `allegroCodBookedAmount` when settled) in order `metadata`. `fetchOffers` uses Allegro's maximum `limit=1000` with `publicationStatus: "ALL"` so inactive and ended offers remain tracked for pairings and archive reconciliation.
    - `apps/api` exposes generic provider OAuth2 endpoints (`/v1/integrations/providers/:provider/oauth/config`, `/start`, `/exchange`) driven by `plugin.oauth` with AES-256-GCM encrypted CSRF state tokens and atomic DB-backed `oauth_nonces` replay protection; both `apps/api` and `apps/temporal-worker` serialize per-integration token refresh in PostgreSQL via `refreshOAuthCredentialsLocked` (`SELECT ... FOR UPDATE`) and mark integrations `ERROR` on `invalid_grant` without ever exposing secrets to the UI.
    - `CourierAdapter` defines an optional `downloadLabel?(credentials, shipmentId, format?)` method. Labels are never uploaded to S3/MinIO or stored in a separate archive table during shipment creation; `GET /v1/orders/:id/shipment/label` and batch PDF merging stream labels directly via `plugin.courierExtras` (`getShipmentCommandStatus`, `getShipmentPackageWaybills`) and `adapter.downloadLabel` through `apps/api/src/services/shipments/{wza-commands,fetch-live-label,label-stream}.ts`.
-   - Adding a new integration requires creating `packages/integration-<provider>` exporting a `register<Provider>Plugins(registry)` function (implementing `IntegrationPlugin`, `ProviderManifest`, optional `oauth`, `webhooks`, `courierExtras`, `marketplaceExtras`, and throwing unified `Integration*Error` subclasses from `@openbase/integrations-core`) and registering it in exactly two places: `apps/api/src/services/index.ts` and `apps/temporal-worker/src/activities/context.ts`.
+   - Adding a new integration requires creating `packages/integration-<provider>` exporting a `register<Provider>Plugins(registry)` function (implementing `IntegrationPlugin`, `ProviderManifest`, optional `oauth`, `webhooks`, `courierExtras`, `marketplaceExtras`, `enrichRuntimeCredentials`, and throwing unified `Integration*Error` subclasses from `@openbase/integrations-core`) and registering it in exactly two places: `apps/api/src/services/index.ts` and `apps/temporal-worker/src/activities/context.ts`.
+   - `packages/integration-erli` implements the `ERLI` `MARKETPLACE` plugin (`registerErliPlugins`) using static Bearer API key auth (`Authorization: Bearer <apiKey>`), cursor-based order (`POST /orders/_search`) and product (`POST /products/_search`) pagination, batch stock sync (`PATCH /products/batch-update` with `overrideFrozen: ["stock"]` by default, configurable via `config.overrideFrozenStock`), external tracking registration (`POST /shipping/external`) + `PATCH /orders/{id}/status`, and Bearer-token webhook verification.
+
+### New Connector Parity Checklist (Mandatory)
+
+Whenever adding a new marketplace or courier connector, verify every item below:
+
+1. **Contracts (`packages/contracts`):** Add provider ID to `CoreIntegrationProvider`, `PROVIDER_BASE_URLS`, `CORE_PROVIDER_TYPES`, `getExpectedIntegrationTypeForProvider`, `resolveIntegrationBaseUrl`, and create `packages/contracts/src/providers/<provider>.ts`.
+2. **Connector Hardening (`packages/integration-<provider>`):** Implement `ClientPool`, `BaseHttpClient` rate limiting + 429 retries, 401/403/API error subclasses (`*AuthenticationError`, `*AuthorizationError`, `*ApiError` — normalized automatically by suffix in Temporal and frontend error mappers), TypeBox `.check()` error-body parsing, idempotent tracking attachment (`attachTrackingIfMissing`), fulfillment regression guards (`wouldRegress*` with exhaustive `Readonly<Record<KnownUnion, number>>` rank maps), and `marketplaceExtras` (`fetchOrderById`, `fetchChangedOrderIds` when supported).
+3. **Composition Roots:** Register `register<Provider>Plugins` in `apps/api/src/services/index.ts` and `apps/temporal-worker/src/activities/context.ts` (shared worker import copy reads `manifest.displayName` automatically).
+4. **Provider-Agnostic UI, Copy & i18n:** Mark advanced settings with `advanced: true` in `ProviderManifest.fields` (no edits to `integration-form-dialog.tsx`), add plain-language `en`/`pl` labels in `apps/web/messages/{en,pl}.json`, and register any new `labelKey` / `descriptionKey` values in `KNOWN_FIELD_MESSAGE_KEYS` in `apps/web/src/features/integrations/declarative-field-renderer.tsx`.
+5. **Tests:** Ship recorded JSON fixture tests (`adapter.test.ts`, `offers.test.ts`, `plugin.test.ts`) plus API contract-validation tests (`apps/api/tests/services/contract-validation.test.ts`) and worker activity tests.
 
 ```
 

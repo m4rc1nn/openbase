@@ -13,7 +13,11 @@ export interface CourierPackageInput extends CourierDimensions {
 }
 
 export type ShipmentCreationSource =
-  "ALLEGRO_EXISTING" | "ALLEGRO_WZA" | "DIRECT_COURIER";
+  | "ALLEGRO_EXISTING"
+  | "ALLEGRO_WZA"
+  | "ERLI_EXISTING"
+  | "ERLI_SHIPPING"
+  | "DIRECT_COURIER";
 
 export interface CreateCourierShipmentActivityInput {
   orderId: string;

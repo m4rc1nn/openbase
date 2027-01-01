@@ -219,4 +219,62 @@ describe("Courier Provider Descriptors & Eligibility", () => {
       formatCourierIneligibilityMessage(evalInactiveParent.reason),
     ).toMatch(/not active/i);
   });
+
+  it("enforces ERLI_SHIPPING binding and recommends it only for Erli-brokered delivery methods", () => {
+    const erliA: EligibilityIntegrationRef = {
+      id: "01900000-0000-7000-8000-000000000041",
+      name: "Erli Konto A",
+      type: IntegrationType.MARKETPLACE,
+      provider: CoreIntegrationProvider.ERLI,
+      status: IntegrationStatus.ACTIVE,
+    };
+    const erliShippingA: EligibilityIntegrationRef = {
+      id: "01900000-0000-7000-8000-000000000051",
+      name: "Przesyłki z ERLI A",
+      type: IntegrationType.COURIER,
+      provider: CoreIntegrationProvider.ERLI_SHIPPING,
+      status: IntegrationStatus.ACTIVE,
+      parentIntegrationId: erliA.id,
+    };
+
+    expect(getBoundCourierDescriptorsForMarketplace("ERLI")).toHaveLength(1);
+    expect(
+      evaluateCourierEligibilityForOrder({
+        courier: erliShippingA,
+        orderIntegration: erliA,
+        orderIntegrationId: erliA.id,
+      }).eligible,
+    ).toBe(true);
+    expect(
+      evaluateCourierEligibilityForOrder({
+        courier: erliShippingA,
+        orderIntegration: ALLEGRO_A,
+        orderIntegrationId: ALLEGRO_A.id,
+      }),
+    ).toEqual({
+      eligible: false,
+      reason: "PARENT_PROVIDER_MISMATCH",
+      bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+    });
+
+    const brokered = resolveEligibleCouriersForOrder({
+      orderIntegration: erliA,
+      orderIntegrationId: erliA.id,
+      deliveryMethodId: "erliPaczkomat",
+      couriers: [INPOST, erliShippingA],
+    });
+    expect(brokered.recommendedCourier?.id).toBe(erliShippingA.id);
+
+    const ownCourier = resolveEligibleCouriersForOrder({
+      orderIntegration: erliA,
+      orderIntegrationId: erliA.id,
+      deliveryMethodId: "inPost",
+      couriers: [INPOST, erliShippingA],
+    });
+    expect(ownCourier.recommendedCourier?.id).toBe(INPOST.id);
+    expect(ownCourier.eligibleCouriers.map((c) => c.id)).toEqual([
+      erliShippingA.id,
+      INPOST.id,
+    ]);
+  });
 });

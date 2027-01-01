@@ -1,5 +1,8 @@
 import { ApplicationFailure } from "@temporalio/activity";
-import { CoreIntegrationProvider } from "@openbase/contracts";
+import {
+  CoreIntegrationProvider,
+  isExistingMarketplaceShipmentSource,
+} from "@openbase/contracts";
 import {
   and,
   eq,
@@ -31,10 +34,10 @@ export async function cancelCourierShipment(
     );
   }
 
-  // Never cancel pre-existing Allegro shipments detected by Priority 1.
+  // Never cancel pre-existing marketplace shipments detected by Priority 1.
   if (
     input.createdByOperation === false ||
-    input.source === "ALLEGRO_EXISTING"
+    isExistingMarketplaceShipmentSource(input.source)
   ) {
     return;
   }
@@ -90,10 +93,12 @@ export async function cancelCourierShipment(
         targetShipmentIds.length > 0
           ? and(
               eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
               inArray(shipments.externalShipmentId, targetShipmentIds),
             )
           : and(
               eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
               eq(shipments.idempotencyKey, input.dispatchIdempotencyKey ?? ""),
             );
 
@@ -204,6 +209,119 @@ export async function cancelCourierShipment(
         .where(
           and(
             eq(shipments.accountId, order.accountId),
+            inArray(shipments.externalShipmentId, targetShipmentIds),
+          ),
+        );
+    }
+    return;
+  }
+
+  if (input.source === "ERLI_SHIPPING") {
+    const erliAdapter = registry.getCourier(
+      CoreIntegrationProvider.ERLI_SHIPPING,
+    );
+    if (!erliAdapter) {
+      throw ApplicationFailure.nonRetryable(
+        `Courier adapter '${CoreIntegrationProvider.ERLI_SHIPPING}' is not registered.`,
+        "UnsupportedProviderError",
+      );
+    }
+
+    let targetShipmentIds: string[] = [
+      ...(input.createdShipmentIds ?? []),
+    ].filter((id) => id.trim().length > 0);
+    if (targetShipmentIds.length === 0 && input.shipmentId) {
+      targetShipmentIds = [input.shipmentId];
+    }
+
+    let creationTimeMarketplaceId: string | null = null;
+    if (targetShipmentIds.length > 0 || input.dispatchIdempotencyKey) {
+      const shipmentLookupWhere =
+        targetShipmentIds.length > 0
+          ? and(
+              eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
+              inArray(shipments.externalShipmentId, targetShipmentIds),
+            )
+          : and(
+              eq(shipments.accountId, order.accountId),
+              eq(shipments.orderId, order.id),
+              eq(shipments.idempotencyKey, input.dispatchIdempotencyKey ?? ""),
+            );
+
+      const [storedShipment] = await db
+        .select({ metadata: shipments.metadata })
+        .from(shipments)
+        .where(shipmentLookupWhere)
+        .limit(1);
+
+      if (storedShipment && isRecord(storedShipment.metadata)) {
+        const metaMarketplaceId =
+          storedShipment.metadata["linkedMarketplaceIntegrationId"];
+        if (
+          typeof metaMarketplaceId === "string" &&
+          metaMarketplaceId.trim().length > 0
+        ) {
+          creationTimeMarketplaceId = metaMarketplaceId.trim();
+        }
+      }
+    }
+
+    const marketplaceIdForCompensation =
+      creationTimeMarketplaceId ?? order.integrationId;
+
+    const [linkedMarketplace] = marketplaceIdForCompensation
+      ? await db
+          .select()
+          .from(integrations)
+          .where(
+            and(
+              eq(integrations.id, marketplaceIdForCompensation),
+              eq(integrations.accountId, order.accountId),
+              eq(integrations.provider, CoreIntegrationProvider.ERLI),
+            ),
+          )
+          .limit(1)
+      : [];
+
+    if (linkedMarketplace && targetShipmentIds.length > 0) {
+      await withFreshIntegrationCredentials(
+        db,
+        vault,
+        linkedMarketplace,
+        async (freshErliCreds) => {
+          for (const targetId of targetShipmentIds) {
+            try {
+              await erliAdapter.cancelShipment(freshErliCreds, targetId);
+            } catch (error) {
+              const message =
+                error instanceof Error ? error.message : String(error);
+              const isAlreadyCancelled =
+                message.includes("404") ||
+                message.toLowerCase().includes("not found") ||
+                message.toLowerCase().includes("already cancelled");
+              if (!isAlreadyCancelled) {
+                throw error;
+              }
+            }
+          }
+        },
+      );
+    }
+
+    const now = new Date();
+    if (targetShipmentIds.length > 0) {
+      await db
+        .update(shipments)
+        .set({
+          status: "CANCELLED",
+          cancelledAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(shipments.accountId, order.accountId),
+            eq(shipments.orderId, order.id),
             inArray(shipments.externalShipmentId, targetShipmentIds),
           ),
         );

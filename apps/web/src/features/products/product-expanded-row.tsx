@@ -142,7 +142,7 @@ export function ProductExpandedRow({
                       expiresAt={variant.nearestExpiresAt}
                       quantity={
                         variant.nearExpiryQuantity &&
-                          variant.nearExpiryQuantity > 0
+                        variant.nearExpiryQuantity > 0
                           ? variant.nearExpiryQuantity
                           : undefined
                       }
@@ -211,11 +211,11 @@ export function ProductExpandedRow({
             onDuplicateVariant={
               onDuplicateVariant
                 ? (v) =>
-                  onDuplicateVariant(
-                    product,
-                    v,
-                    variants.map((item) => item.sku),
-                  )
+                    onDuplicateVariant(
+                      product,
+                      v,
+                      variants.map((item) => item.sku),
+                    )
                 : undefined
             }
             onDeleteVariant={(v) => onDeleteVariant(product, v)}

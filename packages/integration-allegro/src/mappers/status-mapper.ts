@@ -1,6 +1,7 @@
 import { OrderStatus, PaymentStatus } from "@openbase/contracts";
 import type {
   AllegroCheckoutForm,
+  AllegroFulfillmentStatus,
   AllegroOutboundFulfillmentStatus,
 } from "../schemas/index";
 
@@ -11,7 +12,14 @@ export type AllegroFulfillmentMapping =
     }
   | { readonly type: "SKIP"; readonly reason: string };
 
-const FULFILLMENT_PROGRESS_RANK: Readonly<Record<string, number>> = {
+type RankedAllegroFulfillmentStatus = Exclude<
+  AllegroFulfillmentStatus,
+  "SUSPENDED"
+>;
+
+const FULFILLMENT_PROGRESS_RANK: Readonly<
+  Record<RankedAllegroFulfillmentStatus, number>
+> = {
   NEW: 0,
   PROCESSING: 1,
   READY_FOR_SHIPMENT: 2,
@@ -21,6 +29,33 @@ const FULFILLMENT_PROGRESS_RANK: Readonly<Record<string, number>> = {
   RETURNED: 6,
   CANCELLED: 6,
 };
+
+function parseAllegroFulfillmentStatus(
+  raw: string,
+): AllegroFulfillmentStatus | null {
+  switch (raw.trim().toUpperCase()) {
+    case "NEW":
+      return "NEW";
+    case "PROCESSING":
+      return "PROCESSING";
+    case "READY_FOR_SHIPMENT":
+      return "READY_FOR_SHIPMENT";
+    case "READY_FOR_PICKUP":
+      return "READY_FOR_PICKUP";
+    case "SENT":
+      return "SENT";
+    case "PICKED_UP":
+      return "PICKED_UP";
+    case "CANCELLED":
+      return "CANCELLED";
+    case "SUSPENDED":
+      return "SUSPENDED";
+    case "RETURNED":
+      return "RETURNED";
+    default:
+      return null;
+  }
+}
 
 /**
  * Returns true if changing Allegro fulfillment from `currentStatus` to
@@ -33,13 +68,13 @@ export function wouldRegressAllegroFulfillment(
   if (!currentStatus) {
     return false;
   }
-  const normalizedCurrent = currentStatus.trim().toUpperCase();
-  const currentRank = FULFILLMENT_PROGRESS_RANK[normalizedCurrent];
-  const targetRank = FULFILLMENT_PROGRESS_RANK[targetStatus];
-  if (currentRank === undefined || targetRank === undefined) {
+  const parsed = parseAllegroFulfillmentStatus(currentStatus);
+  if (!parsed || parsed === "SUSPENDED") {
     return false;
   }
-  return targetRank <= currentRank;
+  return (
+    FULFILLMENT_PROGRESS_RANK[targetStatus] <= FULFILLMENT_PROGRESS_RANK[parsed]
+  );
 }
 
 /**
@@ -97,30 +132,34 @@ export function mapAllegroToOrderStatus(
     return OrderStatus.CANCELLED;
   }
 
-  const normalizedFulfillment = fulfillmentStatus?.trim().toUpperCase();
-  switch (normalizedFulfillment) {
-    case "CANCELLED":
-      return OrderStatus.CANCELLED;
-    case "RETURNED":
-      return OrderStatus.RETURNED;
-    case "PICKED_UP":
-      return OrderStatus.DELIVERED;
-    case "SENT":
-      return OrderStatus.DISPATCHED;
-    case "READY_FOR_SHIPMENT":
-    case "READY_FOR_PICKUP":
-      return OrderStatus.PACKED;
-    case "SUSPENDED":
-    case "PROCESSING":
-    case "NEW":
-    default:
-      break;
+  const parsedFulfillment = fulfillmentStatus
+    ? parseAllegroFulfillmentStatus(fulfillmentStatus)
+    : null;
+  if (parsedFulfillment) {
+    switch (parsedFulfillment) {
+      case "CANCELLED":
+        return OrderStatus.CANCELLED;
+      case "RETURNED":
+        return OrderStatus.RETURNED;
+      case "PICKED_UP":
+        return OrderStatus.DELIVERED;
+      case "SENT":
+        return OrderStatus.DISPATCHED;
+      case "READY_FOR_SHIPMENT":
+      case "READY_FOR_PICKUP":
+        return OrderStatus.PACKED;
+      case "SUSPENDED":
+      case "PROCESSING":
+      case "NEW":
+        break;
+    }
   }
 
   switch (formStatus) {
     case "READY_FOR_PROCESSING":
       return OrderStatus.PAID;
-    default:
+    case "BOUGHT":
+    case "FILLED_IN":
       return OrderStatus.NEW;
   }
 }

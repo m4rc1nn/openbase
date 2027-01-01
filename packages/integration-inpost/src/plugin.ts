@@ -121,6 +121,7 @@ export const INPOST_COURIER_MANIFEST: ProviderManifest = {
       labelKey: "fields.inpostSandbox.label",
       description: "Connect to sandbox-api-shipx-pl.easypack24.net.",
       descriptionKey: "fields.inpostSandbox.description",
+      advanced: true,
       defaultValue: false,
     },
     {
@@ -131,6 +132,7 @@ export const INPOST_COURIER_MANIFEST: ProviderManifest = {
       labelKey: "fields.webhookSecret.label",
       required: false,
       secret: true,
+      advanced: true,
     },
     {
       key: "baseUrl",
@@ -139,6 +141,7 @@ export const INPOST_COURIER_MANIFEST: ProviderManifest = {
       label: "API Base URL Override",
       labelKey: "fields.baseUrl.label",
       required: false,
+      advanced: true,
       placeholder: INPOST_URLS.production,
     },
   ],

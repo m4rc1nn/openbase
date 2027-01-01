@@ -16,6 +16,8 @@ import type { AuthContext } from "@openbase/authorization";
 import {
   IntegrationType,
   OrderStatus,
+  isBoundCourierShipmentSource,
+  isExistingMarketplaceShipmentSource,
   parseShipmentMetadata,
   resolveIntegrationBaseUrl,
   type CancelShipmentResponse,
@@ -92,15 +94,20 @@ export async function cancelOrderShipment(
       ? parsedMeta.createdShipmentIds
       : [shipmentRow.externalShipmentId];
 
-  if (source === "ALLEGRO_WZA") {
+  if (isBoundCourierShipmentSource(source)) {
+    const savedMarketplaceId =
+      source === "ERLI_SHIPPING" &&
+      shipmentRow.metadata.linkedMarketplaceIntegrationId?.trim()
+        ? shipmentRow.metadata.linkedMarketplaceIntegrationId.trim()
+        : undefined;
     const { decryptedCredentials: decrypted, courierAdapter } =
       await resolveWzaContextByIntegrationId({
         db,
         getVault,
         registry,
         accountId: auth.accountId,
-        integrationId: shipmentRow.integrationId,
-        mode: "wza",
+        integrationId: savedMarketplaceId ?? shipmentRow.integrationId,
+        mode: savedMarketplaceId ? "marketplace" : "wza",
         allowInactiveCourier: true,
         env: deps.env,
       });
@@ -124,7 +131,7 @@ export async function cancelOrderShipment(
         }
       }
     }
-  } else if (source !== "ALLEGRO_EXISTING") {
+  } else if (!isExistingMarketplaceShipmentSource(source)) {
     const [courier] = await db
       .select()
       .from(integrations)

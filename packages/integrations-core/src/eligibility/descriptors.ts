@@ -6,6 +6,18 @@ import {
   type CourierProviderDescriptor,
 } from "@openbase/contracts";
 
+const ERLI_BROKERED_DELIVERY_METHOD_RE = /^(?:erli|internal)[A-Z]/;
+
+function isErliBrokeredMethodId(
+  deliveryMethodId: string | null | undefined,
+): boolean {
+  if (typeof deliveryMethodId !== "string") {
+    return false;
+  }
+  const trimmed = deliveryMethodId.trim();
+  return trimmed.length > 0 && ERLI_BROKERED_DELIVERY_METHOD_RE.test(trimmed);
+}
+
 const DESCRIPTOR_MAP = new Map<string, CourierProviderDescriptor>([
   [
     CoreIntegrationProvider.ALLEGRO_WZA,
@@ -18,6 +30,20 @@ const DESCRIPTOR_MAP = new Map<string, CourierProviderDescriptor>([
       supportsDeliveryProposals: true,
       supportsProtocolPdf: true,
       supportsPickupScheduling: true,
+    },
+  ],
+  [
+    CoreIntegrationProvider.ERLI_SHIPPING,
+    {
+      provider: CoreIntegrationProvider.ERLI_SHIPPING,
+      bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+      requiredParentProvider: CoreIntegrationProvider.ERLI,
+      inheritsParentCredentials: true,
+      maxActivePerParent: 1,
+      supportsDeliveryProposals: false,
+      supportsProtocolPdf: true,
+      supportsPickupScheduling: false,
+      isDeliveryMethodSupported: isErliBrokeredMethodId,
     },
   ],
   [
@@ -60,9 +86,13 @@ export function registerCourierProviderDescriptor(
   descriptor: CourierProviderDescriptor,
 ): void {
   const normalized = descriptor.provider.trim().toUpperCase();
+  const existing = DESCRIPTOR_MAP.get(normalized);
   const entry: CourierProviderDescriptor = {
     ...descriptor,
     provider: normalized,
+    isDeliveryMethodSupported:
+      descriptor.isDeliveryMethodSupported ??
+      existing?.isDeliveryMethodSupported,
   };
   DESCRIPTOR_MAP.set(normalized, entry);
   DESCRIPTOR_RECORD[normalized] = entry;

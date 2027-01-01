@@ -136,6 +136,7 @@ export const ALLEGRO_MARKETPLACE_MANIFEST: ProviderManifest = {
       labelKey: "fields.allegroSandbox.label",
       description: "Connect to api.allegro.pl.allegrosandbox.pl for testing.",
       descriptionKey: "fields.allegroSandbox.description",
+      advanced: true,
       defaultValue: false,
     },
     {
@@ -189,6 +190,7 @@ export const ALLEGRO_MARKETPLACE_MANIFEST: ProviderManifest = {
       labelKey: "fields.webhookSecret.label",
       required: false,
       secret: true,
+      advanced: true,
       showInModes: ["oauth2", "manual"],
     },
     {
@@ -198,6 +200,7 @@ export const ALLEGRO_MARKETPLACE_MANIFEST: ProviderManifest = {
       label: "API Base URL Override",
       labelKey: "fields.baseUrl.label",
       required: false,
+      advanced: true,
       placeholder: ALLEGRO_URLS.production,
       showInModes: ["manual"],
     },
@@ -274,6 +277,7 @@ export const ALLEGRO_WZA_COURIER_MANIFEST: ProviderManifest = {
       label: "Default WzA Credentials ID",
       labelKey: "fields.wzaCredentialsId.label",
       required: false,
+      advanced: true,
     },
     {
       key: "textOnLabelTemplate",
@@ -282,6 +286,7 @@ export const ALLEGRO_WZA_COURIER_MANIFEST: ProviderManifest = {
       label: "Label Reference Template",
       labelKey: "fields.textOnLabelTemplate.label",
       required: false,
+      advanced: true,
       placeholder: "{{orderNumber}}",
     },
     {
@@ -292,6 +297,7 @@ export const ALLEGRO_WZA_COURIER_MANIFEST: ProviderManifest = {
       labelKey: "fields.allegroSandbox.label",
       description: "Connect to api.allegro.pl.allegrosandbox.pl for testing.",
       descriptionKey: "fields.allegroSandbox.description",
+      advanced: true,
       defaultValue: false,
     },
   ],
