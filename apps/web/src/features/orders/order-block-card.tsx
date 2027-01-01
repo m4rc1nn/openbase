@@ -216,7 +216,10 @@ export function OrderBlockCard({
               showDot={false}
               className="px-1.5 py-0 text-xs font-semibold"
             />
-          ) : shouldShowPaymentStatusBadge(order.status, order.paymentStatus) ? (
+          ) : shouldShowPaymentStatusBadge(
+              order.status,
+              order.paymentStatus,
+            ) ? (
             <StatusBadge
               label={t(`paymentStatus.${order.paymentStatus}`)}
               tone={mapPaymentStatusTone(order.paymentStatus)}

@@ -87,4 +87,23 @@ describe("OrderShippingPanel", () => {
 
     expect(screen.getByText("Label not available")).toBeDefined();
   });
+
+  it("renders human-readable Przesyłki z ERLI carrier name with no internal code", () => {
+    const Wrapper = createTestWrapper();
+    render(
+      <Wrapper>
+        <OrderShippingPanel
+          order={makeOrder()}
+          shipment={makeShipment({
+            carrier: "ERLI_SHIPPING",
+            hasLabel: true,
+            labelFormat: "PDF",
+          })}
+        />
+      </Wrapper>,
+    );
+
+    expect(screen.getByText("Przesyłki z ERLI")).toBeDefined();
+    expect(screen.queryByText("ERLI_SHIPPING")).toBeNull();
+  });
 });

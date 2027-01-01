@@ -29,6 +29,9 @@ export interface CourierProviderDescriptor {
   readonly supportsDeliveryProposals?: boolean;
   readonly supportsProtocolPdf?: boolean;
   readonly supportsPickupScheduling?: boolean;
+  readonly isDeliveryMethodSupported?: (
+    deliveryMethodId: string | null | undefined,
+  ) => boolean;
 }
 
 export type CourierEligibilityReason =
@@ -56,6 +59,7 @@ export enum CoreIntegrationProvider {
   ALLEGRO = "ALLEGRO",
   ALLEGRO_WZA = "ALLEGRO_WZA",
   ERLI = "ERLI",
+  ERLI_SHIPPING = "ERLI_SHIPPING",
   INPOST = "INPOST",
 }
 
@@ -77,6 +81,10 @@ export const PROVIDER_BASE_URLS: Readonly<
     production: "https://erli.pl/svc/shop-api",
     sandbox: "https://sandbox.erli.dev/svc/shop-api",
   },
+  [CoreIntegrationProvider.ERLI_SHIPPING]: {
+    production: "https://erli.pl/svc/shop-api",
+    sandbox: "https://sandbox.erli.dev/svc/shop-api",
+  },
   [CoreIntegrationProvider.INPOST]: {
     production: "https://api-shipx-pl.easypack24.net",
     sandbox: "https://sandbox-api-shipx-pl.easypack24.net",
@@ -89,6 +97,7 @@ export const CORE_PROVIDER_TYPES: Readonly<
   [CoreIntegrationProvider.ALLEGRO]: IntegrationType.MARKETPLACE,
   [CoreIntegrationProvider.ALLEGRO_WZA]: IntegrationType.COURIER,
   [CoreIntegrationProvider.ERLI]: IntegrationType.MARKETPLACE,
+  [CoreIntegrationProvider.ERLI_SHIPPING]: IntegrationType.COURIER,
   [CoreIntegrationProvider.INPOST]: IntegrationType.COURIER,
 };
 
@@ -104,6 +113,9 @@ export function getExpectedIntegrationTypeForProvider(
   }
   if (normalized === CoreIntegrationProvider.ERLI) {
     return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ERLI];
+  }
+  if (normalized === CoreIntegrationProvider.ERLI_SHIPPING) {
+    return CORE_PROVIDER_TYPES[CoreIntegrationProvider.ERLI_SHIPPING];
   }
   if (normalized === CoreIntegrationProvider.INPOST) {
     return CORE_PROVIDER_TYPES[CoreIntegrationProvider.INPOST];
@@ -131,6 +143,9 @@ export function resolveIntegrationBaseUrl(
     }
     if (normalized === CoreIntegrationProvider.ERLI) {
       return PROVIDER_BASE_URLS[CoreIntegrationProvider.ERLI].sandbox;
+    }
+    if (normalized === CoreIntegrationProvider.ERLI_SHIPPING) {
+      return PROVIDER_BASE_URLS[CoreIntegrationProvider.ERLI_SHIPPING].sandbox;
     }
     if (normalized === CoreIntegrationProvider.INPOST) {
       return PROVIDER_BASE_URLS[CoreIntegrationProvider.INPOST].sandbox;

@@ -16,6 +16,8 @@ import type { AuthContext } from "@openbase/authorization";
 import {
   IntegrationType,
   OrderStatus,
+  isBoundCourierShipmentSource,
+  isExistingMarketplaceShipmentSource,
   parseShipmentMetadata,
   resolveIntegrationBaseUrl,
   type CancelShipmentResponse,
@@ -92,7 +94,7 @@ export async function cancelOrderShipment(
       ? parsedMeta.createdShipmentIds
       : [shipmentRow.externalShipmentId];
 
-  if (source === "ALLEGRO_WZA") {
+  if (isBoundCourierShipmentSource(source)) {
     const { decryptedCredentials: decrypted, courierAdapter } =
       await resolveWzaContextByIntegrationId({
         db,
@@ -124,7 +126,7 @@ export async function cancelOrderShipment(
         }
       }
     }
-  } else if (source !== "ALLEGRO_EXISTING") {
+  } else if (!isExistingMarketplaceShipmentSource(source)) {
     const [courier] = await db
       .select()
       .from(integrations)

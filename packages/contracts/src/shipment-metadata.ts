@@ -5,13 +5,38 @@ export const SHIPMENT_SOURCES = [
   "DIRECT_COURIER",
   "ALLEGRO_WZA",
   "ALLEGRO_EXISTING",
+  "ERLI_SHIPPING",
+  "ERLI_EXISTING",
 ] as const;
 export type ShipmentSource = (typeof SHIPMENT_SOURCES)[number];
 export const ShipmentSourceSchema = Type.Union([
   Type.Literal("DIRECT_COURIER"),
   Type.Literal("ALLEGRO_WZA"),
   Type.Literal("ALLEGRO_EXISTING"),
+  Type.Literal("ERLI_SHIPPING"),
+  Type.Literal("ERLI_EXISTING"),
 ]);
+
+export function isBoundCourierShipmentSource(
+  source: ShipmentSource | string | undefined,
+): boolean {
+  return source === "ALLEGRO_WZA" || source === "ERLI_SHIPPING";
+}
+
+export function isExistingMarketplaceShipmentSource(
+  source: ShipmentSource | string | undefined,
+): boolean {
+  return source === "ALLEGRO_EXISTING" || source === "ERLI_EXISTING";
+}
+
+export function isMarketplaceManagedShipmentSource(
+  source: ShipmentSource | string | undefined,
+): boolean {
+  return (
+    isBoundCourierShipmentSource(source) ||
+    isExistingMarketplaceShipmentSource(source)
+  );
+}
 
 export const ShipmentPackageMetadataSchema = Type.Object(
   {

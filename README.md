@@ -189,11 +189,11 @@ Allegro marketplace connector with domain-driven modular architecture:
 
 Erli marketplace connector with domain-driven modular architecture:
 
-- Implements `MarketplaceAdapter` using `ClientPool` and modular domain clients (`shop`, `orders`, `products`, `fulfillment`)
-- 100% TypeBox schema validation for Erli Shop API orders, products, batch stock updates, external shipments, and Bearer-token webhooks
+- Implements `MarketplaceAdapter` (`ERLI`) and `CourierAdapter` (`ERLI_SHIPPING` — _Przesyłki z ERLI_) using `ClientPool` and modular domain clients (`shop`, `orders`, `products`, `fulfillment`, `shipping`)
+- 100% TypeBox schema validation for Erli Shop API orders, products, batch stock updates, native parcels, external shipments, pickup protocols, and Bearer-token webhooks
 - Syncs orders and product catalogs using cursor-based pagination (`POST /orders/_search`, `POST /products/_search`)
 - Propagates stock inventory adjustments via `PATCH /products/batch-update` (configurable `overrideFrozen: ["stock"]`)
-- Registers external courier tracking (`POST /shipping/external`) and updates order seller status (`PATCH /orders/{id}/status`)
+- Creates, cancels, tracks, and streams PDF labels and pickup protocols for _Przesyłki z ERLI_ parcels (`/shipping/parcels/`, `/shipping/pickupProtocols`), reuses pre-existing Erli parcels (`ERLI_EXISTING`), and registers external courier tracking (`POST /shipping/external`) for non-Erli shipments
 
 ### `@openbase/integration-inpost`
 

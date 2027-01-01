@@ -899,6 +899,14 @@
         "label": "Nadpisuj zablokowane stany magazynowe w Erli",
         "description": "Aktualizuj stan w Erli z OpenBase nawet wtedy, gdy stan oferty był wcześniej zmieniony ręcznie w panelu Erli."
       },
+      "erliDefaultPostingPointId": {
+        "label": "Domyślny numer punktu nadania",
+        "description": "Opcjonalne. Pozostaw puste, aby użyć domyślnego punktu nadania ustawionego w panelu sprzedawcy Erli."
+      },
+      "erliAdditionalInformationTemplate": {
+        "label": "Notatka na etykiecie",
+        "description": "Opcjonalna notatka drukowana na etykiecie przesyłki. Możesz użyć {{orderNumber}}, aby wstawić numer zamówienia."
+      },
       "clientId": {
         "label": "Client ID",
         "description": "Opcjonalne, jeśli nie ustawiono globalnych danych aplikacji."

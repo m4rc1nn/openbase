@@ -17,8 +17,10 @@ import {
 } from "./mappers/index";
 import {
   erliCredentialsValidator,
+  inferErliCarrierFromMethodId,
   type ErliCredentials,
   type ErliOrderChangeItem,
+  type ErliParcel,
   type ErliShopMe,
 } from "./schemas/index";
 
@@ -226,6 +228,45 @@ export class ErliMarketplaceAdapter implements MarketplaceAdapter {
         overrideFrozenStock: validated.overrideFrozenStock !== false,
       },
     );
+  }
+
+  async getExistingOrderShipments(
+    credentials: Record<string, unknown>,
+    externalOrderId: string,
+  ): Promise<
+    readonly {
+      readonly shipmentId: string;
+      readonly waybill: string;
+      readonly carrierId: string;
+      readonly nativeShipmentId: string | null;
+      readonly createdAt?: string;
+    }[]
+  > {
+    const validated = erliCredentialsValidator.parse(
+      credentials,
+      "Erli credentials",
+    );
+    const client = this.getClient(validated);
+    const parcels: readonly ErliParcel[] = await client.shipping.searchParcels({
+      field: "orderId",
+      operator: "=",
+      value: externalOrderId,
+    });
+
+    const active = parcels.filter(
+      (p) =>
+        typeof p.id === "number" &&
+        p.status !== "canceled" &&
+        p.status !== "error",
+    );
+
+    return active.map((parcel) => ({
+      shipmentId: String(parcel.id),
+      waybill: parcel.trackingNumber?.trim() || "PENDING",
+      carrierId: inferErliCarrierFromMethodId(parcel.shipping.typeId),
+      nativeShipmentId: String(parcel.id),
+      createdAt: parcel.createdAt,
+    }));
   }
 
   destroy(): void {

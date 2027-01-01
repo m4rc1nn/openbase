@@ -1,7 +1,9 @@
 import { and, eq } from "drizzle-orm";
+import { PDFDocument } from "pdf-lib";
 import { integrations, type DbClient } from "@openbase/database";
 import {
   LabelFormat,
+  isBoundCourierShipmentSource,
   parseShipmentMetadata,
   resolveIntegrationBaseUrl,
   type ShipmentMetadata,
@@ -36,6 +38,21 @@ function toLabelFormat(format: "PDF" | "ZPL" | "EPL" | null): LabelFormat {
   return format ? LABEL_FORMAT_MAP[format] : LabelFormat.PDF;
 }
 
+async function mergePdfBuffers(buffers: readonly Buffer[]): Promise<Buffer> {
+  if (buffers.length === 1 && buffers[0]) {
+    return buffers[0];
+  }
+  const merged = await PDFDocument.create();
+  for (const buf of buffers) {
+    const doc = await PDFDocument.load(buf);
+    const pages = await merged.copyPages(doc, doc.getPageIndices());
+    for (const page of pages) {
+      merged.addPage(page);
+    }
+  }
+  return Buffer.from(await merged.save());
+}
+
 export async function fetchLiveShipmentLabel(params: {
   readonly db: DbClient;
   readonly getVault: () => CredentialVault;
@@ -45,12 +62,75 @@ export async function fetchLiveShipmentLabel(params: {
   readonly env?: Readonly<Record<string, string | undefined>>;
 }): Promise<{ readonly buffer: Buffer; readonly format: LabelFormat }> {
   const { db, getVault, registry, accountId, shipmentRow, env } = params;
-  const source = parseShipmentMetadata(shipmentRow.metadata).source;
+  const parsedMeta = parseShipmentMetadata(shipmentRow.metadata);
+  const source = parsedMeta.source;
 
   let buffer: Buffer;
   let format: LabelFormat;
 
-  if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
+  if (source === "ERLI_SHIPPING" || source === "ERLI_EXISTING") {
+    const targetIds =
+      parsedMeta.createdShipmentIds.length > 0
+        ? parsedMeta.createdShipmentIds
+        : [shipmentRow.externalShipmentId];
+    const { decryptedCredentials, courierAdapter, courierExtras } =
+      await resolveWzaContextByIntegrationId({
+        db,
+        getVault,
+        registry,
+        accountId,
+        integrationId: shipmentRow.integrationId,
+        mode: isBoundCourierShipmentSource(source) ? "wza" : "marketplace",
+        allowInactiveCourier: true,
+        env,
+      });
+
+    try {
+      if (courierExtras.downloadLabelBuffers) {
+        const buffers = await courierExtras.downloadLabelBuffers(
+          decryptedCredentials,
+          targetIds,
+          LabelFormat.PDF,
+        );
+        buffer = await mergePdfBuffers(buffers);
+        format = LabelFormat.PDF;
+      } else if (courierExtras.downloadBatchLabels) {
+        const result = await courierExtras.downloadBatchLabels(
+          decryptedCredentials,
+          targetIds,
+          LabelFormat.PDF,
+        );
+        buffer = result.buffer;
+        format = result.format;
+      } else if (courierAdapter.downloadLabel && targetIds[0]) {
+        const result = await courierAdapter.downloadLabel(
+          decryptedCredentials,
+          targetIds[0],
+          LabelFormat.PDF,
+        );
+        buffer = result.buffer;
+        format = result.format;
+      } else {
+        throw new UnprocessableEntityError(
+          `Automatic label retrieval is not supported for carrier '${shipmentRow.carrier}'.`,
+        );
+      }
+    } catch (err: unknown) {
+      if (err instanceof UnprocessableEntityError) throw err;
+      if (err instanceof IntegrationAuthorizationError) {
+        throw new UnprocessableEntityError(
+          "Linked marketplace integration lacks permission to download shipping labels. Check your API key in Integrations.",
+        );
+      }
+      if (err instanceof IntegrationNotFoundError) {
+        throw new UnprocessableEntityError(
+          err.message ||
+            "Could not retrieve the shipping label from the carrier. The label may not be ready yet or may have expired.",
+        );
+      }
+      throw err;
+    }
+  } else if (source === "ALLEGRO_WZA" || source === "ALLEGRO_EXISTING") {
     const lookup = await lookupWzaShipmentIds({
       db,
       accountId,

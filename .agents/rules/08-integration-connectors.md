@@ -250,6 +250,29 @@ Verified against the Allegro REST API specification (`developer.allegro.pl`):
 
 ---
 
+## 5b. Erli Shipping API (_Przesyłki z ERLI_)
+
+Verified against the Erli Shop API OpenAPI specification (`https://erli.pl/svc/shop-api/doc/swagger.json`):
+
+1. **Dedicated `ERLI_SHIPPING` Courier Integration & Shared API Key:**
+   - `ERLI_SHIPPING` is modeled as a `IntegrationType.COURIER` plugin (`createErliShippingCourierPlugin` registered via `registerErliPlugins`) with `CourierBindingMode.MARKETPLACE_BOUND`, `requiredParentProvider: CoreIntegrationProvider.ERLI`, `inheritsParentCredentials: true`, and `maxActivePerParent: 1`.
+   - Credentials use `{ mode: "LINKED_MARKETPLACE" }` and reuse the parent `ACTIVE` `ERLI` marketplace integration's static Bearer API key via `integrations.parent_integration_id`.
+   - `ERLI_SHIPPING` configuration (`config`) supports optional `defaultPostingPointId` (positive integer or numeric string; omitted lets Erli use the seller's default posting point), `additionalInformationTemplate` (3..100 chars, supports `{{orderNumber}}`), and `sandbox`.
+   - Auto-recommendation in `resolveEligibleCouriersForOrder` and auto-routing in Temporal only select `ERLI_SHIPPING` when the order's `deliveryMethodId` matches an Erli-brokered method (`^(?:erli|internal)[A-Z]`, from `/dictionaries/shippingMethods`). Non-Erli methods fall through to direct couriers.
+2. **Parcel Creation (`POST /shipping/parcels/`), Units, and Async Waybills:**
+   - Dimensions are sent in **millimeters** (`width`, `height`, `length`, 1..2000) and weight in **grams** (integer, 10..700000), converted from OpenBase `cm`/`kg` inside `ErliShippingCourierAdapter`.
+   - `shipping.receiver` is intentionally omitted by default so Erli uses the order's buyer/pickup data and avoids error `1109` across multi-package shipments.
+   - `POST /shipping/parcels/` supports multi-package dispatch in a single array request and does NOT return `waybills` immediately. The adapter polls `POST /shipping/parcels/_search` (bounded attempts) to capture `trackingNumber` and falls back to `"PENDING"` if still generating.
+   - `createErliMarketplacePlugin().marketplaceExtras.getExistingOrderShipments` queries `POST /shipping/parcels/_search` by `orderId` (excluding `canceled` and `error` parcels) so pre-existing parcels are reused as `source: "ERLI_EXISTING"` (`createdByOperation: false`) and never cancelled during saga compensation.
+   - `updateMarketplaceFulfillment` skips `POST /shipping/external` for both `ERLI_SHIPPING` and `ERLI_EXISTING` because Erli binds native parcel tracking automatically.
+3. **Stateless Live Labels, Pickup Protocols, Cancellation & Batch Tracking:**
+   - Live label retrieval (`fetchLiveShipmentLabel`) re-fetches parcel `shipping.waybills[]` URLs, validates HTTPS/SSRF safety (and never sends the Erli Bearer API key to third-party storage origins), and merges multi-parcel PDFs in `apps/api` via `pdf-lib` (`courierExtras.downloadLabelBuffers`).
+   - Cancellation calls `DELETE /shipping/parcels/{id}` directly (treating 404/already-cancelled idempotently), resolving creation-time `metadata.linkedMarketplaceIntegrationId` when present during Temporal saga compensation.
+   - Pickup protocols use `GET /shipping/pickupProtocols?parcelIds=...` via `plugin.courierExtras.downloadProtocolPdf` (`supportsProtocolPdf: true`, `supportsDeliveryProposals: false`, `supportsPickupScheduling: false`).
+   - Scheduled tracking sync (`syncCarrierTrackingBatch`) polls active `ERLI_SHIPPING` / `ERLI_EXISTING` parcels via `POST /shipping/parcels/_search` (`field: "id", operator: "in"`), normalizes Erli camelCase statuses inside `packages/integration-erli` to OpenBase tracking codes (`IN_TRANSIT`, `DELIVERED`, `RETURNED`, `CANCELLED`, `CREATED`), backfills `"PENDING"` tracking numbers, and transitions `DISPATCHED` orders to `DELIVERED` when all non-cancelled shipments are delivered.
+
+---
+
 ## 6. Modular Connector Architecture & Boundary Validation Standards
 
 To ensure long-term scalability and prevent monolithic single-file decay as integrations expand, every connector package MUST follow this domain-modular layout:

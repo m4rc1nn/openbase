@@ -899,6 +899,14 @@
         "label": "Overwrite manually locked stock on Erli",
         "description": "Keep OpenBase stock levels in sync even if an offer stock was edited manually in Erli."
       },
+      "erliDefaultPostingPointId": {
+        "label": "Default Posting Point ID",
+        "description": "Optional. Leave blank to use the default drop-off or pickup point configured in your Erli panel."
+      },
+      "erliAdditionalInformationTemplate": {
+        "label": "Note Printed on Label",
+        "description": "Optional note printed on shipping labels. Use {{orderNumber}} to insert the order number."
+      },
       "clientId": {
         "label": "Client ID",
         "description": "Optional override when server app credentials are not set."

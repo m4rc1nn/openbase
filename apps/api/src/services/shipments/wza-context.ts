@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { integrations, type DbClient } from "@openbase/database";
 import type { CredentialVault } from "@openbase/security";
 import {
+  getBoundCourierDescriptorsForMarketplace,
   resolveEffectiveParentIntegrationId,
   type CourierAdapter,
   type CourierProposalAndPickupCapability,
@@ -221,7 +222,10 @@ export async function resolveWzaContextByIntegrationId(params: {
 
   const { courierAdapter, courierExtras } = resolveBoundCourierCapabilities(
     registry,
-    wzaIntegration?.provider ?? CoreIntegrationProvider.ALLEGRO_WZA,
+    wzaIntegration?.provider ??
+      getBoundCourierDescriptorsForMarketplace(linkedMarketplace.provider)[0]
+        ?.provider ??
+      CoreIntegrationProvider.ALLEGRO_WZA,
   );
   return {
     wzaIntegration,

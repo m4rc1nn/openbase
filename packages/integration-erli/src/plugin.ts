@@ -1,10 +1,14 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
   CoreIntegrationProvider,
+  CourierBindingMode,
   IntegrationType,
+  LabelFormat,
   PROVIDER_BASE_URLS,
   validateErliConfig,
   validateErliCredentials,
+  validateErliShippingConfig,
+  validateErliShippingCredentials,
   type IntegrationConfig,
   type ProviderManifest,
 } from "@openbase/contracts";
@@ -16,6 +20,8 @@ import {
   type WebhookProviderCapability,
 } from "@openbase/integrations-core";
 import { ErliMarketplaceAdapter } from "./adapter";
+import { isErliParcelId } from "./schemas/index";
+import { ErliShippingCourierAdapter } from "./shipping-adapter";
 
 const ERLI_URLS = PROVIDER_BASE_URLS[CoreIntegrationProvider.ERLI];
 
@@ -259,6 +265,8 @@ export function createErliMarketplacePlugin(options?: {
       buildOfferExternalUrl: () => null,
       fetchOrderById: (credentials, externalOrderId) =>
         adapter.fetchOrderById(credentials, externalOrderId),
+      getExistingOrderShipments: (credentials, externalOrderId) =>
+        adapter.getExistingOrderShipments(credentials, externalOrderId),
       fetchChangedOrderIds: async (credentials, sinceCursor) => {
         if (sinceCursor && sinceCursor.trim().length > 0) {
           await adapter.markOrderChangesRead(credentials, sinceCursor.trim());
@@ -283,9 +291,115 @@ export function createErliMarketplacePlugin(options?: {
   };
 }
 
+export const ERLI_SHIPPING_COURIER_MANIFEST: ProviderManifest = {
+  id: CoreIntegrationProvider.ERLI_SHIPPING,
+  displayName: "Przesyłki z ERLI",
+  type: IntegrationType.COURIER,
+  bindingMode: CourierBindingMode.MARKETPLACE_BOUND,
+  requiredParentProvider: CoreIntegrationProvider.ERLI,
+  inheritsParentCredentials: true,
+  maxActivePerParent: 1,
+  defaultBaseUrls: ERLI_URLS,
+  auth: {
+    modes: ["manual"],
+  },
+  capabilities: {
+    supportsLabelDownload: true,
+    supportsDeliveryProposals: false,
+    supportsProtocolPdf: true,
+    supportsPickupScheduling: false,
+    supportsMultiPackage: true,
+    supportedLabelFormats: [LabelFormat.PDF],
+  },
+  fields: [
+    {
+      key: "parentIntegrationId",
+      target: "parentIntegrationId",
+      kind: "parent-integration",
+      label: "Linked Erli Marketplace",
+      labelKey: "fields.parentIntegrationId.label",
+      required: true,
+      parentProvider: CoreIntegrationProvider.ERLI,
+    },
+    {
+      key: "defaultPostingPointId",
+      target: "config",
+      kind: "text",
+      label: "Default Posting Point ID",
+      labelKey: "fields.erliDefaultPostingPointId.label",
+      description:
+        "Optional. Leave blank to use the default posting point configured in your Erli Seller Panel.",
+      descriptionKey: "fields.erliDefaultPostingPointId.description",
+      required: false,
+      placeholder: "1234",
+    },
+    {
+      key: "additionalInformationTemplate",
+      target: "config",
+      kind: "text",
+      label: "Label Note Template",
+      labelKey: "fields.erliAdditionalInformationTemplate.label",
+      description:
+        "Optional note printed on the shipping label (supports {{orderNumber}}).",
+      descriptionKey: "fields.erliAdditionalInformationTemplate.description",
+      required: false,
+      advanced: true,
+      placeholder: "{{orderNumber}}",
+    },
+    {
+      key: "sandbox",
+      target: "config",
+      kind: "boolean",
+      label: "Use Erli Sandbox",
+      labelKey: "fields.erliSandbox.label",
+      description: "Connect to sandbox.erli.dev/svc/shop-api for testing.",
+      descriptionKey: "fields.erliSandbox.description",
+      advanced: true,
+      defaultValue: false,
+    },
+  ],
+};
+
+export function createErliShippingCourierPlugin(options?: {
+  readonly fetcher?: typeof fetch;
+  readonly pollAttempts?: number;
+  readonly pollDelayMs?: number;
+}): IntegrationPlugin {
+  const adapter = new ErliShippingCourierAdapter(options);
+
+  return {
+    manifest: ERLI_SHIPPING_COURIER_MANIFEST,
+    validateCredentials: (credentials) =>
+      validateErliShippingCredentials(credentials),
+    validateConfig: (config) => validateErliShippingConfig(config),
+    resolveBaseUrl: resolveErliBaseUrl,
+    courierAdapter: adapter,
+    courierExtras: {
+      isNativeShipmentId: isErliParcelId,
+      downloadLabelBuffers: (credentials, shipmentIds) =>
+        adapter.downloadLabelBuffers(credentials, shipmentIds),
+      downloadBatchLabels: async (credentials, shipmentIds) => {
+        const result = await adapter.downloadLabel(
+          credentials,
+          shipmentIds[0] ?? "",
+        );
+        return result;
+      },
+      createBoundShipments: (credentials, input) =>
+        adapter.createBoundShipments(credentials, input),
+      getBatchParcelTracking: (credentials, parcelIds) =>
+        adapter.getBatchParcelTracking(credentials, parcelIds),
+      downloadProtocolPdf: (credentials, shipmentIds) =>
+        adapter.downloadProtocolPdf(credentials, shipmentIds),
+    },
+    destroy: () => adapter.destroy(),
+  };
+}
+
 export function registerErliPlugins(
   registry: IntegrationRegistry,
   options?: { readonly fetcher?: typeof fetch },
 ): void {
   registry.registerPlugin(createErliMarketplacePlugin(options));
+  registry.registerPlugin(createErliShippingCourierPlugin(options));
 }

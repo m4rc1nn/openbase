@@ -45,6 +45,25 @@ describe("API service contract boundary validation", () => {
     );
 
     expect(service.listProviders().map((p) => p.id)).toContain("ERLI");
+    expect(service.listProviders().map((p) => p.id)).toContain("ERLI_SHIPPING");
+
+    await expect(
+      service.createIntegration(ADMIN_USER_AUTH, {
+        name: "Misconfigured Erli Shipping",
+        type: IntegrationType.MARKETPLACE,
+        provider: "ERLI_SHIPPING",
+        credentials: { mode: "LINKED_MARKETPLACE" },
+      }),
+    ).rejects.toThrow(UnprocessableEntityError);
+
+    await expect(
+      service.createIntegration(ADMIN_USER_AUTH, {
+        name: "Invalid Erli Shipping Creds",
+        type: IntegrationType.COURIER,
+        provider: "ERLI_SHIPPING",
+        credentials: { apiKey: "should-be-linked" },
+      }),
+    ).rejects.toThrow(UnprocessableEntityError);
 
     await expect(
       service.createIntegration(ADMIN_USER_AUTH, {

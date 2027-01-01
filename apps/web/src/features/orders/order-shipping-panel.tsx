@@ -58,6 +58,10 @@ function formatCarrierName(carrier: string): string {
     case "ALLEGRO":
     case "ALLEGRO_WZA":
       return "Allegro";
+    case "ERLI":
+      return "ERLI";
+    case "ERLI_SHIPPING":
+      return "Przesyłki z ERLI";
     case "DPD":
       return "DPD";
     case "DHL":

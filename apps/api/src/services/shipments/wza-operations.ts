@@ -20,6 +20,7 @@ import {
   CoreIntegrationProvider,
   IntegrationStatus,
   IntegrationType,
+  isBoundCourierShipmentSource,
   parseShipmentMetadata,
   type Address,
   type CreatePickupRequest,
@@ -76,13 +77,15 @@ async function resolveBoundCourierBatchContext(
     }
   }
 
-  const isNative = registry.getPlugin(CoreIntegrationProvider.ALLEGRO_WZA)
-    ?.courierExtras?.isNativeShipmentId;
+  const isAllegroNative = registry.getPlugin(
+    CoreIntegrationProvider.ALLEGRO_WZA,
+  )?.courierExtras?.isNativeShipmentId;
   const matchingRows = Array.from(latestByOrder.values()).filter((row) => {
     const parsedMeta = parseShipmentMetadata(row.metadata);
     return (
-      parsedMeta.source === "ALLEGRO_WZA" ||
-      (isNative ? isNative(row.externalShipmentId) : false)
+      isBoundCourierShipmentSource(parsedMeta.source) ||
+      parsedMeta.source === "ERLI_EXISTING" ||
+      (isAllegroNative ? isAllegroNative(row.externalShipmentId) : false)
     );
   });
 
@@ -264,6 +267,12 @@ export async function getDeliveryProposalsOperation(
     preloadedIntegration: courierIntegration,
     env,
   });
+
+  if (!courierExtras.getDeliveryProposals) {
+    throw new UnprocessableEntityError(
+      "Selected courier integration does not support delivery proposals.",
+    );
+  }
 
   let proposals;
   try {

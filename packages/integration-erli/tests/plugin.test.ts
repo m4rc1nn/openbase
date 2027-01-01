@@ -131,4 +131,49 @@ describe("Erli Plugin, Webhooks & MarketplaceExtras", () => {
     });
     plugin.destroy?.();
   });
+
+  it("registers ERLI_SHIPPING bound courier plugin with expected manifest and capabilities", () => {
+    const registry = new IntegrationRegistry();
+    registerErliPlugins(registry);
+
+    const shippingPlugin = registry.getPlugin("ERLI_SHIPPING");
+    expect(shippingPlugin).toBeDefined();
+    expect(shippingPlugin?.manifest).toMatchObject({
+      id: "ERLI_SHIPPING",
+      displayName: "Przesyłki z ERLI",
+      type: "COURIER",
+      bindingMode: "MARKETPLACE_BOUND",
+      requiredParentProvider: "ERLI",
+      inheritsParentCredentials: true,
+      maxActivePerParent: 1,
+    });
+    expect(shippingPlugin?.manifest.capabilities).toMatchObject({
+      supportsLabelDownload: true,
+      supportsDeliveryProposals: false,
+      supportsProtocolPdf: true,
+      supportsPickupScheduling: false,
+      supportsMultiPackage: true,
+    });
+    expect(
+      shippingPlugin?.validateCredentials({ mode: "LINKED_MARKETPLACE" }).valid,
+    ).toBe(true);
+    expect(
+      shippingPlugin?.validateConfig?.({
+        defaultPostingPointId: "123",
+        additionalInformationTemplate: "Order {{orderNumber}}",
+      }).valid,
+    ).toBe(true);
+    expect(shippingPlugin?.courierExtras?.isNativeShipmentId?.("42")).toBe(
+      true,
+    );
+    expect(shippingPlugin?.courierExtras?.isNativeShipmentId?.("abc")).toBe(
+      false,
+    );
+    expect(shippingPlugin?.courierExtras?.createBoundShipments).toBeDefined();
+    expect(shippingPlugin?.courierExtras?.downloadLabelBuffers).toBeDefined();
+    expect(shippingPlugin?.courierExtras?.getBatchParcelTracking).toBeDefined();
+    expect(shippingPlugin?.courierExtras?.downloadProtocolPdf).toBeDefined();
+    registry.getPlugin("ERLI")?.destroy?.();
+    shippingPlugin?.destroy?.();
+  });
 });
